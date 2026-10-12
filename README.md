@@ -18,6 +18,16 @@ If `npm install` skipped Electron's download step (the app fails with
 node node_modules/electron/install.js
 ```
 
+### Desktop launcher
+
+```bash
+bin/install-desktop.sh              # adds "Git Octa" to the app menu
+bin/install-desktop.sh --uninstall  # removes it
+```
+
+The menu entry runs `bin/git-octa`, which rebuilds the interface first if
+anything in `src/` changed since the last build.
+
 ## Features
 
 The layout: repo tabs, a toolbar with `repository › branch`

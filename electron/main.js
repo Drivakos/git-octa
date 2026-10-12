@@ -22,6 +22,7 @@ function createWindow() {
     minWidth: 1000,
     minHeight: 600,
     title: 'Git Octa',
+    icon: path.join(__dirname, '..', 'assets', 'icon.png'),
     backgroundColor: '#1a1d23',
     autoHideMenuBar: true,
     webPreferences: {

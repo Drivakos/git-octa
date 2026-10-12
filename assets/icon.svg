@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#1fb5c9"/>
+      <stop offset="1" stop-color="#6a2fd0"/>
+    </linearGradient>
+  </defs>
+  <rect x="8" y="8" width="240" height="240" rx="56" fill="url(#bg)"/>
+  <!-- tentacles as branch lines -->
+  <g fill="none" stroke="#fff" stroke-width="14" stroke-linecap="round">
+    <path d="M100 132 C88 160 60 166 58 200"/>
+    <path d="M118 140 C116 168 100 184 104 214"/>
+    <path d="M138 140 C140 168 156 184 152 214"/>
+    <path d="M156 132 C168 160 196 166 198 200"/>
+  </g>
+  <g fill="#fff">
+    <circle cx="58" cy="200" r="14"/>
+    <circle cx="198" cy="200" r="14"/>
+  </g>
+  <!-- head -->
+  <path d="M128 42c-38 0-62 28-62 62 0 26 14 40 30 44h64c16-4 30-18 30-44 0-34-24-62-62-62z" fill="#fff"/>
+  <circle cx="106" cy="104" r="11" fill="#2b2f6b"/>
+  <circle cx="150" cy="104" r="11" fill="#2b2f6b"/>
+</svg>
