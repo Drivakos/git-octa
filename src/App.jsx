@@ -598,8 +598,23 @@ export default function App() {
       return run(`Pushing tag ${name}…`, () => api.git('pushTag', remote, name), `Pushed ${name} to ${remote}`);
     },
 
-    cherryPick: (c) => run('Cherry-picking…', () => api.git('cherryPick', c.sha, c.parents.length > 1), `Cherry-picked ${short(c.sha)}`),
-    revert: (c) => run('Reverting…', () => api.git('revert', c.sha, c.parents.length > 1), `Reverted ${short(c.sha)}`),
+    // Ask whether to commit the cherry-picked / reverted changes.
+    cherryPick: async (c) => {
+      const how = await dialogs.choose({
+        title: 'Cherry pick commit',
+        message: `Apply ${short(c.sha)} "${c.subject}" onto ${status?.branch ?? 'HEAD'}. Do you want to immediately commit the cherry picked changes?`,
+        choices: [{ label: 'No, stage them', value: 'stage' }, { label: 'Yes, commit', value: 'commit', primary: true }],
+      });
+      if (how) run('Cherry-picking…', () => api.git('cherryPick', c.sha, c.parents.length > 1, how === 'stage'), how === 'stage' ? `Staged the changes from ${short(c.sha)}` : `Cherry-picked ${short(c.sha)}`);
+    },
+    revert: async (c) => {
+      const how = await dialogs.choose({
+        title: 'Revert commit',
+        message: `Undo the changes made by ${short(c.sha)} "${c.subject}". Do you want to immediately commit the reverted changes?`,
+        choices: [{ label: 'No, stage them', value: 'stage' }, { label: 'Yes, commit', value: 'commit', primary: true }],
+      });
+      if (how) run('Reverting…', () => api.git('revert', c.sha, c.parents.length > 1, how === 'stage'), how === 'stage' ? `Staged the revert of ${short(c.sha)}` : `Reverted ${short(c.sha)}`);
+    },
     reset: async (sha, mode) => {
       const messages = {
         soft: 'Keep all changes staged.',

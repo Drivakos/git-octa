@@ -615,14 +615,15 @@ const ops = {
     return git(repo, ['reset', `--${mode}`, sha(commit)]);
   },
 
-  cherryPick(repo, commit, isMerge) {
+  // `noCommit` leaves the changes staged instead of committing them.
+  cherryPick(repo, commit, isMerge, noCommit) {
     return withAutoStash(repo, `Auto stash before cherry pick of ${sha(commit).slice(0, 7)}`,
-      () => git(repo, ['cherry-pick', ...(isMerge ? ['-m', '1'] : []), commit]));
+      () => git(repo, ['cherry-pick', ...(isMerge ? ['-m', '1'] : []), ...(noCommit ? ['--no-commit'] : []), commit]));
   },
 
-  revert(repo, commit, isMerge) {
+  revert(repo, commit, isMerge, noCommit) {
     return withAutoStash(repo, `Auto stash before revert of ${sha(commit).slice(0, 7)}`,
-      () => git(repo, ['revert', '--no-edit', ...(isMerge ? ['-m', '1'] : []), commit]));
+      () => git(repo, ['revert', '--no-edit', ...(isMerge ? ['-m', '1'] : []), ...(noCommit ? ['--no-commit'] : []), commit]));
   },
 
   createTag(repo, tag, commit, message) {

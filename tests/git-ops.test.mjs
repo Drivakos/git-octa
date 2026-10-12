@@ -212,6 +212,16 @@ try {
   assert.equal(read(a, 'h.txt'), 'h1\nh2\nh3\nh4\nh5\n');
   ok('rebase reports step X of Y; skip drops the conflicting commit');
 
+  write(a, 'h.txt', 'H1\nh2\nh3\nh4\nh5\n'); await commitAll(a, 'rb3');
+  const rb3 = (await ops.log(a))[0].sha;
+  await ops.checkout(a, main);
+  write(a, 'h.txt', 'h1\nh2\nh3\nh4\nh5 dirty\n');
+  await ops.cherryPick(a, rb3, false);
+  assert.equal(read(a, 'h.txt'), 'H1\nh2\nh3\nh4\nh5 dirty\n');
+  assert.equal((await ops.log(a))[0].subject, 'rb3');
+  assert.equal((await ops.stashes(a)).length, 0);
+  ok('cherry-pick with uncommitted changes in the way auto-stashes and restores them');
+
   await assert.rejects(async () => ops.checkout(top, '--orphan'), /Invalid name/);
   await assert.rejects(async () => ops.readFile(top, '../../etc/passwd'), /outside/);
   await assert.rejects(() => ops.createBranch(top, 'bad..name', undefined, false), /not a valid branch name/);
