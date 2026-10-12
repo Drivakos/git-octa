@@ -361,6 +361,11 @@ code, .mono { font-family: var(--mono); font-size: 12px; }
 .diff-table tr.del, .diff-table td.del { background: var(--del-bg); }
 .diff-table tr.del .sign { color: var(--del); }
 .diff-table tr.meta, .diff-table td.meta { color: var(--muted); font-style: italic; }
+.diff-table.selectable tr.add td.ln, .diff-table.selectable tr.del td.ln,
+.diff-table.selectable tr.add td.sign, .diff-table.selectable tr.del td.sign { cursor: pointer; }
+.diff-table.selectable tr.add td.ln:hover, .diff-table.selectable tr.del td.ln:hover { color: var(--text); }
+.diff-table tr.picked td { box-shadow: inset 0 1px 0 rgba(19, 174, 196, 0.35), inset 0 -1px 0 rgba(19, 174, 196, 0.35); }
+.diff-table tr.picked td.ln:first-child { box-shadow: inset 3px 0 0 var(--teal); color: var(--text); }
 .diff-table.split td.code { width: 49%; }
 .diff-table.split td.ln + td.code { border-right: 1px solid var(--border-soft); }
 .diff-table td.empty { background: #18191c; }

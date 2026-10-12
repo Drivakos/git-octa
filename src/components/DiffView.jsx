@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import * as api from '../api.js';
-import { hunkPatch, parseDiff } from '../diff.js';
+import { hunkPatch, linesPatch, parseDiff } from '../diff.js';
 import Icon from '../icons.jsx';
 import { hue, relTime, short, splitPath } from '../util.js';
 import Avatar from './Avatar.jsx';
@@ -59,18 +59,24 @@ function Code({ line }) {
   return <>{line.text.slice(0, from)}<span className="word">{line.text.slice(from, to)}</span>{line.text.slice(to)}</>;
 }
 
-function UnifiedLines({ lines }) {
+// With `onPick`, clicking the gutter of a changed line selects it for
+// staging / unstaging / discarding lines (Shift extends the selection).
+function UnifiedLines({ lines, selected, onPick }) {
+  const pickable = (l) => onPick && (l.t === 'add' || l.t === 'del');
   return (
-    <table className="diff-table">
+    <table className={`diff-table ${onPick ? 'selectable' : ''}`}>
       <tbody>
-        {lines.map((l, i) => (
-          <tr key={i} className={l.t}>
-            <td className="ln">{l.o ?? ''}</td>
-            <td className="ln">{l.n ?? ''}</td>
-            <td className="sign">{l.t === 'add' ? '+' : l.t === 'del' ? '-' : ''}</td>
-            <td className="code"><Code line={l} /></td>
-          </tr>
-        ))}
+        {lines.map((l, i) => {
+          const gutter = pickable(l) ? { onClick: (e) => onPick(i, e.shiftKey), title: 'Select this line (Shift: range)' } : {};
+          return (
+            <tr key={i} className={`${l.t} ${selected?.has(i) ? 'picked' : ''}`}>
+              <td className="ln" {...gutter}>{l.o ?? ''}</td>
+              <td className="ln" {...gutter}>{l.n ?? ''}</td>
+              <td className="sign" {...gutter}>{l.t === 'add' ? '+' : l.t === 'del' ? '-' : ''}</td>
+              <td className="code"><Code line={l} /></td>
+            </tr>
+          );
+        })}
       </tbody>
     </table>
   );
@@ -118,10 +124,38 @@ function DiffContent({ spec, view, refreshKey, act, hunkRefs }) {
   useEffect(() => setShowLarge(false), [spec]);
   const files = useMemo(() => (text == null || (text.length > LARGE && !showLarge) ? [] : parseDiff(text)), [text, showLarge]);
   const wip = spec.kind === 'wip';
+  // Selected lines, within a single hunk: { key: 'file:hunk', lines: Set, anchor }
+  const [sel, setSel] = useState(null);
+  useEffect(() => setSel(null), [text]);
   if (hunkRefs) hunkRefs.current = [];
+  const linesEnabled = wip && spec.mode !== 'untracked' && view === 'hunk';
 
-  const hunkButtons = (file, hunk) => {
+  const pick = (key, hunk) => (i, range) => setSel((cur) => {
+    const lines = new Set(cur?.key === key ? cur.lines : []);
+    if (range && cur?.key === key && cur.anchor != null) {
+      const [from, to] = [Math.min(cur.anchor, i), Math.max(cur.anchor, i)];
+      for (let k = from; k <= to; k++) if (/^[-+]/.test(hunk.lines[k])) lines.add(k);
+      return { key, lines, anchor: cur.anchor };
+    }
+    if (lines.has(i)) lines.delete(i); else lines.add(i);
+    return lines.size ? { key, lines, anchor: i } : null;
+  });
+
+  const hunkButtons = (file, hunk, key) => {
     if (!wip || spec.mode === 'untracked' || view === 'inline') return null;
+    const picked = sel?.key === key ? sel.lines : null;
+    if (picked) {
+      const n = `${picked.size} line${picked.size === 1 ? '' : 's'}`;
+      if (spec.mode === 'staged') {
+        return <button className="btn-outline red" onClick={() => act.applyPatch(linesPatch(file, hunk, picked, true), { cached: true, reverse: true })}>Unstage {n}</button>;
+      }
+      return (
+        <>
+          <button className="btn-outline" onClick={() => act.discardHunk(linesPatch(file, hunk, picked, true), n)}>Discard {n}</button>
+          <button className="btn-outline green" onClick={() => act.applyPatch(linesPatch(file, hunk, picked), { cached: true })}>Stage {n}</button>
+        </>
+      );
+    }
     const patch = hunkPatch(file, hunk);
     if (spec.mode === 'staged') {
       return <button className="btn-outline red" onClick={() => act.applyPatch(patch, { cached: true, reverse: true })}>Unstage Hunk</button>;
@@ -159,9 +193,12 @@ function DiffContent({ spec, view, refreshKey, act, hunkRefs }) {
               <div className="hunk" key={hi} ref={(el) => el && hunkRefs?.current.push(el)}>
                 <div className="hunk-header">
                   <span className="mono">{h.header}</span>
-                  <span className="hunk-actions">{hunkButtons(file, h)}</span>
+                  <span className="hunk-actions">{hunkButtons(file, h, `${fi}:${hi}`)}</span>
                 </div>
-                {view === 'split' ? <SplitLines lines={numbered(h)} /> : <UnifiedLines lines={numbered(h)} />}
+                {view === 'split' ? <SplitLines lines={numbered(h)} /> : (
+                  <UnifiedLines lines={numbered(h)} selected={sel?.key === `${fi}:${hi}` ? sel.lines : null}
+                    onPick={linesEnabled ? pick(`${fi}:${hi}`, h) : null} />
+                )}
               </div>
             ))
           )}

@@ -33,3 +33,36 @@ export function parseDiff(text) {
 export function hunkPatch(file, hunk) {
   return [...file.header, hunk.header, ...hunk.lines].join('\n') + '\n';
 }
+
+// A patch with only some lines of a hunk (stage / unstage / discard lines).
+// `selected` holds indexes into `hunk.lines`. Lines left out must still match
+// the side the patch is applied to: applied forward, an unselected deletion
+// stays as context and an unselected addition is dropped; applied in reverse
+// (unstage, discard) it is the other way round. Counts are recomputed.
+export function linesPatch(file, hunk, selected, reverse = false) {
+  const out = [];
+  let oldCount = 0;
+  let newCount = 0;
+  let kept = false;
+  hunk.lines.forEach((line, i) => {
+    const t = line[0];
+    if (t === '\\') { if (kept) out.push(line); return; }
+    const pick = selected.has(i);
+    if (t === '-' || t === '+') {
+      const asContext = !pick && (t === '-') !== reverse;
+      kept = pick || asContext;
+      if (!kept) return;
+      const l = asContext ? ` ${line.slice(1)}` : line;
+      out.push(l);
+      if (l[0] !== '+') oldCount++;
+      if (l[0] !== '-') newCount++;
+      return;
+    }
+    kept = true;
+    out.push(line);
+    oldCount++;
+    newCount++;
+  });
+  const header = `@@ -${hunk.oldStart},${oldCount} +${hunk.newStart},${newCount} @@`;
+  return [...file.header, header, ...out].join('\n') + '\n';
+}

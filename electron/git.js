@@ -389,7 +389,7 @@ const ops = {
 
   applyPatch(repo, patch, { cached = true, reverse = false } = {}) {
     if (typeof patch !== 'string' || !patch) throw new Error('Empty patch');
-    const args = ['apply', '--whitespace=nowarn'];
+    const args = ['apply', '--whitespace=nowarn', '--recount'];
     if (cached) args.push('--cached');
     if (reverse) args.push('--reverse');
     args.push('-');

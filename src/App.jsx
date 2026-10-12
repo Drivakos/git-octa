@@ -685,8 +685,8 @@ export default function App() {
       if (ok) run('Discarding…', () => api.git('discardAll'), 'Discarded unstaged changes');
     },
     applyPatch: (patch, opts) => run('Applying…', () => api.git('applyPatch', patch, opts)),
-    discardHunk: async (patch) => {
-      if (await dialogs.confirm({ title: 'Discard hunk', message: 'Discard this hunk from the working copy? This cannot be undone.', confirmLabel: 'Discard', danger: true })) {
+    discardHunk: async (patch, what = 'this hunk') => {
+      if (await dialogs.confirm({ title: 'Discard changes', message: `Discard ${what} from the working copy? This cannot be undone.`, confirmLabel: 'Discard', danger: true })) {
         run('Discarding…', () => api.git('applyPatch', patch, { cached: false, reverse: true }));
       }
     },

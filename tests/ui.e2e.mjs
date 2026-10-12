@@ -92,11 +92,25 @@ await run(`$click('.mode-seg button', 'Diff View')`);
 await run(`document.querySelector('.view-btn[title="Hunk View"]').click()`);
 await waitFor(`$all('.hunk-actions button').length >= 2`, 'hunk buttons back');
 
-await run(`$click('.hunk-actions button', 'Stage Hunk')`);
+// select single lines: just the added line first, then unstage it again
+await run(`$all('.hunk')[0].querySelector('tr.add td.ln').click()`);
+await waitFor(`$t('.hunk-actions button', 'Stage 1 line')`, 'line selected');
+await shot('04d-line-selected');
+await run(`$click('.hunk-actions button', 'Stage 1 line')`);
+await waitFor(`$t('.group-head', 'Staged Files (1)')`, 'one line staged');
+let cached = gitc(demo, 'diff', '--cached');
+if (!/^\+line 3 EDITED$/m.test(cached) || /^-line 3$/m.test(cached)) throw new Error('wrong line staged:\n' + cached);
+gitc(demo, 'reset', '-q');
+await waitFor(`$t('.group-head', 'Staged Files (0)') && $all('.hunk').length === 2`, 'unstaged again');
+// the del line, then Shift+click the add line: the whole change
+await run(`$all('.hunk')[0].querySelector('tr.del td.ln').click()`);
+await run(`$all('.hunk')[0].querySelector('tr.add td.ln').dispatchEvent(new MouseEvent('click', { bubbles: true, shiftKey: true }))`);
+await waitFor(`$t('.hunk-actions button', 'Stage 2 lines')`, 'range selected');
+await run(`$click('.hunk-actions button', 'Stage 2 lines')`);
 await waitFor(`$t('.group-head', 'Staged Files (1)')`, 'one staged file');
-const cached = gitc(demo, 'diff', '--cached');
-if (!cached.includes('line 3 EDITED') || cached.includes('line 27 EDITED')) throw new Error('wrong hunk staged:\n' + cached);
-ok('Stage Hunk staged only that hunk (verified with git diff --cached)');
+cached = gitc(demo, 'diff', '--cached');
+if (!cached.includes('line 3 EDITED') || cached.includes('line 27 EDITED')) throw new Error('wrong lines staged:\n' + cached);
+ok('stage single lines (click, Shift+click range) staged only those lines (verified with git diff --cached)');
 
 await key('Escape');
 await run(`$type('.summary', 'Edit line 3 from Git Octa')`);

@@ -7,7 +7,7 @@ const require = createRequire(import.meta.url);
 const APP = process.argv[2] ?? path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
 const { ops, init, clone, toplevel } = require(APP + '/electron/git.js');
 const { layoutGraph } = await import(APP + '/src/graph.js');
-const { parseDiff, hunkPatch } = await import(APP + '/src/diff.js');
+const { parseDiff, hunkPatch, linesPatch } = await import(APP + '/src/diff.js');
 const { parseDiff3, compose, conflictCount, emptyPicks } = await import(APP + '/src/merge.js');
 
 process.env.GIT_AUTHOR_NAME = process.env.GIT_COMMITTER_NAME = 'Test User';
@@ -61,6 +61,25 @@ try {
   await ops.applyPatch(top, hunkPatch(un[0], un[0].hunks[0]), { cached: false, reverse: true });
   assert.doesNotMatch(fs.readFileSync(path.join(top, 'a.txt'), 'utf8'), /line 2 CHANGED/);
   ok('stage hunk, unstage hunk, discard hunk');
+
+  // one hunk with a replaced line and an added line: stage only the addition,
+  // then unstage it, then discard only the replacement
+  const base = fs.readFileSync(path.join(top, 'a.txt'), 'utf8');
+  write(top, 'a.txt', base.replace('line 10\n', 'line 10 CHANGED\nline 10b NEW\n'));
+  let h = parseDiff(await ops.fileDiff(top, 'a.txt', 'unstaged'))[0];
+  const addIdx = h.hunks[0].lines.findIndex((l) => l === '+line 10b NEW');
+  await ops.applyPatch(top, linesPatch(h, h.hunks[0], new Set([addIdx])), { cached: true });
+  const stagedOnly = await ops.fileDiff(top, 'a.txt', 'staged');
+  assert.match(stagedOnly, /^\+line 10b NEW$/m); assert.doesNotMatch(stagedOnly, /CHANGED/);
+  h = parseDiff(stagedOnly)[0];
+  await ops.applyPatch(top, linesPatch(h, h.hunks[0], new Set([h.hunks[0].lines.indexOf('+line 10b NEW')]), true), { cached: true, reverse: true });
+  assert.equal((await ops.fileDiff(top, 'a.txt', 'staged')).trim(), '');
+  h = parseDiff(await ops.fileDiff(top, 'a.txt', 'unstaged'))[0];
+  const pair = new Set(h.hunks[0].lines.map((l, i) => (/^[-+]line 10( CHANGED)?$/.test(l) ? i : -1)).filter((i) => i >= 0));
+  await ops.applyPatch(top, linesPatch(h, h.hunks[0], pair, true), { cached: false, reverse: true });
+  assert.equal(fs.readFileSync(path.join(top, 'a.txt'), 'utf8'), base.replace('line 10\n', 'line 10\nline 10b NEW\n'));
+  write(top, 'a.txt', base);
+  ok('stage, unstage and discard individual lines');
 
   await ops.stage(top, ['a.txt']); await ops.commit(top, 'Change line 18', false);
   await ops.commit(top, 'Change line 18 (amended)', true);
