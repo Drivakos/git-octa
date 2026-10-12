@@ -18,6 +18,7 @@ import ConflictEditor from './components/ConflictEditor.jsx';
 import Toasts from './components/Toasts.jsx';
 import { GravatarContext } from './components/Avatar.jsx';
 import { WIP } from './graph.js';
+import { conflictCount, parseDiff3 } from './merge.js';
 
 const REJECTED = /\[rejected\]|non-fast-forward|fetch first|stale info/i;
 const PULL_MODES = {
@@ -731,14 +732,43 @@ export default function App() {
   };
   const isDeleteConflict = (f) => /D/.test(f.kind ?? '');
 
+  const openMergeTool = (path) => run('Waiting for the merge tool…', () => api.git('mergetool', path), `Merge tool finished for ${path}`);
+
   const editConflict = async (path) => {
     const f = status?.conflicted.find((c) => c.path === path);
     if (f && isDeleteConflict(f)) return resolveDeleted(f);
-    const saved = await dialogs.custom(({ close }) => <ConflictEditor path={path} close={close} />, { wide: true });
-    if (saved) {
-      toast(`Marked ${path} as resolved`, 'success');
-      refresh();
+    let parts;
+    try {
+      parts = await api.git('conflictParts', path);
+    } catch (e) {
+      toast(e.message, 'error');
+      return undefined;
     }
+    const labels = { a: status?.operationInto ?? 'current', b: status?.operationFrom ?? 'incoming' };
+    if (parts.binary || parts.missing) {
+      const side = await dialogs.choose({
+        title: 'Resolve conflict',
+        message: `${path} is ${parts.binary ? 'a binary file' : 'missing on one side'}, so it can't be merged line by line. Which version do you want?`,
+        choices: [{ label: `Take current (${labels.a})`, value: 'ours' }, { label: `Take incoming (${labels.b})`, value: 'theirs' }],
+      });
+      if (side === 'ours') act.resolveOurs(path);
+      if (side === 'theirs') act.resolveTheirs(path);
+      return undefined;
+    }
+    const segments = parseDiff3(parts.merged);
+    if (!conflictCount(segments)) {
+      return run('Resolving…', async () => {
+        await api.git('writeFile', path, parts.merged);
+        await api.git('stage', [path]);
+      }, 'Merge tool automatically resolved your conflict');
+    }
+    const saved = await dialogs.custom(({ close }) => (
+      <ConflictEditor path={path} segments={segments} labels={labels} close={close} onExternal={() => openMergeTool(path)} />
+    ), { full: true });
+    if (saved === 'resolved') toast(`Marked ${path} as resolved`, 'success');
+    if (saved === 'markers') toast(`Saved ${path} with conflict markers; it is still conflicted`);
+    if (saved) refresh();
+    return undefined;
   };
 
   // --- keyboard ----------------------------------------------------------
@@ -883,6 +913,7 @@ export default function App() {
       isDeleteConflict(f)
         ? { label: 'Keep modified version or delete…', onClick: () => resolveDeleted(f) }
         : { label: 'Open in merge editor', onClick: () => editConflict(f.path) },
+      ...(isDeleteConflict(f) ? [] : [{ label: 'Open in external merge tool', onClick: () => openMergeTool(f.path) }]),
       { label: `Take current (${status?.operationInto ?? 'ours'})`, onClick: () => act.resolveOurs(f.path) },
       { label: `Take incoming (${status?.operationFrom ?? 'theirs'})`, onClick: () => act.resolveTheirs(f.path) },
       { label: 'Mark resolved', onClick: () => act.markResolved([f.path]) },

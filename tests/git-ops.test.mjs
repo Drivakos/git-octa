@@ -8,6 +8,7 @@ const APP = process.argv[2] ?? path.resolve(path.dirname(new URL(import.meta.url
 const { ops, init, clone, toplevel } = require(APP + '/electron/git.js');
 const { layoutGraph } = await import(APP + '/src/graph.js');
 const { parseDiff, hunkPatch } = await import(APP + '/src/diff.js');
+const { parseDiff3, compose, conflictCount, emptyPicks } = await import(APP + '/src/merge.js');
 
 process.env.GIT_AUTHOR_NAME = process.env.GIT_COMMITTER_NAME = 'Test User';
 process.env.GIT_AUTHOR_EMAIL = process.env.GIT_COMMITTER_EMAIL = 'test@example.com';
@@ -231,6 +232,26 @@ try {
   await ops.unstageAll(a); await ops.discardAll(a);
   await ops.fetch(a, true);
   ok('revert without committing stages the changes; quiet fetch');
+
+  write(a, 'm.txt', 'x\nshared\ny\nz\n'); await commitAll(a, 'm base');
+  await ops.createBranch(a, 'mc', undefined, true);
+  write(a, 'm.txt', 'x\nshared\nMC\nz\n'); await commitAll(a, 'mc');
+  await ops.checkout(a, main);
+  write(a, 'm.txt', 'x\nshared\nMAIN\nz\n'); await commitAll(a, 'main m');
+  await assert.rejects(ops.merge(a, 'mc'), /CONFLICT/);
+  const parts = await ops.conflictParts(a, 'm.txt');
+  const segs = parseDiff3(parts.merged);
+  assert.equal(conflictCount(segs), 1);
+  assert.deepEqual(segs[1], { a: ['MAIN\n'], base: ['y\n'], b: ['MC\n'] });
+  assert.match(compose(segs, emptyPicks(segs), { a: 'main', b: 'mc' }), /^x\nshared\n<<<<<<< main\nMAIN\n=======\nMC\n>>>>>>> mc\nz\n$/);
+  const both = compose(segs, [{ a: new Set([0]), b: new Set([0]) }]);
+  assert.equal(both, 'x\nshared\nMAIN\nMC\nz\n');
+  await ops.writeFile(a, 'm.txt', both); await ops.stage(a, ['m.txt']);
+  await ops.commit(a, await ops.mergeMessage(a), false);
+  assert.equal(read(a, 'm.txt'), 'x\nshared\nMAIN\nMC\nz\n');
+  assert.equal(compose(parseDiff3('a\n<<<<<<< x\n1\n=======\n2\n>>>>>>> y\nend'), [{ a: new Set(), b: new Set([0]) }]), 'a\n2\nend');
+  await assert.rejects(ops.mergetool(a, 'm.txt'), /no merge tool configured/);
+  ok('three-way merge: diff3 parts from the index, take lines from both sides, save; merge tool needs merge.tool');
 
   await assert.rejects(async () => ops.checkout(top, '--orphan'), /Invalid name/);
   await assert.rejects(async () => ops.readFile(top, '../../etc/passwd'), /outside/);

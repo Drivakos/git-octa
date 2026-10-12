@@ -29,7 +29,7 @@ export function useDialogs() {
   return { ...api, element };
 }
 
-export function Modal({ children, onClose, wide }) {
+export function Modal({ children, onClose, wide, full }) {
   useEffect(() => {
     const onKey = (e) => e.key === 'Escape' && onClose();
     window.addEventListener('keydown', onKey);
@@ -37,14 +37,14 @@ export function Modal({ children, onClose, wide }) {
   }, [onClose]);
   return (
     <div className="modal-backdrop" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-      <div className={`modal ${wide ? 'wide' : ''}`}>{children}</div>
+      <div className={`modal ${wide ? 'wide' : ''} ${full ? 'full' : ''}`}>{children}</div>
     </div>
   );
 }
 
 function Dialog({ d, close }) {
   if (d.kind === 'custom') {
-    return <Modal wide={d.wide} onClose={() => close(null)}>{d.render({ close })}</Modal>;
+    return <Modal wide={d.wide} full={d.full} onClose={() => close(null)}>{d.render({ close })}</Modal>;
   }
   if (d.kind === 'confirm') {
     return (

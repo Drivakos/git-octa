@@ -2,6 +2,7 @@
 // trigger lives in `ops`; nothing else is reachable from the renderer.
 const { spawn } = require('node:child_process');
 const fs = require('node:fs/promises');
+const os = require('node:os');
 const path = require('node:path');
 
 let extraEnv = {};
@@ -589,6 +590,37 @@ const ops = {
 
   resolveDelete(repo, file) {
     return git(repo, ['rm', '-q', '--ignore-unmatch', '--', ...files([file])]);
+  },
+
+  // The three versions of a conflicted file, merged with `--diff3` so the
+  // conflict editor can show base / current / incoming for each conflict.
+  async conflictParts(repo, file) {
+    files([file]);
+    const show = (stage) => git(repo, ['show', `:${stage}:${file}`]).catch(() => null);
+    const [base, ours, theirs] = await Promise.all([1, 2, 3].map(show));
+    if (ours == null || theirs == null) return { missing: true };
+    if ([base, ours, theirs].some((t) => t?.includes('\0'))) return { binary: true };
+    const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'octa-merge-'));
+    try {
+      const [o, b, t] = ['current', 'base', 'incoming'].map((n) => path.join(dir, n));
+      await Promise.all([fs.writeFile(o, ours), fs.writeFile(b, base ?? ''), fs.writeFile(t, theirs)]);
+      // exit code = number of conflicts
+      const okCodes = Array.from({ length: 128 }, (_, i) => i);
+      const merged = await git(repo, ['merge-file', '-p', '--diff3', '-L', 'current', '-L', 'base', '-L', 'incoming', o, b, t], { okCodes });
+      return { merged };
+    } finally {
+      await fs.rm(dir, { recursive: true, force: true });
+    }
+  },
+
+  // Open the merge tool configured in git (`merge.tool`); resolves when the
+  // tool exits. git stages the file if the tool reports it resolved.
+  async mergetool(repo, file) {
+    files([file]);
+    const tool = (await git(repo, ['config', '--get', 'merge.tool'], { okCodes: [0, 1] })).trim();
+    if (!tool) throw new Error('There is no merge tool configured. Set one with: git config --global merge.tool <meld | kdiff3 | vscode | …>');
+    if (/^(n?vimdiff\d?|emerge)$/.test(tool)) throw new Error(`"${tool}" runs in a terminal. Open the Terminal and run: git mergetool -- ${file}`);
+    return git(repo, ['-c', 'mergetool.keepBackup=false', 'mergetool', '--no-prompt', '--', file]);
   },
 
   // Undo "Mark resolved": bring back the conflict entries, keeping whatever

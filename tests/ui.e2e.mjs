@@ -214,6 +214,14 @@ await run(`$click('.graph-row.wip')`);
 await waitFor(`$t('.wip-title', 'Merge conflicts detected') && document.querySelector('.op-line').textContent.replace(/\\s+/g, ' ').includes('Merging clash into ${main}') && $t('.btn-outline', 'Mark all resolved')`, 'conflict panel');
 await waitFor(`$t('.toast.error', 'CONFLICT') && !$t('.toast', 'ld.so')`, 'real conflict message in toast');
 await shot('07d-conflict');
+// three-way merge tool: take a line from each side, the output follows
+await run(`$click('.file-row', 'README.md')`);
+await waitFor(`$t('.merge-side-head.a', '${main}') && $t('.merge-side-head.b', 'clash') && $t('.merge-title', 'README.md')`, 'merge editor');
+await run(`$click('.merge-side:nth-child(1) .merge-line.pick', 'main version')`);
+await run(`$click('.merge-side:nth-child(2) .merge-line.pick', 'clash version')`);
+await waitFor(`document.querySelector('.merge-output').value === 'main version\\nclash version\\n' && $t('.merge-nav', '1 of 1 conflict resolved')`, 'merge output built from taken lines');
+await shot('07e-merge-editor');
+await run(`$click('.modal button', 'Cancel')`);
 await run(`$ctx($t('.file-row', 'README.md'))`);
 await run(`$click('.context-menu .menu-item', 'Take incoming (clash)')`);
 await waitFor(`!document.querySelector('.conflict-banner') && $t('.group-head', 'Staged Files (1)')`, 'resolved');
