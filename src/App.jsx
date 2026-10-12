@@ -128,10 +128,11 @@ export default function App() {
       // Forget hidden / soloed branches that no longer exist.
       const names = new Set([...refs.local.map((b) => `refs/heads/${b.name}`), ...refs.remote.map((b) => `refs/remotes/${b.name}`)]);
       const view = { hide: refViewRef.current.hide.filter((r) => names.has(r)), solo: refViewRef.current.solo.filter((r) => names.has(r)) };
-      const [log, status, stashes] = await Promise.all([
+      const [log, status, stashes, submodules, worktrees] = await Promise.all([
         api.git('log', undefined, view), api.git('status'), api.git('stashes'),
+        api.git('submodules').catch(() => []), api.git('worktrees').catch(() => []),
       ]);
-      if (repoRef.current === path) setData({ log, refs, status, stashes });
+      if (repoRef.current === path) setData({ log, refs, status, stashes, submodules, worktrees });
     } catch (e) {
       if (repoRef.current === path) toast(e.message, 'error');
     }
@@ -273,7 +274,7 @@ export default function App() {
     },
     clone: async () => {
       const r = await dialogs.custom(({ close }) => <CloneDialog close={close} />);
-      if (r) withBusy(`Cloning ${r.url}…`, async () => showRepo(await api.cloneRepo(r.url, r.dest)));
+      if (r) withBusy(`Cloning ${r.url}…`, async () => showRepo(await api.cloneRepo(r.url, r.dest, r.opts)));
     },
     init: async () => {
       const dir = await api.pickDir('Choose a folder for the new repository');
@@ -336,6 +337,13 @@ export default function App() {
     try {
       return await doCheckout();
     } catch (e) {
+      // Offer to open the worktree that has the branch checked out.
+      const wt = /already (?:checked out|used by worktree) at '([^']+)'/.exec(e.message)?.[1];
+      if (wt) {
+        setBusy(null);
+        if (await dialogs.confirm({ title: 'Branch is in another worktree', message: `${target} is checked out in the worktree at ${wt}. Open that worktree?`, confirmLabel: 'Open Worktree' })) openPath(wt);
+        throw Object.assign(new Error('Checkout cancelled'), { silent: true });
+      }
       if (!/would be overwritten by checkout/.test(e.message)) throw e;
       setBusy(null);
       const ok = await dialogs.confirm({
@@ -733,6 +741,48 @@ export default function App() {
       solo: v.solo.includes(ref) ? v.solo.filter((r) => r !== ref) : [...v.solo, ref],
     })),
     showAllRefs: () => setRefView(() => ({ hide: [], solo: [] })),
+    unshallow: () => run('Fetching full history…', () => api.git('unshallow'), 'Fetched the full history'),
+    updateSubmodules: (paths) => run('Updating submodules…', () => api.git('submoduleUpdate', paths), paths?.length === 1 ? `Updated ${paths[0]}` : 'Submodules updated'),
+    openSubmodule: (p) => openPath(`${repoPath}/${p}`),
+    openWorktree: (p) => openPath(p),
+    createWorktree: async (branch, start) => {
+      const parent = repoPath.slice(0, repoPath.lastIndexOf('/'));
+      const base = (branch ?? short(start)).replace(/[^\w.-]+/g, '-');
+      const exists = branch && refs?.local.some((b) => b.name === branch);
+      const r = await dialogs.prompt({
+        title: branch ? `Create worktree from ${branch}` : `Create worktree from ${short(start)}`,
+        message: 'A worktree is a second working folder for this repository, with its own checked-out branch.',
+        submitLabel: 'Create Worktree',
+        fields: [
+          ...(exists ? [] : [{ name: 'branch', label: 'New branch name', value: branch ?? '' }]),
+          { name: 'dir', label: 'Folder', value: `${parent}/${repo.name}-${base}` },
+          { name: 'open', type: 'checkbox', label: 'Open it in a new tab', value: true },
+        ],
+      });
+      if (!r?.dir.trim()) return;
+      const name = exists ? branch : r.branch.trim();
+      if (!name) return;
+      const ok = await run('Creating worktree…', () => api.git('addWorktree', r.dir.trim(), name, !exists, exists ? undefined : start), `Created worktree at ${r.dir.trim()}`);
+      if (ok && r.open) openPath(r.dir.trim());
+    },
+    removeWorktree: async (w) => {
+      const ok = await dialogs.confirm({ title: 'Remove worktree', message: `Remove the worktree at ${w.path}? Its folder is deleted; the branch ${w.branch ?? ''} is kept.`, confirmLabel: 'Remove', danger: true });
+      if (!ok) return;
+      try {
+        setBusy('Removing worktree…');
+        await api.git('removeWorktree', w.path, false);
+        toast(`Removed worktree ${w.path}`, 'success');
+      } catch (e) {
+        setBusy(null);
+        if (!/contains modified or untracked files|is dirty/.test(e.message)) { toast(e.message, 'error'); return; }
+        if (await dialogs.confirm({ title: 'Worktree has changes', message: `${w.path} has uncommitted changes. Remove it anyway? They will be lost.`, confirmLabel: 'Force Remove', danger: true })) {
+          await run('Removing worktree…', () => api.git('removeWorktree', w.path, true), `Removed worktree ${w.path}`);
+        }
+      } finally {
+        setBusy(null);
+        refresh();
+      }
+    },
     fetchRemote: (name) => run(`Fetching ${name}…`, () => api.git('fetchRemote', name), `Fetched ${name}`),
     pushTo: (remote, branch) => run(`Pushing ${branch} to ${remote}…`, () => api.git('pushTo', remote, branch), `Pushed ${branch} to ${remote}`),
     editRemote: async (r) => {
@@ -957,6 +1007,7 @@ export default function App() {
       '-',
       { label: `Checkout ${name}`, onClick: () => (remote ? act.checkoutRemote(remote) : act.checkout(name)) },
     ]),
+    ...(!remote && !current ? [{ label: `Create worktree from ${name}`, onClick: () => act.createWorktree(name) }] : []),
     ...(!remote && refs?.remotes.length ? [{
       label: `Push ${name} to`,
       submenu: refs.remotes.map((r) => ({ label: r.name, onClick: () => act.pushTo(r.name, name) })),
@@ -998,6 +1049,18 @@ export default function App() {
       { label: 'Create branch here', onClick: () => act.createBranch(t.sha) },
       '-',
       { label: `Delete ${t.name}`, onClick: () => act.deleteTag(t.name), danger: true },
+    ]),
+    submodule: (e, m) => openMenu(e, [
+      { label: m.state === 'uninitialized' ? 'Initialize and update' : 'Update to recorded commit', onClick: () => act.updateSubmodules([m.path]) },
+      { label: 'Open submodule', onClick: () => act.openSubmodule(m.path), disabled: m.state === 'uninitialized' },
+      '-',
+      { label: 'Update all submodules', onClick: () => act.updateSubmodules() },
+      { label: 'Copy path', onClick: () => act.copy(m.path) },
+    ]),
+    worktree: (e, w) => openMenu(e, [
+      { label: 'Open worktree', onClick: () => act.openWorktree(w.path), disabled: w.path === repoPath },
+      { label: 'Copy path', onClick: () => act.copy(w.path) },
+      ...(w.main ? [] : ['-', { label: 'Remove worktree', onClick: () => act.removeWorktree(w), danger: true }]),
     ]),
     stash: (e, s) => openMenu(e, [
       { label: 'Apply stash', onClick: () => act.stashApply(s) },
@@ -1101,6 +1164,7 @@ export default function App() {
         y: r.bottom + 4,
         items: [
           { label: 'Fetch All', onClick: act.fetch },
+          ...(status?.shallow ? [{ label: 'Fetch full history (unshallow)', onClick: act.unshallow }] : []),
           '-',
           ...Object.entries(PULL_MODES).map(([mode, label]) => ({
             label: `${mode === pullMode ? '✓ ' : ' '}${label}`,
@@ -1229,6 +1293,9 @@ export default function App() {
             <Sidebar
               refs={refs}
               refView={refView}
+              submodules={data?.submodules}
+              worktrees={data?.worktrees}
+              repoPath={repoPath}
               stashes={data?.stashes}
               selection={selection}
               act={act}

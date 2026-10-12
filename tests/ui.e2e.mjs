@@ -233,6 +233,22 @@ await run(`$click('.viewing .show-all')`);
 await waitFor(`$t('.graph-scroll .msg-text', 'Experiment') && !$t('.viewing', 'hidden')`, 'experiment shown again');
 ok('hide a branch from the graph from the left panel; Show all brings it back');
 
+// worktree from the branch menu, listed in the left panel, removed again
+await run(`$ctx($all('.side-item').find((e) => e.querySelector('.item-name')?.textContent === 'feature/login'))`);
+await run(`$click('.context-menu .menu-item', 'Create worktree from feature/login')`);
+await waitFor(`$t('.modal h3', 'Create worktree from feature/login')`, 'worktree dialog');
+const wtPath = path.join(fixture, 'demo-feature-login');
+await run(`const f = $all('.modal .field input').find((i) => i.value.endsWith('demo-feature-login')); if (!f) throw new Error('no folder field'); $all('.modal input[type=checkbox]').forEach((c) => c.checked && c.click()); $click('.modal button[type=submit]')`);
+await waitFor(`$t('.side-head', 'Worktrees') && $t('.side-item', 'demo-feature-login')`, 'worktree listed');
+if (!fs.existsSync(path.join(wtPath, 'login.txt'))) throw new Error('worktree not checked out');
+await shot('07f-worktrees');
+await run(`$ctx($t('.side-item', 'demo-feature-login'))`);
+await run(`$click('.context-menu .menu-item', 'Remove worktree')`);
+await run(`$click('.modal button', 'Remove')`);
+await waitFor(`!$t('.side-head', 'Worktrees')`, 'worktree removed');
+if (fs.existsSync(wtPath)) throw new Error('worktree folder left behind');
+ok('create a worktree from a branch, see it under Worktrees, remove it');
+
 // a real merge conflict, resolved in the app
 gitc(demo, 'switch', '-q', '-c', 'clash');
 fs.writeFileSync(path.join(demo, 'README.md'), 'clash version\n');

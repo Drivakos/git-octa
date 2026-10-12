@@ -62,7 +62,7 @@ function ViewToggle({ refname, current, refView, act }) {
   );
 }
 
-export default function Sidebar({ refs, refView = { hide: [], solo: [] }, stashes, selection, onSelectSha, onSelectStash, act, menus, compact, onExpand, onCollapse }) {
+export default function Sidebar({ refs, refView = { hide: [], solo: [] }, submodules = [], worktrees = [], repoPath, stashes, selection, onSelectSha, onSelectStash, act, menus, compact, onExpand, onCollapse }) {
   const [q, setQ] = useState('');
   const [collapsed, setCollapsed] = useState({ tags: true });
   const filterRef = useRef(null);
@@ -171,6 +171,30 @@ export default function Sidebar({ refs, refView = { hide: [], solo: [] }, stashe
           ))}
         </Section>
 
+        {worktrees.length > 1 && (
+          <Section id="worktrees" icon="folder" title="Worktrees" count={worktrees.length} collapsed={collapsed.worktrees} toggle={toggle}>
+            {worktrees.map((w) => (
+              <div key={w.path} className={`side-item ${w.path === repoPath ? 'current' : ''}`} title={w.path}
+                onDoubleClick={() => w.path !== repoPath && act.openWorktree(w.path)} onContextMenu={(e) => menus.worktree(e, w)}>
+                <span className="item-check">{w.path === repoPath ? <Icon name="check" size={12} /> : <Icon name="folder" size={12} />}</span>
+                <span className="item-name">{w.branch ?? (w.detached ? `detached ${w.sha?.slice(0, 7)}` : w.path)}</span>
+                <span className="track muted">{w.main ? 'main' : w.path.split('/').pop()}{w.locked ? ' · locked' : ''}</span>
+              </div>
+            ))}
+          </Section>
+        )}
+        {submodules.length > 0 && (
+          <Section id="submodules" icon="file" title="Submodules" count={submodules.length} collapsed={collapsed.submodules} toggle={toggle}>
+            {submodules.map((m) => (
+              <div key={m.path} className="side-item" title={`${m.path} @ ${m.sha.slice(0, 7)}`}
+                onDoubleClick={() => m.state !== 'uninitialized' && act.openSubmodule(m.path)} onContextMenu={(e) => menus.submodule(e, m)}>
+                <span className="item-check" />
+                <span className="item-name">{m.path}</span>
+                {m.state !== 'ok' && <span className={`track ${m.state === 'conflict' ? 'warn' : 'muted'}`}>{{ uninitialized: 'not initialized', changed: 'changed', conflict: 'conflict' }[m.state]}</span>}
+              </div>
+            ))}
+          </Section>
+        )}
         <Section id="stashes" icon="stash" title="Stashes" count={stashes?.length ?? 0} collapsed={collapsed.stashes} toggle={toggle}>
           {stashList.map((s) => (
             <div key={s.ref}

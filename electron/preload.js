@@ -10,7 +10,7 @@ contextBridge.exposeInMainWorld('octa', {
   pickDir: (title) => ipcRenderer.invoke('repo:pickDir', title),
   openRepo: (dir) => ipcRenderer.invoke('repo:open', dir),
   initRepo: (dir) => ipcRenderer.invoke('repo:init', dir),
-  cloneRepo: (url, dest) => ipcRenderer.invoke('repo:clone', url, dest),
+  cloneRepo: (url, dest, opts) => ipcRenderer.invoke('repo:clone', url, dest, opts),
   closeRepo: (repo) => ipcRenderer.invoke('repo:close', repo),
   openTerminal: (repo) => ipcRenderer.invoke('app:terminal', repo),
   version: () => ipcRenderer.invoke('app:version'),

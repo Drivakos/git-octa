@@ -8,6 +8,9 @@ export default function CloneDialog({ close }) {
   const [parent, setParent] = useState('');
   const [name, setName] = useState('');
   const [nameEdited, setNameEdited] = useState(false);
+  const [shallow, setShallow] = useState(false);
+  const [depth, setDepth] = useState('1');
+  const [submodules, setSubmodules] = useState(true);
 
   useEffect(() => {
     api.homeDir().then((h) => setParent((p) => p || h)).catch(() => {});
@@ -26,7 +29,11 @@ export default function CloneDialog({ close }) {
   const submit = (e) => {
     e.preventDefault();
     if (!url.trim() || !parent || !name.trim()) return;
-    close({ url: url.trim(), dest: `${parent.replace(/\/+$/, '')}/${name.trim()}` });
+    close({
+      url: url.trim(),
+      dest: `${parent.replace(/\/+$/, '')}/${name.trim()}`,
+      opts: { depth: shallow ? Math.max(1, Number(depth) || 1) : undefined, submodules },
+    });
   };
 
   return (
@@ -53,6 +60,18 @@ export default function CloneDialog({ close }) {
         <input spellCheck={false} value={name} onChange={(e) => { setName(e.target.value); setNameEdited(true); }} />
       </label>
       {parent && name && <p className="muted small">Full path: {parent.replace(/\/+$/, '')}/{name}</p>}
+      <label className="check">
+        <input type="checkbox" checked={submodules} onChange={(e) => setSubmodules(e.target.checked)} />
+        Also clone submodules
+      </label>
+      <div className="check shallow-row">
+        <label className="check">
+          <input type="checkbox" checked={shallow} onChange={(e) => setShallow(e.target.checked)} />
+          Shallow clone: only the latest
+        </label>
+        <input type="number" min="1" className="depth-input" value={depth} disabled={!shallow} onChange={(e) => setDepth(e.target.value)} />
+        <span>commit{depth === '1' ? '' : 's'}</span>
+      </div>
       <div className="dialog-actions">
         <button type="button" onClick={() => close(null)}>Cancel</button>
         <button type="submit" className="primary" disabled={!url.trim() || !parent || !name.trim()}>Clone</button>

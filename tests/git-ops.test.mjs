@@ -374,6 +374,48 @@ try {
   await assert.rejects(ops.log(a, 10, { hide: ['--all'] }), /Invalid ref/);
   ok('graph log can hide branches or solo some (HEAD always shown); refs validated');
 
+  // shallow clone + unshallow, submodules, worktrees
+  const shallowDir = path.join(tmp, 'shallow');
+  await clone(`file://${up2}`, shallowDir, { depth: 1 });
+  assert.equal((await ops.log(shallowDir)).length, 1);
+  assert.equal((await ops.status(shallowDir)).shallow, true);
+  await ops.unshallow(shallowDir);
+  assert.equal((await ops.status(shallowDir)).shallow, false);
+  assert.ok((await ops.log(shallowDir)).length > 1);
+
+  const sub = path.join(tmp, 'sub'); await init(sub); write(sub, 'lib.txt', 'lib\n'); await commitAll(sub, 'lib');
+  await new Promise((res, rej) => require('node:child_process').execFile('git', ['-c', 'protocol.file.allow=always', 'submodule', 'add', '-q', sub, 'vendor/lib'], { cwd: a }, (e) => (e ? rej(e) : res())));
+  await commitAll(a, 'add submodule');
+  assert.deepEqual((await ops.submodules(a)).map((m) => `${m.path}:${m.state}`), ['vendor/lib:ok']);
+  const withSub = path.join(tmp, 'with-sub');
+  process.env.GIT_CONFIG_COUNT = '1'; process.env.GIT_CONFIG_KEY_0 = 'protocol.file.allow'; process.env.GIT_CONFIG_VALUE_0 = 'always';
+  await clone(a, withSub);
+  assert.deepEqual((await ops.submodules(withSub)).map((m) => m.state), ['uninitialized']);
+  await ops.submoduleUpdate(withSub);
+  assert.deepEqual((await ops.submodules(withSub)).map((m) => m.state), ['ok']);
+  assert.equal(read(withSub, 'vendor/lib/lib.txt'), 'lib\n');
+  const recursed = path.join(tmp, 'recursed');
+  await clone(a, recursed, { submodules: true });
+  assert.equal(read(recursed, 'vendor/lib/lib.txt'), 'lib\n');
+  delete process.env.GIT_CONFIG_COUNT; delete process.env.GIT_CONFIG_KEY_0; delete process.env.GIT_CONFIG_VALUE_0;
+
+  const wtDir = path.join(tmp, 'a-side');
+  await ops.addWorktree(a, wtDir, 'side', false);
+  const wtNew = path.join(tmp, 'a-new');
+  await ops.addWorktree(a, wtNew, 'wt-new', true, ib);
+  let wts = await ops.worktrees(a);
+  assert.deepEqual(wts[0], { ...wts[0], main: true, branch: main, path: a });
+  assert.deepEqual(wts.slice(1).map((w) => w.branch).sort(), ['side', 'wt-new']);
+  await assert.rejects(ops.checkout(a, 'side'), /already (checked out|used by worktree) at/);
+  write(wtNew, 'dirty.txt', 'x\n');
+  await assert.rejects(ops.removeWorktree(a, wtNew, false), /untracked|modified/);
+  await ops.removeWorktree(a, wtNew, true);
+  await ops.removeWorktree(a, wtDir, false);
+  await assert.rejects(ops.removeWorktree(a, a, true), /Not a linked worktree/);
+  wts = await ops.worktrees(a);
+  assert.equal(wts.length, 1);
+  ok('shallow clone + fetch full history; submodules (status, init/update, clone with submodules); worktrees (add, list, remove, force)');
+
   await assert.rejects(async () => ops.checkout(top, '--orphan'), /Invalid name/);
   await assert.rejects(async () => ops.readFile(top, '../../etc/passwd'), /outside/);
   await assert.rejects(() => ops.createBranch(top, 'bad..name', undefined, false), /not a valid branch name/);

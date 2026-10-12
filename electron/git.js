@@ -155,7 +155,8 @@ async function init(dir) {
   await git(dir, ['init']);
 }
 
-async function clone(url, dest) {
+// `depth` makes a shallow clone; `submodules` also clones submodules.
+async function clone(url, dest, { depth, submodules } = {}) {
   if (typeof url !== 'string' || !url.trim() || url.startsWith('-')) throw new Error('Enter a repository URL');
   if (typeof dest !== 'string' || !path.isAbsolute(dest)) throw new Error('Choose a destination folder');
   try {
@@ -165,7 +166,10 @@ async function clone(url, dest) {
   }
   const parent = path.dirname(dest);
   await fs.mkdir(parent, { recursive: true });
-  await git(parent, ['clone', '--', url.trim(), dest]);
+  const opts = [];
+  if (depth) opts.push(`--depth=${Math.max(1, Math.floor(Number(depth)) || 1)}`);
+  if (submodules) opts.push('--recurse-submodules');
+  await git(parent, ['clone', ...opts, '--', url.trim(), dest]);
 }
 
 // --- parsers -------------------------------------------------------------
@@ -313,6 +317,7 @@ const ops = {
       }
     }
     Object.assign(res, await operationState(repo, res));
+    res.shallow = (await git(repo, ['rev-parse', '--is-shallow-repository'])).trim() === 'true';
     // Files that were conflicted and have been marked resolved, so they can
     // be marked conflicted again (git's resolve-undo record).
     res.resolved = [];
@@ -321,6 +326,61 @@ const ops = {
       res.resolved = [...new Set(undo.split('\0').filter(Boolean).map((l) => l.slice(l.indexOf('\t') + 1)))];
     }
     return res;
+  },
+
+  // Submodules: { path, sha, state: 'ok' | 'uninitialized' | 'changed' | 'conflict' }
+  async submodules(repo) {
+    const out = await git(repo, ['submodule', 'status'], { okCodes: [0, 1, 128] }).catch(() => '');
+    return out.split('\n').filter(Boolean).map((l) => {
+      const m = /^([ +\-U])([0-9a-f]+) (.+?)(?: \(.*\))?$/.exec(l);
+      if (!m) return null;
+      return { path: m[3], sha: m[2], state: { ' ': 'ok', '-': 'uninitialized', '+': 'changed', U: 'conflict' }[m[1]] };
+    }).filter(Boolean);
+  },
+
+  // Init and check out submodules at the commits this repository records.
+  submoduleUpdate(repo, list) {
+    return git(repo, ['submodule', 'update', '--init', '--recursive', ...(list?.length ? ['--', ...files(list)] : [])]);
+  },
+
+  // Worktrees: the main one first. { path, sha, branch, detached, locked, main }
+  async worktrees(repo) {
+    const out = await git(repo, ['worktree', 'list', '--porcelain']);
+    return out.split('\n\n').filter((b) => b.trim()).map((block, i) => {
+      const w = { main: i === 0, branch: null, detached: false, locked: false };
+      for (const line of block.split('\n')) {
+        const [key, ...rest] = line.split(' ');
+        const val = rest.join(' ');
+        if (key === 'worktree') w.path = val;
+        else if (key === 'HEAD') w.sha = val;
+        else if (key === 'branch') w.branch = val.replace(/^refs\/heads\//, '');
+        else if (key === 'detached') w.detached = true;
+        else if (key === 'locked') w.locked = true;
+        else if (key === 'bare') w.bare = true;
+      }
+      return w;
+    });
+  },
+
+  // A new worktree at `dir` with `branch` checked out; `create` makes the
+  // branch first, starting at `start`.
+  async addWorktree(repo, dir, branch, create, start) {
+    if (typeof dir !== 'string' || !path.isAbsolute(dir)) throw new Error('Choose a folder for the worktree');
+    name(branch);
+    return create
+      ? git(repo, ['worktree', 'add', '-b', branch, '--', dir, ...(start ? [sha(start)] : [])])
+      : git(repo, ['worktree', 'add', '--', dir, branch]);
+  },
+
+  async removeWorktree(repo, dir, force) {
+    const known = (await ops.worktrees(repo)).find((w) => w.path === dir && !w.main);
+    if (!known) throw new Error(`Not a linked worktree of this repository: ${dir}`);
+    return git(repo, ['worktree', 'remove', ...(force ? ['--force'] : []), '--', dir]);
+  },
+
+  // Turn a shallow clone into a full one.
+  unshallow(repo) {
+    return git(repo, ['fetch', '--unshallow']);
   },
 
   async stashes(repo) {

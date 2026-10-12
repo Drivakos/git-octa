@@ -125,8 +125,8 @@ app.whenReady().then(async () => {
     await git.init(dir);
     return openRepo(dir);
   });
-  handle('repo:clone', async (url, dest) => {
-    await git.clone(url, dest);
+  handle('repo:clone', async (url, dest, opts) => {
+    await git.clone(url, dest, { depth: opts?.depth, submodules: !!opts?.submodules });
     return openRepo(dest);
   });
   handle('repo:close', (repo) => {

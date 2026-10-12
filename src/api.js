@@ -13,7 +13,7 @@ export const git = (op, ...args) => unwrap(window.octa.git(op, repoPath, ...args
 export const pickDir = (title) => unwrap(window.octa.pickDir(title));
 export const openRepo = (dir) => unwrap(window.octa.openRepo(dir));
 export const initRepo = (dir) => unwrap(window.octa.initRepo(dir));
-export const cloneRepo = (url, dest) => unwrap(window.octa.cloneRepo(url, dest));
+export const cloneRepo = (url, dest, opts) => unwrap(window.octa.cloneRepo(url, dest, opts));
 export const closeRepo = (p) => unwrap(window.octa.closeRepo(p));
 export const openTerminal = () => unwrap(window.octa.openTerminal(repoPath));
 export const version = () => unwrap(window.octa.version());

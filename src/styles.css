@@ -667,3 +667,7 @@ tr.del .word, td.del .word { background: rgba(229, 83, 75, 0.4); }
 .ref-view.on .icon-btn { color: var(--teal); }
 .side-item.dimmed .item-name { color: var(--muted); opacity: 0.6; }
 .viewing .show-all { margin-left: 8px; }
+
+.shallow-row { display: flex; align-items: center; gap: 6px; }
+.shallow-row .check { margin: 0; }
+.depth-input { width: 64px; padding: 2px 6px; }
