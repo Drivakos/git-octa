@@ -15,6 +15,7 @@ import Picker from './components/Picker.jsx';
 import StatusBar from './components/StatusBar.jsx';
 import CloneDialog from './components/CloneDialog.jsx';
 import ConflictEditor from './components/ConflictEditor.jsx';
+import RebaseEditor from './components/RebaseEditor.jsx';
 import Toasts from './components/Toasts.jsx';
 import { GravatarContext } from './components/Avatar.jsx';
 import { WIP } from './graph.js';
@@ -544,6 +545,18 @@ export default function App() {
         run(`Rebasing ${cur} onto ${onto}…`, () => api.git('rebase', onto), `Rebased ${cur} onto ${onto}`);
       }
     },
+    interactiveRebase: async (base, onto) => {
+      let commits;
+      try {
+        commits = await api.git('rebaseCommits', base);
+      } catch (e) {
+        toast(e.message, 'error');
+        return;
+      }
+      if (!commits.length) { toast(`${cur} has no commits after ${onto} to rebase`); return; }
+      const steps = await dialogs.custom(({ close }) => <RebaseEditor commits={commits} branch={cur} onto={onto} close={close} />, { wide: true });
+      if (steps) run(`Rebasing ${cur}…`, () => api.git('rebaseInteractive', base, steps), `Rebased ${cur}`);
+    },
     rebaseContinue: () => run('Continuing rebase…', () => api.git('rebaseContinue'), 'Rebase complete'),
     rebaseSkip: async () => {
       const ok = await dialogs.confirm({
@@ -887,6 +900,7 @@ export default function App() {
       ...(withCheckout ? [{ label: 'Checkout this commit', onClick: () => act.checkoutCommit(c.sha), disabled: isHead }, '-'] : []),
       { label: 'Create branch here', onClick: () => act.createBranch(c.sha) },
       { label: 'Cherry pick commit', onClick: () => act.cherryPick(c), disabled: isHead },
+      { label: `Interactive Rebase ${cur} onto this commit`, onClick: () => act.interactiveRebase(c.sha, short(c.sha)), disabled: isHead || !status?.oid },
       resetItem(c.sha),
       ...(isHead ? [{ label: 'Edit commit message', onClick: act.editMessage }] : []),
       { label: 'Revert commit', onClick: () => act.revert(c) },
@@ -900,6 +914,7 @@ export default function App() {
       { label: 'Set Upstream', onClick: () => act.setUpstream(name) },
     ] : [
       { label: `Rebase ${cur} onto ${name}`, onClick: () => act.rebase(name), disabled: !status?.branch },
+      { label: `Interactive Rebase ${cur} onto ${name}`, onClick: () => act.interactiveRebase(sha, name), disabled: !status?.branch },
       { label: `Fast-forward ${cur} to ${name}`, onClick: () => act.fastForward(name), disabled: !status?.branch },
       { label: `Merge ${name} into ${cur}`, onClick: () => act.merge(name) },
       '-',

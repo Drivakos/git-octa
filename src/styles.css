@@ -643,3 +643,19 @@ tr.del .word, td.del .word { background: rgba(229, 83, 75, 0.4); }
 .side-item .item-check { color: var(--muted); }
 
 .commit-options .coauthors { width: 100%; margin-top: 4px; font-size: 12px; }
+
+/* interactive rebase */
+.modal > .rebase-editor { padding: 0 22px 18px; }
+.rebase-rows { display: flex; flex-direction: column; border: 1px solid var(--border); border-radius: var(--radius); max-height: 55vh; overflow: auto; background: var(--bg-input); }
+.rebase-row { display: grid; grid-template-columns: auto 92px 64px minmax(0, 1fr) auto; align-items: center; gap: 8px; padding: 5px 10px; border-bottom: 1px solid var(--border-soft); }
+.rebase-row:last-child { border-bottom: none; }
+.rebase-row select { background: var(--bg-bar); color: var(--text); border: 1px solid var(--border); border-radius: var(--radius); padding: 2px 4px; font: inherit; }
+.rebase-move { display: flex; flex-direction: column; }
+.rebase-move .icon-btn { padding: 0 4px; font-size: 9px; }
+.rebase-sha { color: var(--muted); }
+.rebase-subject { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rebase-message { font-family: var(--mono); font-size: 12px; resize: vertical; }
+.rebase-row.drop .rebase-subject { text-decoration: line-through; color: var(--muted); }
+.rebase-row.squash, .rebase-row.fixup { box-shadow: inset 3px 0 0 #c98b2c; }
+.rebase-row.reword { box-shadow: inset 3px 0 0 var(--teal); }
+.rebase-row.drop { box-shadow: inset 3px 0 0 var(--del); }

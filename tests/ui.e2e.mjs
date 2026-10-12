@@ -181,13 +181,26 @@ await waitFor(`document.querySelector('.viewing').textContent.includes('Viewing 
 
 await run(`$ctx($t('.graph-scroll .graph-row', 'Commit number 2'))`);
 const menuItems = await run(`return $all('.context-menu .menu-item').map((b) => b.textContent)`);
-const expected = ['Checkout this commit', 'Create branch here', 'Cherry pick commit', `Reset ${main} to this commit`, 'Revert commit', 'Copy commit sha', 'Create patch from commit'];
+const expected = ['Checkout this commit', 'Create branch here', 'Cherry pick commit', `Interactive Rebase ${main} onto this commit`, `Reset ${main} to this commit`, 'Revert commit', 'Copy commit sha', 'Create patch from commit'];
 if (JSON.stringify(menuItems) !== JSON.stringify(expected)) throw new Error('commit menu: ' + JSON.stringify(menuItems));
 await run(`$click('.context-menu .menu-item', 'Reset ${main} to this commit')`);
 await waitFor(`$t('.context-menu.nested .menu-item', 'Mixed - keep working copy but reset index')`, 'reset submenu');
 await shot('07b-reset-submenu');
 await key('Escape');
 ok('commit menu order, with Reset ▸ Soft / Mixed / Hard submenu');
+
+// interactive rebase panel: commits newest first, squashing the oldest is refused
+await run(`$ctx($all('.graph-scroll .graph-row').find((r) => r.textContent.includes("Merge branch 'feature/login'")))`);
+await run(`$click('.context-menu .menu-item', 'Interactive Rebase ${main} onto this commit')`);
+await waitFor(`$all('.rebase-row').length >= 1 && $t('.rebase-editor h3', 'Interactive Rebase')`, 'rebase editor');
+const rebaseRows = await run(`return $all('.rebase-row .rebase-subject').map((e) => e.textContent)`);
+const rebaseLog = gitc(demo, 'log', '--format=%s', 'HEAD^..HEAD').split('\n');
+if (JSON.stringify(rebaseRows) !== JSON.stringify(rebaseLog)) throw new Error(`rebase rows ${JSON.stringify(rebaseRows)} vs ${JSON.stringify(rebaseLog)}`);
+await run(`const s = $all('.rebase-row select').at(-1); Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set.call(s, 'squash'); s.dispatchEvent(new Event('change', { bubbles: true }))`);
+await waitFor(`$t('.rebase-editor .warn-text', 'no earlier commit') && $t('.rebase-editor button', 'Start Rebase').disabled`, 'squash of oldest refused');
+await shot('07c-interactive-rebase');
+await run(`$click('.modal button', 'Cancel Rebase')`);
+ok(`interactive rebase panel lists the commits after the chosen one and refuses squashing the oldest`);
 
 await run(`$tool('Branch').querySelector('.tool-btn').click()`);
 await waitFor(`document.querySelector('.graph-row.wip .ref-input')`, 'inline branch input on WIP row');

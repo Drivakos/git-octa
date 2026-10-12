@@ -125,6 +125,8 @@ async function takeSide(repo, file, side) {
   return git(repo, ['add', '--', file]);
 }
 
+const shq = (s) => `'${s.replace(/'/g, `'\\''`)}'`;
+
 async function hasHead(repo) {
   return Boolean((await git(repo, ['rev-parse', '-q', '--verify', 'HEAD'], { okCodes: [0, 1] })).trim());
 }
@@ -516,6 +518,49 @@ const ops = {
   // `true` as the editor accepts each commit message unchanged.
   rebaseContinue(repo) {
     return git(repo, ['-c', 'core.editor=true', 'rebase', '--continue']);
+  },
+
+  // The commits an interactive rebase onto `base` would replay, oldest first.
+  async rebaseCommits(repo, base) {
+    const out = await git(repo, ['log', '--reverse', '--format=%H%x1f%P%x1f%an%x1f%s%x1f%B%x1e', `${sha(base)}..HEAD`]);
+    return out.split('\x1e').map((r) => r.replace(/^\n/, '')).filter(Boolean).map((rec) => {
+      const [hash, parents, author, subject, body] = rec.split('\x1f');
+      return { sha: hash, merge: parents.split(' ').length > 1, author, subject, message: body.replace(/\n+$/, '') };
+    });
+  },
+
+  // Interactive rebase: `steps` (oldest first) are
+  // { sha, action: pick | reword | squash | fixup | drop, message }. The todo
+  // list is written for git; rewording runs `commit --amend` from the todo,
+  // so no editor is ever needed.
+  async rebaseInteractive(repo, base, steps) {
+    sha(base);
+    if (!Array.isArray(steps) || !steps.length) throw new Error('Nothing to rebase');
+    const dir = path.join(await gitDir(repo), 'octa-rebase');
+    await fs.rm(dir, { recursive: true, force: true });
+    await fs.mkdir(dir, { recursive: true });
+    const todo = [];
+    let kept = 0;
+    for (const [i, s] of steps.entries()) {
+      sha(s.sha);
+      if (!['pick', 'reword', 'squash', 'fixup', 'drop'].includes(s.action)) throw new Error(`Unknown rebase action: ${s.action}`);
+      if ((s.action === 'squash' || s.action === 'fixup') && !kept) {
+        throw new Error('The oldest commit kept in the rebase cannot be squashed: there is no earlier commit to squash it into.');
+      }
+      if (s.action !== 'drop') kept++;
+      if (s.action === 'reword') {
+        if (typeof s.message !== 'string' || !s.message.trim()) throw new Error('Enter a message for every reworded commit');
+        const msg = path.join(dir, `message-${i}`);
+        await fs.writeFile(msg, s.message);
+        todo.push(`pick ${s.sha}`, `exec git commit --amend --only --no-verify --allow-empty -F ${shq(msg)}`);
+      } else {
+        todo.push(`${s.action} ${s.sha}`);
+      }
+    }
+    const file = path.join(dir, 'todo');
+    await fs.writeFile(file, `${todo.join('\n')}\n`);
+    const env = { GIT_SEQUENCE_EDITOR: `cp ${shq(file)}`, GIT_EDITOR: 'true' };
+    return git(repo, ['rebase', '-i', '--autostash', base], { env }).catch(autostashHint);
   },
 
   // Drop the commit being replayed (e.g. its change is already applied).

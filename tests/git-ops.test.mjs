@@ -336,6 +336,32 @@ try {
   fs.rmSync(hook);
   ok('commit can skip git hooks; co-author trailer kept');
 
+  // interactive rebase: reorder, reword, squash, drop
+  const ib = (await ops.log(a))[0].sha;
+  for (const n of ['one', 'two', 'three', 'four']) { write(a, `${n}.txt`, `${n}\n`); await commitAll(a, `add ${n}`); }
+  const steps = await ops.rebaseCommits(a, ib);
+  assert.deepEqual(steps.map((c) => c.subject), ['add one', 'add two', 'add three', 'add four']);
+  const [c1, c2, c3, c4] = steps;
+  await assert.rejects(ops.rebaseInteractive(a, ib, [{ sha: c1.sha, action: 'squash' }]), /cannot be squashed/);
+  await assert.rejects(ops.rebaseInteractive(a, ib, [{ sha: c1.sha, action: 'reword', message: ' ' }]), /Enter a message/);
+  write(a, 'm.txt', 'uncommitted\n');
+  await ops.rebaseInteractive(a, ib, [
+    { sha: c3.sha, action: 'reword', message: "add three (it's reworded)\n\nwith a body" },
+    { sha: c1.sha, action: 'pick' },
+    { sha: c4.sha, action: 'squash' },
+    { sha: c2.sha, action: 'drop' },
+  ]);
+  const after = await ops.log(a);
+  assert.deepEqual(after.slice(0, 2).map((c) => c.subject), ['add one', "add three (it's reworded)"]);
+  assert.equal(after[2].sha, ib);
+  assert.equal((await ops.commitInfo(a, after[1].sha)).message, "add three (it's reworded)\n\nwith a body");
+  assert.match((await ops.commitInfo(a, after[0].sha)).message, /add one[\s\S]*add four/);
+  assert.ok(!fs.existsSync(path.join(a, 'two.txt'))); assert.ok(fs.existsSync(path.join(a, 'four.txt')));
+  assert.equal(read(a, 'm.txt'), 'uncommitted\n');
+  assert.equal((await ops.status(a)).operation, null);
+  await ops.discard(a, ['m.txt']);
+  ok('interactive rebase: reorder, reword (with quotes and body), squash, drop; local changes auto-stashed');
+
   await assert.rejects(async () => ops.checkout(top, '--orphan'), /Invalid name/);
   await assert.rejects(async () => ops.readFile(top, '../../etc/passwd'), /outside/);
   await assert.rejects(() => ops.createBranch(top, 'bad..name', undefined, false), /not a valid branch name/);
