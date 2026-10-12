@@ -312,6 +312,20 @@ try {
   await ops.reset(a, (await ops.log(a))[0].sha, 'hard'); fs.rmSync(path.join(a, 'new.txt'));
   ok('stash selected files, edit a stash message, apply single files (tracked and untracked) from a stash');
 
+  // push a branch to a chosen remote, fetch one remote, edit a remote's URL
+  const up3 = path.join(tmp, 'up3.git');
+  await new Promise((res) => require('node:child_process').execFile('git', ['init', '--bare', up3], res));
+  await ops.addRemote(a, 'backup', path.join(tmp, 'nowhere.git'));
+  await ops.setRemoteUrl(a, 'backup', up3);
+  assert.equal((await ops.remotes(a)).find((r) => r.name === 'backup').url, up3);
+  await ops.pushTo(a, 'backup', 'rb');
+  assert.equal((await ops.refs(a)).local.find((l) => l.name === 'rb').upstream, 'backup/rb');
+  await ops.fetchRemote(a, 'backup');
+  assert.ok((await ops.refs(a)).remote.some((r) => r.name === 'backup/rb'));
+  await ops.pushTo(a, 'origin', main);
+  assert.equal((await ops.refs(a)).local.find((l) => l.name === main).upstream, `origin/${main}`);
+  ok('push a branch to a chosen remote (sets upstream only the first time), fetch one remote, edit remote URL');
+
   await assert.rejects(async () => ops.checkout(top, '--orphan'), /Invalid name/);
   await assert.rejects(async () => ops.readFile(top, '../../etc/passwd'), /outside/);
   await assert.rejects(() => ops.createBranch(top, 'bad..name', undefined, false), /not a valid branch name/);

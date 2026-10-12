@@ -546,6 +546,16 @@ const ops = {
     return git(repo, ['pull', how, '--autostash']).catch(autostashHint);
   },
 
+  fetchRemote(repo, remote) {
+    return git(repo, ['fetch', '--prune', name(remote)]);
+  },
+
+  // Push a local branch to a chosen remote; the first push sets its upstream.
+  async pushTo(repo, remote, branch) {
+    const upstream = (await git(repo, ['for-each-ref', '--format=%(upstream)', `refs/heads/${name(branch)}`])).trim();
+    return git(repo, ['push', ...(upstream ? [] : ['-u']), name(remote), `refs/heads/${branch}:refs/heads/${branch}`]);
+  },
+
   async push(repo, force) {
     const st = await ops.status(repo);
     if (!st.branch) throw new Error('You are in detached HEAD state. Check out a branch before pushing.');
@@ -726,6 +736,10 @@ const ops = {
 
   addRemote(repo, remote, url) {
     return git(repo, ['remote', 'add', name(remote), name(url)]);
+  },
+
+  setRemoteUrl(repo, remote, url) {
+    return git(repo, ['remote', 'set-url', name(remote), name(url)]);
   },
 
   removeRemote(repo, remote) {

@@ -693,6 +693,12 @@ export default function App() {
       });
       if (r?.name.trim() && r.url.trim()) run('Adding remote…', () => api.git('addRemote', r.name.trim(), r.url.trim()), `Added remote ${r.name.trim()}`);
     },
+    fetchRemote: (name) => run(`Fetching ${name}…`, () => api.git('fetchRemote', name), `Fetched ${name}`),
+    pushTo: (remote, branch) => run(`Pushing ${branch} to ${remote}…`, () => api.git('pushTo', remote, branch), `Pushed ${branch} to ${remote}`),
+    editRemote: async (r) => {
+      const v = await dialogs.prompt({ title: `Edit ${r.name}`, submitLabel: 'Save', fields: [{ name: 'url', label: 'URL', value: r.url }] });
+      if (v?.url.trim() && v.url.trim() !== r.url) run('Updating remote…', () => api.git('setRemoteUrl', r.name, v.url.trim()), `${r.name} now points to ${v.url.trim()}`);
+    },
     removeRemote: async (name) => {
       if (await dialogs.confirm({ title: 'Remove remote', message: `Remove remote ${name}? Its remote-tracking branches will be removed locally.`, confirmLabel: 'Remove', danger: true })) {
         run('Removing remote…', () => api.git('removeRemote', name), `Removed ${name}`);
@@ -899,6 +905,10 @@ export default function App() {
       '-',
       { label: `Checkout ${name}`, onClick: () => (remote ? act.checkoutRemote(remote) : act.checkout(name)) },
     ]),
+    ...(!remote && refs?.remotes.length ? [{
+      label: `Push ${name} to`,
+      submenu: refs.remotes.map((r) => ({ label: r.name, onClick: () => act.pushTo(r.name, name) })),
+    }] : []),
     '-',
     ...commitItems(commitOf(sha), { withCheckout: false }),
     '-',
@@ -923,7 +933,8 @@ export default function App() {
     local: (e, b) => openMenu(e, branchItems(b.name, b.sha, { current: b.current })),
     remoteBranch: (e, b) => openMenu(e, branchItems(b.name, b.sha, { remote: b })),
     remote: (e, r) => openMenu(e, [
-      { label: 'Fetch', onClick: act.fetch },
+      { label: `Fetch ${r.name}`, onClick: () => act.fetchRemote(r.name) },
+      { label: `Edit ${r.name}`, onClick: () => act.editRemote(r) },
       { label: 'Copy remote url', onClick: () => act.copy(r.url) },
       '-',
       { label: `Remove ${r.name}`, onClick: () => act.removeRemote(r.name), danger: true },
