@@ -73,6 +73,7 @@ export default function App() {
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(() => load('sidebarCollapsed', false));
   const [gravatar, setGravatar] = useState(() => load('gravatar', false));
+  const [autoFetch, setAutoFetch] = useState(() => load('autoFetch', 0));
   const [inline, setInline] = useState(null);
   const [editRequest, setEditRequest] = useState(0);
   const [zoom, setZoomState] = useState(() => load('zoom', 1));
@@ -94,6 +95,7 @@ export default function App() {
   useEffect(() => save('pushAfterCommit', pushAfterCommit), [pushAfterCommit]);
   useEffect(() => save('sidebarCollapsed', sidebarCollapsed), [sidebarCollapsed]);
   useEffect(() => save('gravatar', gravatar), [gravatar]);
+  useEffect(() => save('autoFetch', autoFetch), [autoFetch]);
   useEffect(() => { if (!diff) setSidebarOpen(false); }, [diff]);
   useEffect(() => { window.octa.setZoom(zoom); save('zoom', zoom); }, [zoom]);
   useEffect(() => { api.version().then(setVersion).catch(() => {}); }, []);
@@ -175,6 +177,16 @@ export default function App() {
       clearInterval(timer);
     };
   }, [repoPath, refresh, refreshStatus]);
+
+  // Auto-fetch every `autoFetch` minutes. It never prompts for credentials
+  // and stays silent on failure; the Fetch button reports errors.
+  useEffect(() => {
+    if (!repoPath || !autoFetch) return undefined;
+    const timer = setInterval(() => {
+      if (repoRef.current === repoPath) api.git('fetch', true).then(refresh).catch(() => {});
+    }, autoFetch * 60000);
+    return () => clearInterval(timer);
+  }, [repoPath, autoFetch, refresh]);
 
   // Credentials for private repos: git/ssh ask, we show a dialog.
   useEffect(() => window.octa.onAskpass(async (id, prompt) => {
@@ -893,6 +905,13 @@ export default function App() {
         label: `${columns[key] ? '✓ ' : '\u2003'}Graph column: ${label}`,
         onClick: () => setColumns((c) => ({ ...c, [key]: !c[key] })),
       })),
+      {
+        label: 'Auto-fetch',
+        submenu: [0, 1, 5, 15, 30].map((m) => ({
+          label: `${autoFetch === m ? '✓ ' : '\u2003'}${m ? `Every ${m} minute${m > 1 ? 's' : ''}` : 'Off'}`,
+          onClick: () => setAutoFetch(m),
+        })),
+      },
       '-',
       { label: `${sidebarCollapsed ? '\u2003' : '✓ '}Show left panel`, onClick: () => setSidebarCollapsed((v) => !v) },
       { label: 'Reset zoom', onClick: () => setZoom(1) },

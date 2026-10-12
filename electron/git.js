@@ -12,7 +12,7 @@ const setEnv = (env) => { extraEnv = env; };
 // as "remote: ..."); drop it so git's real message shows.
 const stripLoaderNoise = (text) => text.split('\n').filter((l) => !/^(remote: )?ERROR: ld\.so: object .* LD_PRELOAD/.test(l)).join('\n');
 
-function git(cwd, args, { input, okCodes = [0] } = {}) {
+function git(cwd, args, { input, okCodes = [0], env } = {}) {
   return new Promise((resolve, reject) => {
     const child = spawn('git', args, {
       cwd,
@@ -23,6 +23,7 @@ function git(cwd, args, { input, okCodes = [0] } = {}) {
         GIT_OPTIONAL_LOCKS: '0',
         LC_ALL: 'C.UTF-8',
         LANG: 'C.UTF-8',
+        ...env,
       },
     });
     const out = [];
@@ -532,8 +533,10 @@ const ops = {
     return git(repo, ['format-patch', '-1', '--stdout', sha(commit)]);
   },
 
-  fetch(repo) {
-    return git(repo, ['fetch', '--all', '--prune']);
+  // `quiet` (auto-fetch) never asks for credentials; it just fails.
+  fetch(repo, quiet) {
+    const env = quiet ? { GIT_ASKPASS: 'false', SSH_ASKPASS: 'false', SSH_ASKPASS_REQUIRE: 'force' } : undefined;
+    return git(repo, ['fetch', '--all', '--prune'], { env });
   },
 
   // mode: 'ff' (fast-forward if possible, else merge), 'ff-only', 'rebase'
