@@ -73,6 +73,45 @@ function inside(repo, file) {
   return full;
 }
 
+// --- local changes in the way ---------------------------------------------
+
+const BLOCKED_BY_CHANGES = /would be overwritten by|Your index contains uncommitted changes|You have unstaged changes|Please commit your changes or stash them/i;
+
+// `--autostash` (pull, merge, rebase) restores the changes itself when the
+// operation is committed, continued or aborted; git's hint says otherwise.
+function autostashHint(e) {
+  e.message = e.message.replace(/^Created autostash: \w+\n/m, '').replace(/When finished, apply stashed changes with `git stash pop`\n?/,
+    'Your uncommitted changes were stashed; they come back once you commit or abort.\n');
+  throw e;
+}
+
+// For operations without `--autostash` (cherry-pick, revert): when local
+// changes block `fn`, stash them, run it again and restore them.
+async function withAutoStash(repo, message, fn) {
+  try {
+    return await fn();
+  } catch (e) {
+    if (!BLOCKED_BY_CHANGES.test(e.message)) throw e;
+  }
+  await git(repo, ['stash', 'push', '--include-untracked', '-m', message]);
+  try {
+    await fn();
+  } catch (e) {
+    if ((await ops.status(repo)).operation) {
+      e.message += `\n\nYour uncommitted changes were stashed as "${message}". Pop that stash once you've finished.`;
+    } else {
+      await git(repo, ['stash', 'pop']).catch(() => {});
+    }
+    throw e;
+  }
+  try {
+    await git(repo, ['stash', 'pop']);
+  } catch (e) {
+    throw new Error(`Done, but reapplying your uncommitted changes caused conflicts. Resolve them; the changes are also kept in the stash.\n\n${e.message}`);
+  }
+  return '';
+}
+
 async function hasHead(repo) {
   return Boolean((await git(repo, ['rev-parse', '-q', '--verify', 'HEAD'], { okCodes: [0, 1] })).trim());
 }
@@ -438,7 +477,7 @@ const ops = {
   },
 
   merge(repo, ref) {
-    return git(repo, ['merge', '--no-edit', name(ref)]);
+    return git(repo, ['merge', '--no-edit', '--autostash', name(ref)]).catch(autostashHint);
   },
 
   abort(repo, kind) {
@@ -447,7 +486,7 @@ const ops = {
   },
 
   rebase(repo, onto) {
-    return git(repo, ['rebase', name(onto)]);
+    return git(repo, ['rebase', '--autostash', name(onto)]).catch(autostashHint);
   },
 
   // `true` as the editor accepts each commit message unchanged.
@@ -456,7 +495,7 @@ const ops = {
   },
 
   fastForward(repo, ref) {
-    return git(repo, ['merge', '--ff-only', name(ref)]);
+    return git(repo, ['merge', '--ff-only', '--autostash', name(ref)]);
   },
 
   setUpstream(repo, branch, upstream) {
@@ -473,9 +512,8 @@ const ops = {
 
   // mode: 'ff' (fast-forward if possible, else merge), 'ff-only', 'rebase'
   async pull(repo, mode = 'ff') {
-    if (mode === 'ff-only') return git(repo, ['pull', '--ff-only']);
-    if (mode === 'rebase') return git(repo, ['pull', '--rebase']);
-    return git(repo, ['pull', '--no-rebase']);
+    const how = { 'ff-only': '--ff-only', rebase: '--rebase' }[mode] ?? '--no-rebase';
+    return git(repo, ['pull', how, '--autostash']).catch(autostashHint);
   },
 
   async push(repo, force) {
@@ -529,11 +567,13 @@ const ops = {
   },
 
   cherryPick(repo, commit, isMerge) {
-    return git(repo, ['cherry-pick', ...(isMerge ? ['-m', '1'] : []), sha(commit)]);
+    return withAutoStash(repo, `Auto stash before cherry pick of ${sha(commit).slice(0, 7)}`,
+      () => git(repo, ['cherry-pick', ...(isMerge ? ['-m', '1'] : []), commit]));
   },
 
   revert(repo, commit, isMerge) {
-    return git(repo, ['revert', '--no-edit', ...(isMerge ? ['-m', '1'] : []), sha(commit)]);
+    return withAutoStash(repo, `Auto stash before revert of ${sha(commit).slice(0, 7)}`,
+      () => git(repo, ['revert', '--no-edit', ...(isMerge ? ['-m', '1'] : []), commit]));
   },
 
   createTag(repo, tag, commit, message) {

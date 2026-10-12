@@ -153,6 +153,26 @@ try {
   await ops.checkout(top, branchName);
   ok('revert, hard reset, detached checkout, push refuses detached');
 
+  // --- pull and conflict handling ---------------------
+  const commitAll = async (r, m) => { await ops.stageAll(r); await ops.commit(r, m, false); };
+  const read = (r, f) => fs.readFileSync(path.join(r, f), 'utf8');
+  const up2 = path.join(tmp, 'up2.git');
+  await new Promise((res) => require('node:child_process').execFile('git', ['init', '--bare', up2], res));
+  const a = path.join(tmp, 'a'); const b = path.join(tmp, 'b');
+  await init(a);
+  write(a, 'f.txt', '1\n2\n3\n'); write(a, 'g.txt', 'keep\n');
+  await commitAll(a, 'init');
+  await ops.addRemote(a, 'origin', up2); await ops.push(a);
+  await clone(up2, b);
+
+  write(b, 'f.txt', '1\nUP\n3\n'); await commitAll(b, 'up'); await ops.push(b);
+  write(a, 'f.txt', '1\n2\n3\nLOCAL\n');
+  await ops.pull(a);
+  assert.equal(read(a, 'f.txt'), '1\nUP\n3\nLOCAL\n');
+  assert.ok((await ops.status(a)).unstaged.some((f) => f.path === 'f.txt'));
+  await ops.discard(a, ['f.txt']);
+  ok('pull with uncommitted changes auto-stashes and restores them');
+
   await assert.rejects(async () => ops.checkout(top, '--orphan'), /Invalid name/);
   await assert.rejects(async () => ops.readFile(top, '../../etc/passwd'), /outside/);
   await assert.rejects(() => ops.createBranch(top, 'bad..name', undefined, false), /not a valid branch name/);
