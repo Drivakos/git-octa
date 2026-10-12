@@ -375,7 +375,18 @@ export default function App() {
     },
 
     fetch: () => run('Fetching…', () => api.git('fetch'), 'Fetched all remotes'),
-    pull: (mode = pullMode) => run(`${PULL_MODES[mode]}…`, () => api.git('pull', mode), 'Pull complete'),
+    pull: async (mode = pullMode) => {
+      // Offer to add a remote or pick an upstream first.
+      if (status?.branch && !status.upstream) {
+        if (!refs?.remotes.length) {
+          const add = await dialogs.confirm({ title: 'No remotes', message: 'There are no remotes to pull from. Would you like to add one?', confirmLabel: 'Add Remote' });
+          if (add) await act.addRemote();
+          return false;
+        }
+        if (!(await act.setUpstream(status.branch))) return false;
+      }
+      return run(`${PULL_MODES[mode]}…`, () => api.git('pull', mode), 'Pull complete');
+    },
     push: async () => {
       setBusy('Pushing…');
       try {
@@ -499,11 +510,12 @@ export default function App() {
       const guess = options.find((o) => o.endsWith(`/${branch}`)) ?? `${defaultRemote() ?? 'origin'}/${branch}`;
       const r = await dialogs.prompt({
         title: `Set upstream for ${branch}`,
-        message: options.length ? `Remote branches: ${options.join(', ')}` : 'This repository has no remote branches yet. Push the branch to create one.',
+        message: `What remote/branch should "${branch}" push to and pull from?\n\n${options.length ? `Remote branches: ${options.join(', ')}` : 'This repository has no remote branches yet. Push the branch to create one.'}`,
         submitLabel: 'Set Upstream',
         fields: [{ name: 'upstream', label: 'Upstream branch', value: guess }],
       });
-      if (r?.upstream.trim()) run('Setting upstream…', () => api.git('setUpstream', branch, r.upstream.trim()), `${branch} now tracks ${r.upstream.trim()}`);
+      if (!r?.upstream.trim()) return false;
+      return run('Setting upstream…', () => api.git('setUpstream', branch, r.upstream.trim()), `${branch} now tracks ${r.upstream.trim()}`);
     },
     createPatch: async (c) => {
       try {
