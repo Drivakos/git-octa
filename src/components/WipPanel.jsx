@@ -100,6 +100,9 @@ export default function WipPanel({ status, act, activeDiff, onOpenDiff, onEditCo
       {op && (
         <div className="op-line">
           {OP_PHRASE[op][0]} <span className="branch-pill from">{status.operationFrom}</span> {OP_PHRASE[op][1]} <span className="branch-pill">{status.operationInto}</span>
+          {op === 'rebase' && status.rebaseStep && status.rebaseTotal && (
+            <div className="op-step">Rebasing commit {status.rebaseStep} out of {status.rebaseTotal}</div>
+          )}
         </div>
       )}
       <div className="wip-tools">
@@ -170,6 +173,9 @@ export default function WipPanel({ status, act, activeDiff, onOpenDiff, onEditCo
           <button className="commit-btn" disabled={!canCommit} onClick={commit} title="Ctrl+Enter">
             <Icon name="commit" size={15} /> {commitLabel}
           </button>
+        )}
+        {op === 'rebase' && (
+          <button className="btn-outline abort-btn" title="Leave this commit out of the rebased branch" onClick={act.rebaseSkip}>Skip Commit</button>
         )}
         {op && <button className="btn-outline red abort-btn" onClick={() => act.abort(op)}>Abort {OP_LABEL[op]}</button>}
       </div>

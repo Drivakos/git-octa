@@ -483,6 +483,15 @@ export default function App() {
       }
     },
     rebaseContinue: () => run('Continuing rebase…', () => api.git('rebaseContinue'), 'Rebase complete'),
+    rebaseSkip: async () => {
+      const ok = await dialogs.confirm({
+        title: 'Skip commit',
+        message: 'Leave the commit being replayed out of the rebased branch? Any changes you made while resolving it are discarded.',
+        confirmLabel: 'Skip Commit',
+        danger: true,
+      });
+      if (ok) run('Skipping commit…', () => api.git('rebaseSkip'), 'Skipped commit');
+    },
     fastForward: (ref) => undoable(`fast-forward to ${ref}`, `Fast-forwarding to ${ref}…`, () => api.git('fastForward', ref), `Fast-forwarded ${status?.branch} to ${ref}`,
       (before, after) => ({ undo: () => api.git('reset', before.sha, 'hard'), redo: () => api.git('reset', after.sha, 'hard') })),
     setUpstream: async (branch) => {

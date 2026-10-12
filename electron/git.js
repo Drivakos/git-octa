@@ -197,7 +197,10 @@ async function operationState(repo, st) {
     const onto = await read(path.join(d, 'onto'));
     if (!onto) continue;
     const head = (await read(path.join(d, 'head-name'))).replace(/^refs\/heads\//, '');
-    return { operation: 'rebase', operationFrom: head || into, operationInto: await nameOf(onto) };
+    // "Rebasing commit X out of Y"
+    const step = Number(await read(path.join(d, dir === 'rebase-merge' ? 'msgnum' : 'next'))) || null;
+    const total = Number(await read(path.join(d, dir === 'rebase-merge' ? 'end' : 'last'))) || null;
+    return { operation: 'rebase', operationFrom: head || into, operationInto: await nameOf(onto), rebaseStep: step, rebaseTotal: total };
   }
   for (const [ref, kind] of [['MERGE_HEAD', 'merge'], ['CHERRY_PICK_HEAD', 'cherry-pick'], ['REVERT_HEAD', 'revert']]) {
     if (!(await git(repo, ['rev-parse', '-q', '--verify', ref], { okCodes: [0, 1] })).trim()) continue;
@@ -510,6 +513,11 @@ const ops = {
   // `true` as the editor accepts each commit message unchanged.
   rebaseContinue(repo) {
     return git(repo, ['-c', 'core.editor=true', 'rebase', '--continue']);
+  },
+
+  // Drop the commit being replayed (e.g. its change is already applied).
+  rebaseSkip(repo) {
+    return git(repo, ['-c', 'core.editor=true', 'rebase', '--skip']);
   },
 
   fastForward(repo, ref) {

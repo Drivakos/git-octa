@@ -195,6 +195,23 @@ try {
   assert.equal(read(a, 'g.txt'), 'changed\n'); assert.equal(read(a, 'f.txt'), '1\nMINE\n3\n');
   ok('modify/delete conflict: take deleted side, mark conflicted again, keep modified; merge commit');
 
+  const main = (await ops.status(a)).branch;
+  await ops.createBranch(a, 'rb', undefined, true);
+  write(a, 'h.txt', 'one\n'); await commitAll(a, 'rb1');
+  write(a, 'k.txt', 'k\n'); await commitAll(a, 'rb2');
+  await ops.checkout(a, main);
+  write(a, 'h.txt', 'h1\nh2\nh3\nh4\nh5\n'); await commitAll(a, 'main h');
+  await ops.checkout(a, 'rb');
+  await assert.rejects(ops.rebase(a, main));
+  st = await ops.status(a);
+  assert.equal(st.operation, 'rebase'); assert.equal(st.rebaseStep, 1); assert.equal(st.rebaseTotal, 2);
+  await ops.rebaseSkip(a);
+  st = await ops.status(a);
+  assert.equal(st.operation, null);
+  assert.equal((await ops.log(a))[0].subject, 'rb2');
+  assert.equal(read(a, 'h.txt'), 'h1\nh2\nh3\nh4\nh5\n');
+  ok('rebase reports step X of Y; skip drops the conflicting commit');
+
   await assert.rejects(async () => ops.checkout(top, '--orphan'), /Invalid name/);
   await assert.rejects(async () => ops.readFile(top, '../../etc/passwd'), /outside/);
   await assert.rejects(() => ops.createBranch(top, 'bad..name', undefined, false), /not a valid branch name/);
