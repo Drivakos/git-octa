@@ -1,0 +1,164 @@
+import { createRequire } from 'node:module';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import assert from 'node:assert/strict';
+const require = createRequire(import.meta.url);
+const APP = process.argv[2] ?? path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
+const { ops, init, clone, toplevel } = require(APP + '/electron/git.js');
+const { layoutGraph } = await import(APP + '/src/graph.js');
+const { parseDiff, hunkPatch } = await import(APP + '/src/diff.js');
+
+process.env.GIT_AUTHOR_NAME = process.env.GIT_COMMITTER_NAME = 'Test User';
+process.env.GIT_AUTHOR_EMAIL = process.env.GIT_COMMITTER_EMAIL = 'test@example.com';
+process.env.GIT_CONFIG_GLOBAL = '/dev/null';
+
+const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'octa-test-'));
+const write = (r, f, c) => fs.writeFileSync(path.join(r, f), c);
+let step = 0;
+const ok = (m) => console.log(`ok ${++step} - ${m}`);
+
+try {
+  const bare = path.join(tmp, 'remote.git');
+  fs.mkdirSync(bare); await new Promise((res) => require('node:child_process').execFile('git', ['init', '--bare', '-b', 'master', bare], res));
+
+  const repo = path.join(tmp, 'work');
+  await init(repo);
+  const top = await toplevel(repo);
+  await ops.status(top).then((s) => assert.equal(s.oid, null));
+  assert.deepEqual(await ops.log(top), []);
+  ok('init empty repo, status and log work with no commits');
+
+  write(top, 'a.txt', Array.from({ length: 20 }, (_, i) => `line ${i + 1}`).join('\n') + '\n');
+  write(top, '.gitignore', 'node_modules/\n');
+  let st = await ops.status(top);
+  assert.equal(st.untracked.length, 2);
+  await ops.stage(top, ['a.txt']); await ops.unstage(top, ['a.txt']);
+  assert.equal((await ops.status(top)).staged.length, 0);
+  ok('stage/unstage before first commit');
+
+  await ops.stageAll(top);
+  await ops.commit(top, 'Initial commit\n\nBody text', false);
+  const branchName = (await ops.status(top)).branch;
+  assert.equal((await ops.commitInfo(top, (await ops.log(top))[0].sha)).message, 'Initial commit\n\nBody text');
+  assert.equal((await ops.commitFiles(top, (await ops.log(top))[0].sha)).length, 2);
+  ok(`first commit on ${branchName}, commitInfo + root commitFiles`);
+
+  // two separate hunks; stage only the second
+  const lines = fs.readFileSync(path.join(top, 'a.txt'), 'utf8').split('\n');
+  lines[1] = 'line 2 CHANGED'; lines[17] = 'line 18 CHANGED';
+  write(top, 'a.txt', lines.join('\n'));
+  const files = parseDiff(await ops.fileDiff(top, 'a.txt', 'unstaged'));
+  assert.equal(files[0].hunks.length, 2);
+  await ops.applyPatch(top, hunkPatch(files[0], files[0].hunks[1]), { cached: true });
+  const stagedDiff = await ops.fileDiff(top, 'a.txt', 'staged');
+  assert.match(stagedDiff, /line 18 CHANGED/); assert.doesNotMatch(stagedDiff, /line 2 CHANGED/);
+  const staged = parseDiff(stagedDiff);
+  await ops.applyPatch(top, hunkPatch(staged[0], staged[0].hunks[0]), { cached: true, reverse: true });
+  assert.equal((await ops.fileDiff(top, 'a.txt', 'staged')).trim(), '');
+  const un = parseDiff(await ops.fileDiff(top, 'a.txt', 'unstaged'));
+  await ops.applyPatch(top, hunkPatch(un[0], un[0].hunks[0]), { cached: false, reverse: true });
+  assert.doesNotMatch(fs.readFileSync(path.join(top, 'a.txt'), 'utf8'), /line 2 CHANGED/);
+  ok('stage hunk, unstage hunk, discard hunk');
+
+  await ops.stage(top, ['a.txt']); await ops.commit(top, 'Change line 18', false);
+  await ops.commit(top, 'Change line 18 (amended)', true);
+  assert.equal(await ops.lastMessage(top), 'Change line 18 (amended)');
+  ok('commit + amend');
+
+  write(top, 'new.txt', 'x\n');
+  assert.match(await ops.fileDiff(top, 'new.txt', 'untracked'), /\+x/);
+  await ops.discard(top, ['new.txt'], true);
+  assert.ok(!fs.existsSync(path.join(top, 'new.txt')));
+  ok('untracked diff and discard');
+
+  await ops.createBranch(top, 'feature', undefined, true);
+  write(top, 'a.txt', fs.readFileSync(path.join(top, 'a.txt'), 'utf8').replace('line 5', 'line 5 FEATURE'));
+  await ops.stageAll(top); await ops.commit(top, 'Feature change', false);
+  await ops.checkout(top, branchName);
+  write(top, 'a.txt', fs.readFileSync(path.join(top, 'a.txt'), 'utf8').replace('line 5', 'line 5 MAIN'));
+  await ops.stageAll(top); await ops.commit(top, 'Main change', false);
+  await assert.rejects(ops.merge(top, 'feature'));
+  st = await ops.status(top);
+  assert.equal(st.operation, 'merge'); assert.equal(st.conflicted.length, 1);
+  assert.match(await ops.mergeMessage(top), /Merge branch 'feature'/);
+  await ops.abort(top, 'merge');
+  assert.equal((await ops.status(top)).operation, null);
+  await assert.rejects(ops.merge(top, 'feature'));
+  await ops.resolveTheirs(top, 'a.txt');
+  st = await ops.status(top);
+  assert.equal(st.conflicted.length, 0);
+  await ops.commit(top, await ops.mergeMessage(top), false);
+  assert.match(fs.readFileSync(path.join(top, 'a.txt'), 'utf8'), /line 5 FEATURE/);
+  const log = await ops.log(top);
+  assert.equal(log[0].parents.length, 2);
+  assert.ok((await ops.commitFiles(top, log[0].sha)).length >= 1);
+  assert.match(await ops.commitFileDiff(top, log[0].sha, 'a.txt'), /FEATURE/);
+  ok('merge conflict detected, abort, resolve theirs, merge commit + merge commit diff');
+
+  const g = layoutGraph(log);
+  assert.equal(g.rows.length, log.length); assert.ok(g.maxCols >= 2);
+  ok(`graph layout: ${g.rows.length} rows, ${g.maxCols} lanes`);
+
+  write(top, 'b.txt', 'stash me\n');
+  await ops.stashPush(top, 'wip stuff');
+  let stashes = await ops.stashes(top);
+  assert.equal(stashes.length, 1); assert.equal(stashes[0].message, 'On ' + branchName + ': wip stuff');
+  assert.ok(!fs.existsSync(path.join(top, 'b.txt')));
+  await ops.stashPop(top, 'stash@{0}');
+  assert.ok(fs.existsSync(path.join(top, 'b.txt')));
+  await ops.discard(top, ['b.txt'], true);
+  ok('stash push (with untracked) + pop');
+
+  await ops.createTag(top, 'v1.0', log[0].sha, 'Release');
+  await ops.createTag(top, 'light', log[1].sha);
+  let refs = await ops.refs(top);
+  assert.equal(refs.tags.find((t) => t.name === 'v1.0').sha, log[0].sha);
+  ok('annotated + lightweight tags resolve to commits');
+
+  await ops.addRemote(top, 'origin', bare);
+  await ops.push(top);
+  st = await ops.status(top);
+  assert.equal(st.upstream, `origin/${branchName}`);
+  await ops.pushTag(top, 'origin', 'v1.0');
+  refs = await ops.refs(top);
+  assert.ok(refs.remote.some((r) => r.name === `origin/${branchName}` && r.branch === branchName));
+  ok('push sets upstream, push tag, remote refs parsed');
+
+  const other = path.join(tmp, 'other');
+  await clone(bare, other);
+  write(other, 'c.txt', 'from clone\n');
+  await ops.stageAll(other); await ops.commit(other, 'From clone', false); await ops.push(other);
+  await ops.fetch(top);
+  assert.equal((await ops.status(top)).behind, 1);
+  await ops.pull(top);
+  assert.ok(fs.existsSync(path.join(top, 'c.txt')));
+  ok('clone, push from clone, fetch shows behind, pull');
+
+  await ops.renameBranch(top, 'feature', 'feature-2');
+  await ops.deleteBranch(top, 'feature-2', false);
+  await ops.createBranch(top, 'tmp', log[2].sha, false);
+  await ops.checkoutRemote(top, `origin/${branchName}`, branchName);
+  await ops.deleteBranch(top, 'tmp', true);
+  ok('rename, delete, create at commit, checkoutRemote of existing local');
+
+  const head = (await ops.log(top))[0];
+  await ops.revert(top, head.sha, false);
+  assert.ok(!fs.existsSync(path.join(top, 'c.txt')));
+  await ops.reset(top, head.sha, 'hard');
+  assert.ok(fs.existsSync(path.join(top, 'c.txt')));
+  await ops.checkoutDetached(top, head.sha);
+  assert.equal((await ops.status(top)).branch, null);
+  await assert.rejects(ops.push(top), /detached/);
+  await ops.checkout(top, branchName);
+  ok('revert, hard reset, detached checkout, push refuses detached');
+
+  await assert.rejects(async () => ops.checkout(top, '--orphan'), /Invalid name/);
+  await assert.rejects(async () => ops.readFile(top, '../../etc/passwd'), /outside/);
+  await assert.rejects(() => ops.createBranch(top, 'bad..name', undefined, false), /not a valid branch name/);
+  ok('rejects option-injection names, path escapes, invalid branch names');
+
+  console.log(`\nall ${step} checks passed`);
+} finally {
+  fs.rmSync(tmp, { recursive: true, force: true });
+}

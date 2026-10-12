@@ -1,0 +1,19 @@
+#!/bin/bash
+# Usage: run-ui.sh [test.mjs] (default ui.e2e.mjs). Rebuilds the fixture, runs the app with isolated data and git config.
+T=$(cd "$(dirname "$0")" && pwd); APP=$(dirname "$T"); S=$T/.out; F=$S/fixture
+mkdir -p $S
+export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 GIT_AUTHOR_NAME="Ada Lovelace" GIT_AUTHOR_EMAIL=ada@example.com GIT_COMMITTER_NAME="Ada Lovelace" GIT_COMMITTER_EMAIL=ada@example.com
+rm -rf $F $S/shots $S/userdata; mkdir -p $F $S/userdata
+( cd $F; git init -q -b main demo && cd demo
+  for i in 1 2 3; do printf "line %s\n" $(seq 1 30) > app.txt; echo "v$i" >> app.txt; echo "# Demo $i" > README.md; git add -A; git commit -qm "Commit number $i"; done
+  git switch -qc feature/login; echo "login" > login.txt; git add -A; git commit -qm "Add login page"; echo more >> login.txt; git commit -qam "Polish login"
+  git switch -q main; echo hotfix >> README.md; git commit -qam "Hotfix readme"; git merge -q --no-edit feature/login; git tag v1.0
+  git switch -qc experiment; echo exp > exp.txt; git add -A; git commit -qm "Experiment"; git switch -q main
+  sed -i 's/line 3$/line 3 EDITED/; s/line 27$/line 27 EDITED/' app.txt; echo untracked > notes.txt
+  cd $F && git clone -q --bare demo private.git ) 2>/dev/null
+echo "[\"$F/demo\"]" > $S/userdata/recent.json
+node $T/auth-git-server.mjs $F 9471 > $S/gitserver.log 2>&1 & GS=$!
+GITOCTA_USER_DATA=$S/userdata GITOCTA_DEBUG=1 $APP/node_modules/electron/dist/electron $APP --remote-debugging-port=9339 > $S/electron.log 2>&1 & EL=$!
+node --no-warnings $T/${1:-ui.e2e.mjs} 9339 $F $S/shots 9471; RC=$?
+kill $EL $GS 2>/dev/null; wait 2>/dev/null
+exit $RC

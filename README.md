@@ -73,3 +73,15 @@ git config --global credential.helper libsecret   # or: store, cache
 - `electron/git.js` – every git operation the UI can run (argument-validated, no shell)
 - `electron/askpass-server.js`, `electron/askpass.js` – credential prompts
 - `src/` – React UI (`App.jsx` holds state and actions; `graph.js` lays out lanes)
+
+## Tests
+
+```bash
+npm test          # both suites
+npm run test:git  # git layer, graph layout and diff parsing (temp repos)
+npm run test:ui   # builds, launches the app and drives it over DevTools
+```
+
+The UI suite builds a demo repo and a password-protected local git server under
+`tests/.out/`. It runs the app with its own data folder and with your global git
+config turned off, so your settings and saved credentials are never touched.

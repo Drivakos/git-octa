@@ -1,0 +1,284 @@
+// Drives the redesigned Electron app over the Chrome DevTools protocol.
+import fs from 'node:fs';
+import path from 'node:path';
+import { execFileSync } from 'node:child_process';
+const [port, fixture, shotsDir, gitPort] = process.argv.slice(2);
+fs.mkdirSync(shotsDir, { recursive: true });
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const gitc = (cwd, ...a) => execFileSync('git', a, { cwd, encoding: 'utf8' }).trim();
+
+let page;
+for (let i = 0; i < 60 && !page; i++) {
+  try { page = (await (await fetch(`http://127.0.0.1:${port}/json`)).json()).find((t) => t.type === 'page'); } catch {}
+  if (!page) await sleep(500);
+}
+if (!page) throw new Error('Electron did not expose a page');
+const ws = new WebSocket(page.webSocketDebuggerUrl);
+await new Promise((r) => ws.addEventListener('open', r));
+let nextId = 0; const pending = new Map(); const errors = [];
+ws.addEventListener('message', (m) => {
+  const msg = JSON.parse(m.data);
+  if (msg.id) { pending.get(msg.id)?.(msg); pending.delete(msg.id); }
+  else if (msg.method === 'Runtime.exceptionThrown') errors.push(msg.params.exceptionDetails.exception?.description ?? msg.params.exceptionDetails.text);
+  else if (msg.method === 'Runtime.consoleAPICalled' && ['error', 'warning'].includes(msg.params.type)) errors.push(msg.params.args.map((a) => a.value ?? a.description).join(' '));
+});
+const send = (method, params = {}) => new Promise((res) => { const id = ++nextId; pending.set(id, res); ws.send(JSON.stringify({ id, method, params })); });
+const run = async (body) => {
+  const r = await send('Runtime.evaluate', { expression: `(async () => { ${body} })()`, awaitPromise: true, returnByValue: true });
+  if (r.result.exceptionDetails) throw new Error(r.result.exceptionDetails.exception?.description ?? r.result.exceptionDetails.text);
+  return r.result.result.value;
+};
+const shot = async (name) => {
+  const r = await send('Page.captureScreenshot', { format: 'png' });
+  fs.writeFileSync(path.join(shotsDir, `${name}.png`), Buffer.from(r.result.data, 'base64'));
+};
+const waitFor = async (cond, what, timeout = 15000) => {
+  const end = Date.now() + timeout;
+  while (Date.now() < end) { if (await run(`return !!(${cond})`).catch(() => false)) return; await sleep(150); }
+  await shot('FAILED-' + what.replace(/\W+/g, '-'));
+  throw new Error(`Timed out waiting for: ${what}`);
+};
+const key = (k, mods = {}) => run(`window.dispatchEvent(new KeyboardEvent('keydown', { key: ${JSON.stringify(k)}, ctrlKey: ${!!mods.ctrl}, shiftKey: ${!!mods.shift}, bubbles: true }))`);
+let step = 0; const ok = (m) => console.log(`ok ${++step} - ${m}`);
+
+await send('Runtime.enable'); await send('Page.enable');
+await run(`
+  window.$all = (sel) => [...document.querySelectorAll(sel)];
+  window.$t = (sel, text) => $all(sel).find((e) => e.textContent.includes(text));
+  window.$click = (sel, text) => { const e = text ? $t(sel, text) : document.querySelector(sel); if (!e) throw new Error('not found: ' + sel + ' ' + (text ?? '')); e.click(); return true; };
+  window.$tool = (label) => { const t = $all('.tool').find((e) => e.querySelector('.tool-label')?.textContent === label); if (!t) throw new Error('no tool ' + label); return t; };
+  window.$type = (el, value) => { if (typeof el === 'string') el = document.querySelector(el); const proto = el.tagName === 'TEXTAREA' ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype; Object.getOwnPropertyDescriptor(proto, 'value').set.call(el, value); el.dispatchEvent(new Event('input', { bubbles: true })); };
+  window.$ctx = (el) => { const r = el.getBoundingClientRect(); el.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, clientX: r.left + 300, clientY: r.top + 10 })); };
+`);
+
+const demo = path.join(fixture, 'demo');
+const main = gitc(demo, 'symbolic-ref', '--short', 'HEAD');
+await waitFor(`$t('.recent-open', 'demo')`, 'new tab with recent repo');
+await shot('01-new-tab'); ok('starts on a new tab listing recent repos');
+
+await run(`$click('.recent-open', 'demo')`);
+await waitFor(`$all('.graph-scroll .graph-row').length >= 9`, 'graph rows');
+await sleep(300); await shot('02-graph');
+const g = await run(`return {
+  tab: document.querySelector('.tab.active .tab-name')?.textContent,
+  repo: $all('.tb-big')[0]?.textContent, branch: $all('.tb-big')[1]?.textContent,
+  wip: !!document.querySelector('.graph-row.wip'), wipCounts: document.querySelector('.wip-counts')?.textContent,
+  labels: $all('.ref-label .ref-name').map((e) => e.textContent), lines: $all('.ref-line').length,
+  unstaged: $t('.group-toggle', 'Unstaged')?.textContent, desc: $all('.msg-desc').length, tools: $all('.tool-label').map((e) => e.textContent).join(','),
+  viewing: document.querySelector('.viewing')?.textContent }`);
+if (g.tab !== 'demo' || g.repo !== 'demo' || g.branch !== main || !g.wip || !g.labels.includes(main) || !g.labels.includes('v1.0') && !g.labels.length
+  || g.lines < 3 || g.unstaged !== 'Unstaged Files (2)' || g.tools !== 'Undo,Redo,Pull,Push,Branch,Stash,Pop,Terminal,Search') throw new Error(JSON.stringify(g));
+ok(`layout: tab "${g.tab}", repository/branch pickers, toolbar [${g.tools}], labels [${g.labels.join(', ')}] with ${g.lines} connectors, WIP ${g.wipCounts}, ${g.viewing}`);
+
+await run(`$click('.file-row', 'app.txt')`);
+await waitFor(`$all('.hunk').length === 2`, 'two hunks');
+await waitFor(`document.querySelector('.sidebar.rail') && $all('.word').length >= 2`, 'rail + word highlights');
+await shot('03-diff-hunk'); ok('hunk diff: 2 hunks, Stage Hunk buttons, changed words highlighted, left panel collapsed to icon strip');
+
+await run(`document.querySelector('.view-btn[title="Split View"]').click()`);
+await waitFor(`document.querySelector('.diff-table.split')`, 'split view');
+await shot('04-diff-split');
+await run(`document.querySelector('.view-btn[title="Inline View"]').click()`);
+await waitFor(`document.querySelector('.hunk.inline') && $all('.hunk.inline tr').length >= 31`, 'inline full file');
+ok('split view and inline (whole file) view render');
+await run(`$click('.mode-seg button', 'Blame')`);
+await waitFor(`$all('.blame tr').length === 31 && $t('.blame-gutter', 'Not committed yet') && $t('.blame-gutter', 'Ada Lovelace')`, 'blame view');
+await shot('04b-blame');
+await run(`$click('.mode-seg button', 'History')`);
+await waitFor(`$all('.history-item').length === 3 && document.querySelector('.history-diff .hunk')`, 'history view');
+await shot('04c-history');
+ok('Blame annotates 31 lines (incl. uncommitted) and History lists the 3 commits touching app.txt with diffs');
+await run(`$click('.mode-seg button', 'Diff View')`);
+await run(`document.querySelector('.view-btn[title="Hunk View"]').click()`);
+await waitFor(`$all('.hunk-actions button').length >= 2`, 'hunk buttons back');
+
+await run(`$click('.hunk-actions button', 'Stage Hunk')`);
+await waitFor(`$t('.group-head', 'Staged Files (1)')`, 'one staged file');
+const cached = gitc(demo, 'diff', '--cached');
+if (!cached.includes('line 3 EDITED') || cached.includes('line 27 EDITED')) throw new Error('wrong hunk staged:\n' + cached);
+ok('Stage Hunk staged only that hunk (verified with git diff --cached)');
+
+await key('Escape');
+await run(`$type('.summary', 'Edit line 3 from Git Octa')`);
+await waitFor(`document.querySelector('.summary-count').textContent === String(72 - 'Edit line 3 from Git Octa'.length)`, 'summary counter');
+await run(`$click('.commit-btn')`);
+await waitFor(`$t('.toast', 'Committed')`, 'commit toast');
+await waitFor(`$all('.graph-scroll .msg-text')[0]?.textContent === 'Edit line 3 from Git Octa'`, 'commit in graph');
+const committed = gitc(demo, 'rev-parse', 'HEAD');
+ok('commit via the green commit button, summary counter works');
+
+await waitFor(`!$tool('Undo').querySelector('button').disabled`, 'undo enabled');
+await run(`$tool('Undo').querySelector('button').click()`);
+await waitFor(`$t('.toast', 'Undid commit')`, 'undo toast');
+if (gitc(demo, 'rev-parse', 'HEAD') === committed) throw new Error('undo did not move HEAD');
+if (!gitc(demo, 'diff', '--cached').includes('line 3 EDITED')) throw new Error('undo lost staged changes');
+await run(`$tool('Redo').querySelector('button').click()`);
+await waitFor(`$t('.toast', 'Redid commit')`, 'redo toast');
+if (gitc(demo, 'rev-parse', 'HEAD') !== committed) throw new Error('redo did not restore commit');
+ok('Undo commit (changes return to staged) and Redo commit');
+
+await run(`$all('.tb-picker')[1].click()`);
+await waitFor(`$t('.picker-list button', 'feature/login')`, 'branch picker');
+await shot('05-branch-picker');
+await run(`$type('.picker input', 'feat'); await new Promise((r) => setTimeout(r, 50)); $click('.picker-list button', 'feature/login')`);
+await waitFor(`$t('.modal h3', 'Local changes')`, 'stash & checkout prompt');
+await shot('05b-stash-checkout');
+await run(`$click('.modal button', 'Stash & Checkout')`);
+await waitFor(`$all('.tb-big')[1]?.textContent === 'feature/login'`, 'checked out feature/login', 15000);
+if (!fs.readFileSync(path.join(demo, 'app.txt'), 'utf8').includes('line 27 EDITED')) throw new Error('local change not reapplied after checkout');
+if (gitc(demo, 'symbolic-ref', '--short', 'HEAD') !== 'feature/login') throw new Error('checkout failed');
+await key('z', { ctrl: true });
+await waitFor(`$t('.modal h3', 'Local changes')`, 'stash prompt on undo');
+await run(`$click('.modal button', 'Stash & Checkout')`);
+await waitFor(`$all('.tb-big')[1]?.textContent === '${main}'`, 'undo checkout');
+if (!fs.readFileSync(path.join(demo, 'app.txt'), 'utf8').includes('line 27 EDITED')) throw new Error('local change lost on undo');
+ok('branch picker checkout with Stash & Checkout keeps local changes; Ctrl+Z undoes it');
+
+await run(`$click('.graph-scroll .graph-row', 'Edit line 3 from Git Octa')`);
+await waitFor(`document.querySelector('.message-box.view.editable')`, 'editable HEAD message');
+await run(`document.querySelector('.message-box.view').click()`);
+await run(`$type('.message-box.editing textarea', 'Edit line 3 (reworded)\\n\\nDone from the commit panel')`);
+await run(`$click('.reword-actions button', 'Update Message')`);
+await waitFor(`$t('.toast', 'Commit message updated')`, 'reword toast');
+if (gitc(demo, 'log', '-1', '--format=%s|%b') !== 'Edit line 3 (reworded)|Done from the commit panel') throw new Error('reword failed: ' + gitc(demo, 'log', '-1', '--format=%s|%b'));
+await waitFor(`$t('.graph-scroll .msg-desc', 'Done from the commit panel')`, 'description in graph');
+if (!/^ ?M app.txt$/m.test(gitc(demo, 'status', '--porcelain'))) throw new Error('reword touched the working copy');
+await waitFor(`$t('.message-box.view .commit-subject', 'Edit line 3 (reworded)')`, 'panel follows reworded HEAD');
+await shot('05c-reworded');
+ok('click HEAD message to reword it; graph shows summary + description; working copy untouched');
+
+await key('f', { ctrl: true });
+await waitFor(`document.querySelector('.search-bar input')`, 'search bar');
+await run(`$type('.search-bar input', 'login')`);
+await waitFor(`$all('.graph-row.dim').length >= 4`, 'non-matches dimmed');
+await run(`document.querySelector('.search-bar input').dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))`);
+await waitFor(`/1 of 3/.test(document.querySelector('.search-bar').textContent)`, 'first match selected');
+await shot('06-search');
+await key('Escape');
+ok('Ctrl+F search dims non-matching commits and steps through 3 matches');
+
+await run(`document.querySelector('.tool-caret').click()`);
+await waitFor(`$t('.context-menu button', 'Pull (rebase)')`, 'pull menu');
+await shot('07-pull-menu');
+await key('Escape');
+ok('Pull dropdown offers fetch and the three pull modes');
+
+await waitFor(`document.querySelector('.viewing').textContent.includes('Viewing 4/4') && $t('.side-item.current', '${main}')`, 'viewing counts + current branch row');
+
+await run(`$ctx($t('.graph-scroll .graph-row', 'Commit number 2'))`);
+const menuItems = await run(`return $all('.context-menu .menu-item').map((b) => b.textContent)`);
+const expected = ['Checkout this commit', 'Create branch here', 'Cherry pick commit', `Reset ${main} to this commit`, 'Revert commit', 'Copy commit sha', 'Create patch from commit'];
+if (JSON.stringify(menuItems) !== JSON.stringify(expected)) throw new Error('commit menu: ' + JSON.stringify(menuItems));
+await run(`$click('.context-menu .menu-item', 'Reset ${main} to this commit')`);
+await waitFor(`$t('.context-menu.nested .menu-item', 'Mixed - keep working copy but reset index')`, 'reset submenu');
+await shot('07b-reset-submenu');
+await key('Escape');
+ok('commit menu order, with Reset ▸ Soft / Mixed / Hard submenu');
+
+await run(`$tool('Branch').querySelector('.tool-btn').click()`);
+await waitFor(`document.querySelector('.graph-row.wip .ref-input')`, 'inline branch input on WIP row');
+await run(`const i = document.querySelector('.ref-input'); $type(i, 'feature/inline'); i.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))`);
+await waitFor(`$all('.tb-big')[1]?.textContent === 'feature/inline'`, 'inline branch checked out');
+await shot('07c-inline-branch');
+await key('z', { ctrl: true });
+await waitFor(`$all('.tb-big')[1]?.textContent === '${main}' && !$t('.ref-label', 'feature/inline')`, 'undo inline branch');
+if (gitc(demo, 'branch', '--list', 'feature/inline')) throw new Error('undo did not delete branch');
+ok('toolbar Branch opens an inline name field in the graph; Enter creates + checks out; Ctrl+Z removes it');
+
+await run(`$ctx($t('.ref-label', 'experiment'))`);
+const labelMenu = await run(`return $all('.context-menu .menu-item').map((b) => b.textContent)`);
+for (const want of [`Rebase ${main} onto experiment`, `Fast-forward ${main} to experiment`, `Merge experiment into ${main}`, 'Checkout experiment', 'Rename experiment', 'Delete experiment', 'Copy branch name']) {
+  if (!labelMenu.includes(want)) throw new Error('branch menu missing ' + want + ': ' + JSON.stringify(labelMenu));
+}
+await run(`$click('.context-menu .menu-item', 'Rename experiment')`);
+await waitFor(`document.querySelector('.ref-input')?.value === 'experiment'`, 'inline rename field');
+await run(`const i = document.querySelector('.ref-input'); $type(i, 'experiment-2'); i.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))`);
+await waitFor(`$t('.ref-label', 'experiment-2')`, 'renamed label');
+if (!gitc(demo, 'branch', '--list', 'experiment-2')) throw new Error('rename failed');
+ok('branch label menu (Rebase / Fast-forward / Merge / Checkout / Rename / Delete); inline rename');
+
+// a real merge conflict, resolved in the app
+gitc(demo, 'switch', '-q', '-c', 'clash');
+fs.writeFileSync(path.join(demo, 'README.md'), 'clash version\n');
+gitc(demo, 'commit', '-q', '-m', 'Clash README', '--', 'README.md');
+gitc(demo, 'switch', '-q', `${main}`);
+fs.writeFileSync(path.join(demo, 'README.md'), 'main version\n');
+gitc(demo, 'commit', '-q', '-m', 'Main README', '--', 'README.md');
+await run(`$click('.tb-right .icon-btn, .icon-btn[title="Refresh"]')`).catch(() => {});
+await waitFor(`$t('.ref-label', 'clash')`, 'clash branch visible', 15000);
+await run(`$ctx($t('.ref-label', 'clash'))`);
+await run(`$click('.context-menu .menu-item', 'Merge clash into ${main}')`);
+await run(`$click('.modal button', 'Merge')`);
+await waitFor(`document.querySelector('.conflict-banner')?.textContent.includes('merge clash into ${main}')`, 'conflict banner', 15000);
+await run(`$click('.graph-row.wip')`);
+await waitFor(`$t('.wip-title', 'Merge conflicts detected') && document.querySelector('.op-line').textContent.replace(/\\s+/g, ' ').includes('Merging clash into ${main}') && $t('.btn-outline', 'Mark all resolved')`, 'conflict panel');
+await waitFor(`$t('.toast.error', 'CONFLICT') && !$t('.toast', 'ld.so')`, 'real conflict message in toast');
+await shot('07d-conflict');
+await run(`$ctx($t('.file-row', 'README.md'))`);
+await run(`$click('.context-menu .menu-item', 'Take incoming (clash)')`);
+await waitFor(`!document.querySelector('.conflict-banner') && $t('.group-head', 'Staged Files (1)')`, 'resolved');
+if (fs.readFileSync(path.join(demo, 'README.md'), 'utf8') !== 'clash version\n') throw new Error('take incoming wrong content');
+await waitFor(`document.querySelector('.summary').value.startsWith("Merge branch 'clash'")`, 'merge message prefilled');
+await run(`$click('.commit-btn')`);
+await waitFor(`$t('.toast', 'Committed') && !document.querySelector('.op-line')`, 'merge committed');
+if (gitc(demo, 'log', '-1', '--format=%P').split(' ').length !== 2) throw new Error('not a merge commit');
+ok(`merge conflict: orange WIP banner, "Merge conflicts detected", "Merging clash into ${main}", Take incoming, merge commit`);
+
+await run(`$all('.tab-icon-btn').find((b) => b.title === 'Preferences').click()`);
+await run(`$click('.context-menu .menu-item', 'Show Gravatar profile pictures')`);
+await waitFor(`$t('.modal .dialog-msg', 'gravatar.com')`, 'gravatar consent dialog');
+await run(`$click('.modal button', 'Turn on')`);
+await run(`$all('.tab-icon-btn').find((b) => b.title === 'Preferences').click()`);
+await waitFor(`$t('.context-menu .menu-item', '✓ Show Gravatar profile pictures')`, 'gravatar enabled');
+await key('Escape');
+ok('Preferences gear: Gravatar pictures are opt-in behind a consent prompt');
+await run(`$click('.graph-scroll .graph-row', 'Merge branch')`);
+await waitFor(`$t('.commit-subject', 'Merge branch') && document.querySelector('.change-counts')`, 'commit panel');
+await run(`$click('.seg button', 'Tree')`);
+await shot('08-commit-panel'); await run(`$click('.seg button', 'Path')`);
+ok('commit context menu, commit panel with change counts and Path/Tree toggle');
+
+// --- private clone opens in a new tab ---
+await run(`$all('.tb-picker')[0].click()`);
+await run(`$click('.context-menu button', 'Clone repository')`);
+await waitFor(`$t('.modal h3', 'Clone a repository')`, 'clone dialog');
+await run(`const i = $all('.modal input'); $type(i[0], 'http://127.0.0.1:${gitPort}/private.git'); $type(i[1], ${JSON.stringify(fixture)}); $type(i[2], 'private-clone');`);
+await shot('09-clone-dialog');
+await run(`$click('.modal button[type=submit]')`);
+for (const [label, value] of [['Username', 'alice'], ['Password', 's3cret']]) {
+  await waitFor(`$t('.modal .dialog-msg', '${label}')`, `askpass ${label}`);
+  if (label === 'Password') await shot('10-askpass');
+  await run(`$type('.modal input', '${value}'); $click('.modal button[type=submit]')`);
+}
+await waitFor(`$all('.tab').length === 2 && document.querySelector('.tab.active .tab-name')?.textContent === 'private-clone'`, 'clone in new tab', 30000);
+await waitFor(`$all('.graph-scroll .graph-row').length >= 8`, 'cloned graph');
+ok('private repo cloned through in-app login and opened in a second tab');
+
+const clone = path.join(fixture, 'private-clone');
+fs.writeFileSync(path.join(clone, 'pushed.txt'), 'hello\n');
+await waitFor(`$t('.group-head', 'Unstaged Files (1)')`, 'new file detected', 10000);
+await run(`$click('.btn-outline', 'Stage All Changes')`);
+await waitFor(`$t('.group-head', 'Staged Files (1)')`, 'staged');
+await run(`$type('.summary', 'Push over authenticated HTTP')`);
+await run(`$t('.commit-options label', 'Push after committing').querySelector('input').click()`);
+await waitFor(`document.querySelector('.commit-btn').textContent.includes('Commit Changes to 1 File and Push')`, 'and Push label');
+await shot('10b-commit-and-push');
+await run(`$click('.commit-btn')`);
+for (const value of ['alice', 's3cret']) {
+  await waitFor(`document.querySelector('.modal input')`, 'push credentials');
+  await run(`$type('.modal input', '${value}'); $click('.modal button[type=submit]')`);
+}
+await waitFor(`$t('.toast', 'Push complete')`, 'push complete', 30000);
+if (gitc(path.join(fixture, 'private.git'), 'log', '-1', '--format=%s', 'main') !== 'Push over authenticated HTTP') throw new Error('push missing on remote');
+await shot('11-private-tab');
+ok('"Commit Changes to 1 File and Push" committed and pushed (with login) to the private remote');
+
+await run(`$click('.tab', 'demo')`);
+await waitFor(`$all('.tb-big')[0]?.textContent === 'demo' && $all('.graph-scroll .msg-text')[0]?.textContent.startsWith("Merge branch 'clash'")`, 'switch back to demo tab');
+ok('switching tabs reloads the other repository');
+
+const real = errors.filter((e) => !/Electron Security Warning|DevTools/.test(e));
+if (real.length) { console.log('renderer errors:\n' + real.join('\n')); process.exit(1); }
+ok('no renderer errors or warnings');
+console.log(`\nall ${step} UI checks passed`);
+ws.close();

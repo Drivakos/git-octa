@@ -7,7 +7,10 @@
   "scripts": {
     "build": "vite build",
     "start": "vite build && electron .",
-    "dev": "vite build && electron ."
+    "dev": "vite build && electron .",
+    "test": "npm run test:git && npm run test:ui",
+    "test:git": "node tests/git-ops.test.mjs",
+    "test:ui": "vite build && bash tests/run-ui.sh"
   },
   "dependencies": {
     "react": "^19.3.0",
