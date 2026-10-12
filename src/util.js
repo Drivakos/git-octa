@@ -1,0 +1,38 @@
+export const short = (sha) => (sha ? sha.slice(0, 7) : '');
+
+const UNITS = [[31536000, 'year'], [2592000, 'month'], [604800, 'week'], [86400, 'day'], [3600, 'hour'], [60, 'minute']];
+
+export function relTime(sec) {
+  const d = Date.now() / 1000 - sec;
+  for (const [s, unit] of UNITS) {
+    if (d >= s) {
+      const v = Math.floor(d / s);
+      return `${v} ${unit}${v > 1 ? 's' : ''} ago`;
+    }
+  }
+  return 'just now';
+}
+
+export const fullDate = (sec) => new Date(sec * 1000).toLocaleString();
+
+export function initials(name = '') {
+  const parts = name.trim().split(/\s+/).filter(Boolean);
+  return ((parts[0]?.[0] ?? '?') + (parts.length > 1 ? parts[parts.length - 1][0] : '')).toUpperCase();
+}
+
+export function hue(str = '') {
+  let h = 0;
+  for (let i = 0; i < str.length; i++) h = (h * 31 + str.charCodeAt(i)) >>> 0;
+  return h % 360;
+}
+
+export function splitPath(p) {
+  const i = p.lastIndexOf('/');
+  return i === -1 ? ['', p] : [p.slice(0, i + 1), p.slice(i + 1)];
+}
+
+export function trackCounts(track = '') {
+  const ahead = /ahead (\d+)/.exec(track);
+  const behind = /behind (\d+)/.exec(track);
+  return { ahead: ahead ? Number(ahead[1]) : 0, behind: behind ? Number(behind[1]) : 0, gone: track === 'gone' };
+}

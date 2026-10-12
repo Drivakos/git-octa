@@ -1,0 +1,338 @@
+import { useEffect, useMemo, useRef, useState } from 'react';
+import * as api from '../api.js';
+import { hunkPatch, parseDiff } from '../diff.js';
+import Icon from '../icons.jsx';
+import { hue, relTime, short, splitPath } from '../util.js';
+import Avatar from './Avatar.jsx';
+import { StatusIcon } from './FileList.jsx';
+
+const MODE_LABEL = { unstaged: 'Unstaged', staged: 'Staged', untracked: 'Untracked' };
+const LARGE = 1_500_000;
+const FULL_FILE = 1_000_000;
+
+// Number each line of a hunk, then mark the changed words in paired -/+ lines.
+function numbered(hunk) {
+  let o = hunk.oldStart;
+  let n = hunk.newStart;
+  const lines = hunk.lines.map((line) => {
+    const t = line[0];
+    if (t === '+') return { t: 'add', text: line.slice(1), n: n++ };
+    if (t === '-') return { t: 'del', text: line.slice(1), o: o++ };
+    if (t === '\\') return { t: 'meta', text: line };
+    return { t: 'ctx', text: line.slice(1), o: o++, n: n++ };
+  });
+  for (const [a, b] of pairs(lines)) {
+    if (!a || !b) continue;
+    let p = 0;
+    while (p < a.text.length && p < b.text.length && a.text[p] === b.text[p]) p++;
+    let s = 0;
+    while (s < a.text.length - p && s < b.text.length - p && a.text[a.text.length - 1 - s] === b.text[b.text.length - 1 - s]) s++;
+    const changedA = a.text.length - p - s;
+    const changedB = b.text.length - p - s;
+    // Only highlight when the lines are mostly alike; otherwise it is noise.
+    if (p + s > 0 && changedA < a.text.length * 0.8 && changedB < b.text.length * 0.8) {
+      a.mark = [p, a.text.length - s];
+      b.mark = [p, b.text.length - s];
+    }
+  }
+  return lines;
+}
+
+// Pair runs of deletions with the additions that follow them.
+function pairs(lines) {
+  const out = [];
+  for (let i = 0; i < lines.length; ) {
+    const l = lines[i];
+    if (l.t === 'ctx' || l.t === 'meta') { out.push([l, l, true]); i++; continue; }
+    const dels = [];
+    const adds = [];
+    while (i < lines.length && lines[i].t === 'del') dels.push(lines[i++]);
+    while (i < lines.length && lines[i].t === 'add') adds.push(lines[i++]);
+    for (let k = 0; k < Math.max(dels.length, adds.length); k++) out.push([dels[k] ?? null, adds[k] ?? null]);
+  }
+  return out;
+}
+
+function Code({ line }) {
+  if (!line.mark) return line.text || ' ';
+  const [from, to] = line.mark;
+  return <>{line.text.slice(0, from)}<span className="word">{line.text.slice(from, to)}</span>{line.text.slice(to)}</>;
+}
+
+function UnifiedLines({ lines }) {
+  return (
+    <table className="diff-table">
+      <tbody>
+        {lines.map((l, i) => (
+          <tr key={i} className={l.t}>
+            <td className="ln">{l.o ?? ''}</td>
+            <td className="ln">{l.n ?? ''}</td>
+            <td className="sign">{l.t === 'add' ? '+' : l.t === 'del' ? '-' : ''}</td>
+            <td className="code"><Code line={l} /></td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  );
+}
+
+function SplitLines({ lines }) {
+  const cell = (l, side) => {
+    if (!l) return <><td className="ln empty" /><td className="code empty" /></>;
+    return (
+      <>
+        <td className={`ln ${l.t}`}>{side === 'old' ? l.o ?? '' : l.n ?? ''}</td>
+        <td className={`code ${l.t}`}><Code line={l} /></td>
+      </>
+    );
+  };
+  return (
+    <table className="diff-table split">
+      <tbody>
+        {pairs(lines).map(([a, b], i) => <tr key={i}>{cell(a, 'old')}{cell(b, 'new')}</tr>)}
+      </tbody>
+    </table>
+  );
+}
+
+function useDiffText(spec, context, refreshKey) {
+  const [text, setText] = useState(null);
+  const [error, setError] = useState(null);
+  // A diff loaded for another file or view mode must never be shown (or
+  // used to build a hunk patch), so clear it before loading the new one.
+  useEffect(() => { setText(null); setError(null); }, [spec, context]);
+  useEffect(() => {
+    let live = true;
+    const load = spec.kind === 'wip'
+      ? api.git('fileDiff', spec.path, spec.mode, context)
+      : api.git('commitFileDiff', spec.sha, spec.path, spec.orig, context);
+    load.then((t) => { if (live) { setText(t); setError(null); } }).catch((e) => live && setError(e.message));
+    return () => { live = false; };
+  }, [spec, refreshKey, context]);
+  return [text, error];
+}
+
+function DiffContent({ spec, view, refreshKey, act, hunkRefs }) {
+  const [showLarge, setShowLarge] = useState(false);
+  const [text, error] = useDiffText(spec, view === 'inline' ? FULL_FILE : 3, refreshKey);
+  useEffect(() => setShowLarge(false), [spec]);
+  const files = useMemo(() => (text == null || (text.length > LARGE && !showLarge) ? [] : parseDiff(text)), [text, showLarge]);
+  const wip = spec.kind === 'wip';
+  if (hunkRefs) hunkRefs.current = [];
+
+  const hunkButtons = (file, hunk) => {
+    if (!wip || spec.mode === 'untracked' || view === 'inline') return null;
+    const patch = hunkPatch(file, hunk);
+    if (spec.mode === 'staged') {
+      return <button className="btn-outline red" onClick={() => act.applyPatch(patch, { cached: true, reverse: true })}>Unstage Hunk</button>;
+    }
+    return (
+      <>
+        <button className="btn-outline" onClick={() => act.discardHunk(patch)}>Discard Hunk</button>
+        <button className="btn-outline green" onClick={() => act.applyPatch(patch, { cached: true })}>Stage Hunk</button>
+      </>
+    );
+  };
+
+  return (
+    <>
+      {error && <p className="error-text pad">{error}</p>}
+      {text == null && !error && <p className="muted pad">Loading…</p>}
+      {text != null && text.length > LARGE && !showLarge && (
+        <p className="muted pad">This diff is large ({Math.round(text.length / 1024)} KB). <button className="link" onClick={() => setShowLarge(true)}>Show anyway</button></p>
+      )}
+      {text != null && !text.trim() && (
+        <p className="muted pad">No {wip ? `${MODE_LABEL[spec.mode].toLowerCase()} ` : ''}changes in this file{wip ? ' anymore' : ''}.</p>
+      )}
+      {files.map((file, fi) => (
+        <div key={fi}>
+          {file.binary && <p className="muted pad">Binary file. No text diff to show.</p>}
+          {file.hunks.length === 0 && !file.binary && file.header.some((l) => /mode/.test(l)) && (
+            <p className="muted pad">{file.header.filter((l) => /mode/.test(l)).join(', ')}</p>
+          )}
+          {view === 'inline' ? (
+            <div className="hunk inline" ref={(el) => el && hunkRefs?.current.push(el)}>
+              {file.hunks.map((h, hi) => <UnifiedLines key={hi} lines={numbered(h)} />)}
+            </div>
+          ) : (
+            file.hunks.map((h, hi) => (
+              <div className="hunk" key={hi} ref={(el) => el && hunkRefs?.current.push(el)}>
+                <div className="hunk-header">
+                  <span className="mono">{h.header}</span>
+                  <span className="hunk-actions">{hunkButtons(file, h)}</span>
+                </div>
+                {view === 'split' ? <SplitLines lines={numbered(h)} /> : <UnifiedLines lines={numbered(h)} />}
+              </div>
+            ))
+          )}
+        </div>
+      ))}
+    </>
+  );
+}
+
+function BlameContent({ spec, refreshKey, onSelectSha }) {
+  const [data, setData] = useState(null);
+  const [error, setError] = useState(null);
+  useEffect(() => {
+    let live = true;
+    setData(null);
+    setError(null);
+    const rev = spec.kind === 'commit' ? spec.sha : undefined;
+    api.git('blame', spec.path, rev).then((d) => live && setData(d)).catch((e) => live && setError(e.message));
+    return () => { live = false; };
+  }, [spec, refreshKey]);
+  if (error) return <p className="error-text pad">{/no such path|no such ref|does not exist/i.test(error) ? 'This file has no history to blame yet.' : error}</p>;
+  if (!data) return <p className="muted pad">Loading…</p>;
+  return (
+    <table className="diff-table blame">
+      <tbody>
+        {data.lines.map((l, i) => {
+          const c = data.commits[l.sha];
+          const first = i === 0 || data.lines[i - 1].sha !== l.sha;
+          const uncommitted = /^0+$/.test(l.sha);
+          return (
+            <tr key={i} className={first ? 'block-start' : ''}>
+              <td className="blame-gutter" style={{ borderLeftColor: `hsl(${hue(l.sha)} 55% 50%)` }}>
+                {first && (
+                  uncommitted ? <span className="muted">Not committed yet</span> : (
+                    <>
+                      <Avatar email={c.email} name={c.author} />
+                      <span className="blame-author">{c.author}</span>
+                      <button className="link mono" onClick={() => onSelectSha(l.sha)} title={c.summary}>{short(l.sha)}</button>
+                      <span className="muted">{relTime(c.time)}</span>
+                    </>
+                  )
+                )}
+              </td>
+              <td className="ln">{i + 1}</td>
+              <td className="code">{l.text || ' '}</td>
+            </tr>
+          );
+        })}
+      </tbody>
+    </table>
+  );
+}
+
+function HistoryContent({ spec, view, act }) {
+  const [list, setList] = useState(null);
+  const [error, setError] = useState(null);
+  const [picked, setPicked] = useState(null);
+  useEffect(() => {
+    let live = true;
+    setList(null);
+    setPicked(null);
+    api.git('fileHistory', spec.path).then((l) => {
+      if (!live) return;
+      setList(l);
+      setPicked(l[0] ?? null);
+    }).catch((e) => live && setError(e.message));
+    return () => { live = false; };
+  }, [spec.path]);
+  const commitSpec = useMemo(() => (picked ? { kind: 'commit', sha: picked.sha, path: picked.path, orig: picked.orig } : null), [picked]);
+  if (error) return <p className="error-text pad">{error}</p>;
+  if (!list) return <p className="muted pad">Loading…</p>;
+  if (!list.length) return <p className="muted pad">This file has no commits yet.</p>;
+  return (
+    <div className="history">
+      <div className="history-list">
+        {list.map((c) => (
+          <button key={c.sha} className={`history-item ${picked?.sha === c.sha ? 'on' : ''}`} onClick={() => setPicked(c)}>
+            <Avatar email={c.email} name={c.author} />
+            <span className="history-text">
+              <span className="history-subject">{c.subject}</span>
+              <span className="muted small">{c.author} · {relTime(c.time)} · <span className="mono">{short(c.sha)}</span></span>
+            </span>
+            <StatusIcon status={c.status} />
+          </button>
+        ))}
+      </div>
+      <div className="history-diff">{commitSpec && <DiffContent spec={commitSpec} view={view} act={act} />}</div>
+    </div>
+  );
+}
+
+const VIEWS = [['hunk', 'viewHunk', 'Hunk View'], ['inline', 'viewInline', 'Inline View'], ['split', 'viewSplit', 'Split View']];
+
+export default function DiffView({ spec, refreshKey, onClose, act, view, setView, onSelectSha }) {
+  const [mode, setMode] = useState('diff');
+  const [wrap, setWrap] = useState(true);
+  const [hunkIndex, setHunkIndex] = useState(-1);
+  const hunkRefs = useRef([]);
+  useEffect(() => { setMode('diff'); setHunkIndex(-1); }, [spec]);
+
+  const wip = spec.kind === 'wip';
+  const [dir, base] = splitPath(spec.path);
+  const status = spec.mode === 'untracked' ? 'A' : spec.orig ? 'R' : spec.status ?? 'M';
+
+  const jump = (delta) => {
+    const els = hunkRefs.current;
+    if (!els.length) return;
+    const next = Math.min(els.length - 1, Math.max(0, hunkIndex + delta));
+    setHunkIndex(next);
+    els[next].scrollIntoView({ block: 'start', behavior: 'smooth' });
+  };
+
+  const fileButtons = () => {
+    if (!wip) return null;
+    if (spec.mode === 'staged') return <button className="btn-outline red" onClick={() => act.unstage([spec.path])}>Unstage File</button>;
+    return (
+      <>
+        <button className="btn-outline" onClick={() => act.discard({ path: spec.path, status: spec.mode === 'untracked' ? '?' : 'M' })}>Discard File</button>
+        <button className="btn-outline green" onClick={() => act.stage([spec.path])}>Stage File</button>
+      </>
+    );
+  };
+
+  return (
+    <div className="diff-view">
+      <div className="diff-head">
+        <StatusIcon status={status} />
+        <span className="diff-path" title={spec.orig ? `${spec.orig} → ${spec.path}` : spec.path}>
+          {spec.orig && <span className="muted">{spec.orig} → </span>}
+          <span className="muted">{dir}</span><strong>{base}</strong>
+        </span>
+        <span className="pill">{wip ? MODE_LABEL[spec.mode] : spec.label}</span>
+        <span className="grow" />
+        <span className="encoding">UTF-8</span>
+        <button className="icon-btn" title="Close (Esc)" onClick={onClose}><Icon name="close" /></button>
+      </div>
+      <div className="diff-toolbar">
+        <span className="dt-left">
+          {wip && spec.mode !== 'staged' && (
+            <button className="btn-outline" title="Open the file in your default editor" onClick={() => act.openFile(spec.path)}>
+              <Icon name="external" size={13} /> Open File
+            </button>
+          )}
+          {mode === 'diff' && fileButtons()}
+        </span>
+        <span className="seg mode-seg">
+          <button className={mode === 'diff' ? 'on' : ''} onClick={() => setMode('diff')}>Diff View</button>
+          <button className={mode === 'blame' ? 'on' : ''} onClick={() => setMode('blame')}><Icon name="blame" size={12} /> Blame</button>
+          <button className={mode === 'history' ? 'on' : ''} onClick={() => setMode('history')}><Icon name="history" size={12} /> History</button>
+        </span>
+        <span className="dt-right">
+          {mode === 'diff' && (
+            <>
+              <button className="icon-btn tiny" title="Previous change" onClick={() => jump(-1)}><Icon name="up" size={14} /></button>
+              <button className="icon-btn tiny" title="Next change" onClick={() => jump(1)}><Icon name="down" size={14} /></button>
+              <span className="dt-sep" />
+            </>
+          )}
+          {mode !== 'blame' && VIEWS.map(([v, icon, title]) => (
+            <button key={v} className={`icon-btn tiny view-btn ${view === v ? 'on' : ''}`} title={title} aria-label={title} onClick={() => setView(v)}>
+              <Icon name={icon} size={14} />
+            </button>
+          ))}
+          <button className={`icon-btn tiny view-btn ${wrap ? 'on' : ''}`} title="Word wrap" onClick={() => setWrap((w) => !w)}><Icon name="wrap" size={14} /></button>
+        </span>
+      </div>
+      <div className={`diff-body ${wrap ? 'wrap' : 'nowrap'} ${mode === 'history' ? 'no-scroll' : ''}`}>
+        {mode === 'diff' && <DiffContent spec={spec} view={view} refreshKey={refreshKey} act={act} hunkRefs={hunkRefs} />}
+        {mode === 'blame' && <BlameContent spec={spec} refreshKey={refreshKey} onSelectSha={onSelectSha} />}
+        {mode === 'history' && <HistoryContent spec={spec} view={view} act={act} />}
+      </div>
+    </div>
+  );
+}

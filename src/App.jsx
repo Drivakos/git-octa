@@ -1,0 +1,1069 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+import * as api from './api.js';
+import { short } from './util.js';
+import { useDialogs } from './components/Dialogs.jsx';
+import Welcome from './components/Welcome.jsx';
+import TabBar from './components/TabBar.jsx';
+import Toolbar from './components/Toolbar.jsx';
+import Sidebar from './components/Sidebar.jsx';
+import Graph, { DEFAULT_COLUMNS } from './components/Graph.jsx';
+import WipPanel from './components/WipPanel.jsx';
+import CommitPanel from './components/CommitPanel.jsx';
+import DiffView from './components/DiffView.jsx';
+import ContextMenu from './components/ContextMenu.jsx';
+import Picker from './components/Picker.jsx';
+import StatusBar from './components/StatusBar.jsx';
+import CloneDialog from './components/CloneDialog.jsx';
+import ConflictEditor from './components/ConflictEditor.jsx';
+import Toasts from './components/Toasts.jsx';
+import { GravatarContext } from './components/Avatar.jsx';
+import { WIP } from './graph.js';
+
+const REJECTED = /\[rejected\]|non-fast-forward|fetch first|stale info/i;
+const PULL_MODES = {
+  ff: 'Pull (fast-forward if possible)',
+  'ff-only': 'Pull (fast-forward only)',
+  rebase: 'Pull (rebase)',
+};
+
+// Per-viewer UI preferences; storage can be unavailable, so never rely on it.
+function load(key, fallback) {
+  try {
+    const v = JSON.parse(localStorage.getItem(`octa.${key}`));
+    return v ?? fallback;
+  } catch {
+    return fallback;
+  }
+}
+function save(key, value) {
+  try { localStorage.setItem(`octa.${key}`, JSON.stringify(value)); } catch { /* ignore */ }
+}
+
+let tabSeq = 0;
+const newTab = (path = null) => ({ id: `t${++tabSeq}`, path, name: path ? path.split('/').pop() : null });
+
+function initialTabs() {
+  const saved = load('tabs', null);
+  const tabs = Array.isArray(saved?.paths) && saved.paths.length ? saved.paths.map((p) => newTab(p)) : [newTab()];
+  const active = tabs[Math.min(Math.max(saved?.active ?? 0, 0), tabs.length - 1)].id;
+  return { tabs, active };
+}
+
+const sameHead = (a, b) => a.sha === b.sha && a.branch === b.branch;
+
+export default function App() {
+  const dialogs = useDialogs();
+  const [{ tabs, active: activeId }, setTabState] = useState(initialTabs);
+  const [recent, setRecent] = useState([]);
+  const [data, setData] = useState(null);
+  const [selection, setSelection] = useState({ type: 'wip' });
+  const [diff, setDiff] = useState(null);
+  const [focus, setFocus] = useState(null);
+  const [busy, setBusy] = useState(null);
+  const [menu, setMenu] = useState(null);
+  const [picker, setPicker] = useState(null);
+  const [toasts, setToasts] = useState([]);
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [search, setSearch] = useState('');
+  const [columns, setColumns] = useState(() => ({ ...DEFAULT_COLUMNS, ...load('columns', {}) }));
+  const [fileView, setFileView] = useState(() => load('fileView', 'path'));
+  const [diffView, setDiffView] = useState(() => load('diffView', 'hunk'));
+  const [pullMode, setPullMode] = useState(() => load('pullMode', 'ff'));
+  const [pushAfterCommit, setPushAfterCommit] = useState(() => load('pushAfterCommit', false));
+  const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(() => load('sidebarCollapsed', false));
+  const [gravatar, setGravatar] = useState(() => load('gravatar', false));
+  const [inline, setInline] = useState(null);
+  const [editRequest, setEditRequest] = useState(0);
+  const [zoom, setZoomState] = useState(() => load('zoom', 1));
+  const [version, setVersion] = useState('');
+  const [, setHistoryTick] = useState(0);
+  const histories = useRef(new Map());
+  const repoRef = useRef(null);
+  const searchRef = useRef(null);
+
+  const activeTab = tabs.find((t) => t.id === activeId) ?? tabs[0];
+  const repo = activeTab?.path ? { path: activeTab.path, name: activeTab.name } : null;
+  const repoPath = repo?.path ?? null;
+
+  useEffect(() => save('tabs', { paths: tabs.filter((t) => t.path).map((t) => t.path), active: Math.max(0, tabs.filter((t) => t.path).findIndex((t) => t.id === activeId)) }), [tabs, activeId]);
+  useEffect(() => save('columns', columns), [columns]);
+  useEffect(() => save('fileView', fileView), [fileView]);
+  useEffect(() => save('diffView', diffView), [diffView]);
+  useEffect(() => save('pullMode', pullMode), [pullMode]);
+  useEffect(() => save('pushAfterCommit', pushAfterCommit), [pushAfterCommit]);
+  useEffect(() => save('sidebarCollapsed', sidebarCollapsed), [sidebarCollapsed]);
+  useEffect(() => save('gravatar', gravatar), [gravatar]);
+  useEffect(() => { if (!diff) setSidebarOpen(false); }, [diff]);
+  useEffect(() => { window.octa.setZoom(zoom); save('zoom', zoom); }, [zoom]);
+  useEffect(() => { api.version().then(setVersion).catch(() => {}); }, []);
+  const setZoom = (z) => setZoomState(Math.round(Math.min(2, Math.max(0.5, z)) * 10) / 10);
+
+  // --- feedback --------------------------------------------------------
+
+  const dismissToast = useCallback((id) => setToasts((t) => t.filter((x) => x.id !== id)), []);
+  const toast = useCallback((text, kind = 'info') => {
+    const id = Math.random();
+    setToasts((t) => [...t.slice(-4), { id, text, kind }]);
+    setTimeout(() => dismissToast(id), kind === 'error' ? 10000 : 3500);
+  }, [dismissToast]);
+
+  // --- loading ---------------------------------------------------------
+
+  const loadRecent = useCallback(() => api.recentList().then(setRecent).catch(() => {}), []);
+  useEffect(() => { loadRecent(); }, [loadRecent]);
+
+  const refresh = useCallback(async () => {
+    const path = repoRef.current;
+    if (!path) return;
+    try {
+      const [log, refs, status, stashes] = await Promise.all([
+        api.git('log'), api.git('refs'), api.git('status'), api.git('stashes'),
+      ]);
+      if (repoRef.current === path) setData({ log, refs, status, stashes });
+    } catch (e) {
+      if (repoRef.current === path) toast(e.message, 'error');
+    }
+  }, [toast]);
+
+  const refreshStatus = useCallback(async () => {
+    const path = repoRef.current;
+    if (!path) return;
+    try {
+      const status = await api.git('status');
+      if (repoRef.current === path) {
+        setData((d) => (d && JSON.stringify(d.status) !== JSON.stringify(status) ? { ...d, status } : d));
+      }
+    } catch {
+      // the next full refresh will surface it
+    }
+  }, []);
+
+  // Switching tabs (or restoring them at startup) opens that repository.
+  useEffect(() => {
+    repoRef.current = null;
+    api.setRepo(null);
+    setData(null);
+    setSelection({ type: 'wip' });
+    setDiff(null);
+    setSearch('');
+    if (!repoPath) return undefined;
+    let cancelled = false;
+    api.openRepo(repoPath).then((r) => {
+      if (cancelled) return;
+      api.setRepo(r.path);
+      repoRef.current = r.path;
+      loadRecent();
+      refresh();
+    }).catch((e) => {
+      if (cancelled) return;
+      toast(e.message, 'error');
+      setTabState((s) => ({ ...s, tabs: s.tabs.map((t) => (t.path === repoPath ? { ...t, path: null, name: null } : t)) }));
+    });
+    return () => { cancelled = true; };
+  }, [repoPath, refresh, toast, loadRecent]);
+
+  useEffect(() => {
+    if (!repoPath) return undefined;
+    const off = window.octa.onRepoChanged(refresh);
+    const onFocus = () => refresh();
+    window.addEventListener('focus', onFocus);
+    const timer = setInterval(() => document.hasFocus() && refreshStatus(), 4000);
+    return () => {
+      off();
+      window.removeEventListener('focus', onFocus);
+      clearInterval(timer);
+    };
+  }, [repoPath, refresh, refreshStatus]);
+
+  // Credentials for private repos: git/ssh ask, we show a dialog.
+  useEffect(() => window.octa.onAskpass(async (id, prompt) => {
+    const secret = /pass|token|secret|pin/i.test(prompt);
+    const r = await dialogs.prompt({
+      title: 'Authentication required',
+      message: prompt,
+      submitLabel: 'Continue',
+      fields: [{ name: 'value', type: secret ? 'password' : 'text' }],
+    });
+    window.octa.askpassReply(id, r ? r.value : null);
+  }), [dialogs.prompt]);
+
+  // --- tabs ------------------------------------------------------------
+
+  const activate = (id) => setTabState((s) => ({ ...s, active: id }));
+  const addTab = () => {
+    const t = newTab();
+    setTabState((s) => ({ tabs: [...s.tabs, t], active: t.id }));
+  };
+  const closeTab = (id) => {
+    const tab = tabs.find((t) => t.id === id);
+    if (tab?.path && !tabs.some((t) => t.id !== id && t.path === tab.path)) api.closeRepo(tab.path).catch(() => {});
+    setTabState((s) => {
+      const idx = s.tabs.findIndex((t) => t.id === id);
+      let next = s.tabs.filter((t) => t.id !== id);
+      if (!next.length) next = [newTab()];
+      const active = s.active === id ? next[Math.max(0, idx - 1)].id : s.active;
+      return { tabs: next, active };
+    });
+  };
+
+  // Show a repository: switch to its tab if open, fill the current tab if it
+  // is empty, otherwise open it in a new tab.
+  const showRepo = (r) => {
+    setTabState((s) => {
+      const existing = s.tabs.find((t) => t.path === r.path);
+      if (existing) return { ...s, active: existing.id };
+      const current = s.tabs.find((t) => t.id === s.active);
+      if (current && !current.path) {
+        return { ...s, tabs: s.tabs.map((t) => (t.id === s.active ? { ...t, path: r.path, name: r.name } : t)) };
+      }
+      const t = { ...newTab(r.path), name: r.name };
+      return { tabs: [...s.tabs, t], active: t.id };
+    });
+  };
+
+  const withBusy = async (label, fn) => {
+    setBusy(label);
+    try {
+      return await fn();
+    } catch (e) {
+      toast(e.message, 'error');
+      return null;
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const openPath = (dir) => withBusy('Opening…', async () => showRepo(await api.openRepo(dir)));
+  const repoActions = {
+    open: async () => {
+      const dir = await api.pickDir('Open a Git repository');
+      if (dir) openPath(dir);
+    },
+    clone: async () => {
+      const r = await dialogs.custom(({ close }) => <CloneDialog close={close} />);
+      if (r) withBusy(`Cloning ${r.url}…`, async () => showRepo(await api.cloneRepo(r.url, r.dest)));
+    },
+    init: async () => {
+      const dir = await api.pickDir('Choose a folder for the new repository');
+      if (dir) withBusy('Creating repository…', async () => showRepo(await api.initRepo(dir)));
+    },
+  };
+
+  // --- undo / redo ------------------------------------------------------
+
+  const history = () => {
+    if (!histories.current.has(repoPath)) histories.current.set(repoPath, { undo: [], redo: [] });
+    return histories.current.get(repoPath);
+  };
+  const bumpHistory = () => setHistoryTick((n) => n + 1);
+  const headNow = async () => {
+    const s = await api.git('status');
+    return { sha: s.oid, branch: s.branch };
+  };
+
+  // --- git actions -----------------------------------------------------
+
+  const run = async (label, fn, success) => {
+    setBusy(label);
+    try {
+      await fn();
+      if (success) toast(success, 'success');
+      return true;
+    } catch (e) {
+      if (!e.silent) toast(e.message, 'error');
+      return false;
+    } finally {
+      setBusy(null);
+      refresh();
+    }
+  };
+
+  // Run an action and remember how to reverse it. `inverse(before, after)`
+  // returns { undo, redo } (or null when the action can't be undone).
+  const undoable = async (label, busyLabel, fn, success, inverse) => {
+    const before = await headNow().catch(() => null);
+    if (!(await run(busyLabel, fn, success))) return false;
+    try {
+      const after = await headNow();
+      const inv = before && (await inverse(before, after));
+      if (inv) {
+        const h = history();
+        h.undo = [...h.undo.slice(-49), { label, before, after, ...inv }];
+        h.redo = [];
+        bumpHistory();
+      }
+    } catch {
+      // history is best-effort
+    }
+    return true;
+  };
+
+  // Check out, offering familiar "stash, check out, reapply" when
+  // local changes would be overwritten.
+  const smartCheckout = async (target, doCheckout) => {
+    try {
+      return await doCheckout();
+    } catch (e) {
+      if (!/would be overwritten by checkout/.test(e.message)) throw e;
+      setBusy(null);
+      const ok = await dialogs.confirm({
+        title: 'Local changes',
+        message: `Your local changes would be overwritten by checking out ${target}.\n\nStash them, check out ${target}, then reapply them?`,
+        confirmLabel: 'Stash & Checkout',
+      });
+      if (!ok) throw Object.assign(new Error('Checkout cancelled'), { silent: true });
+      setBusy(`Checking out ${target}…`);
+      await api.git('stashPush', `Auto-stash before checking out ${target}`);
+      try {
+        await doCheckout();
+      } catch (e2) {
+        await api.git('stashPop', 'stash@{0}').catch(() => {});
+        throw e2;
+      }
+      try {
+        await api.git('stashPop', 'stash@{0}');
+      } catch (e3) {
+        throw new Error(`Checked out ${target}, but reapplying your changes caused conflicts. Resolve them; your changes are also kept in the stash.\n\n${e3.message}`);
+      }
+      return undefined;
+    }
+  };
+
+  const goTo = (head) => smartCheckout(head.branch ?? short(head.sha),
+    () => (head.branch ? api.git('checkout', head.branch) : api.git('checkoutDetached', head.sha)));
+
+  const status = data?.status;
+  const refs = data?.refs;
+  const defaultRemote = () => {
+    const names = refs?.remotes.map((r) => r.name) ?? [];
+    return names.includes('origin') ? 'origin' : names[0];
+  };
+
+  const act = {
+    undo: async () => {
+      const h = history();
+      const e = h.undo[h.undo.length - 1];
+      if (!e) return;
+      if (!sameHead(await headNow(), e.after)) {
+        h.undo.pop();
+        bumpHistory();
+        toast(`Can't undo ${e.label}: the repository has changed since.`, 'error');
+        return;
+      }
+      if (await run(`Undoing ${e.label}…`, e.undo, `Undid ${e.label}`)) {
+        h.undo.pop();
+        h.redo.push(e);
+        bumpHistory();
+      }
+    },
+    redo: async () => {
+      const h = history();
+      const e = h.redo[h.redo.length - 1];
+      if (!e) return;
+      if (!sameHead(await headNow(), e.before)) {
+        h.redo.pop();
+        bumpHistory();
+        toast(`Can't redo ${e.label}: the repository has changed since.`, 'error');
+        return;
+      }
+      if (await run(`Redoing ${e.label}…`, e.redo, `Redid ${e.label}`)) {
+        h.redo.pop();
+        h.undo.push(e);
+        bumpHistory();
+      }
+    },
+
+    fetch: () => run('Fetching…', () => api.git('fetch'), 'Fetched all remotes'),
+    pull: (mode = pullMode) => run(`${PULL_MODES[mode]}…`, () => api.git('pull', mode), 'Pull complete'),
+    push: async () => {
+      setBusy('Pushing…');
+      try {
+        await api.git('push');
+        toast('Push complete', 'success');
+      } catch (e) {
+        if (REJECTED.test(e.message)) {
+          setBusy(null);
+          const force = await dialogs.confirm({
+            title: 'Push rejected',
+            message: `The remote has commits you don't have.\n\nPull first, or force push (with lease) to overwrite the remote branch.\n\n${e.message}`,
+            confirmLabel: 'Force push',
+            danger: true,
+          });
+          if (force) await run('Force pushing…', () => api.git('push', true), 'Force push complete');
+        } else {
+          toast(e.message, 'error');
+        }
+      } finally {
+        setBusy(null);
+        refresh();
+      }
+    },
+    terminal: () => api.openTerminal().catch((e) => toast(e.message, 'error')),
+    stash: async () => {
+      const r = await dialogs.prompt({ title: 'Stash changes', submitLabel: 'Stash', fields: [{ name: 'message', label: 'Message (optional)' }] });
+      if (r) run('Stashing…', () => api.git('stashPush', r.message.trim()), 'Changes stashed');
+    },
+    pop: () => run('Popping stash…', () => api.git('stashPop', 'stash@{0}'), 'Stash popped'),
+    stashApply: (s) => run('Applying stash…', () => api.git('stashApply', s.ref), 'Stash applied'),
+    stashPop: async (s) => {
+      if (await run('Popping stash…', () => api.git('stashPop', s.ref), 'Stash popped')) setSelection({ type: 'wip' });
+    },
+    stashDrop: async (s) => {
+      if (!(await dialogs.confirm({ title: 'Delete stash', message: `Delete "${s.message}"? This cannot be undone.`, confirmLabel: 'Delete', danger: true }))) return;
+      if (await run('Deleting stash…', () => api.git('stashDrop', s.ref), 'Stash deleted')) setSelection({ type: 'wip' });
+    },
+
+    // Ask for the name inline, in the graph's branch column.
+    createBranch: (start) => {
+      setDiff(null);
+      const wipVisible = !start && status && (status.staged.length || status.unstaged.length || status.untracked.length || status.conflicted.length);
+      const sha = start ?? (wipVisible ? WIP : status?.oid);
+      if (!sha) return;
+      if (sha !== WIP) setFocus({ sha, n: Date.now() });
+      setInline({ kind: 'create', sha, start: start ?? undefined });
+    },
+    doCreateBranch: async (n, start, checkout = true) => {
+      await undoable(`create branch ${n}`, 'Creating branch…', () => api.git('createBranch', n, start, checkout), `Created branch ${n}`,
+        async (before) => {
+          const sha = (await api.git('refs')).local.find((b) => b.name === n)?.sha;
+          if (!sha) return null;
+          return {
+            undo: async () => { if (checkout) await goTo(before); await api.git('deleteBranch', n, true); },
+            redo: () => api.git('createBranch', n, sha, checkout),
+          };
+        });
+    },
+    checkout: (name) => undoable(`checkout ${name}`, `Checking out ${name}…`, () => smartCheckout(name, () => api.git('checkout', name)), `Checked out ${name}`,
+      (before, after) => ({ undo: () => goTo(before), redo: () => goTo(after) })),
+    checkoutRemote: (b) => {
+      const existed = refs?.local.some((l) => l.name === b.branch);
+      return undoable(`checkout ${b.branch}`, `Checking out ${b.branch}…`, () => smartCheckout(b.branch, () => api.git('checkoutRemote', b.name, b.branch)),
+        existed ? `Checked out ${b.branch}` : `Created ${b.branch} tracking ${b.name}`,
+        (before, after) => ({
+          undo: async () => { await goTo(before); if (!existed) await api.git('deleteBranch', b.branch, true); },
+          redo: () => api.git('checkoutRemote', b.name, b.branch).then(() => goTo(after)),
+        }));
+    },
+    checkoutCommit: async (sha) => {
+      const ok = await dialogs.confirm({
+        title: 'Check out commit',
+        message: `Check out ${short(sha)}? You'll be in "detached HEAD" state. Create a branch if you want to keep new commits.`,
+        confirmLabel: 'Check out',
+      });
+      if (ok) {
+        undoable(`checkout ${short(sha)}`, 'Checking out…', () => smartCheckout(short(sha), () => api.git('checkoutDetached', sha)), `Checked out ${short(sha)}`,
+          (before, after) => ({ undo: () => goTo(before), redo: () => goTo(after) }));
+      }
+    },
+    merge: async (name) => {
+      const ok = await dialogs.confirm({ title: 'Merge', message: `Merge ${name} into ${status?.branch ?? 'HEAD'}?`, confirmLabel: 'Merge' });
+      if (ok) run(`Merging ${name}…`, () => api.git('merge', name), `Merged ${name}`);
+    },
+    renameBranch: async (name) => {
+      const b = refs?.local.find((l) => l.name === name);
+      if (b && data?.log.some((c) => c.sha === b.sha)) {
+        setDiff(null);
+        setFocus({ sha: b.sha, n: Date.now() });
+        setInline({ kind: 'rename', name });
+        return;
+      }
+      const r = await dialogs.prompt({ title: `Rename ${name}`, submitLabel: 'Rename', fields: [{ name: 'name', label: 'New name', value: name }] });
+      if (r?.name.trim()) act.doRename(name, r.name.trim());
+    },
+    doRename: (name, n) => {
+      if (!n || n === name) return undefined;
+      return undoable(`rename ${name}`, 'Renaming…', () => api.git('renameBranch', name, n), `Renamed to ${n}`,
+        () => ({ undo: () => api.git('renameBranch', n, name), redo: () => api.git('renameBranch', name, n) }));
+    },
+    rebase: async (onto) => {
+      const cur = status?.branch ?? 'HEAD';
+      if (await dialogs.confirm({ title: 'Rebase', message: `Rebase ${cur} onto ${onto}? Your commits on ${cur} will be replayed on top of ${onto}.`, confirmLabel: 'Rebase' })) {
+        run(`Rebasing ${cur} onto ${onto}…`, () => api.git('rebase', onto), `Rebased ${cur} onto ${onto}`);
+      }
+    },
+    rebaseContinue: () => run('Continuing rebase…', () => api.git('rebaseContinue'), 'Rebase complete'),
+    fastForward: (ref) => undoable(`fast-forward to ${ref}`, `Fast-forwarding to ${ref}…`, () => api.git('fastForward', ref), `Fast-forwarded ${status?.branch} to ${ref}`,
+      (before, after) => ({ undo: () => api.git('reset', before.sha, 'hard'), redo: () => api.git('reset', after.sha, 'hard') })),
+    setUpstream: async (branch) => {
+      const options = refs?.remote.map((r) => r.name) ?? [];
+      const guess = options.find((o) => o.endsWith(`/${branch}`)) ?? `${defaultRemote() ?? 'origin'}/${branch}`;
+      const r = await dialogs.prompt({
+        title: `Set upstream for ${branch}`,
+        message: options.length ? `Remote branches: ${options.join(', ')}` : 'This repository has no remote branches yet. Push the branch to create one.',
+        submitLabel: 'Set Upstream',
+        fields: [{ name: 'upstream', label: 'Upstream branch', value: guess }],
+      });
+      if (r?.upstream.trim()) run('Setting upstream…', () => api.git('setUpstream', branch, r.upstream.trim()), `${branch} now tracks ${r.upstream.trim()}`);
+    },
+    createPatch: async (c) => {
+      try {
+        const text = await api.git('formatPatch', c.sha);
+        const where = await api.savePatch(text, `${short(c.sha)}-${c.subject.slice(0, 40)}.patch`);
+        if (where) toast(`Saved patch to ${where}`, 'success');
+      } catch (e) {
+        toast(e.message, 'error');
+      }
+    },
+    editMessage: () => {
+      if (!status?.oid) return;
+      setDiff(null);
+      selectSha(status.oid);
+      setEditRequest(Date.now());
+    },
+    markResolved: (paths) => run('Marking resolved…', () => api.git('stage', paths), paths.length > 1 ? 'Marked all conflicts resolved' : `Marked ${paths[0]} resolved`),
+    deleteBranch: async (name) => {
+      if (!(await dialogs.confirm({ title: 'Delete branch', message: `Delete local branch ${name}?`, confirmLabel: 'Delete', danger: true }))) return;
+      const sha = refs?.local.find((b) => b.name === name)?.sha;
+      const inverse = () => (sha ? { undo: () => api.git('createBranch', name, sha, false), redo: () => api.git('deleteBranch', name, true) } : null);
+      const before = await headNow().catch(() => null);
+      setBusy('Deleting branch…');
+      let force = false;
+      try {
+        await api.git('deleteBranch', name, false);
+      } catch (e) {
+        setBusy(null);
+        if (!/not fully merged/.test(e.message)) { toast(e.message, 'error'); refresh(); return; }
+        force = await dialogs.confirm({
+          title: 'Branch not merged',
+          message: `${name} has commits that aren't merged anywhere. Delete it anyway? You can undo this right after.`,
+          confirmLabel: 'Force delete',
+          danger: true,
+        });
+        if (!force) { refresh(); return; }
+        try {
+          await api.git('deleteBranch', name, true);
+        } catch (e2) {
+          toast(e2.message, 'error');
+          refresh();
+          return;
+        }
+      } finally {
+        setBusy(null);
+      }
+      toast(`Deleted ${name}`, 'success');
+      const inv = inverse();
+      if (inv && before) {
+        const h = history();
+        h.undo = [...h.undo.slice(-49), { label: `delete ${name}`, before, after: before, ...inv }];
+        h.redo = [];
+        bumpHistory();
+      }
+      refresh();
+    },
+    deleteRemoteBranch: async (b) => {
+      const ok = await dialogs.confirm({ title: 'Delete remote branch', message: `Delete ${b.branch} from ${b.remote}? This affects everyone using that remote.`, confirmLabel: 'Delete', danger: true });
+      if (ok) run('Deleting remote branch…', () => api.git('deleteRemoteBranch', b.remote, b.branch), `Deleted ${b.name}`);
+    },
+
+    createTag: async (sha) => {
+      const r = await dialogs.prompt({
+        title: `Create tag at ${short(sha)}`,
+        submitLabel: 'Create Tag',
+        fields: [{ name: 'name', label: 'Tag name', placeholder: 'v1.0.0' }, { name: 'message', label: 'Message (optional, makes an annotated tag)' }],
+      });
+      const n = r?.name.trim();
+      if (n) run('Creating tag…', () => api.git('createTag', n, sha, r.message.trim()), `Created tag ${n}`);
+    },
+    deleteTag: async (name) => {
+      if (await dialogs.confirm({ title: 'Delete tag', message: `Delete local tag ${name}?`, confirmLabel: 'Delete', danger: true })) {
+        run('Deleting tag…', () => api.git('deleteTag', name), `Deleted tag ${name}`);
+      }
+    },
+    pushTag: (name) => {
+      const remote = defaultRemote();
+      if (!remote) return toast('This repository has no remotes', 'error');
+      return run(`Pushing tag ${name}…`, () => api.git('pushTag', remote, name), `Pushed ${name} to ${remote}`);
+    },
+
+    cherryPick: (c) => run('Cherry-picking…', () => api.git('cherryPick', c.sha, c.parents.length > 1), `Cherry-picked ${short(c.sha)}`),
+    revert: (c) => run('Reverting…', () => api.git('revert', c.sha, c.parents.length > 1), `Reverted ${short(c.sha)}`),
+    reset: async (sha, mode) => {
+      const messages = {
+        soft: 'Keep all changes staged.',
+        mixed: 'Keep all changes, unstaged.',
+        hard: 'Discard all uncommitted changes. Commits after this one can be restored with Undo.',
+      };
+      const ok = await dialogs.confirm({
+        title: `Reset ${status?.branch ?? 'HEAD'} to ${short(sha)} (${mode})`,
+        message: messages[mode],
+        confirmLabel: `Reset ${mode}`,
+        danger: mode === 'hard',
+      });
+      if (ok) {
+        undoable(`reset to ${short(sha)}`, 'Resetting…', () => api.git('reset', sha, mode), `Reset to ${short(sha)}`,
+          (before, after) => (before.sha ? { undo: () => api.git('reset', before.sha, mode), redo: () => api.git('reset', after.sha, mode) } : null));
+      }
+    },
+    copy: (text) => api.copy(text).then(() => toast('Copied to clipboard')).catch((e) => toast(e.message, 'error')),
+
+    addRemote: async () => {
+      const r = await dialogs.prompt({
+        title: 'Add remote',
+        submitLabel: 'Add Remote',
+        fields: [{ name: 'name', label: 'Name', value: refs?.remotes.length ? '' : 'origin' }, { name: 'url', label: 'URL', placeholder: 'git@github.com:you/repo.git' }],
+      });
+      if (r?.name.trim() && r.url.trim()) run('Adding remote…', () => api.git('addRemote', r.name.trim(), r.url.trim()), `Added remote ${r.name.trim()}`);
+    },
+    removeRemote: async (name) => {
+      if (await dialogs.confirm({ title: 'Remove remote', message: `Remove remote ${name}? Its remote-tracking branches will be removed locally.`, confirmLabel: 'Remove', danger: true })) {
+        run('Removing remote…', () => api.git('removeRemote', name), `Removed ${name}`);
+      }
+    },
+
+    stage: (paths) => run('Staging…', () => api.git('stage', paths)),
+    unstage: (paths) => run('Unstaging…', () => api.git('unstage', paths)),
+    stageAll: () => run('Staging…', () => api.git('stageAll')),
+    unstageAll: () => run('Unstaging…', () => api.git('unstageAll')),
+    discard: async (f) => {
+      const untracked = f.status === '?';
+      const ok = await dialogs.confirm({
+        title: 'Discard changes',
+        message: untracked ? `Delete the untracked file ${f.path}? This cannot be undone.` : `Discard unstaged changes to ${f.path}? This cannot be undone.`,
+        confirmLabel: 'Discard',
+        danger: true,
+      });
+      if (ok) run('Discarding…', () => api.git('discard', [f.path], untracked));
+    },
+    discardAll: async () => {
+      const ok = await dialogs.confirm({
+        title: 'Discard all changes',
+        message: 'This reverts every unstaged change and deletes all untracked files. Staged changes are kept. This cannot be undone.',
+        confirmLabel: 'Discard all',
+        danger: true,
+      });
+      if (ok) run('Discarding…', () => api.git('discardAll'), 'Discarded unstaged changes');
+    },
+    applyPatch: (patch, opts) => run('Applying…', () => api.git('applyPatch', patch, opts)),
+    discardHunk: async (patch) => {
+      if (await dialogs.confirm({ title: 'Discard hunk', message: 'Discard this hunk from the working copy? This cannot be undone.', confirmLabel: 'Discard', danger: true })) {
+        run('Discarding…', () => api.git('applyPatch', patch, { cached: false, reverse: true }));
+      }
+    },
+    commit: async (message, amend, push) => {
+      const ok = await undoable(amend ? 'amend' : 'commit', amend ? 'Amending…' : 'Committing…',
+        () => api.git('commit', message, amend), amend ? 'Commit amended' : 'Committed',
+        (before, after) => (before.sha ? { undo: () => api.git('reset', before.sha, 'soft'), redo: () => api.git('reset', after.sha, 'soft') } : null));
+      if (ok && push) await act.push();
+      return ok;
+    },
+    reword: async (message) => {
+      const ok = await undoable('reword', 'Updating message…', () => api.git('amendMessage', message), 'Commit message updated',
+        (before, after) => ({ undo: () => api.git('reset', before.sha, 'soft'), redo: () => api.git('reset', after.sha, 'soft') }));
+      // Rewording creates a new commit; keep the panel on HEAD.
+      if (ok) headNow().then((h) => h.sha && setSelection({ type: 'commit', sha: h.sha })).catch(() => {});
+      return ok;
+    },
+    openFile: (file) => api.openFile(file).catch((e) => toast(e.message, 'error')),
+    resolveOurs: (path) => run('Resolving…', () => api.git('resolveOurs', path), `Kept the current version of ${path}`),
+    resolveTheirs: (path) => run('Resolving…', () => api.git('resolveTheirs', path), `Took the incoming version of ${path}`),
+    abort: async (kind) => {
+      if (await dialogs.confirm({ title: `Abort ${kind}`, message: `Abort the ${kind} and return to the state before it started?`, confirmLabel: 'Abort', danger: true })) {
+        run('Aborting…', () => api.git('abort', kind), `Aborted ${kind}`);
+      }
+    },
+  };
+
+  const editConflict = async (path) => {
+    const saved = await dialogs.custom(({ close }) => <ConflictEditor path={path} close={close} />, { wide: true });
+    if (saved) {
+      toast(`Marked ${path} as resolved`, 'success');
+      refresh();
+    }
+  };
+
+  // --- keyboard ----------------------------------------------------------
+
+  const actRef = useRef(act);
+  actRef.current = act;
+  useEffect(() => {
+    const onKey = (e) => {
+      const typing = /^(INPUT|TEXTAREA)$/.test(e.target.tagName);
+      const blocked = document.querySelector('.modal, .context-menu, .picker');
+      const mod = e.ctrlKey || e.metaKey;
+      if (e.key === 'Escape' && !blocked) {
+        if (searchOpen) { setSearchOpen(false); setSearch(''); } else setDiff(null);
+      } else if (mod && e.key.toLowerCase() === 'f' && !e.altKey && repoRef.current) {
+        e.preventDefault();
+        setSearchOpen(true);
+        setTimeout(() => searchRef.current?.focus(), 0);
+      } else if (mod && e.key.toLowerCase() === 't') {
+        e.preventDefault();
+        addTab();
+      } else if (mod && (e.key === '=' || e.key === '+')) {
+        e.preventDefault();
+        setZoomState((z) => Math.min(2, Math.round((z + 0.1) * 10) / 10));
+      } else if (mod && e.key === '-') {
+        e.preventDefault();
+        setZoomState((z) => Math.max(0.5, Math.round((z - 0.1) * 10) / 10));
+      } else if (mod && e.key === '0') {
+        e.preventDefault();
+        setZoomState(1);
+      } else if (mod && e.key.toLowerCase() === 'z' && !typing && !blocked && repoRef.current) {
+        e.preventDefault();
+        if (e.shiftKey) actRef.current.redo(); else actRef.current.undo();
+      } else if (mod && e.key.toLowerCase() === 'y' && !typing && !blocked && repoRef.current) {
+        e.preventDefault();
+        actRef.current.redo();
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [searchOpen]);
+
+  // --- selection, menus, pickers ----------------------------------------
+
+  const selectSha = (sha) => {
+    setSelection({ type: 'commit', sha });
+    setFocus({ sha, n: Date.now() });
+    setDiff(null);
+  };
+
+  const openMenu = (e, items) => {
+    e.preventDefault();
+    setMenu({ x: e.clientX, y: e.clientY, items });
+  };
+  const menuBelow = (e, items) => {
+    const r = e.currentTarget.getBoundingClientRect();
+    setMenu({ x: r.left, y: r.bottom + 4, items });
+  };
+
+  const cur = status?.branch ?? 'HEAD';
+  const resetItem = (sha) => ({
+    label: `Reset ${cur} to this commit`,
+    submenu: [
+      { label: 'Soft - keep all changes', onClick: () => act.reset(sha, 'soft') },
+      { label: 'Mixed - keep working copy but reset index', onClick: () => act.reset(sha, 'mixed') },
+      { label: 'Hard - discard all changes', onClick: () => act.reset(sha, 'hard'), danger: true },
+    ],
+  });
+  // The commit part of the menus, shared by rows and branch labels.
+  const commitItems = (c, { withCheckout = true } = {}) => {
+    const isHead = c.sha === status?.oid;
+    return [
+      ...(withCheckout ? [{ label: 'Checkout this commit', onClick: () => act.checkoutCommit(c.sha), disabled: isHead }, '-'] : []),
+      { label: 'Create branch here', onClick: () => act.createBranch(c.sha) },
+      { label: 'Cherry pick commit', onClick: () => act.cherryPick(c), disabled: isHead },
+      resetItem(c.sha),
+      ...(isHead ? [{ label: 'Edit commit message', onClick: act.editMessage }] : []),
+      { label: 'Revert commit', onClick: () => act.revert(c) },
+    ];
+  };
+  const commitOf = (sha) => data?.log.find((c) => c.sha === sha) ?? { sha, parents: [], subject: short(sha) };
+  const branchItems = (name, sha, { current, remote }) => [
+    ...(current ? [
+      { label: 'Pull (fast-forward if possible)', onClick: () => act.pull('ff') },
+      { label: 'Push', onClick: act.push },
+      { label: 'Set Upstream', onClick: () => act.setUpstream(name) },
+    ] : [
+      { label: `Rebase ${cur} onto ${name}`, onClick: () => act.rebase(name), disabled: !status?.branch },
+      { label: `Fast-forward ${cur} to ${name}`, onClick: () => act.fastForward(name), disabled: !status?.branch },
+      { label: `Merge ${name} into ${cur}`, onClick: () => act.merge(name) },
+      '-',
+      { label: `Checkout ${name}`, onClick: () => (remote ? act.checkoutRemote(remote) : act.checkout(name)) },
+    ]),
+    '-',
+    ...commitItems(commitOf(sha), { withCheckout: false }),
+    '-',
+    ...(remote ? [
+      { label: `Delete ${name}`, onClick: () => act.deleteRemoteBranch(remote), danger: true },
+    ] : [
+      { label: `Rename ${name}`, onClick: () => act.renameBranch(name) },
+      { label: `Delete ${name}`, onClick: () => act.deleteBranch(name), disabled: current, danger: true },
+    ]),
+    '-',
+    { label: 'Copy branch name', onClick: () => act.copy(name) },
+    { label: 'Copy commit sha', onClick: () => act.copy(sha) },
+  ];
+
+  const menus = {
+    commit: (e, c) => openMenu(e, [
+      ...commitItems(c),
+      '-',
+      { label: 'Copy commit sha', onClick: () => act.copy(c.sha) },
+      { label: 'Create patch from commit', onClick: () => act.createPatch(c) },
+    ]),
+    local: (e, b) => openMenu(e, branchItems(b.name, b.sha, { current: b.current })),
+    remoteBranch: (e, b) => openMenu(e, branchItems(b.name, b.sha, { remote: b })),
+    remote: (e, r) => openMenu(e, [
+      { label: 'Fetch', onClick: act.fetch },
+      { label: 'Copy remote url', onClick: () => act.copy(r.url) },
+      '-',
+      { label: `Remove ${r.name}`, onClick: () => act.removeRemote(r.name), danger: true },
+    ]),
+    tag: (e, t) => openMenu(e, [
+      { label: `Push ${t.name} to ${defaultRemote() ?? 'remote'}`, onClick: () => act.pushTag(t.name), disabled: !defaultRemote() },
+      { label: 'Create branch here', onClick: () => act.createBranch(t.sha) },
+      '-',
+      { label: `Delete ${t.name}`, onClick: () => act.deleteTag(t.name), danger: true },
+    ]),
+    stash: (e, s) => openMenu(e, [
+      { label: 'Apply stash', onClick: () => act.stashApply(s) },
+      { label: 'Pop stash', onClick: () => act.stashPop(s) },
+      '-',
+      { label: 'Delete stash', onClick: () => act.stashDrop(s), danger: true },
+    ]),
+    label: (e, l) => {
+      if (l.local) return menus.local(e, l.local);
+      if (l.remotes.length) return menus.remoteBranch(e, l.remotes[0]);
+      if (l.tag) return menus.tag(e, l.tag);
+      if (l.head && status?.oid) return menus.commit(e, commitOf(status.oid));
+      return undefined;
+    },
+    conflict: (e, f) => openMenu(e, [
+      { label: 'Open in merge editor', onClick: () => editConflict(f.path) },
+      { label: `Take current (${status?.operationInto ?? 'ours'})`, onClick: () => act.resolveOurs(f.path) },
+      { label: `Take incoming (${status?.operationFrom ?? 'theirs'})`, onClick: () => act.resolveTheirs(f.path) },
+      { label: 'Mark resolved', onClick: () => act.markResolved([f.path]) },
+    ]),
+    settings: (e) => menuBelow(e, [
+      {
+        label: `${gravatar ? '✓ ' : '\u2003'}Show Gravatar profile pictures`,
+        onClick: async () => {
+          if (gravatar) { setGravatar(false); return; }
+          const ok = await dialogs.confirm({
+            title: 'Show Gravatar profile pictures',
+            message: 'To show authors\' Gravatar pictures, Git Octa sends a SHA-256 hash of each commit author\'s email address to gravatar.com. Turn this on?',
+            confirmLabel: 'Turn on',
+          });
+          if (ok) setGravatar(true);
+        },
+      },
+      '-',
+      ...[['author', 'Author'], ['date', 'Date / Time'], ['sha', 'SHA']].map(([key, label]) => ({
+        label: `${columns[key] ? '✓ ' : '\u2003'}Graph column: ${label}`,
+        onClick: () => setColumns((c) => ({ ...c, [key]: !c[key] })),
+      })),
+      '-',
+      { label: `${sidebarCollapsed ? '\u2003' : '✓ '}Show left panel`, onClick: () => setSidebarCollapsed((v) => !v) },
+      { label: 'Reset zoom', onClick: () => setZoom(1) },
+    ]),
+    repo: (e) => menuBelow(e, [
+      ...recent.filter((p) => p !== repoPath).slice(0, 10).map((p) => ({ label: p.split('/').pop(), onClick: () => openPath(p) })),
+      ...(recent.some((p) => p !== repoPath) ? ['-'] : []),
+      { label: 'Open repository…', onClick: repoActions.open },
+      { label: 'Clone repository…', onClick: repoActions.clone },
+      { label: 'Init repository…', onClick: repoActions.init },
+      '-',
+      { label: 'Copy repository path', onClick: () => act.copy(repoPath) },
+    ]),
+    pull: (e) => {
+      const r = e.currentTarget.closest('.tool').getBoundingClientRect();
+      setMenu({
+        x: r.left,
+        y: r.bottom + 4,
+        items: [
+          { label: 'Fetch All', onClick: act.fetch },
+          '-',
+          ...Object.entries(PULL_MODES).map(([mode, label]) => ({
+            label: `${mode === pullMode ? '✓ ' : ' '}${label}`,
+            onClick: () => { setPullMode(mode); act.pull(mode); },
+          })),
+        ],
+      });
+    },
+    columns: (e) => menuBelow(e, [
+      ...[['author', 'Author'], ['date', 'Date / Time'], ['sha', 'SHA']].map(([key, label]) => ({
+        label: `${columns[key] ? '✓ ' : ' '}${label}`,
+        onClick: () => setColumns((c) => ({ ...c, [key]: !c[key] })),
+      })),
+    ]),
+  };
+
+  const openBranchPicker = (e) => {
+    const r = e.currentTarget.getBoundingClientRect();
+    setPicker({
+      x: r.left,
+      y: r.bottom + 4,
+      placeholder: 'Filter branches',
+      groups: [
+        {
+          title: 'Local',
+          items: (refs?.local ?? []).map((b) => ({
+            key: b.name, label: b.name, icon: 'laptop', current: b.current,
+            onSelect: () => !b.current && act.checkout(b.name),
+          })),
+        },
+        {
+          title: 'Remote',
+          items: (refs?.remote ?? []).map((b) => ({ key: b.name, label: b.name, icon: 'cloud', onSelect: () => act.checkoutRemote(b) })),
+        },
+      ],
+    });
+  };
+
+  const labelCheckout = (l) => {
+    if (l.local && !l.current) act.checkout(l.local.name);
+    else if (!l.local && l.remotes.length) act.checkoutRemote(l.remotes[0]);
+  };
+
+  // --- search -------------------------------------------------------------
+
+  const searchMatches = search.trim() && data
+    ? data.log.filter((c) => {
+      const q = search.trim().toLowerCase();
+      return c.subject.toLowerCase().includes(q) || c.author.toLowerCase().includes(q) || c.sha.startsWith(q);
+    })
+    : [];
+  const matchIndex = selection.type === 'commit' ? searchMatches.findIndex((c) => c.sha === selection.sha) : -1;
+  const stepMatch = (dir) => {
+    if (!searchMatches.length) return;
+    const next = (matchIndex + dir + searchMatches.length) % searchMatches.length;
+    selectSha(searchMatches[next === -1 ? 0 : next].sha);
+  };
+
+  // --- render ------------------------------------------------------------
+
+  const overlays = (
+    <>
+      {menu && <ContextMenu {...menu} onClose={() => setMenu(null)} />}
+      {picker && <Picker {...picker} onClose={() => setPicker(null)} />}
+      {dialogs.element}
+      <Toasts toasts={toasts} onDismiss={dismissToast} />
+    </>
+  );
+
+  const h = histories.current.get(repoPath) ?? { undo: [], redo: [] };
+  const historyLabels = { undo: h.undo[h.undo.length - 1]?.label, redo: h.redo[h.redo.length - 1]?.label };
+
+  const wipFiles = status ? [...status.unstaged, ...status.untracked, ...status.staged, ...status.conflicted] : [];
+  const wipCounts = (() => {
+    if (!status || (!wipFiles.length && !status.operation)) return null;
+    const seen = new Map();
+    for (const f of wipFiles) if (!seen.has(f.path) || f.status === 'U') seen.set(f.path, f.status);
+    const c = { modified: 0, added: 0, deleted: 0, conflicted: 0, conflict: null };
+    if (status.operation && status.conflicted.length) {
+      const verb = { merge: ['merge', 'into'], rebase: ['rebase', 'onto'], 'cherry-pick': ['cherry-pick', 'onto'], revert: ['revert', 'on'] }[status.operation];
+      c.conflict = `A file conflict was found when attempting to ${verb[0]} ${status.operationFrom} ${verb[1]} ${status.operationInto}`;
+    }
+    for (const s of seen.values()) {
+      if (s === 'U') c.conflicted++;
+      else if (s === 'A' || s === '?') c.added++;
+      else if (s === 'D') c.deleted++;
+      else c.modified++;
+    }
+    return c;
+  })();
+  const stash = selection.type === 'stash' ? data?.stashes.find((s) => s.ref === selection.ref) : null;
+
+  return (
+    <GravatarContext.Provider value={gravatar}>
+    <div className="app">
+      <TabBar tabs={tabs} activeId={activeTab.id} onActivate={activate} onClose={closeTab} onNew={addTab} onOpen={repoActions.open} onSettings={menus.settings} />
+      {repo ? (
+        <>
+          <Toolbar
+            repo={repo}
+            status={status}
+            stashes={data?.stashes}
+            busy={busy}
+            history={historyLabels}
+            act={act}
+            onRepoMenu={menus.repo}
+            onBranchPicker={openBranchPicker}
+            onPullMenu={menus.pull}
+            searchOpen={searchOpen}
+            onSearch={() => {
+              setSearchOpen((o) => !o);
+              setSearch('');
+              setTimeout(() => searchRef.current?.focus(), 0);
+            }}
+          />
+          <div className={`main ${(diff && !sidebarOpen) || sidebarCollapsed ? 'compact' : ''}`}>
+            <Sidebar
+              refs={refs}
+              stashes={data?.stashes}
+              selection={selection}
+              act={act}
+              menus={menus}
+              onSelectSha={selectSha}
+              onSelectStash={(s) => { setSelection({ type: 'stash', ref: s.ref, sha: s.sha }); setDiff(null); }}
+              compact={(!!diff && !sidebarOpen) || sidebarCollapsed}
+              onExpand={() => { if (sidebarCollapsed) setSidebarCollapsed(false); else setSidebarOpen(true); }}
+              onCollapse={() => setSidebarCollapsed(true)}
+            />
+            <main className="center">
+              {searchOpen && !diff && (
+                <div className="search-bar">
+                  <input
+                    ref={searchRef}
+                    placeholder="Search commits by message, author or SHA"
+                    value={search}
+                    spellCheck={false}
+                    onChange={(e) => setSearch(e.target.value)}
+                    onKeyDown={(e) => { if (e.key === 'Enter') stepMatch(e.shiftKey ? -1 : 1); }}
+                  />
+                  <span className="muted small">
+                    {search.trim() ? `${matchIndex >= 0 ? matchIndex + 1 : 0} of ${searchMatches.length}` : ''}
+                  </span>
+                  <button className="icon-btn tiny" title="Previous (Shift+Enter)" onClick={() => stepMatch(-1)}>▲</button>
+                  <button className="icon-btn tiny" title="Next (Enter)" onClick={() => stepMatch(1)}>▼</button>
+                  <button className="icon-btn tiny" title="Close (Esc)" onClick={() => { setSearchOpen(false); setSearch(''); }}>✕</button>
+                </div>
+              )}
+              {diff ? (
+                <DiffView spec={diff} refreshKey={diff.kind === 'wip' ? status : null} onClose={() => setDiff(null)} act={act}
+                  view={diffView} setView={setDiffView} onSelectSha={selectSha} />
+              ) : data ? (
+                <Graph
+                  log={data.log}
+                  refs={refs}
+                  status={status}
+                  selection={selection}
+                  focus={focus}
+                  search={searchOpen ? search : ''}
+                  columns={columns}
+                  onColumnsMenu={menus.columns}
+                  wipCounts={wipCounts}
+                  onSelect={(s) => { setSelection(s); setDiff(null); }}
+                  onCommitMenu={menus.commit}
+                  onLabelMenu={menus.label}
+                  onLabelCheckout={labelCheckout}
+                  inline={inline && {
+                    ...inline,
+                    onCancel: () => setInline(null),
+                    onSubmit: (value) => {
+                      setInline(null);
+                      if (inline.kind === 'create') act.doCreateBranch(value, inline.start, true);
+                      else act.doRename(inline.name, value);
+                    },
+                  }}
+                />
+              ) : (
+                <div className="loading muted"><span className="spinner" /> Loading repository…</div>
+              )}
+            </main>
+            <aside className="right">
+              {selection.type === 'wip' && (
+                <WipPanel status={status} act={act} activeDiff={diff} onOpenDiff={setDiff} onEditConflict={editConflict} onConflictMenu={menus.conflict}
+                  fileView={fileView} setFileView={setFileView} pushAfterCommit={pushAfterCommit} setPushAfterCommit={setPushAfterCommit} />
+              )}
+              {selection.type === 'commit' && (
+                <CommitPanel key={selection.sha} sha={selection.sha} headSha={status?.oid} editRequest={editRequest} act={act} activeDiff={diff} onOpenDiff={setDiff} onSelectSha={selectSha}
+                  fileView={fileView} setFileView={setFileView} />
+              )}
+              {selection.type === 'stash' && stash && (
+                <CommitPanel key={stash.sha} sha={stash.sha} stash={stash} act={act} activeDiff={diff} onOpenDiff={setDiff} onSelectSha={selectSha}
+                  fileView={fileView} setFileView={setFileView} />
+              )}
+              {selection.type === 'stash' && !stash && <div className="panel"><p className="muted pad">That stash no longer exists.</p></div>}
+            </aside>
+          </div>
+        </>
+      ) : (
+        <Welcome
+          recent={recent}
+          busy={busy}
+          onOpen={repoActions.open}
+          onOpenPath={openPath}
+          onClone={repoActions.clone}
+          onInit={repoActions.init}
+          onRemoveRecent={(p) => api.recentRemove(p).then(loadRecent)}
+        />
+      )}
+      <StatusBar busy={busy} zoom={zoom} setZoom={setZoom} version={version} repo={repo} />
+      {overlays}
+    </div>
+    </GravatarContext.Provider>
+  );
+}

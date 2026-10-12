@@ -1,0 +1,560 @@
+// Thin wrapper around the system `git` binary. Every operation the UI can
+// trigger lives in `ops`; nothing else is reachable from the renderer.
+const { spawn } = require('node:child_process');
+const fs = require('node:fs/promises');
+const path = require('node:path');
+
+let extraEnv = {};
+const setEnv = (env) => { extraEnv = env; };
+
+// A broken LD_PRELOAD in the user's environment makes every process print
+// "ld.so: object ... cannot be preloaded"; drop it so git's real message shows.
+const stripLoaderNoise = (text) => text.split('\n').filter((l) => !/^ERROR: ld\.so: object .* LD_PRELOAD/.test(l)).join('\n');
+
+function git(cwd, args, { input, okCodes = [0] } = {}) {
+  return new Promise((resolve, reject) => {
+    const child = spawn('git', args, {
+      cwd,
+      env: {
+        ...process.env,
+        ...extraEnv,
+        GIT_TERMINAL_PROMPT: '0',
+        GIT_OPTIONAL_LOCKS: '0',
+        LC_ALL: 'C.UTF-8',
+        LANG: 'C.UTF-8',
+      },
+    });
+    const out = [];
+    const err = [];
+    child.stdout.on('data', (d) => out.push(d));
+    child.stderr.on('data', (d) => err.push(d));
+    child.on('error', reject);
+    child.on('close', (code) => {
+      const stdout = Buffer.concat(out).toString('utf8');
+      const stderr = stripLoaderNoise(Buffer.concat(err).toString('utf8'));
+      if (okCodes.includes(code)) resolve(stdout);
+      else reject(new Error(stderr.trim() || stdout.trim() || `git ${args[0]} exited with code ${code}`));
+    });
+    child.stdin.on('error', () => {});
+    child.stdin.end(input ?? undefined);
+  });
+}
+
+// --- argument validation -------------------------------------------------
+
+function name(value) {
+  if (typeof value !== 'string' || !value || value.startsWith('-') || /[\0\n\r]/.test(value)) {
+    throw new Error(`Invalid name: ${value}`);
+  }
+  return value;
+}
+
+function sha(value) {
+  if (typeof value !== 'string' || !/^[0-9a-f]{4,64}$/i.test(value)) throw new Error(`Invalid commit: ${value}`);
+  return value;
+}
+
+function stashRef(value) {
+  if (typeof value !== 'string' || !/^stash@\{\d+\}$/.test(value)) throw new Error(`Invalid stash: ${value}`);
+  return value;
+}
+
+function files(list) {
+  if (!Array.isArray(list) || !list.length) throw new Error('No files given');
+  for (const f of list) if (typeof f !== 'string' || !f || f.includes('\0')) throw new Error(`Invalid path: ${f}`);
+  return list;
+}
+
+function inside(repo, file) {
+  const full = path.resolve(repo, file);
+  if (!full.startsWith(repo + path.sep)) throw new Error(`Path is outside the repository: ${file}`);
+  return full;
+}
+
+async function hasHead(repo) {
+  return Boolean((await git(repo, ['rev-parse', '-q', '--verify', 'HEAD'], { okCodes: [0, 1] })).trim());
+}
+
+async function parentsOf(repo, commit) {
+  const out = await git(repo, ['rev-list', '--parents', '-n', '1', sha(commit)]);
+  return out.trim().split(' ').slice(1);
+}
+
+// --- repository lifecycle (called from main, not the renderer) ----------
+
+async function toplevel(dir) {
+  try {
+    return (await git(dir, ['rev-parse', '--show-toplevel'])).trim();
+  } catch {
+    throw new Error(`Not a Git repository: ${dir}`);
+  }
+}
+
+async function gitDir(repo) {
+  return (await git(repo, ['rev-parse', '--absolute-git-dir'])).trim();
+}
+
+async function init(dir) {
+  await fs.mkdir(dir, { recursive: true });
+  await git(dir, ['init']);
+}
+
+async function clone(url, dest) {
+  if (typeof url !== 'string' || !url.trim() || url.startsWith('-')) throw new Error('Enter a repository URL');
+  if (typeof dest !== 'string' || !path.isAbsolute(dest)) throw new Error('Choose a destination folder');
+  try {
+    if ((await fs.readdir(dest)).length) throw new Error(`Destination is not empty: ${dest}`);
+  } catch (e) {
+    if (e.code !== 'ENOENT') throw e;
+  }
+  const parent = path.dirname(dest);
+  await fs.mkdir(parent, { recursive: true });
+  await git(parent, ['clone', '--', url.trim(), dest]);
+}
+
+// --- parsers -------------------------------------------------------------
+
+function parseNameStatus(out) {
+  const t = out.split('\0');
+  const result = [];
+  for (let i = 0; i < t.length; ) {
+    const s = t[i++];
+    if (!s) continue;
+    if (s[0] === 'R' || s[0] === 'C') {
+      const orig = t[i++];
+      result.push({ status: s[0], path: t[i++], orig });
+    } else {
+      result.push({ status: s[0], path: t[i++] });
+    }
+  }
+  return result;
+}
+
+// Which multi-step operation (merge, rebase, ...) is in progress, and the
+// name to show for it: "Merging <from> into <into>".
+async function operationState(repo, st) {
+  const gitPath = async (p) => path.resolve(repo, (await git(repo, ['rev-parse', '--git-path', p])).trim());
+  const read = (p) => fs.readFile(p, 'utf8').then((t) => t.trim()).catch(() => '');
+  const nameOf = async (rev) => {
+    const n = (await git(repo, ['name-rev', '--name-only', '--no-undefined', '--exclude=tags/*', rev], { okCodes: [0, 128] })).trim();
+    return n && !/\^|~/.test(n) ? n.replace(/^remotes\//, '') : (await git(repo, ['rev-parse', '--short', rev])).trim();
+  };
+  const into = st.branch ?? (st.oid ? st.oid.slice(0, 7) : 'HEAD');
+  for (const dir of ['rebase-merge', 'rebase-apply']) {
+    const d = await gitPath(dir);
+    const onto = await read(path.join(d, 'onto'));
+    if (!onto) continue;
+    const head = (await read(path.join(d, 'head-name'))).replace(/^refs\/heads\//, '');
+    return { operation: 'rebase', operationFrom: head || into, operationInto: await nameOf(onto) };
+  }
+  for (const [ref, kind] of [['MERGE_HEAD', 'merge'], ['CHERRY_PICK_HEAD', 'cherry-pick'], ['REVERT_HEAD', 'revert']]) {
+    if (!(await git(repo, ['rev-parse', '-q', '--verify', ref], { okCodes: [0, 1] })).trim()) continue;
+    let from;
+    if (kind === 'merge') {
+      const msg = await read(await gitPath('MERGE_MSG'));
+      from = /^Merge (?:remote-tracking )?branch '([^']+)'/.exec(msg)?.[1];
+    }
+    return { operation: kind, operationFrom: from ?? (await nameOf(ref)), operationInto: into };
+  }
+  return { operation: null };
+}
+
+// --- operations exposed to the renderer ---------------------------------
+
+const ops = {
+  async log(repo, limit = 3000) {
+    const out = await git(repo, [
+      'log', '--exclude=refs/stash', '--all', '--topo-order', `--max-count=${Number(limit) || 3000}`,
+      '--format=%H%x1f%P%x1f%an%x1f%ae%x1f%at%x1f%s%x1f%b%x1e',
+    ]);
+    return out.split('\x1e').map((s) => s.replace(/^\n/, '')).filter(Boolean).map((rec) => {
+      const [hash, parents, author, email, time, subject, body = ''] = rec.split('\x1f');
+      const description = body.split('\n').map((l) => l.trim()).find(Boolean) ?? '';
+      return { sha: hash, parents: parents ? parents.split(' ') : [], author, email, time: Number(time), subject, description };
+    });
+  },
+
+  async remotes(repo) {
+    const out = await git(repo, ['remote', '-v']);
+    const map = new Map();
+    for (const line of out.split('\n')) {
+      const m = /^(\S+)\t(\S+) \((fetch|push)\)$/.exec(line);
+      if (m && !map.has(m[1])) map.set(m[1], { name: m[1], url: m[2] });
+    }
+    return [...map.values()];
+  },
+
+  async refs(repo) {
+    const remotes = await ops.remotes(repo);
+    const names = remotes.map((r) => r.name).sort((a, b) => b.length - a.length);
+    const out = await git(repo, [
+      'for-each-ref',
+      '--format=%(refname)%1f%(objectname)%1f%(*objectname)%1f%(upstream:short)%1f%(upstream:track,nobracket)%1f%(HEAD)',
+      'refs/heads', 'refs/remotes', 'refs/tags',
+    ]);
+    const res = { local: [], remote: [], tags: [], remotes };
+    for (const line of out.split('\n')) {
+      if (!line) continue;
+      const [refname, oid, peeled, upstream, track, head] = line.split('\x1f');
+      if (refname.startsWith('refs/heads/')) {
+        res.local.push({ name: refname.slice(11), sha: oid, upstream, track, current: head === '*' });
+      } else if (refname.startsWith('refs/tags/')) {
+        res.tags.push({ name: refname.slice(10), sha: peeled || oid });
+      } else {
+        const short = refname.slice(13);
+        if (short.endsWith('/HEAD')) continue;
+        const remote = names.find((r) => short.startsWith(r + '/')) ?? short.split('/')[0];
+        res.remote.push({ name: short, remote, branch: short.slice(remote.length + 1), sha: oid });
+      }
+    }
+    return res;
+  },
+
+  async status(repo) {
+    const out = await git(repo, ['status', '--porcelain=v2', '-z', '--branch', '--untracked-files=all']);
+    const parts = out.split('\0');
+    const res = {
+      branch: null, oid: null, upstream: null, ahead: 0, behind: 0,
+      staged: [], unstaged: [], untracked: [], conflicted: [], operation: null,
+    };
+    for (let i = 0; i < parts.length; i++) {
+      const p = parts[i];
+      if (!p) continue;
+      if (p.startsWith('# ')) {
+        const [, key, ...rest] = p.split(' ');
+        const val = rest.join(' ');
+        if (key === 'branch.oid') res.oid = val === '(initial)' ? null : val;
+        else if (key === 'branch.head') res.branch = val === '(detached)' ? null : val;
+        else if (key === 'branch.upstream') res.upstream = val;
+        else if (key === 'branch.ab') {
+          const m = /\+(\d+) -(\d+)/.exec(val);
+          if (m) { res.ahead = Number(m[1]); res.behind = Number(m[2]); }
+        }
+      } else if (p[0] === '1' || p[0] === '2') {
+        const fields = p.split(' ');
+        const xy = fields[1];
+        const file = fields.slice(p[0] === '1' ? 8 : 9).join(' ');
+        const orig = p[0] === '2' ? parts[++i] : undefined;
+        if (xy[0] !== '.') res.staged.push({ path: file, status: xy[0], orig });
+        if (xy[1] !== '.') res.unstaged.push({ path: file, status: xy[1] });
+      } else if (p[0] === 'u') {
+        const fields = p.split(' ');
+        res.conflicted.push({ path: fields.slice(10).join(' '), status: 'U', kind: fields[1] });
+      } else if (p[0] === '?') {
+        res.untracked.push({ path: p.slice(2), status: '?' });
+      }
+    }
+    Object.assign(res, await operationState(repo, res));
+    return res;
+  },
+
+  async stashes(repo) {
+    const out = await git(repo, ['stash', 'list', '--format=%gd%x1f%H%x1f%ct%x1f%gs']);
+    return out.split('\n').filter(Boolean).map((line) => {
+      const [ref, hash, time, message] = line.split('\x1f');
+      return { ref, sha: hash, time: Number(time), message };
+    });
+  },
+
+  // `context` > 3 is used by the inline view to show the whole file.
+  fileDiff(repo, file, mode, context = 3) {
+    files([file]);
+    const unified = `-U${Math.max(0, Math.min(Number(context) || 3, 1e6))}`;
+    if (mode === 'untracked') {
+      return git(repo, ['diff', '--no-color', '--no-ext-diff', unified, '--no-index', '--', '/dev/null', file], { okCodes: [0, 1] });
+    }
+    return git(repo, ['diff', '--no-color', '--no-ext-diff', unified, ...(mode === 'staged' ? ['--cached'] : []), '--', file]);
+  },
+
+  async commitInfo(repo, commit) {
+    const out = await git(repo, ['show', '-s', '--format=%H%x1f%P%x1f%an%x1f%ae%x1f%at%x1f%cn%x1f%ce%x1f%ct%x1f%B', sha(commit)]);
+    const [hash, parents, author, email, time, committer, committerEmail, commitTime, body] = out.split('\x1f');
+    return {
+      sha: hash, parents: parents ? parents.split(' ') : [], author, email, time: Number(time),
+      committer, committerEmail, commitTime: Number(commitTime), message: body.replace(/\n+$/, ''),
+    };
+  },
+
+  async commitFiles(repo, commit) {
+    const parents = await parentsOf(repo, commit);
+    const out = parents.length
+      ? await git(repo, ['diff', '--name-status', '-z', '-M', `${commit}^1`, commit])
+      : await git(repo, ['diff-tree', '--root', '-r', '-M', '--no-commit-id', '--name-status', '-z', commit]);
+    return parseNameStatus(out);
+  },
+
+  async commitFileDiff(repo, commit, file, orig, context = 3) {
+    const pathspec = orig ? files([orig, file]) : files([file]);
+    const unified = `-U${Math.max(0, Math.min(Number(context) || 3, 1e6))}`;
+    const parents = await parentsOf(repo, commit);
+    if (!parents.length) return git(repo, ['show', '--no-color', '--no-ext-diff', unified, '--format=', commit, '--', ...pathspec]);
+    return git(repo, ['diff', '--no-color', '--no-ext-diff', unified, '-M', `${commit}^1`, commit, '--', ...pathspec]);
+  },
+
+  stage(repo, list) {
+    return git(repo, ['add', '--', ...files(list)]);
+  },
+
+  async unstage(repo, list) {
+    if (await hasHead(repo)) return git(repo, ['restore', '--staged', '--', ...files(list)]);
+    return git(repo, ['rm', '--cached', '-r', '-q', '--', ...files(list)]);
+  },
+
+  stageAll(repo) {
+    return git(repo, ['add', '-A']);
+  },
+
+  async unstageAll(repo) {
+    if (await hasHead(repo)) return git(repo, ['reset', '-q']);
+    return git(repo, ['rm', '--cached', '-r', '-q', '--', '.']);
+  },
+
+  discard(repo, list, untracked) {
+    if (untracked) return git(repo, ['clean', '-f', '-q', '--', ...files(list)]);
+    return git(repo, ['restore', '--worktree', '--', ...files(list)]);
+  },
+
+  async discardAll(repo) {
+    try {
+      await git(repo, ['restore', '--worktree', '--', '.']);
+    } catch (e) {
+      if (!/did not match/.test(e.message)) throw e;
+    }
+    await git(repo, ['clean', '-f', '-d', '-q']);
+  },
+
+  applyPatch(repo, patch, { cached = true, reverse = false } = {}) {
+    if (typeof patch !== 'string' || !patch) throw new Error('Empty patch');
+    const args = ['apply', '--whitespace=nowarn'];
+    if (cached) args.push('--cached');
+    if (reverse) args.push('--reverse');
+    args.push('-');
+    return git(repo, args, { input: patch });
+  },
+
+  commit(repo, message, amend) {
+    if (typeof message !== 'string' || !message.trim()) throw new Error('Enter a commit message');
+    return git(repo, ['commit', '-F', '-', ...(amend ? ['--amend'] : [])], { input: message });
+  },
+
+  // Reword HEAD without touching whatever is staged.
+  amendMessage(repo, message) {
+    if (typeof message !== 'string' || !message.trim()) throw new Error('Enter a commit message');
+    return git(repo, ['commit', '--amend', '--only', '-F', '-'], { input: message });
+  },
+
+  async fileHistory(repo, file) {
+    const out = await git(repo, [
+      'log', '--follow', '--max-count=500', '--name-status',
+      '--format=%x1e%H%x1f%an%x1f%ae%x1f%at%x1f%s', '--', ...files([file]),
+    ]);
+    return out.split('\x1e').filter((r) => r.trim()).map((rec) => {
+      const [head, ...rest] = rec.split('\n');
+      const [hash, author, email, time, subject] = head.split('\x1f');
+      const change = rest.find((l) => l.includes('\t'))?.split('\t') ?? [];
+      const status = (change[0] ?? 'M')[0];
+      const renamed = status === 'R' || status === 'C';
+      return {
+        sha: hash, author, email, time: Number(time), subject, status,
+        path: (renamed ? change[2] : change[1]) ?? file, orig: renamed ? change[1] : undefined,
+      };
+    });
+  },
+
+  // Line-by-line authorship. `rev` blames a commit; omitted, the working copy.
+  async blame(repo, file, rev) {
+    const out = await git(repo, ['blame', '--porcelain', ...(rev ? [sha(rev)] : []), '--', ...files([file])]);
+    const commits = new Map();
+    const lines = [];
+    let current = null;
+    for (const line of out.split('\n')) {
+      const head = /^([0-9a-f]{40}) \d+ (\d+)/.exec(line);
+      if (head) {
+        if (!commits.has(head[1])) commits.set(head[1], { sha: head[1] });
+        current = commits.get(head[1]);
+        continue;
+      }
+      if (!current) continue;
+      if (line.startsWith('\t')) lines.push({ sha: current.sha, text: line.slice(1) });
+      else if (line.startsWith('author ')) current.author = line.slice(7);
+      else if (line.startsWith('author-mail ')) current.email = line.slice(12).replace(/[<>]/g, '');
+      else if (line.startsWith('author-time ')) current.time = Number(line.slice(12));
+      else if (line.startsWith('summary ')) current.summary = line.slice(8);
+    }
+    return { lines, commits: Object.fromEntries(commits) };
+  },
+
+  async lastMessage(repo) {
+    return (await git(repo, ['log', '-1', '--format=%B'])).trim();
+  },
+
+  async mergeMessage(repo) {
+    const p = (await git(repo, ['rev-parse', '--git-path', 'MERGE_MSG'])).trim();
+    try {
+      const text = await fs.readFile(path.resolve(repo, p), 'utf8');
+      return text.split('\n').filter((l) => !l.startsWith('#')).join('\n').trim();
+    } catch {
+      return '';
+    }
+  },
+
+  checkout(repo, branch) {
+    return git(repo, ['switch', name(branch)]);
+  },
+
+  async checkoutRemote(repo, remoteBranch, localName) {
+    name(remoteBranch);
+    name(localName);
+    const exists = (await git(repo, ['rev-parse', '-q', '--verify', `refs/heads/${localName}`], { okCodes: [0, 1] })).trim();
+    if (exists) return git(repo, ['switch', localName]);
+    return git(repo, ['switch', '-c', localName, '--track', remoteBranch]);
+  },
+
+  checkoutDetached(repo, commit) {
+    return git(repo, ['switch', '--detach', sha(commit)]);
+  },
+
+  async createBranch(repo, branch, start, checkout) {
+    name(branch);
+    await git(repo, ['check-ref-format', '--branch', branch]).catch(() => {
+      throw new Error(`"${branch}" is not a valid branch name`);
+    });
+    const from = start ? [sha(start)] : [];
+    return git(repo, checkout ? ['switch', '-c', branch, ...from] : ['branch', branch, ...from]);
+  },
+
+  renameBranch(repo, oldName, newName) {
+    return git(repo, ['branch', '-m', name(oldName), name(newName)]);
+  },
+
+  deleteBranch(repo, branch, force) {
+    return git(repo, ['branch', force ? '-D' : '-d', name(branch)]);
+  },
+
+  deleteRemoteBranch(repo, remote, branch) {
+    return git(repo, ['push', name(remote), '--delete', name(branch)]);
+  },
+
+  merge(repo, ref) {
+    return git(repo, ['merge', '--no-edit', name(ref)]);
+  },
+
+  abort(repo, kind) {
+    if (!['merge', 'cherry-pick', 'revert', 'rebase'].includes(kind)) throw new Error(`Cannot abort ${kind}`);
+    return git(repo, [kind, '--abort']);
+  },
+
+  rebase(repo, onto) {
+    return git(repo, ['rebase', name(onto)]);
+  },
+
+  // `true` as the editor accepts each commit message unchanged.
+  rebaseContinue(repo) {
+    return git(repo, ['-c', 'core.editor=true', 'rebase', '--continue']);
+  },
+
+  fastForward(repo, ref) {
+    return git(repo, ['merge', '--ff-only', name(ref)]);
+  },
+
+  setUpstream(repo, branch, upstream) {
+    return git(repo, ['branch', `--set-upstream-to=${name(upstream)}`, name(branch)]);
+  },
+
+  formatPatch(repo, commit) {
+    return git(repo, ['format-patch', '-1', '--stdout', sha(commit)]);
+  },
+
+  fetch(repo) {
+    return git(repo, ['fetch', '--all', '--prune']);
+  },
+
+  // mode: 'ff' (fast-forward if possible, else merge), 'ff-only', 'rebase'
+  async pull(repo, mode = 'ff') {
+    if (mode === 'ff-only') return git(repo, ['pull', '--ff-only']);
+    if (mode === 'rebase') return git(repo, ['pull', '--rebase']);
+    return git(repo, ['pull', '--no-rebase']);
+  },
+
+  async push(repo, force) {
+    const st = await ops.status(repo);
+    if (!st.branch) throw new Error('You are in detached HEAD state. Check out a branch before pushing.');
+    const flags = force ? ['--force-with-lease'] : [];
+    if (st.upstream) return git(repo, ['push', ...flags]);
+    const remotes = (await ops.remotes(repo)).map((r) => r.name);
+    const remote = remotes.includes('origin') ? 'origin' : remotes[0];
+    if (!remote) throw new Error('This repository has no remotes. Add one from the sidebar first.');
+    return git(repo, ['push', ...flags, '-u', remote, name(st.branch)]);
+  },
+
+  stashPush(repo, message) {
+    return git(repo, ['stash', 'push', '--include-untracked', ...(message ? ['-m', String(message)] : [])]);
+  },
+
+  stashApply(repo, ref) {
+    return git(repo, ['stash', 'apply', stashRef(ref)]);
+  },
+
+  stashPop(repo, ref) {
+    return git(repo, ['stash', 'pop', stashRef(ref)]);
+  },
+
+  stashDrop(repo, ref) {
+    return git(repo, ['stash', 'drop', stashRef(ref)]);
+  },
+
+  async resolveOurs(repo, file) {
+    await git(repo, ['checkout', '--ours', '--', ...files([file])]);
+    return git(repo, ['add', '--', file]);
+  },
+
+  async resolveTheirs(repo, file) {
+    await git(repo, ['checkout', '--theirs', '--', ...files([file])]);
+    return git(repo, ['add', '--', file]);
+  },
+
+  readFile(repo, file) {
+    return fs.readFile(inside(repo, file), 'utf8');
+  },
+
+  writeFile(repo, file, content) {
+    return fs.writeFile(inside(repo, file), String(content));
+  },
+
+  reset(repo, commit, mode) {
+    if (!['soft', 'mixed', 'hard'].includes(mode)) throw new Error(`Unknown reset mode: ${mode}`);
+    return git(repo, ['reset', `--${mode}`, sha(commit)]);
+  },
+
+  cherryPick(repo, commit, isMerge) {
+    return git(repo, ['cherry-pick', ...(isMerge ? ['-m', '1'] : []), sha(commit)]);
+  },
+
+  revert(repo, commit, isMerge) {
+    return git(repo, ['revert', '--no-edit', ...(isMerge ? ['-m', '1'] : []), sha(commit)]);
+  },
+
+  createTag(repo, tag, commit, message) {
+    name(tag);
+    if (message) return git(repo, ['tag', '-a', tag, '-m', String(message), sha(commit)]);
+    return git(repo, ['tag', tag, sha(commit)]);
+  },
+
+  deleteTag(repo, tag) {
+    return git(repo, ['tag', '-d', name(tag)]);
+  },
+
+  pushTag(repo, remote, tag) {
+    return git(repo, ['push', name(remote), `refs/tags/${name(tag)}`]);
+  },
+
+  addRemote(repo, remote, url) {
+    return git(repo, ['remote', 'add', name(remote), name(url)]);
+  },
+
+  removeRemote(repo, remote) {
+    return git(repo, ['remote', 'remove', name(remote)]);
+  },
+};
+
+module.exports = { ops, setEnv, toplevel, gitDir, init, clone };

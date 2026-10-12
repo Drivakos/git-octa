@@ -1,0 +1,122 @@
+import { useEffect, useState } from 'react';
+import * as api from '../api.js';
+import Icon from '../icons.jsx';
+import { short } from '../util.js';
+import Avatar from './Avatar.jsx';
+import FileList, { ViewToggle, countByKind } from './FileList.jsx';
+
+const when = (sec) => {
+  const d = new Date(sec * 1000);
+  const date = `${String(d.getMonth() + 1).padStart(2, '0')}/${String(d.getDate()).padStart(2, '0')}/${d.getFullYear()}`;
+  return `${date} @ ${d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}`;
+};
+
+// Click-to-edit message box; only the HEAD commit can be reworded.
+function MessageBox({ message, editable, onSave, editRequest }) {
+  const [editing, setEditing] = useState(false);
+  useEffect(() => { if (editRequest && editable) setEditing(true); }, [editRequest, editable]);
+  const [draft, setDraft] = useState(message);
+  useEffect(() => { setDraft(message); setEditing(false); }, [message]);
+  const [subject, ...rest] = message.split('\n');
+  const description = rest.join('\n').trim();
+
+  if (editing) {
+    return (
+      <div className="message-box editing">
+        <textarea autoFocus value={draft} onChange={(e) => setDraft(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === 'Escape') { e.stopPropagation(); setEditing(false); setDraft(message); }
+            if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) onSave(draft).then((ok) => ok && setEditing(false));
+          }} />
+        <div className="reword-actions">
+          <button className="btn-small" onClick={() => { setEditing(false); setDraft(message); }}>Cancel</button>
+          <button className="btn-small green" disabled={!draft.trim() || draft.trim() === message.trim()}
+            onClick={() => onSave(draft).then((ok) => ok && setEditing(false))}>Update Message</button>
+        </div>
+      </div>
+    );
+  }
+  return (
+    <div className={`message-box view ${editable ? 'editable' : ''}`} title={editable ? 'Click to amend your commit message' : undefined}
+      onClick={() => editable && setEditing(true)}>
+      <div className="commit-subject">{subject}</div>
+      {description && <pre className="commit-body">{description}</pre>}
+    </div>
+  );
+}
+
+export default function CommitPanel({ sha, stash, headSha, editRequest, activeDiff, onOpenDiff, onSelectSha, act, fileView, setFileView }) {
+  const [info, setInfo] = useState(null);
+  const [files, setFiles] = useState(null);
+  const [error, setError] = useState(null);
+
+  useEffect(() => {
+    let live = true;
+    setInfo(null);
+    setFiles(null);
+    setError(null);
+    Promise.all([api.git('commitInfo', sha), api.git('commitFiles', sha)])
+      .then(([i, f]) => { if (live) { setInfo(i); setFiles(f); } })
+      .catch((e) => live && setError(e.message));
+    return () => { live = false; };
+  }, [sha]);
+
+  if (error) return <div className="panel"><p className="error-text pad">{error}</p></div>;
+  if (!info) return <div className="panel"><p className="muted pad">Loading…</p></div>;
+
+  const counts = countByKind(files);
+
+  return (
+    <div className="panel commit-panel">
+      <div className="commit-head">
+        {stash ? (
+          <span><Icon name="stash" size={13} /> {stash.ref}</span>
+        ) : (
+          <span>
+            commit: <span className="mono sha-chip">{short(info.sha)}</span>
+            <button className="icon-btn tiny" title="Copy commit sha" onClick={() => act.copy(info.sha)}><Icon name="copy" size={13} /></button>
+          </span>
+        )}
+      </div>
+      <div className="commit-meta">
+        {stash && (
+          <div className="stash-actions">
+            <button className="btn-outline green" onClick={() => act.stashApply(stash)}>Apply Stash</button>
+            <button className="btn-outline" onClick={() => act.stashPop(stash)}>Pop Stash</button>
+            <button className="btn-outline red" onClick={() => act.stashDrop(stash)}>Delete Stash</button>
+          </div>
+        )}
+        <MessageBox message={info.message} editable={!stash && sha === headSha} onSave={act.reword} editRequest={editRequest} />
+        <div className="author-line">
+          <Avatar email={info.email} name={info.author} big />
+          <div className="author-text">
+            <div className="author-name">{info.author}</div>
+            <div className="muted small">authored {when(info.time)}</div>
+            {info.committer !== info.author && <div className="muted small">committed by {info.committer} {when(info.commitTime)}</div>}
+          </div>
+          {!stash && info.parents.length > 0 && (
+            <div className="parents small">
+              <span className="muted">parent{info.parents.length > 1 ? 's' : ''}:</span>
+              {info.parents.map((p) => <button key={p} className="link mono" onClick={() => onSelectSha(p)}>{short(p)}</button>)}
+            </div>
+          )}
+        </div>
+      </div>
+      <div className="change-counts">
+        <span className="cc-list">
+          {counts.modified > 0 && <span className="cc mod"><Icon name="edit" size={12} /> {counts.modified} modified</span>}
+          {counts.added > 0 && <span className="cc add"><Icon name="plus" size={12} /> {counts.added} added</span>}
+          {counts.deleted > 0 && <span className="cc del"><Icon name="minus" size={12} /> {counts.deleted} deleted</span>}
+          {counts.renamed > 0 && <span className="cc ren"><Icon name="arrowRight" size={12} /> {counts.renamed} renamed</span>}
+          {!files.length && <span className="muted">No file changes</span>}
+        </span>
+        <ViewToggle mode={fileView} setMode={setFileView} />
+      </div>
+      <div className="file-scroll">
+        <FileList files={files} mode={fileView}
+          isActive={(f) => activeDiff?.kind === 'commit' && activeDiff.sha === sha && activeDiff.path === f.path}
+          onOpen={(f) => onOpenDiff({ kind: 'commit', sha, path: f.path, orig: f.orig, status: f.status, label: stash ? stash.ref : short(sha) })} />
+      </div>
+    </div>
+  );
+}

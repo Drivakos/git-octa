@@ -1,0 +1,75 @@
+# Git Octa
+
+A small local Git GUI (Electron + React) built on top of your system `git`.
+It works with public and private repositories alike; credentials come from
+your SSH keys/agent, your git credential helper, or an in-app prompt.
+
+## Run
+
+```bash
+npm install
+npm start          # builds the UI and opens the app
+```
+
+If `npm install` skipped Electron's download step (the app fails with
+"Electron failed to install correctly"), fetch the binary once with:
+
+```bash
+node node_modules/electron/install.js
+```
+
+## Features
+
+The layout: repo tabs, a toolbar with `repository › branch`
+pickers and Undo / Redo / Pull / Push / Branch / Stash / Pop / Terminal / Search,
+the branch panel on the left, the commit graph in the middle and the commit
+panel on the right.
+
+- Tabs: several repositories open at once; tabs are restored on restart (Ctrl+T new tab)
+- Open, clone (HTTPS or SSH, public or private) and init repositories; recent list
+- Commit graph: lane-coloured branch/tag labels joined to their commit, avatar
+  nodes, a `// WIP` node linked to HEAD, optional Author / Date / SHA columns
+- Commit search (Ctrl+F) by message, author or SHA
+- Working copy: unstaged / staged lists (Path or Tree view), stage / unstage /
+  discard per file or per hunk, stage all, discard all, commit with summary
+  counter, amend
+- Diffs: Hunk, Inline (whole file) and Split views with changed-word
+  highlighting, next/previous change, word wrap, Open File
+- Blame (who changed each line) and file History (every commit touching a file)
+- Click the HEAD commit's message to reword it; "Push after committing" option
+- Right-click menus, incl. Reset ▸ Soft / Mixed / Hard,
+  Rebase onto, Fast-forward, Set Upstream, Create patch from commit
+- Branches are created and renamed inline in the graph's branch column
+- Conflicts: "Merging X into Y" view, Take current / Take incoming, Mark
+  resolved / Mark all resolved, in-app merge editor, abort; rebase continue
+- Optional Gravatar profile pictures (Preferences gear; off by default because
+  it sends hashed author emails to gravatar.com)
+- Undo / Redo (Ctrl+Z / Ctrl+Shift+Z) for commit, amend, checkout, branch
+  create / rename / delete and reset
+- Branches: create anywhere, checkout (local, remote, detached) with
+  "Stash & Checkout" when local changes are in the way, rename, delete, merge
+- Remotes: fetch all, pull (fast-forward if possible / fast-forward only /
+  rebase), push (sets upstream on first push, offers force-with-lease when
+  rejected), add / remove remotes, delete remote branches
+- Stashes: stash (incl. untracked), apply, pop, delete, view contents
+- Tags: create (lightweight or annotated), push, delete
+- Commit actions: cherry-pick, revert, reset soft / mixed / hard, copy SHA
+- Conflicts: take current / take incoming, edit in place, abort
+- Terminal button opens your terminal in the repository; zoom (Ctrl+= / Ctrl+-)
+
+## Private repositories
+
+Nothing special is needed. When git or ssh needs a username, token, password,
+or key passphrase, the app shows a prompt (`electron/askpass*.js`). To avoid
+being asked every time for HTTPS remotes, configure a credential helper, e.g.:
+
+```bash
+git config --global credential.helper libsecret   # or: store, cache
+```
+
+## Layout
+
+- `electron/main.js` – window, IPC, repository watcher
+- `electron/git.js` – every git operation the UI can run (argument-validated, no shell)
+- `electron/askpass-server.js`, `electron/askpass.js` – credential prompts
+- `src/` – React UI (`App.jsx` holds state and actions; `graph.js` lays out lanes)

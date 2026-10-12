@@ -1,0 +1,261 @@
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { laneColor, layoutGraph, WIP } from '../graph.js';
+import { relTime, short } from '../util.js';
+import Icon from '../icons.jsx';
+import Avatar, { SvgAvatar } from './Avatar.jsx';
+
+const ROW = 30;
+const LANE = 22;
+const NODE_R = 10;
+const MAX_LANES = 20;
+const REFS_W = 190;
+
+const lx = (j) => j * LANE + LANE / 2 + 6;
+
+function curve(x1, y1, x2, y2) {
+  if (x1 === x2) return `M${x1} ${y1}L${x2} ${y2}`;
+  const my = (y1 + y2) / 2;
+  return `M${x1} ${y1}C${x1} ${my} ${x2} ${my} ${x2} ${y2}`;
+}
+
+function GraphCell({ row, commit, width, isHead, hasRefs }) {
+  const mid = ROW / 2;
+  const cx = lx(row.col);
+  const color = laneColor(row.col);
+  const paths = [];
+  row.before.forEach((s, j) => {
+    if (s == null) return;
+    const dashed = row.beforeDash[j] ? '4 4' : undefined;
+    if (s === commit.sha) {
+      paths.push(<path key={`t${j}`} d={curve(lx(j), 0, cx, mid)} stroke={laneColor(j)} strokeDasharray={dashed} />);
+    } else {
+      const to = row.after.indexOf(s);
+      paths.push(<path key={`p${j}`} d={curve(lx(j), 0, lx(to === -1 ? j : to), ROW)} stroke={laneColor(j)} strokeDasharray={dashed} />);
+    }
+  });
+  row.out.forEach((k, n) => (
+    paths.push(<path key={`o${n}`} d={curve(cx, mid, lx(k), ROW)} stroke={laneColor(k)} strokeDasharray={row.outDash ? '4 4' : undefined} />)
+  ));
+
+  let node;
+  if (commit.sha === WIP) {
+    node = <circle cx={cx} cy={mid} r={NODE_R - 1} fill="#1d2025" stroke={color} strokeWidth="2" strokeDasharray="3 3" />;
+  } else if (commit.parents.length > 1) {
+    node = <circle cx={cx} cy={mid} r={5} fill={color} />;
+  } else {
+    node = (
+      <g>
+        <SvgAvatar id={commit.sha} email={commit.email} name={commit.author} cx={cx} cy={mid} r={NODE_R} ring={color} />
+        {isHead && <circle cx={cx} cy={mid} r={NODE_R + 3.5} fill="none" stroke={color} strokeWidth="1.5" opacity="0.7" />}
+      </g>
+    );
+  }
+
+  return (
+    <svg className="graph-cell" width={width} height={ROW}>
+      {/* a lane-coloured band from the node to its message */}
+      <rect x={cx} y={4} width={Math.max(0, width - cx)} height={ROW - 8} fill={color} opacity={commit.sha === WIP ? 0.1 : 0.16} />
+      {hasRefs && <line x1={0} y1={mid} x2={cx - NODE_R} y2={mid} stroke={color} strokeWidth="1.5" />}
+      <g fill="none" strokeWidth="2">{paths}</g>
+      {node}
+    </svg>
+  );
+}
+
+// Group refs on one commit into familiar labels: a local branch and
+// remote branches with the same name share one label.
+function buildLabels(refs, status) {
+  const map = new Map();
+  const get = (sha) => { if (!map.has(sha)) map.set(sha, []); return map.get(sha); };
+  refs?.local.forEach((b) => get(b.sha).push({ key: `l:${b.name}`, name: b.name, local: b, remotes: [], current: b.current }));
+  refs?.remote.forEach((rb) => {
+    const list = get(rb.sha);
+    const label = list.find((l) => l.local && l.name === rb.branch);
+    if (label) label.remotes.push(rb);
+    else list.push({ key: `r:${rb.name}`, name: rb.name, local: null, remotes: [rb] });
+  });
+  refs?.tags.forEach((t) => get(t.sha).push({ key: `t:${t.name}`, name: t.name, tag: t, remotes: [] }));
+  if (status && !status.branch && status.oid) get(status.oid).unshift({ key: 'HEAD', name: 'HEAD', head: true, remotes: [] });
+  for (const list of map.values()) list.sort((a, b) => (b.current ? 1 : 0) - (a.current ? 1 : 0) || (b.head ? 1 : 0) - (a.head ? 1 : 0));
+  return map;
+}
+
+function InlineInput({ initial, placeholder, color, onSubmit, onCancel }) {
+  const [value, setValue] = useState(initial ?? '');
+  return (
+    <input
+      className="ref-input"
+      style={{ borderColor: color }}
+      autoFocus
+      spellCheck={false}
+      placeholder={placeholder}
+      value={value}
+      onClick={(e) => e.stopPropagation()}
+      onChange={(e) => setValue(e.target.value)}
+      onBlur={onCancel}
+      onKeyDown={(e) => {
+        e.stopPropagation();
+        if (e.key === 'Enter' && value.trim()) onSubmit(value.trim());
+        if (e.key === 'Escape') onCancel();
+      }}
+    />
+  );
+}
+
+function RefLabels({ labels, color, onContext, onCheckout, renaming, inline }) {
+  if (!labels?.length) return null;
+  const [first, ...rest] = labels;
+  const style = { background: `${color}38`, borderColor: `${color}aa` };
+  const pill = (l) => (renaming && l.local?.name === renaming ? (
+    <InlineInput key={l.key} initial={l.name} color={color} onSubmit={inline.onSubmit} onCancel={inline.onCancel} />
+  ) : (
+    <span
+      key={l.key}
+      className={`ref-label ${l.current ? 'current' : ''} ${l.tag ? 'tag' : ''}`}
+      style={style}
+      title={[l.name, ...l.remotes.map((r) => r.name)].join('\n')}
+      onDoubleClick={(e) => { e.stopPropagation(); onCheckout(l); }}
+      onContextMenu={(e) => { e.stopPropagation(); onContext(e, l); }}
+    >
+      {l.current && <Icon name="check" size={12} />}
+      <span className="ref-name">{l.name}</span>
+      {l.local && <Icon name="laptop" size={12} />}
+      {l.remotes.length > 0 && <Icon name="cloud" size={12} />}
+      {l.tag && <Icon name="tag" size={12} />}
+    </span>
+  ));
+  return (
+    <>
+      {pill(first)}
+      {rest.length > 0 && (
+        <span className="ref-more" style={style} title={rest.map((l) => l.name).join('\n')}>+{rest.length}</span>
+      )}
+    </>
+  );
+}
+
+export const DEFAULT_COLUMNS = { author: false, date: false, sha: false };
+
+export default function Graph({
+  log, refs, status, selection, focus, search, columns, onColumnsMenu,
+  onSelect, onCommitMenu, onLabelMenu, onLabelCheckout, wipCounts, inline,
+}) {
+  const headSha = status?.oid;
+  const showWip = Boolean(wipCounts);
+  const commits = useMemo(
+    () => (showWip ? [{ sha: WIP, parents: headSha ? [headSha] : [], subject: '// WIP', author: '', email: '' }, ...log] : log),
+    [log, showWip, headSha],
+  );
+  const layout = useMemo(() => layoutGraph(commits), [commits]);
+  const labels = useMemo(() => buildLabels(refs, status), [refs, status]);
+
+  const matches = useMemo(() => {
+    const q = search?.trim().toLowerCase();
+    if (!q) return null;
+    return new Set(log.filter((c) => c.subject.toLowerCase().includes(q) || c.author.toLowerCase().includes(q) || c.sha.startsWith(q)).map((c) => c.sha));
+  }, [log, search]);
+
+  const scrollRef = useRef(null);
+  const [scroll, setScroll] = useState(0);
+  const [height, setHeight] = useState(800);
+
+  useEffect(() => {
+    const el = scrollRef.current;
+    const ro = new ResizeObserver(() => setHeight(el.clientHeight));
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+
+  useEffect(() => {
+    if (!focus) return;
+    const idx = commits.findIndex((c) => c.sha === focus.sha);
+    const el = scrollRef.current;
+    if (idx === -1 || !el) return;
+    const top = idx * ROW;
+    if (top < el.scrollTop || top > el.scrollTop + el.clientHeight - ROW * 2) el.scrollTop = Math.max(0, top - el.clientHeight / 3);
+  }, [focus, commits]);
+
+  const graphW = Math.max(70, Math.min(layout.maxCols, MAX_LANES) * LANE + 12);
+  const start = Math.max(0, Math.floor(scroll / ROW) - 15);
+  const end = Math.min(commits.length, Math.ceil((scroll + height) / ROW) + 15);
+  const selSha = selection.type === 'commit' ? selection.sha : selection.type === 'wip' ? WIP : null;
+
+  return (
+    <div className="graph">
+      <div className="graph-header">
+        <span className="c-refs" style={{ width: REFS_W }}>Branch / Tag</span>
+        <span className="c-graph" style={{ width: graphW }}>Graph</span>
+        <span className="c-msg">Commit message</span>
+        {columns.author && <span className="c-author">Author</span>}
+        {columns.date && <span className="c-date">Date / Time</span>}
+        {columns.sha && <span className="c-sha">SHA</span>}
+        <button className="icon-btn tiny header-gear" title="Choose columns" onClick={onColumnsMenu}><Icon name="gear" size={13} /></button>
+      </div>
+      <div className="graph-scroll" ref={scrollRef} onScroll={(e) => setScroll(e.currentTarget.scrollTop)}>
+        {commits.length === 0 && <div className="empty-graph muted">No commits yet. Stage some files and make the first commit.</div>}
+        <div style={{ height: commits.length * ROW, position: 'relative' }}>
+          {commits.slice(start, end).map((c, i) => {
+            const idx = start + i;
+            const row = layout.rows[idx];
+            const color = laneColor(row.col);
+            const isWip = c.sha === WIP;
+            const isHead = c.sha === headSha;
+            const rowLabels = isWip ? null : labels.get(c.sha);
+            const dim = matches && !isWip && !matches.has(c.sha);
+            const selected = selSha === c.sha;
+            return (
+              <div
+                key={c.sha}
+                className={`graph-row ${selected ? 'selected' : ''} ${dim ? 'dim' : ''} ${c.parents.length > 1 ? 'merge' : ''} ${isWip ? 'wip' : ''}`}
+                style={{ top: idx * ROW, '--lane': color, ...(selected ? { background: `${color}30` } : null) }}
+                onClick={() => onSelect(isWip ? { type: 'wip' } : { type: 'commit', sha: c.sha })}
+                onContextMenu={(e) => !isWip && onCommitMenu(e, c)}
+              >
+                <span className="c-refs" style={{ width: REFS_W }}>
+                  {inline?.kind === 'create' && inline.sha === (isWip ? WIP : c.sha) ? (
+                    <InlineInput placeholder="Enter branch name" color={color} onSubmit={inline.onSubmit} onCancel={inline.onCancel} />
+                  ) : (
+                    <RefLabels labels={rowLabels} color={color} onContext={onLabelMenu} onCheckout={onLabelCheckout}
+                      renaming={inline?.kind === 'rename' ? inline.name : null} inline={inline} />
+                  )}
+                  {(rowLabels?.length > 0 || (inline?.kind === 'create' && inline.sha === (isWip ? WIP : c.sha))) && <span className="ref-line" style={{ background: color }} />}
+                </span>
+                <span className="c-graph" style={{ width: graphW }}>
+                  <GraphCell row={row} commit={c} width={graphW} isHead={isHead} hasRefs={rowLabels?.length > 0} />
+                </span>
+                <span className="c-msg" title={isWip ? '' : [c.subject, c.description].filter(Boolean).join('\n\n')}>
+                  <span className="msg-bar" style={{ background: color }} />
+                  {isWip && wipCounts.conflict ? (
+                    <span className="conflict-banner"><Icon name="warning" size={13} /> {wipCounts.conflict}</span>
+                  ) : isWip ? (
+                    <span className="wip-msg">
+                      <em className="wip-box">// WIP</em>
+                      <span className="wip-counts">
+                        {wipCounts.modified > 0 && <span className="wc mod"><Icon name="edit" size={12} />{wipCounts.modified}</span>}
+                        {wipCounts.added > 0 && <span className="wc add"><Icon name="plus" size={12} />{wipCounts.added}</span>}
+                        {wipCounts.deleted > 0 && <span className="wc del"><Icon name="minus" size={12} />{wipCounts.deleted}</span>}
+                        {wipCounts.conflicted > 0 && <span className="wc del">!{wipCounts.conflicted}</span>}
+                      </span>
+                    </span>
+                  ) : (
+                    <span className="msg-text">
+                      {c.subject}
+                      {c.description && <span className="msg-desc">{c.description}</span>}
+                    </span>
+                  )}
+                </span>
+                {columns.author && (
+                  <span className="c-author" title={c.email}>
+                    {!isWip && <><Avatar email={c.email} name={c.author} />{c.author}</>}
+                  </span>
+                )}
+                {columns.date && <span className="c-date">{isWip ? '' : relTime(c.time)}</span>}
+                {columns.sha && <span className="c-sha mono">{isWip ? '' : short(c.sha)}</span>}
+              </div>
+            );
+          })}
+        </div>
+      </div>
+    </div>
+  );
+}

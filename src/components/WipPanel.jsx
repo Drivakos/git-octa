@@ -1,0 +1,176 @@
+import { useEffect, useState } from 'react';
+import * as api from '../api.js';
+import Icon from '../icons.jsx';
+import FileList, { ViewToggle } from './FileList.jsx';
+
+const OP_LABEL = { merge: 'Merge', 'cherry-pick': 'Cherry-pick', revert: 'Revert', rebase: 'Rebase' };
+// "Merging <from> into <into>".
+const OP_PHRASE = {
+  merge: ['Merging', 'into'], rebase: ['Rebasing', 'onto'], 'cherry-pick': ['Cherry-picking', 'onto'], revert: ['Reverting', 'on'],
+};
+const SUMMARY_LIMIT = 72;
+
+function Group({ title, open, setOpen, action, children, tone }) {
+  return (
+    <div className={`file-group ${open ? 'grow' : ''}`}>
+      <div className={`group-head ${tone ?? ''}`}>
+        <button className="group-toggle" onClick={() => setOpen(!open)}>
+          <Icon name="caret" size={12} className={open ? '' : 'rot-90'} />
+          {title}
+        </button>
+        {action}
+      </div>
+      {open && <div className="file-scroll">{children}</div>}
+    </div>
+  );
+}
+
+export default function WipPanel({ status, act, activeDiff, onOpenDiff, onEditConflict, onConflictMenu, fileView, setFileView, pushAfterCommit, setPushAfterCommit }) {
+  const [summary, setSummary] = useState('');
+  const [body, setBody] = useState('');
+  const [amend, setAmend] = useState(false);
+  const [open, setOpen] = useState({ unstaged: true, staged: true, conflicted: true, options: true });
+  const [sortAZ, setSortAZ] = useState(false);
+  const op = status?.operation;
+
+  useEffect(() => {
+    if (!op) return;
+    api.git('mergeMessage').then((m) => {
+      if (!m) return;
+      const [first, ...rest] = m.split('\n');
+      setSummary(first);
+      setBody(rest.join('\n').trim());
+    }).catch(() => {});
+  }, [op]);
+
+  if (!status) return null;
+
+  const sorted = (list) => (sortAZ ? [...list].sort((a, b) => a.path.localeCompare(b.path)) : list);
+  const unstaged = sorted([...status.unstaged, ...status.untracked]);
+  const staged = sorted(status.staged);
+  const conflicted = status.conflicted;
+  const isActive = (mode) => (f) => activeDiff?.kind === 'wip' && activeDiff.path === f.path && activeDiff.mode === mode;
+  const toggle = (key) => (v) => setOpen((o) => ({ ...o, [key]: v }));
+
+  const toggleAmend = async (on) => {
+    setAmend(on);
+    if (on && !summary.trim() && !body.trim()) {
+      const m = await api.git('lastMessage').catch(() => '');
+      const [first, ...rest] = m.split('\n');
+      setSummary(first ?? '');
+      setBody(rest.join('\n').trim());
+    }
+  };
+
+  const canCommit = summary.trim() && !conflicted.length && (staged.length || amend || op);
+
+  const commit = async () => {
+    if (!canCommit) return;
+    const message = body.trim() ? `${summary.trim()}\n\n${body.trim()}` : summary.trim();
+    if (await act.commit(message, amend, pushAfterCommit)) {
+      setSummary('');
+      setBody('');
+      setAmend(false);
+    }
+  };
+
+  const total = new Set([...unstaged, ...staged, ...conflicted].map((f) => f.path)).size;
+  const n = staged.length;
+  let commitLabel = amend
+    ? 'Amend Previous Commit'
+    : op && !n ? `Commit ${OP_LABEL[op]}` : n ? `Commit Changes to ${n} File${n === 1 ? '' : 's'}` : 'Stage Changes to Commit';
+  if (pushAfterCommit && (n || amend || op)) commitLabel += ' and Push';
+
+  return (
+    <div className="panel wip-panel">
+      <div className="wip-head">
+        <button className="icon-btn tiny discard-all" title="Discard all changes" onClick={act.discardAll} disabled={!unstaged.length}>
+          <Icon name="trash" size={14} />
+        </button>
+        {op ? (
+          <span className="wip-title">
+            {conflicted.length ? <><Icon name="warning" size={14} className="warn-icon" /> {OP_LABEL[op]} conflicts detected</> : `${OP_LABEL[op]} in progress`}
+          </span>
+        ) : (
+          <span className="wip-title">
+            {total} file change{total === 1 ? '' : 's'} on <span className="branch-pill">{status.branch ?? 'HEAD'}</span>
+          </span>
+        )}
+      </div>
+      {op && (
+        <div className="op-line">
+          {OP_PHRASE[op][0]} <span className="branch-pill from">{status.operationFrom}</span> {OP_PHRASE[op][1]} <span className="branch-pill">{status.operationInto}</span>
+        </div>
+      )}
+      <div className="wip-tools">
+        <button className={`icon-btn tiny ${sortAZ ? 'on' : ''}`} title="Sort files A–Z" onClick={() => setSortAZ((v) => !v)}><Icon name="sort" size={14} /></button>
+        <ViewToggle mode={fileView} setMode={setFileView} />
+        <span className="wip-tools-spacer" />
+      </div>
+
+      {conflicted.length > 0 && (
+        <Group title={`Conflicted Files (${conflicted.length})`} tone="conflict" open={open.conflicted} setOpen={toggle('conflicted')}
+          action={<button className="btn-outline orange" onClick={() => act.markResolved(conflicted.map((f) => f.path))}>Mark all resolved</button>}>
+          <FileList files={conflicted} mode={fileView} onOpen={(f) => onEditConflict(f.path)} onContext={onConflictMenu} pinnedActions
+            actionsFor={(f) => [{ label: 'Mark resolved', kind: 'orange', onClick: () => act.markResolved([f.path]) }]} />
+        </Group>
+      )}
+
+      <Group title={`Unstaged Files (${unstaged.length})`} open={open.unstaged} setOpen={toggle('unstaged')}
+        action={unstaged.length > 0 && <button className="btn-outline green" onClick={act.stageAll}>Stage All Changes</button>}>
+        <FileList files={unstaged} mode={fileView} isActive={(f) => isActive(f.status === '?' ? 'untracked' : 'unstaged')(f)}
+          onOpen={(f) => onOpenDiff({ kind: 'wip', path: f.path, status: f.status, mode: f.status === '?' ? 'untracked' : 'unstaged' })}
+          actionsFor={(f) => [
+            { label: 'Discard', icon: 'trash', title: 'Discard changes', kind: 'danger', onClick: () => act.discard(f) },
+            { label: 'Stage File', kind: 'green', onClick: () => act.stage([f.path]) },
+          ]} />
+      </Group>
+
+      <Group title={`Staged Files (${staged.length})`} open={open.staged} setOpen={toggle('staged')}
+        action={staged.length > 0 && <button className="btn-outline red" onClick={act.unstageAll}>Unstage All Changes</button>}>
+        <FileList files={staged} mode={fileView} isActive={isActive('staged')}
+          onOpen={(f) => onOpenDiff({ kind: 'wip', path: f.path, status: f.status, mode: 'staged' })}
+          actionsFor={(f) => [{ label: 'Unstage File', kind: 'red', onClick: () => act.unstage([f.path]) }]} />
+      </Group>
+
+      <div className="commit-box">
+        <div className="commit-tabs">
+          <span className="commit-tab active"><Icon name="commit" size={14} /> Commit</span>
+        </div>
+        <label className="check">
+          <input type="checkbox" checked={amend} disabled={!status.oid} onChange={(e) => toggleAmend(e.target.checked)} />
+          Amend previous commit
+        </label>
+        <div className="message-box">
+          <div className="summary-row">
+            <input className="summary" placeholder="Commit summary" value={summary}
+              onChange={(e) => setSummary(e.target.value)}
+              onKeyDown={(e) => e.key === 'Enter' && (e.ctrlKey || e.metaKey) && commit()} />
+            <span className={`summary-count ${summary.length > SUMMARY_LIMIT ? 'over' : ''}`}>{SUMMARY_LIMIT - summary.length}</span>
+          </div>
+          <textarea placeholder="Description" value={body} onChange={(e) => setBody(e.target.value)}
+            onKeyDown={(e) => e.key === 'Enter' && (e.ctrlKey || e.metaKey) && commit()} />
+        </div>
+        <div className="commit-options">
+          <button className="group-toggle" onClick={() => setOpen((o) => ({ ...o, options: !o.options }))}>
+            <Icon name="caret" size={12} className={open.options ? '' : 'rot-90'} /> Commit options
+          </button>
+          {open.options && (
+            <label className="check">
+              <input type="checkbox" checked={pushAfterCommit} onChange={(e) => setPushAfterCommit(e.target.checked)} />
+              Push after committing
+            </label>
+          )}
+        </div>
+        {op === 'rebase' && !conflicted.length ? (
+          <button className="commit-btn" onClick={act.rebaseContinue}><Icon name="commit" size={15} /> Continue Rebase</button>
+        ) : (
+          <button className="commit-btn" disabled={!canCommit} onClick={commit} title="Ctrl+Enter">
+            <Icon name="commit" size={15} /> {commitLabel}
+          </button>
+        )}
+        {op && <button className="btn-outline red abort-btn" onClick={() => act.abort(op)}>Abort {OP_LABEL[op]}</button>}
+      </div>
+    </div>
+  );
+}
