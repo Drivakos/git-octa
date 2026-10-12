@@ -561,6 +561,32 @@ const ops = {
     return git(repo, ['stash', 'push', '--include-untracked', ...(message ? ['-m', String(message)] : [])]);
   },
 
+  // Stash only the given files ("Stash file").
+  stashFiles(repo, list, message) {
+    return git(repo, ['stash', 'push', '--include-untracked', ...(message ? ['-m', String(message)] : []), '--', ...files(list)]);
+  },
+
+  // git can't reword a stash in place: drop it and store it again (it moves
+  // to stash@{0}), keeping the "On <branch>:" prefix.
+  async stashRename(repo, ref, message) {
+    if (typeof message !== 'string' || !message.trim() || /[\n\r\0]/.test(message)) throw new Error('Enter a stash message');
+    const [oid, old] = (await git(repo, ['log', '-g', '-1', '--format=%H%x1f%gs', stashRef(ref)])).trim().split('\x1f');
+    const prefix = /^(?:WIP on|On) [^:]+: /.exec(old)?.[0] ?? '';
+    await git(repo, ['stash', 'drop', ref]);
+    return git(repo, ['stash', 'store', '-m', prefix.replace(/^WIP on/, 'On') + message.trim(), oid]);
+  },
+
+  // Bring one file back from a stash; untracked files live in its third parent.
+  async stashApplyFile(repo, ref, file) {
+    stashRef(ref); files([file]);
+    try {
+      return await git(repo, ['restore', `--source=${ref}`, '--worktree', '--', file]);
+    } catch (e) {
+      if (!/did not match/.test(e.message)) throw e;
+      return git(repo, ['restore', `--source=${ref}^3`, '--worktree', '--', file]);
+    }
+  },
+
   stashApply(repo, ref) {
     return git(repo, ['stash', 'apply', stashRef(ref)]);
   },
@@ -635,6 +661,29 @@ const ops = {
         await git(repo, ['checkout', how, '--', f]).catch(() => {});
       }
     }
+  },
+
+  // Add a pattern to .gitignore; `untrack` files also leave the index
+  // ("Ignore and Stop Tracking").
+  async ignore(repo, pattern, untrack = []) {
+    if (typeof pattern !== 'string' || !pattern.trim() || /[\n\r\0]/.test(pattern)) throw new Error(`Invalid pattern: ${pattern}`);
+    const file = path.join(repo, '.gitignore');
+    const current = await fs.readFile(file, 'utf8').catch(() => '');
+    if (!current.split(/\r?\n/).includes(pattern)) {
+      await fs.writeFile(file, `${current}${current && !current.endsWith('\n') ? '\n' : ''}${pattern}\n`);
+    }
+    if (untrack.length) await git(repo, ['rm', '--cached', '-r', '-q', '--ignore-unmatch', '--', ...files(untrack)]);
+  },
+
+  // Put files back the way they were in `commit` (index and working copy).
+  restoreFromCommit(repo, commit, list) {
+    return git(repo, ['checkout', sha(commit), '--', ...files(list)]);
+  },
+
+  // A commit's version of a file against the working copy.
+  compareFileDiff(repo, commit, file, context = 3) {
+    const unified = `-U${Math.max(0, Math.min(Number(context) || 3, 1e6))}`;
+    return git(repo, ['diff', '--no-color', '--no-ext-diff', unified, sha(commit), '--', ...files([file])]);
   },
 
   readFile(repo, file) {

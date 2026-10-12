@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import * as api from './api.js';
-import { short } from './util.js';
+import { ignorePattern, short } from './util.js';
 import { useDialogs } from './components/Dialogs.jsx';
 import Welcome from './components/Welcome.jsx';
 import TabBar from './components/TabBar.jsx';
@@ -432,6 +432,44 @@ export default function App() {
     stashApply: (s) => run('Applying stash…', () => api.git('stashApply', s.ref), 'Stash applied'),
     stashPop: async (s) => {
       if (await run('Popping stash…', () => api.git('stashPop', s.ref), 'Stash popped')) setSelection({ type: 'wip' });
+    },
+    stashFiles: async (paths) => {
+      const r = await dialogs.prompt({ title: `Stash ${paths.length > 1 ? `${paths.length} files` : paths[0]}`, submitLabel: 'Stash', fields: [{ name: 'message', label: 'Message (optional)' }] });
+      if (r) run('Stashing…', () => api.git('stashFiles', paths, r.message.trim()), `Stashed ${paths.length > 1 ? `${paths.length} files` : paths[0]}`);
+    },
+    stashRename: async (s) => {
+      const r = await dialogs.prompt({
+        title: 'Edit stash message',
+        message: 'The stash keeps its changes and moves to the top of the list.',
+        submitLabel: 'Save',
+        fields: [{ name: 'message', label: 'Message', value: s.message.replace(/^(?:WIP on|On) [^:]+: /, '') }],
+      });
+      if (r?.message.trim() && (await run('Updating stash…', () => api.git('stashRename', s.ref, r.message.trim()), 'Stash message updated'))) {
+        setSelection({ type: 'stash', ref: 'stash@{0}' });
+      }
+    },
+    stashApplyFile: (s, path) => run('Applying file…', () => api.git('stashApplyFile', s.ref, path), `Applied ${path} from ${s.ref}`),
+    ignore: async (f, pattern) => {
+      const tracked = f.status !== '?';
+      const choice = await dialogs.choose({
+        title: 'Ignore',
+        message: `Add ${pattern} to .gitignore?${tracked ? `\n\n${f.path} is tracked; ignoring only affects files that aren't. "Ignore and Stop Tracking" also removes it from the repository (the file stays on disk).` : ''}`,
+        choices: [
+          { label: 'Ignore', value: 'ignore', primary: !tracked },
+          ...(tracked ? [{ label: 'Ignore and Stop Tracking', value: 'untrack', primary: true }] : []),
+        ],
+      });
+      if (choice) run('Ignoring…', () => api.git('ignore', pattern, choice === 'untrack' ? [f.path] : []), `Added ${pattern} to .gitignore`);
+    },
+    restoreFile: async (sha, path) => {
+      const dirty = status && [...status.unstaged, ...status.staged, ...status.untracked].some((f) => f.path === path);
+      const ok = await dialogs.confirm({
+        title: 'Restore file',
+        message: `Restore ${path} to how it was in ${short(sha)}?${dirty ? ' This will overwrite your local changes to it.' : ''}`,
+        confirmLabel: 'Restore',
+        danger: dirty,
+      });
+      if (ok) run('Restoring…', () => api.git('restoreFromCommit', sha, [path]), `Restored ${path} from ${short(sha)}`);
     },
     stashDrop: async (s) => {
       if (!(await dialogs.confirm({ title: 'Delete stash', message: `Delete "${s.message}"? This cannot be undone.`, confirmLabel: 'Delete', danger: true }))) return;
@@ -899,6 +937,7 @@ export default function App() {
     stash: (e, s) => openMenu(e, [
       { label: 'Apply stash', onClick: () => act.stashApply(s) },
       { label: 'Pop stash', onClick: () => act.stashPop(s) },
+      { label: 'Edit stash message', onClick: () => act.stashRename(s) },
       '-',
       { label: 'Delete stash', onClick: () => act.stashDrop(s), danger: true },
     ]),
@@ -917,6 +956,40 @@ export default function App() {
       { label: `Take current (${status?.operationInto ?? 'ours'})`, onClick: () => act.resolveOurs(f.path) },
       { label: `Take incoming (${status?.operationFrom ?? 'theirs'})`, onClick: () => act.resolveTheirs(f.path) },
       { label: 'Mark resolved', onClick: () => act.markResolved([f.path]) },
+    ]),
+    wipFile: (e, f, mode) => {
+      const dir = f.path.includes('/') ? f.path.slice(0, f.path.lastIndexOf('/')) : null;
+      const ext = /\.([^./]+)$/.exec(f.path)?.[1];
+      openMenu(e, [
+        mode === 'staged'
+          ? { label: 'Unstage', onClick: () => act.unstage([f.path]) }
+          : { label: 'Stage', onClick: () => act.stage([f.path]) },
+        ...(mode === 'staged' ? [] : [{ label: 'Discard changes', onClick: () => act.discard(f), danger: true }]),
+        { label: 'Stash file', onClick: () => act.stashFiles([f.path]) },
+        '-',
+        {
+          label: 'Ignore',
+          submenu: [
+            { label: `Ignore '${f.path}'`, onClick: () => act.ignore(f, ignorePattern(f.path)) },
+            ...(ext ? [{ label: `Ignore all .${ext} files`, onClick: () => act.ignore(f, `*.${ext}`) }] : []),
+            ...(dir ? [{ label: `Ignore all files in '${dir}/'`, onClick: () => act.ignore(f, `${ignorePattern(dir)}/`) }] : []),
+          ],
+        },
+        '-',
+        { label: 'Open file', onClick: () => act.openFile(f.path) },
+        { label: 'Copy file path', onClick: () => act.copy(f.path) },
+      ]);
+    },
+    commitFile: (e, f, { sha, stash }) => openMenu(e, [
+      ...(stash
+        ? [{ label: 'Apply stashed file', onClick: () => act.stashApplyFile(stash, f.path), disabled: f.status === 'D' }]
+        : [
+          { label: 'Restore file from this commit', onClick: () => act.restoreFile(sha, f.path), disabled: f.status === 'D' },
+          { label: 'Compare with working copy', onClick: () => setDiff({ kind: 'compare', sha, path: f.path, status: f.status, label: `${short(sha)} ↔ working copy` }) },
+        ]),
+      '-',
+      { label: 'Open file', onClick: () => act.openFile(f.path), disabled: f.status === 'D' },
+      { label: 'Copy file path', onClick: () => act.copy(f.path) },
     ]),
     settings: (e) => menuBelow(e, [
       {
@@ -1144,15 +1217,15 @@ export default function App() {
             </main>
             <aside className="right">
               {selection.type === 'wip' && (
-                <WipPanel status={status} act={act} activeDiff={diff} onOpenDiff={setDiff} onEditConflict={editConflict} onConflictMenu={menus.conflict}
+                <WipPanel status={status} act={act} activeDiff={diff} onOpenDiff={setDiff} onEditConflict={editConflict} onConflictMenu={menus.conflict} onFileMenu={menus.wipFile}
                   fileView={fileView} setFileView={setFileView} pushAfterCommit={pushAfterCommit} setPushAfterCommit={setPushAfterCommit} />
               )}
               {selection.type === 'commit' && (
-                <CommitPanel key={selection.sha} sha={selection.sha} headSha={status?.oid} editRequest={editRequest} act={act} activeDiff={diff} onOpenDiff={setDiff} onSelectSha={selectSha}
+                <CommitPanel key={selection.sha} sha={selection.sha} headSha={status?.oid} editRequest={editRequest} act={act} activeDiff={diff} onOpenDiff={setDiff} onSelectSha={selectSha} onFileMenu={menus.commitFile}
                   fileView={fileView} setFileView={setFileView} />
               )}
               {selection.type === 'stash' && stash && (
-                <CommitPanel key={stash.sha} sha={stash.sha} stash={stash} act={act} activeDiff={diff} onOpenDiff={setDiff} onSelectSha={selectSha}
+                <CommitPanel key={stash.sha} sha={stash.sha} stash={stash} act={act} activeDiff={diff} onOpenDiff={setDiff} onSelectSha={selectSha} onFileMenu={menus.commitFile}
                   fileView={fileView} setFileView={setFileView} />
               )}
               {selection.type === 'stash' && !stash && <div className="panel"><p className="muted pad">That stash no longer exists.</p></div>}

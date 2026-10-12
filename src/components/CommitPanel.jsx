@@ -45,7 +45,7 @@ function MessageBox({ message, editable, onSave, editRequest }) {
   );
 }
 
-export default function CommitPanel({ sha, stash, headSha, editRequest, activeDiff, onOpenDiff, onSelectSha, act, fileView, setFileView }) {
+export default function CommitPanel({ sha, stash, headSha, editRequest, activeDiff, onOpenDiff, onSelectSha, onFileMenu, act, fileView, setFileView }) {
   const [info, setInfo] = useState(null);
   const [files, setFiles] = useState(null);
   const [error, setError] = useState(null);
@@ -115,7 +115,8 @@ export default function CommitPanel({ sha, stash, headSha, editRequest, activeDi
       <div className="file-scroll">
         <FileList files={files} mode={fileView}
           isActive={(f) => activeDiff?.kind === 'commit' && activeDiff.sha === sha && activeDiff.path === f.path}
-          onOpen={(f) => onOpenDiff({ kind: 'commit', sha, path: f.path, orig: f.orig, status: f.status, label: stash ? stash.ref : short(sha) })} />
+          onOpen={(f) => onOpenDiff({ kind: 'commit', sha, path: f.path, orig: f.orig, status: f.status, label: stash ? stash.ref : short(sha) })}
+          onContext={onFileMenu && ((e, f) => onFileMenu(e, f, { sha, stash }))} />
       </div>
     </div>
   );

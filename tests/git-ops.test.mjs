@@ -272,6 +272,46 @@ try {
   await assert.rejects(ops.mergetool(a, 'm.txt'), /no merge tool configured/);
   ok('three-way merge: diff3 parts from the index, take lines from both sides, save; merge tool needs merge.tool');
 
+  // ignore, restore from commit, compare with working copy
+  const { ignorePattern } = await import(APP + '/src/util.js');
+  write(a, 'build.log', 'x\n'); write(a, 'odd [1].txt', 'y\n');
+  await ops.ignore(a, ignorePattern('build.log'));
+  await ops.ignore(a, ignorePattern('odd [1].txt'));
+  await ops.ignore(a, ignorePattern('build.log'));
+  assert.equal(read(a, '.gitignore'), '/build.log\n/odd \\[1].txt\n');
+  assert.deepEqual((await ops.status(a)).untracked.map((f) => f.path), ['.gitignore']);
+  await ops.ignore(a, '*.txt', ['f.txt']);
+  st = await ops.status(a);
+  assert.ok(st.staged.some((f) => f.path === 'f.txt' && f.status === 'D')); assert.ok(fs.existsSync(path.join(a, 'f.txt')));
+  await ops.reset(a, (await ops.log(a))[0].sha, 'hard'); fs.rmSync(path.join(a, '.gitignore')); fs.rmSync(path.join(a, 'build.log')); fs.rmSync(path.join(a, 'odd [1].txt'));
+  const firstM = (await ops.log(a)).find((c) => c.subject === 'm base').sha;
+  write(a, 'm.txt', 'local edit\n');
+  assert.match(await ops.compareFileDiff(a, firstM, 'm.txt'), /^-y$/m);
+  await ops.restoreFromCommit(a, firstM, ['m.txt']);
+  assert.equal(read(a, 'm.txt'), 'x\nshared\ny\nz\n');
+  await ops.reset(a, (await ops.log(a))[0].sha, 'hard');
+  ok('ignore (escaped, deduplicated, stop tracking), restore file from commit, compare with working copy');
+
+  // stash one file, apply a single file from a stash, reword a stash
+  write(a, 'm.txt', 'stash me\n'); write(a, 'h.txt', 'keep me\n'); write(a, 'new.txt', 'untracked\n');
+  await ops.stashFiles(a, ['m.txt', 'new.txt'], 'just m');
+  assert.equal(read(a, 'h.txt'), 'keep me\n'); assert.ok(!fs.existsSync(path.join(a, 'new.txt')));
+  assert.notEqual(read(a, 'm.txt'), 'stash me\n');
+  await ops.stashPush(a, 'second');
+  let sl = await ops.stashes(a);
+  assert.deepEqual(sl.map((x) => x.message), [`On ${main}: second`, `On ${main}: just m`]);
+  await ops.stashRename(a, 'stash@{1}', 'renamed m');
+  sl = await ops.stashes(a);
+  assert.deepEqual(sl.map((x) => x.message), [`On ${main}: renamed m`, `On ${main}: second`]);
+  await ops.stashApplyFile(a, 'stash@{0}', 'new.txt');
+  await ops.stashApplyFile(a, 'stash@{0}', 'm.txt');
+  assert.equal(read(a, 'new.txt'), 'untracked\n'); assert.equal(read(a, 'm.txt'), 'stash me\n');
+  await ops.stashDrop(a, 'stash@{0}'); await ops.stashPop(a, 'stash@{0}');
+  assert.equal(read(a, 'h.txt'), 'keep me\n');
+  assert.ok((await ops.status(a)).untracked.some((f) => f.path === 'new.txt'));
+  await ops.reset(a, (await ops.log(a))[0].sha, 'hard'); fs.rmSync(path.join(a, 'new.txt'));
+  ok('stash selected files, edit a stash message, apply single files (tracked and untracked) from a stash');
+
   await assert.rejects(async () => ops.checkout(top, '--orphan'), /Invalid name/);
   await assert.rejects(async () => ops.readFile(top, '../../etc/passwd'), /outside/);
   await assert.rejects(() => ops.createBranch(top, 'bad..name', undefined, false), /not a valid branch name/);

@@ -26,6 +26,9 @@ export function hue(str = '') {
   return h % 360;
 }
 
+// An anchored .gitignore pattern matching exactly this path.
+export const ignorePattern = (p) => `/${p.replace(/[\\*?[]/g, '\\$&').replace(/ $/, '\\ ')}`;
+
 export function splitPath(p) {
   const i = p.lastIndexOf('/');
   return i === -1 ? ['', p] : [p.slice(0, i + 1), p.slice(i + 1)];

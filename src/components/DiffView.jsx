@@ -109,9 +109,9 @@ function useDiffText(spec, context, refreshKey) {
   useEffect(() => { setText(null); setError(null); }, [spec, context]);
   useEffect(() => {
     let live = true;
-    const load = spec.kind === 'wip'
-      ? api.git('fileDiff', spec.path, spec.mode, context)
-      : api.git('commitFileDiff', spec.sha, spec.path, spec.orig, context);
+    const load = spec.kind === 'wip' ? api.git('fileDiff', spec.path, spec.mode, context)
+      : spec.kind === 'compare' ? api.git('compareFileDiff', spec.sha, spec.path, context)
+        : api.git('commitFileDiff', spec.sha, spec.path, spec.orig, context);
     load.then((t) => { if (live) { setText(t); setError(null); } }).catch((e) => live && setError(e.message));
     return () => { live = false; };
   }, [spec, refreshKey, context]);

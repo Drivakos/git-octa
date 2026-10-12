@@ -25,7 +25,7 @@ function Group({ title, open, setOpen, action, children, tone }) {
   );
 }
 
-export default function WipPanel({ status, act, activeDiff, onOpenDiff, onEditConflict, onConflictMenu, fileView, setFileView, pushAfterCommit, setPushAfterCommit }) {
+export default function WipPanel({ status, act, activeDiff, onOpenDiff, onEditConflict, onConflictMenu, onFileMenu, fileView, setFileView, pushAfterCommit, setPushAfterCommit }) {
   const [summary, setSummary] = useState('');
   const [body, setBody] = useState('');
   const [amend, setAmend] = useState(false);
@@ -123,6 +123,7 @@ export default function WipPanel({ status, act, activeDiff, onOpenDiff, onEditCo
         action={unstaged.length > 0 && <button className="btn-outline green" onClick={act.stageAll}>Stage All Changes</button>}>
         <FileList files={unstaged} mode={fileView} isActive={(f) => isActive(f.status === '?' ? 'untracked' : 'unstaged')(f)}
           onOpen={(f) => onOpenDiff({ kind: 'wip', path: f.path, status: f.status, mode: f.status === '?' ? 'untracked' : 'unstaged' })}
+          onContext={(e, f) => onFileMenu(e, f, f.status === '?' ? 'untracked' : 'unstaged')}
           actionsFor={(f) => [
             { label: 'Discard', icon: 'trash', title: 'Discard changes', kind: 'danger', onClick: () => act.discard(f) },
             { label: 'Stage File', kind: 'green', onClick: () => act.stage([f.path]) },
@@ -133,6 +134,7 @@ export default function WipPanel({ status, act, activeDiff, onOpenDiff, onEditCo
         action={staged.length > 0 && <button className="btn-outline red" onClick={act.unstageAll}>Unstage All Changes</button>}>
         <FileList files={staged} mode={fileView} isActive={isActive('staged')}
           onOpen={(f) => onOpenDiff({ kind: 'wip', path: f.path, status: f.status, mode: 'staged' })}
+          onContext={(e, f) => onFileMenu(e, f, 'staged')}
           actionsFor={(f) => [status.resolved?.includes(f.path)
             ? { label: 'Mark conflicted', kind: 'orange', title: 'Undo Mark resolved', onClick: () => act.markConflicted([f.path]) }
             : { label: 'Unstage File', kind: 'red', onClick: () => act.unstage([f.path]) }]} />
