@@ -511,6 +511,7 @@ export default function App() {
       selectSha(status.oid);
       setEditRequest(Date.now());
     },
+    markConflicted: (paths) => run('Marking conflicted…', () => api.git('markConflicted', paths), `Marked ${paths.length > 1 ? `${paths.length} files` : paths[0]} conflicted`),
     markResolved: (paths) => run('Marking resolved…', () => api.git('stage', paths), paths.length > 1 ? 'Marked all conflicts resolved' : `Marked ${paths[0]} resolved`),
     deleteBranch: async (name) => {
       if (!(await dialogs.confirm({ title: 'Delete branch', message: `Delete local branch ${name}?`, confirmLabel: 'Delete', danger: true }))) return;
@@ -664,7 +665,27 @@ export default function App() {
     },
   };
 
+  // "<file> has been modified on X, but deleted on Y" prompt.
+  const resolveDeleted = async (f) => {
+    const into = status?.operationInto ?? 'the current branch';
+    const from = status?.operationFrom ?? 'the incoming branch';
+    const [modifiedOn, deletedOn] = f.kind === 'DU' ? [from, into] : [into, from];
+    const choice = await dialogs.choose({
+      title: 'Modified on one side, deleted on the other',
+      message: f.kind === 'DD' ? `${f.path} was deleted on both sides.` : `${f.path} has been modified on ${modifiedOn}, but deleted on ${deletedOn}.`,
+      choices: [
+        ...(f.kind === 'DD' ? [] : [{ label: 'Keep Modified Version', value: 'keep', primary: true }]),
+        { label: 'Delete The File', value: 'delete', danger: true },
+      ],
+    });
+    if (choice === 'keep') run('Resolving…', () => api.git('resolveKeep', f.path), `Kept ${f.path}`);
+    if (choice === 'delete') run('Resolving…', () => api.git('resolveDelete', f.path), `Deleted ${f.path}`);
+  };
+  const isDeleteConflict = (f) => /D/.test(f.kind ?? '');
+
   const editConflict = async (path) => {
+    const f = status?.conflicted.find((c) => c.path === path);
+    if (f && isDeleteConflict(f)) return resolveDeleted(f);
     const saved = await dialogs.custom(({ close }) => <ConflictEditor path={path} close={close} />, { wide: true });
     if (saved) {
       toast(`Marked ${path} as resolved`, 'success');
@@ -811,7 +832,9 @@ export default function App() {
       return undefined;
     },
     conflict: (e, f) => openMenu(e, [
-      { label: 'Open in merge editor', onClick: () => editConflict(f.path) },
+      isDeleteConflict(f)
+        ? { label: 'Keep modified version or delete…', onClick: () => resolveDeleted(f) }
+        : { label: 'Open in merge editor', onClick: () => editConflict(f.path) },
       { label: `Take current (${status?.operationInto ?? 'ours'})`, onClick: () => act.resolveOurs(f.path) },
       { label: `Take incoming (${status?.operationFrom ?? 'theirs'})`, onClick: () => act.resolveTheirs(f.path) },
       { label: 'Mark resolved', onClick: () => act.markResolved([f.path]) },

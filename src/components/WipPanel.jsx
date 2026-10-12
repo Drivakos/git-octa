@@ -130,7 +130,9 @@ export default function WipPanel({ status, act, activeDiff, onOpenDiff, onEditCo
         action={staged.length > 0 && <button className="btn-outline red" onClick={act.unstageAll}>Unstage All Changes</button>}>
         <FileList files={staged} mode={fileView} isActive={isActive('staged')}
           onOpen={(f) => onOpenDiff({ kind: 'wip', path: f.path, status: f.status, mode: 'staged' })}
-          actionsFor={(f) => [{ label: 'Unstage File', kind: 'red', onClick: () => act.unstage([f.path]) }]} />
+          actionsFor={(f) => [status.resolved?.includes(f.path)
+            ? { label: 'Mark conflicted', kind: 'orange', title: 'Undo Mark resolved', onClick: () => act.markConflicted([f.path]) }
+            : { label: 'Unstage File', kind: 'red', onClick: () => act.unstage([f.path]) }]} />
       </Group>
 
       <div className="commit-box">

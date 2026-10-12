@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 
 // Promise-based dialogs: `await dialogs.prompt({...})` resolves with the
-// field values (or null), `await dialogs.confirm({...})` with true/false.
+// field values (or null), `await dialogs.confirm({...})` with true/false,
+// `await dialogs.choose({ choices: [{ label, value }] })` with a value (or null).
 // Dialogs queue up, so an askpass prompt can arrive during another dialog.
 export function useDialogs() {
   const [queue, setQueue] = useState([]);
@@ -14,6 +15,7 @@ export function useDialogs() {
   const api = useMemo(() => ({
     prompt: (opts) => open({ kind: 'prompt', ...opts }),
     confirm: (opts) => open({ kind: 'confirm', ...opts }),
+    choose: (opts) => open({ kind: 'choose', ...opts }),
     custom: (render, opts = {}) => open({ kind: 'custom', render, ...opts }),
   }), [open]);
 
@@ -54,6 +56,22 @@ function Dialog({ d, close }) {
           <button autoFocus className={d.danger ? 'danger' : 'primary'} onClick={() => close(true)}>
             {d.confirmLabel ?? 'OK'}
           </button>
+        </div>
+      </Modal>
+    );
+  }
+  if (d.kind === 'choose') {
+    return (
+      <Modal onClose={() => close(null)}>
+        <h3>{d.title}</h3>
+        {d.message && <p className="dialog-msg">{d.message}</p>}
+        <div className="dialog-actions">
+          <button onClick={() => close(null)}>Cancel</button>
+          {d.choices.map((c, i) => (
+            <button key={c.label} autoFocus={i === d.choices.length - 1} className={c.danger ? 'danger' : c.primary ? 'primary' : ''} onClick={() => close(c.value)}>
+              {c.label}
+            </button>
+          ))}
         </div>
       </Modal>
     );

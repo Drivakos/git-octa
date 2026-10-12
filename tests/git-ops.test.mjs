@@ -173,6 +173,28 @@ try {
   await ops.discard(a, ['f.txt']);
   ok('pull with uncommitted changes auto-stashes and restores them');
 
+  write(b, 'f.txt', '1\nUP2\n3\n'); fs.rmSync(path.join(b, 'g.txt')); await commitAll(b, 'up2'); await ops.push(b);
+  write(a, 'f.txt', '1\nMINE\n3\n'); write(a, 'g.txt', 'changed\n'); await commitAll(a, 'mine');
+  await assert.rejects(ops.pull(a), /CONFLICT/);
+  st = await ops.status(a);
+  assert.equal(st.operation, 'merge');
+  assert.deepEqual(st.conflicted.map((c) => `${c.path}:${c.kind}`).sort(), ['f.txt:UU', 'g.txt:UD']);
+  await ops.resolveTheirs(a, 'g.txt');
+  assert.ok(!fs.existsSync(path.join(a, 'g.txt')));
+  st = await ops.status(a);
+  assert.deepEqual(st.conflicted.map((c) => c.path), ['f.txt']);
+  assert.ok(st.resolved.includes('g.txt'));
+  await ops.markConflicted(a, ['g.txt']);
+  st = await ops.status(a);
+  assert.ok(st.conflicted.some((c) => c.path === 'g.txt' && c.kind === 'UD'));
+  assert.equal(read(a, 'g.txt'), 'changed\n');
+  await ops.resolveKeep(a, 'g.txt');
+  await ops.resolveOurs(a, 'f.txt');
+  assert.equal((await ops.status(a)).conflicted.length, 0);
+  await ops.commit(a, await ops.mergeMessage(a), false);
+  assert.equal(read(a, 'g.txt'), 'changed\n'); assert.equal(read(a, 'f.txt'), '1\nMINE\n3\n');
+  ok('modify/delete conflict: take deleted side, mark conflicted again, keep modified; merge commit');
+
   await assert.rejects(async () => ops.checkout(top, '--orphan'), /Invalid name/);
   await assert.rejects(async () => ops.readFile(top, '../../etc/passwd'), /outside/);
   await assert.rejects(() => ops.createBranch(top, 'bad..name', undefined, false), /not a valid branch name/);

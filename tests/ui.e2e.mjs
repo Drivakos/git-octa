@@ -217,6 +217,12 @@ await shot('07d-conflict');
 await run(`$ctx($t('.file-row', 'README.md'))`);
 await run(`$click('.context-menu .menu-item', 'Take incoming (clash)')`);
 await waitFor(`!document.querySelector('.conflict-banner') && $t('.group-head', 'Staged Files (1)')`, 'resolved');
+// Mark conflicted undoes Mark resolved
+await run(`$click('.file-action', 'Mark conflicted')`);
+await waitFor(`$t('.group-head', 'Conflicted Files (1)')`, 'conflicted again');
+await run(`$ctx($t('.file-row', 'README.md'))`);
+await run(`$click('.context-menu .menu-item', 'Take incoming (clash)')`);
+await waitFor(`!document.querySelector('.conflict-banner') && $t('.group-head', 'Staged Files (1)')`, 'resolved again');
 if (fs.readFileSync(path.join(demo, 'README.md'), 'utf8') !== 'clash version\n') throw new Error('take incoming wrong content');
 await waitFor(`document.querySelector('.summary').value.startsWith("Merge branch 'clash'")`, 'merge message prefilled');
 await run(`$click('.commit-btn')`);

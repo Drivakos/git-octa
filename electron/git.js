@@ -112,6 +112,17 @@ async function withAutoStash(repo, message, fn) {
   return '';
 }
 
+async function takeSide(repo, file, side) {
+  files([file]);
+  try {
+    await git(repo, ['checkout', side, '--', file]);
+  } catch (e) {
+    if (!/does not have (our|their) version/.test(e.message)) throw e;
+    return git(repo, ['rm', '-q', '--', file]);
+  }
+  return git(repo, ['add', '--', file]);
+}
+
 async function hasHead(repo) {
   return Boolean((await git(repo, ['rev-parse', '-q', '--verify', 'HEAD'], { okCodes: [0, 1] })).trim());
 }
@@ -286,6 +297,13 @@ const ops = {
       }
     }
     Object.assign(res, await operationState(repo, res));
+    // Files that were conflicted and have been marked resolved, so they can
+    // be marked conflicted again (git's resolve-undo record).
+    res.resolved = [];
+    if (res.operation) {
+      const undo = await git(repo, ['ls-files', '--resolve-undo', '-z']);
+      res.resolved = [...new Set(undo.split('\0').filter(Boolean).map((l) => l.slice(l.indexOf('\t') + 1)))];
+    }
     return res;
   },
 
@@ -543,14 +561,37 @@ const ops = {
     return git(repo, ['stash', 'drop', stashRef(ref)]);
   },
 
-  async resolveOurs(repo, file) {
-    await git(repo, ['checkout', '--ours', '--', ...files([file])]);
-    return git(repo, ['add', '--', file]);
+  // Take one side of a conflict. When that side deleted the file
+  // (modify/delete conflicts), taking it means deleting the file.
+  resolveOurs(repo, file) {
+    return takeSide(repo, file, '--ours');
   },
 
-  async resolveTheirs(repo, file) {
-    await git(repo, ['checkout', '--theirs', '--', ...files([file])]);
-    return git(repo, ['add', '--', file]);
+  resolveTheirs(repo, file) {
+    return takeSide(repo, file, '--theirs');
+  },
+
+  // Modify/delete conflicts: keep the modified file or delete it.
+  resolveKeep(repo, file) {
+    return git(repo, ['add', '--', ...files([file])]);
+  },
+
+  resolveDelete(repo, file) {
+    return git(repo, ['rm', '-q', '--ignore-unmatch', '--', ...files([file])]);
+  },
+
+  // Undo "Mark resolved": bring back the conflict entries, keeping whatever
+  // is in the working copy; a file deleted while resolving comes back too.
+  async markConflicted(repo, list) {
+    await git(repo, ['update-index', '--unresolve', '--', ...files(list)]);
+    const exists = (f) => fs.access(inside(repo, f)).then(() => true, () => false);
+    for (const f of list) {
+      // `-m` rebuilds a content conflict; a modify/delete one only has one side.
+      for (const how of ['-m', '--ours', '--theirs']) {
+        if (await exists(f)) break;
+        await git(repo, ['checkout', how, '--', f]).catch(() => {});
+      }
+    }
   },
 
   readFile(repo, file) {
