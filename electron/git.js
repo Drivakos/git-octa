@@ -378,6 +378,40 @@ const ops = {
     return git(repo, ['worktree', 'remove', ...(force ? ['--force'] : []), '--', dir]);
   },
 
+  // --- Git LFS ---
+  // Tracking is a `.gitattributes` line (what `git lfs track` writes), so it
+  // works without git-lfs; downloading files needs the git-lfs binary.
+  async lfsInfo(repo) {
+    const version = (await git(repo, ['lfs', 'version']).catch(() => '')).trim();
+    const attrs = await fs.readFile(path.join(repo, '.gitattributes'), 'utf8').catch(() => '');
+    const patterns = attrs.split(/\r?\n/).filter((l) => /(^|\s)filter=lfs(\s|$)/.test(l)).map((l) => l.trim().split(/\s+/)[0]);
+    return { installed: Boolean(version), version, patterns };
+  },
+
+  async lfsTrack(repo, pattern) {
+    if (typeof pattern !== 'string' || !pattern.trim() || /[\s\0]/.test(pattern)) throw new Error(`Invalid LFS pattern: ${pattern}`);
+    const file = path.join(repo, '.gitattributes');
+    const current = await fs.readFile(file, 'utf8').catch(() => '');
+    if ((await ops.lfsInfo(repo)).patterns.includes(pattern)) return;
+    const line = `${pattern} filter=lfs diff=lfs merge=lfs -text`;
+    await fs.writeFile(file, `${current}${current && !current.endsWith('\n') ? '\n' : ''}${line}\n`);
+  },
+
+  async lfsUntrack(repo, pattern) {
+    const file = path.join(repo, '.gitattributes');
+    const current = await fs.readFile(file, 'utf8').catch(() => '');
+    const kept = current.split('\n').filter((l) => !(l.trim().split(/\s+/)[0] === pattern && /(^|\s)filter=lfs(\s|$)/.test(l)));
+    await fs.writeFile(file, kept.join('\n'));
+  },
+
+  // Download the LFS files for the current checkout.
+  async lfsPull(repo) {
+    if (!(await ops.lfsInfo(repo)).installed) {
+      throw new Error('git-lfs is not installed, so LFS files stay as small pointer files. Install git-lfs (https://git-lfs.com), run "git lfs install" once, then pull again.');
+    }
+    return git(repo, ['lfs', 'pull']);
+  },
+
   // Turn a shallow clone into a full one.
   unshallow(repo) {
     return git(repo, ['fetch', '--unshallow']);

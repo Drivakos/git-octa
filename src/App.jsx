@@ -128,11 +128,12 @@ export default function App() {
       // Forget hidden / soloed branches that no longer exist.
       const names = new Set([...refs.local.map((b) => `refs/heads/${b.name}`), ...refs.remote.map((b) => `refs/remotes/${b.name}`)]);
       const view = { hide: refViewRef.current.hide.filter((r) => names.has(r)), solo: refViewRef.current.solo.filter((r) => names.has(r)) };
-      const [log, status, stashes, submodules, worktrees] = await Promise.all([
+      const [log, status, stashes, submodules, worktrees, lfs] = await Promise.all([
         api.git('log', undefined, view), api.git('status'), api.git('stashes'),
         api.git('submodules').catch(() => []), api.git('worktrees').catch(() => []),
+        api.git('lfsInfo').catch(() => null),
       ]);
-      if (repoRef.current === path) setData({ log, refs, status, stashes, submodules, worktrees });
+      if (repoRef.current === path) setData({ log, refs, status, stashes, submodules, worktrees, lfs });
     } catch (e) {
       if (repoRef.current === path) toast(e.message, 'error');
     }
@@ -741,6 +742,13 @@ export default function App() {
       solo: v.solo.includes(ref) ? v.solo.filter((r) => r !== ref) : [...v.solo, ref],
     })),
     showAllRefs: () => setRefView(() => ({ hide: [], solo: [] })),
+    lfsTrack: (pattern) => run('Tracking with LFS…', () => api.git('lfsTrack', pattern), `Git LFS now tracks ${pattern} (see .gitattributes)`),
+    lfsUntrack: async (pattern) => {
+      if (await dialogs.confirm({ title: 'Stop tracking with LFS', message: `Remove ${pattern} from Git LFS tracking in .gitattributes? Files already committed stay in LFS.`, confirmLabel: 'Untrack' })) {
+        run('Updating .gitattributes…', () => api.git('lfsUntrack', pattern), `Git LFS no longer tracks ${pattern}`);
+      }
+    },
+    lfsPull: () => run('Pulling LFS files…', () => api.git('lfsPull'), 'LFS files downloaded'),
     unshallow: () => run('Fetching full history…', () => api.git('unshallow'), 'Fetched the full history'),
     updateSubmodules: (paths) => run('Updating submodules…', () => api.git('submoduleUpdate', paths), paths?.length === 1 ? `Updated ${paths[0]}` : 'Submodules updated'),
     openSubmodule: (p) => openPath(`${repoPath}/${p}`),
@@ -1057,6 +1065,11 @@ export default function App() {
       { label: 'Update all submodules', onClick: () => act.updateSubmodules() },
       { label: 'Copy path', onClick: () => act.copy(m.path) },
     ]),
+    lfsPattern: (e, p) => openMenu(e, [
+      { label: 'Pull LFS files', onClick: act.lfsPull },
+      '-',
+      { label: `Stop tracking ${p}`, onClick: () => act.lfsUntrack(p), danger: true },
+    ]),
     worktree: (e, w) => openMenu(e, [
       { label: 'Open worktree', onClick: () => act.openWorktree(w.path), disabled: w.path === repoPath },
       { label: 'Copy path', onClick: () => act.copy(w.path) },
@@ -1095,6 +1108,13 @@ export default function App() {
         ...(mode === 'staged' ? [] : [{ label: 'Discard changes', onClick: () => act.discard(f), danger: true }]),
         { label: 'Stash file', onClick: () => act.stashFiles([f.path]) },
         '-',
+        {
+          label: 'Track with Git LFS',
+          submenu: [
+            { label: `Track '${f.path}'`, onClick: () => act.lfsTrack(f.path.replace(/ /g, '[[:space:]]')) },
+            ...(ext ? [{ label: `Track all .${ext} files`, onClick: () => act.lfsTrack(`*.${ext}`) }] : []),
+          ],
+        },
         {
           label: 'Ignore',
           submenu: [
@@ -1165,6 +1185,7 @@ export default function App() {
         items: [
           { label: 'Fetch All', onClick: act.fetch },
           ...(status?.shallow ? [{ label: 'Fetch full history (unshallow)', onClick: act.unshallow }] : []),
+          ...(data?.lfs?.patterns.length ? [{ label: 'Pull LFS files', onClick: act.lfsPull }] : []),
           '-',
           ...Object.entries(PULL_MODES).map(([mode, label]) => ({
             label: `${mode === pullMode ? '✓ ' : ' '}${label}`,
@@ -1295,6 +1316,7 @@ export default function App() {
               refView={refView}
               submodules={data?.submodules}
               worktrees={data?.worktrees}
+              lfs={data?.lfs}
               repoPath={repoPath}
               stashes={data?.stashes}
               selection={selection}

@@ -62,7 +62,7 @@ function ViewToggle({ refname, current, refView, act }) {
   );
 }
 
-export default function Sidebar({ refs, refView = { hide: [], solo: [] }, submodules = [], worktrees = [], repoPath, stashes, selection, onSelectSha, onSelectStash, act, menus, compact, onExpand, onCollapse }) {
+export default function Sidebar({ refs, refView = { hide: [], solo: [] }, submodules = [], worktrees = [], lfs, repoPath, stashes, selection, onSelectSha, onSelectStash, act, menus, compact, onExpand, onCollapse }) {
   const [q, setQ] = useState('');
   const [collapsed, setCollapsed] = useState({ tags: true });
   const filterRef = useRef(null);
@@ -191,6 +191,17 @@ export default function Sidebar({ refs, refView = { hide: [], solo: [] }, submod
                 <span className="item-check" />
                 <span className="item-name">{m.path}</span>
                 {m.state !== 'ok' && <span className={`track ${m.state === 'conflict' ? 'warn' : 'muted'}`}>{{ uninitialized: 'not initialized', changed: 'changed', conflict: 'conflict' }[m.state]}</span>}
+              </div>
+            ))}
+          </Section>
+        )}
+        {lfs?.patterns.length > 0 && (
+          <Section id="lfs" icon="cloud" title="LFS" count={lfs.patterns.length} collapsed={collapsed.lfs} toggle={toggle}>
+            {!lfs.installed && <div className="side-empty warn-text" title="Install git-lfs to download LFS files">git-lfs is not installed; LFS files are pointers</div>}
+            {lfs.patterns.map((p) => (
+              <div key={p} className="side-item" title={`${p} is stored in Git LFS`} onContextMenu={(e) => menus.lfsPattern(e, p)}>
+                <span className="item-check" />
+                <span className="item-name mono">{p}</span>
               </div>
             ))}
           </Section>

@@ -416,6 +416,21 @@ try {
   assert.equal(wts.length, 1);
   ok('shallow clone + fetch full history; submodules (status, init/update, clone with submodules); worktrees (add, list, remove, force)');
 
+  // Git LFS: tracking via .gitattributes works without git-lfs; pulling needs it
+  const hasLfs = (await ops.lfsInfo(a)).installed;
+  write(a, '.gitattributes', '*.txt text\n');
+  await ops.lfsTrack(a, '*.psd'); await ops.lfsTrack(a, 'assets/big.bin'); await ops.lfsTrack(a, '*.psd');
+  assert.equal(read(a, '.gitattributes'), '*.txt text\n*.psd filter=lfs diff=lfs merge=lfs -text\nassets/big.bin filter=lfs diff=lfs merge=lfs -text\n');
+  assert.deepEqual((await ops.lfsInfo(a)).patterns, ['*.psd', 'assets/big.bin']);
+  const attr = await new Promise((res) => require('node:child_process').execFile('git', ['check-attr', 'filter', '--', 'x.psd'], { cwd: a }, (e, out) => res(out)));
+  assert.match(attr, /x\.psd: filter: lfs/);
+  await ops.lfsUntrack(a, '*.psd');
+  assert.deepEqual((await ops.lfsInfo(a)).patterns, ['assets/big.bin']);
+  await assert.rejects(ops.lfsTrack(a, 'two words'), /Invalid LFS pattern/);
+  if (!hasLfs) await assert.rejects(ops.lfsPull(a), /git-lfs is not installed/);
+  fs.rmSync(path.join(a, '.gitattributes'));
+  ok(`Git LFS: track / untrack patterns in .gitattributes (git sees filter=lfs); pull ${hasLfs ? 'available' : 'explains that git-lfs is missing'}`);
+
   await assert.rejects(async () => ops.checkout(top, '--orphan'), /Invalid name/);
   await assert.rejects(async () => ops.readFile(top, '../../etc/passwd'), /outside/);
   await assert.rejects(() => ops.createBranch(top, 'bad..name', undefined, false), /not a valid branch name/);

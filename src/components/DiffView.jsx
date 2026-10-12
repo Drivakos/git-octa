@@ -175,6 +175,9 @@ function DiffContent({ spec, view, refreshKey, act, hunkRefs }) {
       {text != null && text.length > LARGE && !showLarge && (
         <p className="muted pad">This diff is large ({Math.round(text.length / 1024)} KB). <button className="link" onClick={() => setShowLarge(true)}>Show anyway</button></p>
       )}
+      {text != null && /^[-+ ]?version https:\/\/git-lfs\.github\.com\/spec\/v1$/m.test(text) && (
+        <p className="muted pad">This file is stored in Git LFS; the diff shows its pointer (object id and size), not its contents.</p>
+      )}
       {text != null && !text.trim() && (
         <p className="muted pad">No {wip ? `${MODE_LABEL[spec.mode].toLowerCase()} ` : ''}changes in this file{wip ? ' anymore' : ''}.</p>
       )}
