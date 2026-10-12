@@ -8,8 +8,9 @@ let extraEnv = {};
 const setEnv = (env) => { extraEnv = env; };
 
 // A broken LD_PRELOAD in the user's environment makes every process print
-// "ld.so: object ... cannot be preloaded"; drop it so git's real message shows.
-const stripLoaderNoise = (text) => text.split('\n').filter((l) => !/^ERROR: ld\.so: object .* LD_PRELOAD/.test(l)).join('\n');
+// "ld.so: object ... cannot be preloaded" (git relays the remote side's copy
+// as "remote: ..."); drop it so git's real message shows.
+const stripLoaderNoise = (text) => text.split('\n').filter((l) => !/^(remote: )?ERROR: ld\.so: object .* LD_PRELOAD/.test(l)).join('\n');
 
 function git(cwd, args, { input, okCodes = [0] } = {}) {
   return new Promise((resolve, reject) => {
@@ -33,7 +34,8 @@ function git(cwd, args, { input, okCodes = [0] } = {}) {
       const stdout = Buffer.concat(out).toString('utf8');
       const stderr = stripLoaderNoise(Buffer.concat(err).toString('utf8'));
       if (okCodes.includes(code)) resolve(stdout);
-      else reject(new Error(stderr.trim() || stdout.trim() || `git ${args[0]} exited with code ${code}`));
+      // Merge/rebase report conflicts on stdout, so keep both streams.
+      else reject(new Error([stderr.trim(), stdout.trim()].filter(Boolean).join('\n') || `git ${args[0]} exited with code ${code}`));
     });
     child.stdin.on('error', () => {});
     child.stdin.end(input ?? undefined);
