@@ -659,3 +659,11 @@ tr.del .word, td.del .word { background: rgba(229, 83, 75, 0.4); }
 .rebase-row.squash, .rebase-row.fixup { box-shadow: inset 3px 0 0 #c98b2c; }
 .rebase-row.reword { box-shadow: inset 3px 0 0 var(--teal); }
 .rebase-row.drop { box-shadow: inset 3px 0 0 var(--del); }
+
+/* hide / solo branches */
+.ref-view { margin-left: auto; display: none; }
+.side-item:hover .ref-view, .ref-view.on, .side-item.dimmed .ref-view { display: inline-flex; }
+.ref-view .icon-btn { padding: 1px 3px; }
+.ref-view.on .icon-btn { color: var(--teal); }
+.side-item.dimmed .item-name { color: var(--muted); opacity: 0.6; }
+.viewing .show-all { margin-left: 8px; }

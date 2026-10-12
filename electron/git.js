@@ -221,10 +221,19 @@ async function operationState(repo, st) {
 // --- operations exposed to the renderer ---------------------------------
 
 const ops = {
-  async log(repo, limit = 3000) {
+  // `view.hide` leaves branches out of the graph; `view.solo` shows only
+  // those branches (and HEAD). Both take full ref names.
+  async log(repo, limit = 3000, view = {}) {
+    const refname = (r) => {
+      if (typeof r !== 'string' || !/^refs\/(heads|remotes)\/[^\0\n\r]+$/.test(r)) throw new Error(`Invalid ref: ${r}`);
+      return r;
+    };
+    const solo = (view.solo ?? []).map(refname);
+    const hide = (view.hide ?? []).map(refname);
+    const which = solo.length ? [...solo, 'HEAD'] : ['--exclude=refs/stash', ...hide.map((r) => `--exclude=${r}`), '--all'];
     const out = await git(repo, [
-      'log', '--exclude=refs/stash', '--all', '--topo-order', `--max-count=${Number(limit) || 3000}`,
-      '--format=%H%x1f%P%x1f%an%x1f%ae%x1f%at%x1f%s%x1f%b%x1e',
+      'log', ...which, '--topo-order', `--max-count=${Number(limit) || 3000}`,
+      '--format=%H%x1f%P%x1f%an%x1f%ae%x1f%at%x1f%s%x1f%b%x1e', '--',
     ]);
     return out.split('\x1e').map((s) => s.replace(/^\n/, '')).filter(Boolean).map((rec) => {
       const [hash, parents, author, email, time, subject, body = ''] = rec.split('\x1f');

@@ -362,6 +362,18 @@ try {
   await ops.discard(a, ['m.txt']);
   ok('interactive rebase: reorder, reword (with quotes and body), squash, drop; local changes auto-stashed');
 
+  // hide / solo branches in the graph
+  await ops.createBranch(a, 'side', ib, false);
+  await ops.checkout(a, 'side'); write(a, 'side.txt', 's\n'); await commitAll(a, 'side only'); await ops.checkout(a, main);
+  const subjects = async (view) => (await ops.log(a, 3000, view)).map((c) => c.subject);
+  assert.ok((await subjects()).includes('side only'));
+  assert.ok(!(await subjects({ hide: ['refs/heads/side'] })).includes('side only'));
+  const solo = await subjects({ solo: ['refs/heads/side'] });
+  assert.ok(solo.includes('side only')); assert.ok(solo.includes('add one'));
+  assert.ok(!(await subjects({ solo: ['refs/remotes/backup/rb'] })).includes('side only'));
+  await assert.rejects(ops.log(a, 10, { hide: ['--all'] }), /Invalid ref/);
+  ok('graph log can hide branches or solo some (HEAD always shown); refs validated');
+
   await assert.rejects(async () => ops.checkout(top, '--orphan'), /Invalid name/);
   await assert.rejects(async () => ops.readFile(top, '../../etc/passwd'), /outside/);
   await assert.rejects(() => ops.createBranch(top, 'bad..name', undefined, false), /not a valid branch name/);

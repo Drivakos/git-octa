@@ -42,7 +42,27 @@ function Rail({ refs, stashes, onExpand }) {
   );
 }
 
-export default function Sidebar({ refs, stashes, selection, onSelectSha, onSelectStash, act, menus, compact, onExpand, onCollapse }) {
+// The eye on a branch row hides it from the graph; soloed branches are the
+// only ones the graph shows.
+function ViewToggle({ refname, current, refView, act }) {
+  const hidden = refView.hide.includes(refname);
+  const soloed = refView.solo.includes(refname);
+  const dimmed = hidden || (refView.solo.length > 0 && !soloed && !current);
+  return (
+    <span className={`ref-view ${hidden || soloed ? 'on' : ''}`} onClick={(e) => e.stopPropagation()}>
+      {soloed ? (
+        <button className="icon-btn tiny" title="Stop soloing" onClick={() => act.toggleSolo(refname)}><Icon name="solo" size={12} /></button>
+      ) : (
+        <button className="icon-btn tiny" title={hidden ? 'Show in graph' : current ? 'The checked-out branch is always shown' : 'Hide from graph'}
+          disabled={current && !hidden} onClick={() => act.toggleHide(refname)}>
+          <Icon name={dimmed ? 'eyeOff' : 'eye'} size={12} />
+        </button>
+      )}
+    </span>
+  );
+}
+
+export default function Sidebar({ refs, refView = { hide: [], solo: [] }, stashes, selection, onSelectSha, onSelectStash, act, menus, compact, onExpand, onCollapse }) {
   const [q, setQ] = useState('');
   const [collapsed, setCollapsed] = useState({ tags: true });
   const filterRef = useRef(null);
@@ -68,6 +88,7 @@ export default function Sidebar({ refs, stashes, selection, onSelectSha, onSelec
   const totalRefs = refs.local.length + refs.remote.length + refs.tags.length + (stashes?.length ?? 0);
   const ratio = (shown, all) => (q ? `${shown}/${all}` : all);
   const selSha = selection.type === 'commit' ? selection.sha : null;
+  const isDimmed = (ref, current) => !current && (refView.hide.includes(ref) || (refView.solo.length > 0 && !refView.solo.includes(ref)));
 
   return (
     <aside className="sidebar">
@@ -75,6 +96,11 @@ export default function Sidebar({ refs, stashes, selection, onSelectSha, onSelec
         <div className="viewing">
           <button className="icon-btn tiny collapse-btn" title="Collapse the left panel" onClick={onCollapse}><Icon name="chevron" size={13} className="rot180" /></button>
           Viewing <span>{viewing}/{totalRefs}</span>
+          {(refView.hide.length > 0 || refView.solo.length > 0) && (
+            <button className="link small show-all" onClick={act.showAllRefs}>
+              {refView.solo.length ? `${refView.solo.length} soloed` : `${refView.hide.length} hidden`} · Show all
+            </button>
+          )}
         </div>
         <div className="side-filter">
           <input ref={filterRef} placeholder="Filter (Ctrl + Alt + f)" value={q} onChange={(e) => setQ(e.target.value)} spellCheck={false} />
@@ -88,7 +114,7 @@ export default function Sidebar({ refs, stashes, selection, onSelectSha, onSelec
             return (
               <div
                 key={b.name}
-                className={`side-item ${b.current ? 'current' : ''} ${selSha === b.sha ? 'selected' : ''}`}
+                className={`side-item ${b.current ? 'current' : ''} ${selSha === b.sha ? 'selected' : ''} ${isDimmed(`refs/heads/${b.name}`, b.current) ? 'dimmed' : ''}`}
                 title={b.upstream ? `${b.name} → ${b.upstream}` : b.name}
                 onClick={() => onSelectSha(b.sha)}
                 onDoubleClick={() => !b.current && act.checkout(b.name)}
@@ -99,6 +125,7 @@ export default function Sidebar({ refs, stashes, selection, onSelectSha, onSelec
                 {t.gone && <span className="track muted">gone</span>}
                 {t.ahead > 0 && <span className="track">{t.ahead}<Icon name="push" size={11} /></span>}
                 {t.behind > 0 && <span className="track">{t.behind}<Icon name="pull" size={11} /></span>}
+                <ViewToggle refname={`refs/heads/${b.name}`} current={b.current} refView={refView} act={act} />
               </div>
             );
           })}
@@ -119,12 +146,13 @@ export default function Sidebar({ refs, stashes, selection, onSelectSha, onSelec
                 {!collapsed[key] && branches.map((b) => (
                   <div
                     key={b.name}
-                    className={`side-item nested ${selSha === b.sha ? 'selected' : ''}`}
+                    className={`side-item nested ${selSha === b.sha ? 'selected' : ''} ${isDimmed(`refs/remotes/${b.name}`, false) ? 'dimmed' : ''}`}
                     onClick={() => onSelectSha(b.sha)}
                     onDoubleClick={() => act.checkoutRemote(b)}
                     onContextMenu={(e) => menus.remoteBranch(e, b)}
                   >
                     <span className="item-name">{b.branch}</span>
+                    <ViewToggle refname={`refs/remotes/${b.name}`} current={false} refView={refView} act={act} />
                   </div>
                 ))}
               </div>

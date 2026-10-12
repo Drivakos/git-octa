@@ -224,6 +224,15 @@ await waitFor(`$t('.ref-label', 'experiment-2')`, 'renamed label');
 if (!gitc(demo, 'branch', '--list', 'experiment-2')) throw new Error('rename failed');
 ok('branch label menu (Rebase / Fast-forward / Merge / Checkout / Rename / Delete); inline rename');
 
+// hide a branch from the graph with the eye in the left panel, then show all
+await waitFor(`$t('.graph-scroll .msg-text', 'Experiment')`, 'experiment commit visible');
+await run(`$all('.side-item').find((e) => e.querySelector('.item-name')?.textContent.startsWith('experiment')).querySelector('.ref-view button').click()`);
+await waitFor(`!$t('.graph-scroll .msg-text', 'Experiment') && $t('.viewing', '1 hidden')`, 'experiment hidden');
+await shot('07a-hidden-branch');
+await run(`$click('.viewing .show-all')`);
+await waitFor(`$t('.graph-scroll .msg-text', 'Experiment') && !$t('.viewing', 'hidden')`, 'experiment shown again');
+ok('hide a branch from the graph from the left panel; Show all brings it back');
+
 // a real merge conflict, resolved in the app
 gitc(demo, 'switch', '-q', '-c', 'clash');
 fs.writeFileSync(path.join(demo, 'README.md'), 'clash version\n');

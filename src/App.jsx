@@ -82,6 +82,9 @@ export default function App() {
   const [version, setVersion] = useState('');
   const [, setHistoryTick] = useState(0);
   const histories = useRef(new Map());
+  // Branches hidden from / soloed in the graph, per repository (full ref names).
+  const [refView, setRefViewState] = useState({ hide: [], solo: [] });
+  const refViewRef = useRef(refView);
   const repoRef = useRef(null);
   const searchRef = useRef(null);
 
@@ -121,8 +124,12 @@ export default function App() {
     const path = repoRef.current;
     if (!path) return;
     try {
-      const [log, refs, status, stashes] = await Promise.all([
-        api.git('log'), api.git('refs'), api.git('status'), api.git('stashes'),
+      const refs = await api.git('refs');
+      // Forget hidden / soloed branches that no longer exist.
+      const names = new Set([...refs.local.map((b) => `refs/heads/${b.name}`), ...refs.remote.map((b) => `refs/remotes/${b.name}`)]);
+      const view = { hide: refViewRef.current.hide.filter((r) => names.has(r)), solo: refViewRef.current.solo.filter((r) => names.has(r)) };
+      const [log, status, stashes] = await Promise.all([
+        api.git('log', undefined, view), api.git('status'), api.git('stashes'),
       ]);
       if (repoRef.current === path) setData({ log, refs, status, stashes });
     } catch (e) {
@@ -143,8 +150,18 @@ export default function App() {
     }
   }, []);
 
+  const setRefView = (fn) => {
+    const next = fn(refViewRef.current);
+    refViewRef.current = next;
+    setRefViewState(next);
+    save(`refView:${repoPath}`, next);
+    refresh();
+  };
+
   // Switching tabs (or restoring them at startup) opens that repository.
   useEffect(() => {
+    refViewRef.current = { hide: [], solo: [], ...load(`refView:${repoPath}`, {}) };
+    setRefViewState(refViewRef.current);
     repoRef.current = null;
     api.setRepo(null);
     setData(null);
@@ -706,6 +723,16 @@ export default function App() {
       });
       if (r?.name.trim() && r.url.trim()) run('Adding remote…', () => api.git('addRemote', r.name.trim(), r.url.trim()), `Added remote ${r.name.trim()}`);
     },
+    // Hide / solo: the graph leaves branches out or shows only some.
+    toggleHide: (ref) => setRefView((v) => ({
+      hide: v.hide.includes(ref) ? v.hide.filter((r) => r !== ref) : [...v.hide, ref],
+      solo: v.solo.filter((r) => r !== ref),
+    })),
+    toggleSolo: (ref) => setRefView((v) => ({
+      hide: v.hide.filter((r) => r !== ref),
+      solo: v.solo.includes(ref) ? v.solo.filter((r) => r !== ref) : [...v.solo, ref],
+    })),
+    showAllRefs: () => setRefView(() => ({ hide: [], solo: [] })),
     fetchRemote: (name) => run(`Fetching ${name}…`, () => api.git('fetchRemote', name), `Fetched ${name}`),
     pushTo: (remote, branch) => run(`Pushing ${branch} to ${remote}…`, () => api.git('pushTo', remote, branch), `Pushed ${branch} to ${remote}`),
     editRemote: async (r) => {
@@ -907,6 +934,16 @@ export default function App() {
     ];
   };
   const commitOf = (sha) => data?.log.find((c) => c.sha === sha) ?? { sha, parents: [], subject: short(sha) };
+  const refOf = (name, remote) => (remote ? `refs/remotes/${name}` : `refs/heads/${name}`);
+  const viewItems = (ref, current) => {
+    const hidden = refView.hide.includes(ref);
+    const soloed = refView.solo.includes(ref);
+    return [
+      { label: hidden ? 'Show in graph' : 'Hide', onClick: () => act.toggleHide(ref), disabled: current && !hidden },
+      { label: soloed ? 'Stop soloing' : 'Solo', onClick: () => act.toggleSolo(ref) },
+      ...(refView.hide.length || refView.solo.length ? [{ label: 'Show all branches', onClick: act.showAllRefs }] : []),
+    ];
+  };
   const branchItems = (name, sha, { current, remote }) => [
     ...(current ? [
       { label: 'Pull (fast-forward if possible)', onClick: () => act.pull('ff') },
@@ -933,6 +970,8 @@ export default function App() {
       { label: `Rename ${name}`, onClick: () => act.renameBranch(name) },
       { label: `Delete ${name}`, onClick: () => act.deleteBranch(name), disabled: current, danger: true },
     ]),
+    '-',
+    ...viewItems(refOf(name, !!remote), current),
     '-',
     { label: 'Copy branch name', onClick: () => act.copy(name) },
     { label: 'Copy commit sha', onClick: () => act.copy(sha) },
@@ -1153,6 +1192,13 @@ export default function App() {
     return c;
   })();
   const stash = selection.type === 'stash' ? data?.stashes.find((s) => s.ref === selection.ref) : null;
+  // The graph only labels branches that are shown (the current one always is).
+  const shown = (ref, current) => current || (refView.solo.length ? refView.solo.includes(ref) : !refView.hide.includes(ref));
+  const graphRefs = refs && (refView.hide.length || refView.solo.length) ? {
+    ...refs,
+    local: refs.local.filter((b) => shown(`refs/heads/${b.name}`, b.current)),
+    remote: refs.remote.filter((b) => shown(`refs/remotes/${b.name}`, false)),
+  } : refs;
   // Co-author suggestions: everyone who has committed here.
   const authors = [...new Set((data?.log ?? []).map((c) => `${c.author} <${c.email}>`))];
 
@@ -1182,6 +1228,7 @@ export default function App() {
           <div className={`main ${(diff && !sidebarOpen) || sidebarCollapsed ? 'compact' : ''}`}>
             <Sidebar
               refs={refs}
+              refView={refView}
               stashes={data?.stashes}
               selection={selection}
               act={act}
@@ -1217,7 +1264,7 @@ export default function App() {
               ) : data ? (
                 <Graph
                   log={data.log}
-                  refs={refs}
+                  refs={graphRefs}
                   status={status}
                   selection={selection}
                   focus={focus}
