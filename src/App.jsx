@@ -734,9 +734,9 @@ export default function App() {
         run('Discarding…', () => api.git('applyPatch', patch, { cached: false, reverse: true }));
       }
     },
-    commit: async (message, amend, push) => {
+    commit: async (message, amend, push, noVerify) => {
       const ok = await undoable(amend ? 'amend' : 'commit', amend ? 'Amending…' : 'Committing…',
-        () => api.git('commit', message, amend), amend ? 'Commit amended' : 'Committed',
+        () => api.git('commit', message, amend, noVerify), amend ? 'Commit amended' : 'Committed',
         (before, after) => (before.sha ? { undo: () => api.git('reset', before.sha, 'soft'), redo: () => api.git('reset', after.sha, 'soft') } : null));
       if (ok && push) await act.push();
       return ok;
@@ -1138,6 +1138,8 @@ export default function App() {
     return c;
   })();
   const stash = selection.type === 'stash' ? data?.stashes.find((s) => s.ref === selection.ref) : null;
+  // Co-author suggestions: everyone who has committed here.
+  const authors = [...new Set((data?.log ?? []).map((c) => `${c.author} <${c.email}>`))];
 
   return (
     <GravatarContext.Provider value={gravatar}>
@@ -1228,7 +1230,7 @@ export default function App() {
             </main>
             <aside className="right">
               {selection.type === 'wip' && (
-                <WipPanel status={status} act={act} activeDiff={diff} onOpenDiff={setDiff} onEditConflict={editConflict} onConflictMenu={menus.conflict} onFileMenu={menus.wipFile}
+                <WipPanel status={status} act={act} activeDiff={diff} onOpenDiff={setDiff} onEditConflict={editConflict} onConflictMenu={menus.conflict} onFileMenu={menus.wipFile} authors={authors}
                   fileView={fileView} setFileView={setFileView} pushAfterCommit={pushAfterCommit} setPushAfterCommit={setPushAfterCommit} />
               )}
               {selection.type === 'commit' && (

@@ -326,6 +326,16 @@ try {
   assert.equal((await ops.refs(a)).local.find((l) => l.name === main).upstream, `origin/${main}`);
   ok('push a branch to a chosen remote (sets upstream only the first time), fetch one remote, edit remote URL');
 
+  // skip hooks
+  const hook = path.join(a, '.git', 'hooks', 'pre-commit');
+  fs.writeFileSync(hook, '#!/bin/sh\necho blocked by hook >&2\nexit 1\n', { mode: 0o755 });
+  write(a, 'm.txt', 'hooked\n'); await ops.stageAll(a);
+  await assert.rejects(ops.commit(a, 'blocked', false), /blocked by hook/);
+  await ops.commit(a, 'skips hooks\n\nCo-authored-by: Ada <ada@example.com>', false, true);
+  assert.match(await ops.lastMessage(a), /Co-authored-by: Ada <ada@example.com>/);
+  fs.rmSync(hook);
+  ok('commit can skip git hooks; co-author trailer kept');
+
   await assert.rejects(async () => ops.checkout(top, '--orphan'), /Invalid name/);
   await assert.rejects(async () => ops.readFile(top, '../../etc/passwd'), /outside/);
   await assert.rejects(() => ops.createBranch(top, 'bad..name', undefined, false), /not a valid branch name/);

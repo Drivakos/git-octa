@@ -641,3 +641,5 @@ tr.del .word, td.del .word { background: rgba(229, 83, 75, 0.4); }
 .side-item.current { background: rgba(76, 175, 80, 0.16); }
 .side-item.current .item-check { color: #6cc070; }
 .side-item .item-check { color: var(--muted); }
+
+.commit-options .coauthors { width: 100%; margin-top: 4px; font-size: 12px; }

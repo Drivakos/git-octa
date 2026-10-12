@@ -396,9 +396,10 @@ const ops = {
     return git(repo, args, { input: patch });
   },
 
-  commit(repo, message, amend) {
+  // `noVerify` skips the pre-commit and commit-msg hooks.
+  commit(repo, message, amend, noVerify) {
     if (typeof message !== 'string' || !message.trim()) throw new Error('Enter a commit message');
-    return git(repo, ['commit', '-F', '-', ...(amend ? ['--amend'] : [])], { input: message });
+    return git(repo, ['commit', '-F', '-', ...(amend ? ['--amend'] : []), ...(noVerify ? ['--no-verify'] : [])], { input: message });
   },
 
   // Reword HEAD without touching whatever is staged.

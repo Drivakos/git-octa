@@ -25,10 +25,12 @@ function Group({ title, open, setOpen, action, children, tone }) {
   );
 }
 
-export default function WipPanel({ status, act, activeDiff, onOpenDiff, onEditConflict, onConflictMenu, onFileMenu, fileView, setFileView, pushAfterCommit, setPushAfterCommit }) {
+export default function WipPanel({ status, act, activeDiff, onOpenDiff, onEditConflict, onConflictMenu, onFileMenu, authors = [], fileView, setFileView, pushAfterCommit, setPushAfterCommit }) {
   const [summary, setSummary] = useState('');
   const [body, setBody] = useState('');
   const [amend, setAmend] = useState(false);
+  const [skipHooks, setSkipHooks] = useState(false);
+  const [coauthors, setCoauthors] = useState('');
   const [open, setOpen] = useState({ unstaged: true, staged: true, conflicted: true, options: true });
   const [sortAZ, setSortAZ] = useState(false);
   const op = status?.operation;
@@ -66,11 +68,14 @@ export default function WipPanel({ status, act, activeDiff, onOpenDiff, onEditCo
 
   const commit = async () => {
     if (!canCommit) return;
-    const message = body.trim() ? `${summary.trim()}\n\n${body.trim()}` : summary.trim();
-    if (await act.commit(message, amend, pushAfterCommit)) {
+    const trailers = coauthors.split(',').map((c) => c.trim()).filter(Boolean).map((c) => `Co-authored-by: ${c}`);
+    const message = [summary.trim(), body.trim(), trailers.join('\n')].filter(Boolean).join('\n\n');
+    if (await act.commit(message, amend, pushAfterCommit, skipHooks)) {
       setSummary('');
       setBody('');
       setAmend(false);
+      setSkipHooks(false);
+      setCoauthors('');
     }
   };
 
@@ -80,6 +85,7 @@ export default function WipPanel({ status, act, activeDiff, onOpenDiff, onEditCo
     ? 'Amend Previous Commit'
     : op && !n ? `Commit ${OP_LABEL[op]}` : n ? `Commit Changes to ${n} File${n === 1 ? '' : 's'}` : 'Stage Changes to Commit';
   if (pushAfterCommit && (n || amend || op)) commitLabel += ' and Push';
+  if (skipHooks && (n || amend || op)) commitLabel += ' (Skip Hooks)';
 
   return (
     <div className="panel wip-panel">
@@ -163,10 +169,19 @@ export default function WipPanel({ status, act, activeDiff, onOpenDiff, onEditCo
             <Icon name="caret" size={12} className={open.options ? '' : 'rot-90'} /> Commit options
           </button>
           {open.options && (
-            <label className="check">
-              <input type="checkbox" checked={pushAfterCommit} onChange={(e) => setPushAfterCommit(e.target.checked)} />
-              Push after committing
-            </label>
+            <>
+              <label className="check">
+                <input type="checkbox" checked={pushAfterCommit} onChange={(e) => setPushAfterCommit(e.target.checked)} />
+                Push after committing
+              </label>
+              <label className="check" title="Commit without running the pre-commit and commit-msg hooks">
+                <input type="checkbox" checked={skipHooks} onChange={(e) => setSkipHooks(e.target.checked)} />
+                Skip Git hooks
+              </label>
+              <input className="coauthors" list="octa-authors" placeholder="Co-authors: Name <email>, …" value={coauthors}
+                spellCheck={false} onChange={(e) => setCoauthors(e.target.value)} />
+              <datalist id="octa-authors">{authors.map((a) => <option key={a} value={a} />)}</datalist>
+            </>
           )}
         </div>
         {op === 'rebase' && !conflicted.length ? (
