@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import * as api from '../api.js';
 import Icon from '../icons.jsx';
 import { relTime } from '../util.js';
+import logo from '../logo.png';
 
 // The new-tab page: a "Repositories" column with Open /
 // Clone / Create, a search box once there are more than 10 repositories
@@ -205,7 +206,7 @@ export default function Dashboard({ recent, favorites, setFavorites, aliases = {
       <div className="dash-inner">
         <section className="dash-repos">
           <div className="dash-brand">
-            <div className="brand-mark">GO</div>
+            <img className="brand-mark" src={logo} alt="" />
             <div>
               <h1>Git Octa</h1>
               <p className="muted">A local Git client for public and private repositories.</p>

@@ -1,3 +1,5 @@
+<img src="assets/icon.png" alt="" width="96" align="right" />
+
 # Git Octa
 
 A small local Git GUI (Electron + React) built on top of your system `git`.
