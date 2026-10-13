@@ -1,10 +1,11 @@
 // Local "private" Git host: smart HTTP via git http-backend, behind basic auth.
 import http from 'node:http';
 import { spawn } from 'node:child_process';
-const [root, port] = process.argv.slice(2);
-const expected = 'Basic ' + Buffer.from('alice:s3cret').toString('base64');
+// An optional third argument is another accepted user:password (a GitHub token).
+const [root, port, extra] = process.argv.slice(2);
+const accepted = ['alice:s3cret', extra].filter(Boolean).map((c) => 'Basic ' + Buffer.from(c).toString('base64'));
 http.createServer((req, res) => {
-  if (req.headers.authorization !== expected) {
+  if (!accepted.includes(req.headers.authorization)) {
     res.writeHead(401, { 'WWW-Authenticate': 'Basic realm="private"' });
     return res.end('auth required');
   }

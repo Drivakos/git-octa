@@ -1180,3 +1180,9 @@ select option { background: var(--bg-panel); color: var(--text); }
 .gh-chips { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; }
 .gh-chips select { flex: 1; min-width: 140px; }
 .gh-draft { margin-top: 8px; }
+
+/* Preferences > Integrations: the connected account and the device code. */
+.gh-account { display: flex; align-items: center; gap: 8px; }
+.gh-account img { width: 24px; height: 24px; border-radius: 50%; }
+.gh-device { display: flex; flex-direction: column; gap: 8px; align-items: flex-start; }
+.gh-device-code { font-size: 22px; letter-spacing: 3px; padding: 6px 12px; border: 1px solid var(--border); border-radius: 6px; user-select: all; }

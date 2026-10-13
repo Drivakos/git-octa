@@ -1223,6 +1223,11 @@ ok('command palette: Switch Theme sub-list, History (Ctrl+Shift+H) opens a file\
       }
       if (req.url === '/repos/ada/demo/pulls/1/merge') { merged = true; return json(200, { merged: true }); }
       if (req.url === '/repos/ada/demo/pulls') return json(201, { number: 9, html_url: 'https://github.com/ada/demo/pull/9' });
+      if (req.url === '/login/device/code') return json(200, { device_code: 'octa-device', user_code: 'WDJB-MJHT', verification_uri: 'http://127.0.0.1:9473/login/device', expires_in: 900, interval: 0.2 });
+      if (req.url === '/login/oauth/access_token') {
+        // Pending until the second poll, as while the user is still on GitHub.
+        return json(200, writes.filter((x) => x.url === req.url).length < 2 ? { error: 'authorization_pending' } : { access_token: 'gho_fktest', token_type: 'bearer', scope: 'repo' });
+      }
       return json(req.method === 'DELETE' ? 204 : 200, req.method === 'DELETE' ? undefined : {});
     }
     if (req.url === '/repos/ada/demo') return json(200, { default_branch: main, permissions: { push: true }, allow_merge_commit: true, allow_squash_merge: true, allow_rebase_merge: false });
@@ -1243,7 +1248,7 @@ ok('command palette: Switch Theme sub-list, History (Ctrl+Shift+H) opens a file\
     if (req.url === `/repos/ada/demo/commits/${loginSha}/status`) return json(200, { statuses: [] });
     if (req.url === '/repos/ada/demo/issues/4') return json(200, { number: 4, title: 'Login fails', html_url: 'https://github.com/ada/demo/issues/4', user: { login: 'bob' }, assignees: [{ login: 'ada' }], labels: [{ name: 'bug' }], state: 'open', body: 'It fails', body_html: '<p>It fails</p>', created_at: '2026-01-01T00:00:00Z' });
     if (req.url.startsWith('/repos/ada/demo/issues/4/comments')) return json(200, []);
-    if (req.url === '/user') return json(200, { login: 'ada' });
+    if (req.url === '/user') return json(200, req.headers.authorization === 'Bearer gho_fktest' ? { login: 'ada', name: 'Ada Lovelace' } : { login: 'ada' });
     if (req.url.startsWith('/repos/ada/demo/pulls?')) {
       return json(200, [
         pr(1, 'Add login page', 'ada', { ref: 'feature/login', sha: loginSha, repo: 'ada/demo' }),
@@ -1364,14 +1369,33 @@ ok('command palette: Switch Theme sub-list, History (Ctrl+Shift+H) opens a file\
 
   await openPrefs('Integrations');
   await waitFor(`$t('[data-test=github-status]', 'Connected as @ada through the GITHUB_TOKEN / GH_TOKEN environment variable')`, 'integrations status');
+  await run(`$click('[data-test=github-connect]')`);
+  await waitFor(`$t('[data-test=github-code]', 'WDJB-MJHT')`, 'device code shown');
   await shot('39-integrations');
+  await waitFor(`$t('[data-test=github-status]', 'Connected as @ada (Ada Lovelace) through Git Octa') && $t('.toast', 'Connected to GitHub as @ada') && !document.querySelector('[data-test=github-device]')`, 'connected through the browser', 10000);
+  const device = writes.find((x) => x.url === '/login/device/code')?.body;
+  assert(device?.client_id === 'octa-test-client' && device.scope.split(' ').includes('repo'), 'device code asked with the client ID and scopes ' + JSON.stringify(device));
+  assert(writes.filter((x) => x.url === '/login/oauth/access_token').every((x) => x.body.device_code === 'octa-device' && x.body.grant_type === 'urn:ietf:params:oauth:grant-type:device_code'), 'token polled with the device code');
+  await shot('39b-integrations-connected');
   await run(`$click('.pref-exit')`);
 
   gitc(demo, 'switch', '-q', startBranch); gitc(demo, 'branch', '-q', '-D', '4-login-fails');
   gitc(demo, 'remote', 'remove', 'origin');
   await waitFor(`!${section('Pull Requests')}`, 'sections gone without a GitHub remote');
+  // The connected account answers git's HTTPS login for the GitHub host, with no prompt.
+  gitc(demo, 'remote', 'add', 'gh', `http://127.0.0.1:${gitPort}/private.git`);
+  const fetched = await run(`return await Promise.race([window.octa.git('fetchRemote', ${JSON.stringify(demo)}, 'gh'),
+    new Promise((r) => setTimeout(() => r({ ok: false, prompt: document.querySelector('.modal')?.textContent ?? 'timed out' }), 10000))])`);
+  assert(fetched.ok, 'fetch with the connected token ' + JSON.stringify(fetched));
+  assert(gitc(demo, 'rev-parse', '--verify', 'gh/main'), 'fetched from the token-protected host');
+  gitc(demo, 'remote', 'remove', 'gh');
+
+  await openPrefs('Integrations');
+  await run(`$click('[data-test=github-disconnect]')`);
+  await waitFor(`$t('[data-test=github-status]', 'through the GITHUB_TOKEN / GH_TOKEN environment variable') && document.querySelector('[data-test=github-connect]')`, 'disconnected, back to the environment token');
+  await run(`$click('.pref-exit')`);
   ghServer.close();
-  ok('Pull Requests and GitHub Issues: default filters with counts; pull request view (checks, reviewers, sanitized description, file diff, comment, review, squash merge, delete branch); issue view (close); Create Pull Request panel; fork checkout menu, section search, custom filter, branch from an issue, Integrations status');
+  ok('Pull Requests and GitHub Issues: default filters with counts; pull request view (checks, reviewers, sanitized description, file diff, comment, review, squash merge, delete branch); issue view (close); Create Pull Request panel; fork checkout menu, section search, custom filter, branch from an issue; Connect to GitHub in the browser (device code), the connected token answers the HTTPS login for git, Disconnect');
 }
 
 const real = errors.filter((e) => !/Electron Security Warning|DevTools/.test(e));

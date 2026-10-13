@@ -286,7 +286,7 @@ async function openRepo(dir) {
 }
 
 app.whenReady().then(async () => {
-  git.setEnv(await askpass.start(() => win));
+  git.setEnv(await askpass.start(() => win, hosting.credential));
   applyGeneral();
   // A git chosen in Preferences that has since gone away falls back to PATH.
   const chosenGit = settings.get().git.path;
@@ -376,6 +376,9 @@ app.whenReady().then(async () => {
     hosting.resetToken();
     return hosting.status();
   });
+  handle('hosting:connectStart', () => hosting.connectStart());
+  handle('hosting:connectWait', () => hosting.connectWait());
+  handle('hosting:connectCancel', () => hosting.connectCancel());
   ipcMain.on('askpass:reply', (_e, id, value) => askpass.reply(id, value));
   // A desktop notification was clicked: bring the window forward.
   ipcMain.on('window:focus', (e) => {

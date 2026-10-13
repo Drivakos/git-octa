@@ -30,6 +30,9 @@ export const github = (action, slug, ...args) => unwrap(window.octa.hostingCall(
 export const prTemplates = () => unwrap(window.octa.hostingTemplates(repoPath));
 export const hostingStatus = () => unwrap(window.octa.hostingStatus());
 export const hostingSetToken = (value) => unwrap(window.octa.hostingSetToken(value));
+export const githubConnectStart = () => unwrap(window.octa.hostingConnectStart());
+export const githubConnectWait = () => unwrap(window.octa.hostingConnectWait());
+export const githubConnectCancel = () => unwrap(window.octa.hostingConnectCancel());
 export const settingsGet = () => unwrap(window.octa.settingsGet());
 export const gitExecutables = () => unwrap(window.octa.gitExecutables());
 export const detectTools = () => unwrap(window.octa.detectTools());

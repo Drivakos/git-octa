@@ -4,11 +4,19 @@
 // The token comes from Preferences > Integrations, else GITHUB_TOKEN /
 // GH_TOKEN, else `gh auth token`. Without one, public repositories still
 // work (60 requests an hour) but "my" filters need a login.
-// GITOCTA_GITHUB_API points the client at another server (tests).
+// "Connect to GitHub" signs in through the browser with GitHub's device flow
+// (no server needed; Git Octa has none).
+// GITOCTA_GITHUB_API / GITOCTA_GITHUB_WEB point the client at another server (tests).
 const { execFile } = require('node:child_process');
 const git = require('./git');
 
 const API = (process.env.GITOCTA_GITHUB_API || 'https://api.github.com').replace(/\/$/, '');
+const WEB = (process.env.GITOCTA_GITHUB_WEB || 'https://github.com').replace(/\/$/, '');
+// Git Octa's GitHub OAuth app (device flow enabled). The client ID is public.
+const CLIENT_ID = process.env.GITOCTA_GITHUB_CLIENT_ID ?? '';
+// Pull requests and issues (repo), org repos (read:org), pushing workflow
+// files over HTTPS (workflow) and adding SSH keys (write:public_key).
+const SCOPES = 'repo read:org workflow write:public_key';
 const GITHUB_REMOTE = /github\.com[:/]([\w.-]+)\/([\w.-]+?)(?:\.git)?\/?$/i;
 const MAX_PAGES = 5;
 
@@ -296,17 +304,86 @@ function templates(repo) {
   return out.filter((t, i) => out.findIndex((x) => x.name.toLowerCase() === t.name.toLowerCase()) === i);
 }
 
+// Connect to GitHub, step 1: a code for the user to enter on GitHub.
+let device = null; // { code, interval, expires, cancelled }
+async function oauth(path, body) {
+  const res = await fetch(`${WEB}${path}`, {
+    method: 'POST', headers: { Accept: 'application/json', 'Content-Type': 'application/json', 'User-Agent': 'git-octa' },
+    body: JSON.stringify({ client_id: CLIENT_ID, ...body }), signal: AbortSignal.timeout(15000),
+  });
+  const out = await res.json().catch(() => ({}));
+  if (!res.ok && !out.error) throw new Error(`GitHub: ${res.status}`);
+  return out;
+}
+
+async function connectStart() {
+  if (!CLIENT_ID) throw new Error('Browser sign-in is not set up in this build. Use a personal access token.');
+  if (device) device.cancelled = true;
+  const r = await oauth('/login/device/code', { scope: SCOPES });
+  if (r.error) throw new Error(r.error_description || r.error);
+  device = { code: r.device_code, interval: r.interval ?? 5, expires: Date.now() + (r.expires_in ?? 900) * 1000, cancelled: false };
+  return { userCode: r.user_code, uri: r.verification_uri, expiresIn: r.expires_in };
+}
+
+// Step 2: wait until the user approves on GitHub, then keep the token like a
+// pasted one. Resolves null when cancelled.
+async function connectWait() {
+  const d = device;
+  if (!d) throw new Error('Start connecting first');
+  const sleep = (s) => new Promise((r) => setTimeout(r, s * 1000));
+  while (!d.cancelled) {
+    if (Date.now() > d.expires) throw new Error('The code expired. Connect again.');
+    await sleep(d.interval);
+    if (d.cancelled) break;
+    const r = await oauth('/login/oauth/access_token', { device_code: d.code, grant_type: 'urn:ietf:params:oauth:grant-type:device_code' });
+    if (r.access_token) {
+      if (device === d) device = null;
+      require('./settings').setKey('github', r.access_token);
+      resetToken();
+      return status();
+    }
+    if (r.error === 'slow_down') d.interval = r.interval ?? d.interval + 5;
+    else if (r.error === 'access_denied') throw new Error('GitHub access was denied.');
+    else if (r.error === 'expired_token') throw new Error('The code expired. Connect again.');
+    else if (r.error !== 'authorization_pending') throw new Error(r.error_description || r.error);
+  }
+  return null;
+}
+
+function connectCancel() {
+  if (device) device.cancelled = true;
+  device = null;
+}
+
+// git asks GIT_ASKPASS for HTTPS credentials to github.com: answer with the
+// token connected here. Tokens from
+// the environment or the GitHub CLI are left to git's own credential setup.
+// GITOCTA_GITHUB_GIT is the git host's origin in tests.
+const GIT_ORIGIN = new URL(process.env.GITOCTA_GITHUB_GIT || WEB);
+const escape = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+async function credential(prompt) {
+  const { protocol, host } = GIT_ORIGIN;
+  const user = prompt.startsWith(`Username for '${protocol}//${host}'`);
+  // GitHub takes the token as the password whatever the username.
+  const pass = new RegExp(`^Password for '${escape(protocol)}//[^@'/]+@${escape(host)}'`).test(prompt);
+  if (!user && !pass) return null;
+  const { token: tok, source } = await token();
+  if (source !== 'saved' || !tok) return null;
+  return user ? 'x-access-token' : tok;
+}
+
 // Preferences > Integrations: where the token comes from and whose it is.
 async function status() {
   const { token: tok, source } = await token();
-  if (!tok) return { source: null, login: null };
+  const signIn = !!CLIENT_ID;
+  if (!tok) return { source: null, login: null, signIn };
   try {
     const { body } = await request('/user');
     login = body.login ?? null;
-    return { source, login };
+    return { source, login, name: body.name ?? null, avatar: body.avatar_url ?? null, signIn };
   } catch (e) {
-    return { source, login: null, error: e.message };
+    return { source, login: null, error: e.message, signIn };
   }
 }
 
-module.exports = { list, call, templates, status, resetToken, slugOf, token, API };
+module.exports = { list, call, templates, status, resetToken, slugOf, token, connectStart, connectWait, connectCancel, credential, API };

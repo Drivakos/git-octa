@@ -237,41 +237,89 @@ function Instructions({ label, help, feature, ai, save }) {
   );
 }
 
-// GitHub for the left panel's Pull Requests and GitHub Issues sections. The
-// token is stored like the AI keys; without one Git Octa uses
-// GITHUB_TOKEN / GH_TOKEN or the GitHub CLI's login.
+// GitHub for the left panel's Pull Requests and GitHub Issues sections, and
+// for HTTPS pushes and pulls to github.com. "Connect to GitHub" signs in
+// through the browser (GitHub's device flow); a token can also be pasted.
+// Without either, Git Octa uses GITHUB_TOKEN / GH_TOKEN or the GitHub
+// CLI's login for the API only.
 function Integrations({ toast }) {
   const [status, setStatus] = useState(null);
   const [tokenInput, setTokenInput] = useState('');
   const [busy, setBusy] = useState(false);
-  useEffect(() => { api.hostingStatus().then(setStatus).catch((e) => setStatus({ source: null, error: e.message })); }, []);
+  const [device, setDevice] = useState(null); // { userCode, uri }
+  useEffect(() => {
+    api.hostingStatus().then(setStatus).catch((e) => setStatus({ source: null, error: e.message }));
+    return () => { api.githubConnectCancel().catch(() => {}); };
+  }, []);
   const save = async (value) => {
     setBusy(true);
     try {
       setStatus(await api.hostingSetToken(value));
       setTokenInput('');
-      toast(value ? 'GitHub token saved' : 'GitHub token removed', 'success');
+      toast(value ? 'GitHub token saved' : 'Disconnected from GitHub', 'success');
     } catch (e) { toast(e.message, 'error'); } finally { setBusy(false); }
   };
-  const from = { saved: 'the token saved here', env: 'the GITHUB_TOKEN / GH_TOKEN environment variable', gh: 'your GitHub CLI login' };
+  const connect = async () => {
+    setBusy(true);
+    try {
+      const d = await api.githubConnectStart();
+      setDevice(d);
+      const next = await api.githubConnectWait();
+      if (next) {
+        setStatus(next);
+        toast(next.login ? `Connected to GitHub as @${next.login}` : 'Connected to GitHub', 'success');
+      }
+    } catch (e) { toast(e.message, 'error'); } finally { setDevice(null); setBusy(false); }
+  };
+  const openGitHub = () => {
+    api.copy(device.userCode).catch(() => {});
+    window.open(device.uri, '_blank');
+  };
+  const from = { saved: 'Git Octa', env: 'the GITHUB_TOKEN / GH_TOKEN environment variable', gh: 'your GitHub CLI login' };
+  const connected = status?.source === 'saved';
   return (
     <>
-      <p className="pref-intro">Connect GitHub to see your pull requests and issues in the left panel. Git Octa calls the GitHub API directly with your own token; nothing goes through a Git Octa server.</p>
+      <p className="pref-intro">Connect GitHub to see your pull requests and issues in the left panel and to push and pull github.com repositories over HTTPS without typing a password. Git Octa talks to GitHub directly; nothing goes through a Git Octa server.</p>
       <Row label="GitHub">
         {!status ? <span className="muted">Checking…</span>
-          : status.login ? <div className="ok-text" data-test="github-status">Connected as @{status.login} through {from[status.source]}.</div>
-            : status.source ? <div className="error-text" data-test="github-status">{status.error ?? 'The token could not be checked.'}</div>
-              : <div className="muted" data-test="github-status">Not connected. Pull requests and issues of public repositories still show, without the &quot;my&quot; filters.</div>}
+          : status.login ? (
+            <div className="gh-account" data-test="github-status">
+              {status.avatar && <img src={status.avatar} alt="" />}
+              <span className="ok-text">Connected as @{status.login}{status.name ? ` (${status.name})` : ''} through {from[status.source]}.</span>
+            </div>
+          ) : status.source ? <div className="error-text" data-test="github-status">{status.error ?? 'The token could not be checked.'}</div>
+            : <div className="muted" data-test="github-status">Not connected. Pull requests and issues of public repositories still show, without the &quot;my&quot; filters.</div>}
+        <div className="input-row">
+          {connected
+            ? <button className="btn-outline red" data-test="github-disconnect" disabled={busy} onClick={() => save('')}>Disconnect</button>
+            : <button className="btn-outline green" data-test="github-connect" disabled={busy || status?.signIn === false} onClick={connect}
+                title={status?.signIn === false ? 'Browser sign-in is not set up in this build. Use a personal access token.' : undefined}>
+                <Icon name="github" size={13} /> Connect to GitHub
+              </button>}
+        </div>
+        {connected && <div className="pref-help">Disconnecting removes the token from this computer. To revoke it, visit <a href="https://github.com/settings/applications" target="_blank" rel="noreferrer">your authorized applications</a> on GitHub.</div>}
       </Row>
-      <Row label="Personal access token" help="A classic token with the repo scope, or a fine-grained token that can read pull requests and issues.">
+      {device && (
+        <Row label="Authorize on GitHub">
+          <div className="gh-device" data-test="github-device">
+            <div className="muted">Enter this code on GitHub to let Git Octa use your account:</div>
+            <code className="gh-device-code" data-test="github-code">{device.userCode}</code>
+            <div className="input-row">
+              <button className="btn-outline green" onClick={openGitHub}>Copy code and open GitHub</button>
+              <button className="btn-outline" onClick={() => api.githubConnectCancel()}>Cancel</button>
+            </div>
+            <div className="muted">Waiting for GitHub…</div>
+          </div>
+        </Row>
+      )}
+      <Row label="Personal access token" help="Instead of signing in: a classic token with the repo scope, or a fine-grained token that can read pull requests and issues.">
         <div className="input-row">
           <input type="password" value={tokenInput} data-test="github-token" spellCheck={false} disabled={busy}
-            placeholder={status?.source === 'saved' ? 'Saved. Enter a new token to replace it' : 'Paste a GitHub token'}
+            placeholder={connected ? 'Connected. Enter a token to replace the login' : 'Paste a GitHub token'}
             onChange={(e) => setTokenInput(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && tokenInput.trim() && save(tokenInput)} />
           <button className="btn-outline green" disabled={busy || !tokenInput.trim()} onClick={() => save(tokenInput)}>Save</button>
-          {status?.source === 'saved' && <button className="btn-outline red" disabled={busy} onClick={() => save('')}>Remove</button>}
         </div>
-        <div className="pref-help"><a href="https://github.com/settings/tokens/new?scopes=repo&amp;description=Git%20Octa" target="_blank" rel="noreferrer">Generate a token on GitHub.</a></div>
+        <div className="pref-help"><a href="https://github.com/settings/tokens/new?scopes=repo,read:org,workflow&amp;description=Git%20Octa" target="_blank" rel="noreferrer">Generate a token on GitHub.</a></div>
       </Row>
     </>
   );

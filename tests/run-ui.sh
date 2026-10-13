@@ -10,6 +10,9 @@ export GITOCTA_SSH_DIR=$S/ssh
 # GitHub requests go to the test's mock server, with a fake token (never the
 # user's own GitHub CLI login).
 export GITOCTA_GITHUB_API=http://127.0.0.1:9473 GH_TOKEN=octa-test-token; unset GITHUB_TOKEN
+# "Connect to GitHub" signs in against the same mock, and the connected token
+# answers git's HTTPS prompts for the local auth server.
+export GITOCTA_GITHUB_WEB=http://127.0.0.1:9473 GITOCTA_GITHUB_CLIENT_ID=octa-test-client GITOCTA_GITHUB_GIT=http://127.0.0.1:9471
 rm -rf $F $S/shots $S/userdata $GNUPGHOME $GITOCTA_SSH_DIR; mkdir -p $F $S/userdata; mkdir -m 700 $GNUPGHOME; : > $GIT_CONFIG_GLOBAL
 ( cd $F; git init -q -b main demo && cd demo
   for i in 1 2 3; do printf "line %s\n" $(seq 1 30) > app.txt; echo "v$i" >> app.txt; echo "# Demo $i" > README.md; git add -A; git commit -qm "Commit number $i"; done
@@ -19,7 +22,7 @@ rm -rf $F $S/shots $S/userdata $GNUPGHOME $GITOCTA_SSH_DIR; mkdir -p $F $S/userd
   sed -i 's/line 3$/line 3 EDITED/; s/line 27$/line 27 EDITED/' app.txt; echo untracked > notes.txt
   cd $F && git clone -q --bare demo private.git ) 2>/dev/null
 echo "[\"$F/demo\"]" > $S/userdata/recent.json
-node $T/auth-git-server.mjs $F 9471 > $S/gitserver.log 2>&1 & GS=$!
+node $T/auth-git-server.mjs $F 9471 x-access-token:gho_fktest > $S/gitserver.log 2>&1 & GS=$!
 GITOCTA_USER_DATA=$S/userdata GITOCTA_DEBUG=1 $APP/node_modules/electron/dist/electron $APP --remote-debugging-port=9339 > $S/electron.log 2>&1 & EL=$!
 node --no-warnings $T/${1:-ui.e2e.mjs} 9339 $F $S/shots 9471; RC=$?
 kill $EL $GS 2>/dev/null; wait 2>/dev/null

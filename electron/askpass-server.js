@@ -20,7 +20,8 @@ function reply(id, value) {
   done(value);
 }
 
-async function start(getWindow) {
+// `answer(prompt)` can reply without asking (a connected GitHub account).
+async function start(getWindow, answer = async () => null) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'git-octa-'));
   const sock = path.join(dir, 'askpass.sock');
 
@@ -38,9 +39,12 @@ async function start(getWindow) {
       const id = nextId++;
       pending.set(id, (value) => conn.end(JSON.stringify({ value }) + '\n'));
       conn.on('close', () => pending.delete(id));
-      const win = getWindow();
-      if (!win || win.isDestroyed()) return reply(id, null);
-      win.webContents.send('askpass:prompt', id, prompt);
+      answer(prompt).catch(() => null).then((value) => {
+        if (value != null) return reply(id, value);
+        const win = getWindow();
+        if (!win || win.isDestroyed()) return reply(id, null);
+        win.webContents.send('askpass:prompt', id, prompt);
+      });
     });
     conn.on('error', () => {});
   });
