@@ -5,7 +5,7 @@ import path from 'node:path';
 import assert from 'node:assert/strict';
 const require = createRequire(import.meta.url);
 const APP = process.argv[2] ?? path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
-const { ops, init, clone, toplevel } = require(APP + '/electron/git.js');
+const { ops, init, clone, toplevel, setGitPath, findGits, gitVersion, versionAtLeast } = require(APP + '/electron/git.js');
 const { layoutGraph } = await import(APP + '/src/graph.js');
 const { parseDiff, hunkPatch, linesPatch } = await import(APP + '/src/diff.js');
 const { parseDiff3, compose, conflictCount, emptyPicks } = await import(APP + '/src/merge.js');
@@ -735,6 +735,26 @@ try {
     assert.equal((await ops.conflictCheck(t, [])).branch, null);
   }
   ok('conflict prevention: base branch from the reflog or %(is-base), rules include/exclude, merge-tree reports conflicting files without touching the working tree, ahead/behind');
+
+  {
+    // Preferences > Experimental > Git Executable: every command goes through the chosen binary
+    const bin = path.join(tmp, 'bin'); fs.mkdirSync(bin);
+    const log = path.join(tmp, 'git-calls.log');
+    const wrapper = path.join(bin, 'git');
+    const real = (await findGits())[0].path;
+    fs.writeFileSync(wrapper, `#!/bin/sh\necho "$1" >> '${log}'\nexec '${real}' "$@"\n`, { mode: 0o755 });
+    assert.ok((await findGits(wrapper)).some((g) => g.path === wrapper && /^\d+\.\d+/.test(g.version)), 'custom git listed with its version');
+    assert.equal(await gitVersion(path.join(tmp, 'nope')), null);
+    setGitPath(wrapper);
+    await ops.status(top);
+    setGitPath('');
+    assert.match(fs.readFileSync(log, 'utf8'), /^status$/m);
+    const before = fs.readFileSync(log, 'utf8');
+    await ops.status(top);
+    assert.equal(fs.readFileSync(log, 'utf8'), before, 'back on the git from PATH');
+    assert.ok(versionAtLeast('2.56.0', '2.38.0') && versionAtLeast('2.38.0', '2.38.0') && !versionAtLeast('2.37.9', '2.38.0') && versionAtLeast('2.40.0.windows.1', '2.38.0'));
+  }
+  ok('git executable: other installs are found with their versions, a chosen binary runs every command, versions compare numerically');
 
   await assert.rejects(async () => ops.checkout(top, '--orphan'), /Invalid name/);
   await assert.rejects(async () => ops.readFile(top, '../../etc/passwd'), /outside/);

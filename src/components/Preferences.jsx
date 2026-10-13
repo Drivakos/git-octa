@@ -6,19 +6,21 @@ import Icon from '../icons.jsx';
 // app-wide sections, then a "Repo-Specific Preferences" group for the open
 // repository. Each page is a column of setting rows (label, control, help).
 
+// In this order.
 const APP_SECTIONS = [
   ['general', 'General', 'gear'],
   ['profile', 'Profile', 'user'],
   ['ai', 'AI', 'sparkles'],
   ['tools', 'External Tools', 'wrench'],
   ['ui', 'UI Customization', 'palette'],
-  ['editor', 'Editor', 'code'],
   ['signing', 'Commit Signing', 'pen'],
+  ['editor', 'Editor', 'code'],
+  ['experimental', 'Experimental', 'flask'],
 ];
 const REPO_SECTIONS = [
+  ['gitflow', 'Gitflow', 'gitflow'],
   ['commit', 'Commit', 'commit'],
   ['conflicts', 'Conflict Prevention', 'warning'],
-  ['gitflow', 'Gitflow', 'gitflow'],
 ];
 
 // One-click custom instructions under each AI feature.
@@ -398,6 +400,62 @@ function Conflicts({ repo, ui, toast, setSection }) {
   );
 }
 
+// The Experimental page. Git Octa always runs the git executable,
+// so what's left to choose is which
+// git: one found on this machine, or any other binary.
+function Experimental({ toast }) {
+  const [info, setInfo] = useState(null);
+  const [busy, setBusy] = useState(false);
+  useEffect(() => { api.gitExecutables().then(setInfo).catch((e) => toast(e.message, 'error')); }, [toast]);
+  const apply = async (fn, done) => {
+    setBusy(true);
+    try {
+      const next = await fn();
+      if (next) { setInfo(next); toast(done(next), 'success'); }
+    } catch (e) {
+      toast(e.message, 'error');
+    } finally {
+      setBusy(false);
+    }
+  };
+  const label = (v) => `${v.version ?? '?'}: ${v.path}`;
+  const onChange = (value) => {
+    if (value === '__browse') apply(api.browseGitExecutable, (n) => `Using ${label(n)}`);
+    else apply(() => api.setGitExecutable(value), (n) => (n.path ? `Using ${label(n)}` : 'Using the git on your PATH'));
+  };
+  const listed = info && info.path && !info.found.some((f) => f.path === info.path);
+  return (
+    <>
+      <p className="pref-intro">
+        These settings are still being tried out. They may change or go away, and you can switch them back at any time.
+      </p>
+      <h3 className="pref-sub">Git Executable</h3>
+      <p className="pref-intro">
+        Git Octa runs every git command through the git executable. By default that's the first <code>git</code> on
+        your PATH; pick another install here, e.g. a newer build or one with extra tools for your hooks.
+      </p>
+      {!info ? <p className="muted">Looking for git…</p> : (
+        <>
+          <Row label="Git Executable"
+            help="The git executable Git Octa uses to run git commands."
+            warn={!info.version ? 'This git could not be run; Git Octa falls back to the git on your PATH.'
+              : info.outdated ? `This git is older than Git Octa needs: ${info.version} < ${info.minimum}. Some features (like conflict prevention) may not work.` : null}>
+            <select value={info.path} disabled={busy} onChange={(e) => onChange(e.target.value)} data-test="git-executable">
+              <option value="">{`${info.path ? '' : `${info.version ?? '?'}: `}git on your PATH`}</option>
+              {info.found.map((f) => <option key={f.path} value={f.path}>{label(f)}</option>)}
+              {listed && <option value={info.path}>{label(info)}</option>}
+              <option value="__browse">Browse for a git executable…</option>
+            </select>
+          </Row>
+          <Row label="OpenSSH" help="Used by git for ssh:// and git@ remotes.">
+            <span className={info.ssh ? '' : 'muted'}>{info.ssh ?? 'Not found. SSH remotes need an SSH agent or the ssh client installed.'}</span>
+          </Row>
+        </>
+      )}
+    </>
+  );
+}
+
 function Gitflow({ gitflow, act }) {
   return (
     <>
@@ -428,13 +486,23 @@ export default function Preferences({ section, setSection, onClose, repo, ui, ac
   const [id, title] = current;
   const nav = ([key, label, icon]) => (
     <button key={key} className={`pref-nav ${key === id ? 'on' : ''}`} data-section={key} onClick={() => setSection(key)}>
-      <Icon name={icon} size={15} /> {label}
+      <Icon name={icon} size={18} /> {label}
     </button>
   );
+  // The current profile, shown above the sections, is the git
+  // author from the global config.
+  const [author, setAuthor] = useState(null);
+  useEffect(() => { api.gitConfigGet().then(setAuthor).catch(() => setAuthor({})); }, [id]);
+  const name = author?.['user.name'] || 'No author set';
   return (
     <div className="prefs">
       <nav className="prefs-side">
-        <button className="pref-exit" onClick={onClose}><Icon name="logout" size={15} /> Exit Preferences</button>
+        <button className="pref-exit" onClick={onClose}><Icon name="logout" size={18} /> Exit Preferences</button>
+        <div className="pref-group">Current profile</div>
+        <button className="pref-profile" onClick={() => setSection('profile')} title={author?.['user.email'] || 'Set your author name and email'}>
+          <span className="pref-avatar">{name.split(/\s+/).map((w) => w[0]).slice(0, 2).join('').toUpperCase()}</span>
+          <span className="pref-profile-name">{name}</span>
+        </button>
         <div className="pref-group">Preferences</div>
         {APP_SECTIONS.map(nav)}
         {repo && (
@@ -457,6 +525,7 @@ export default function Preferences({ section, setSection, onClose, repo, ui, ac
           {id === 'ui' && <Ui ui={ui} />}
           {id === 'editor' && <Editor ui={ui} />}
           {id === 'signing' && <Signing signing={signing} act={act} repo={repo} />}
+          {id === 'experimental' && <Experimental toast={toast} />}
           {id === 'commit' && repo && <Commit repo={repo} toast={toast} />}
           {id === 'conflicts' && repo && <Conflicts repo={repo} ui={ui} toast={toast} setSection={setSection} />}
           {id === 'gitflow' && repo && <Gitflow gitflow={gitflow} act={act} />}

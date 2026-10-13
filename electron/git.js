@@ -1,6 +1,6 @@
 // Thin wrapper around the system `git` binary. Every operation the UI can
 // trigger lives in `ops`; nothing else is reachable from the renderer.
-const { spawn } = require('node:child_process');
+const { spawn, spawnSync } = require('node:child_process');
 const fs = require('node:fs/promises');
 const os = require('node:os');
 const path = require('node:path');
@@ -45,7 +45,60 @@ function run(cmd, cwd, args, { input, okCodes = [0], env, raw } = {}) {
   });
 }
 
-const git = (cwd, args, opts) => run('git', cwd, args, opts);
+// Preferences > Experimental > Git Executable: which git binary runs every
+// command. Empty means the first `git` on PATH.
+let gitBin = 'git';
+const setGitPath = (p) => { gitBin = p || 'git'; };
+const git = (cwd, args, opts) => run(gitBin, cwd, args, opts);
+
+// Below this, features that rely on `git merge-tree --write-tree` (conflict
+// prevention) and `git switch` / `git restore` stop working.
+const GIT_MINIMUM = '2.38.0';
+const versionAtLeast = (v, min) => {
+  const a = String(v).split('.').map((n) => parseInt(n, 10) || 0);
+  const b = min.split('.').map(Number);
+  for (let i = 0; i < 3; i++) if ((a[i] ?? 0) !== b[i]) return (a[i] ?? 0) > b[i];
+  return true;
+};
+
+async function gitVersion(bin) {
+  try {
+    return /git version (\S+)/.exec(await run(bin, os.homedir(), ['--version']))?.[1] ?? null;
+  } catch {
+    return null;
+  }
+}
+
+// Every git on this machine: each `git` on PATH and in
+// the usual install folders (one entry per real file), plus `extra`.
+async function findGits(extra) {
+  const exe = process.platform === 'win32' ? 'git.exe' : 'git';
+  const dirs = [...(process.env.PATH ?? '').split(path.delimiter), '/usr/bin', '/usr/local/bin', '/bin',
+    '/opt/homebrew/bin', '/opt/local/bin', '/home/linuxbrew/.linuxbrew/bin', '/snap/bin', path.join(os.homedir(), '.local', 'bin')];
+  const paths = [...dirs.filter(Boolean).map((d) => path.join(d, exe)), ...(extra ? [extra] : [])];
+  const seen = new Set();
+  const found = [];
+  for (const p of paths) {
+    let real;
+    try {
+      real = await fs.realpath(p);
+      await fs.access(real, fs.constants.X_OK);
+    } catch {
+      continue;
+    }
+    if (seen.has(real)) continue;
+    seen.add(real);
+    const version = await gitVersion(p);
+    if (version) found.push({ path: p, version });
+  }
+  return found;
+}
+
+// "OpenSSH_10.0p2, OpenSSL 3.5.0" (ssh -V writes to stderr).
+function sshVersion() {
+  const r = spawnSync('ssh', ['-V'], { encoding: 'utf8' });
+  return /OpenSSH[_\w.]*/.exec(`${r.stderr ?? ''}${r.stdout ?? ''}`)?.[0] ?? null;
+}
 
 // --- argument validation -------------------------------------------------
 
@@ -1491,4 +1544,4 @@ async function authorCommit(repo, email) {
   return out.trim();
 }
 
-module.exports = { ops, setEnv, toplevel, gitDir, init, clone, globalConfig, setGlobalConfig, repoSummary, fetchQuiet, pullQuiet, authorCommit };
+module.exports = { ops, setEnv, setGitPath, gitVersion, findGits, sshVersion, versionAtLeast, GIT_MINIMUM, toplevel, gitDir, init, clone, globalConfig, setGlobalConfig, repoSummary, fetchQuiet, pullQuiet, authorCommit };

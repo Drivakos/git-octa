@@ -790,6 +790,33 @@ ok('command palette: Switch Theme sub-list, History (Ctrl+Shift+H) opens a file\
   ok('conflict prevention: target found from the reflog, warning with the conflicting file once the target moves, Merge from the popover hits that conflict, "Stop detecting conflicts with remote" writes a !cp/** rule shown in Preferences');
 }
 
+// Preferences > Experimental: choose the git executable
+{
+  const bin = path.join(fixture, 'alt-git'); fs.mkdirSync(bin, { recursive: true });
+  const calls = path.join(bin, 'calls.log');
+  const wrapper = path.join(bin, 'git');
+  fs.writeFileSync(wrapper, `#!/bin/sh\necho "$1" >> '${calls}'\nexec "$(command -v git)" "$@"\n`, { mode: 0o755 });
+  await openPrefs('Experimental');
+  await waitFor(`document.querySelector('[data-test=git-executable]') && $t('.pref-sub', 'Git Executable') && $t('.pref-label', 'OpenSSH')`, 'experimental page');
+  const options = await run(`return $all('[data-test=git-executable] option').map((o) => o.textContent)`);
+  if (!options[0].includes('git on your PATH') || !options.some((o) => /^\d+\.\d+.*: \//.test(o)) || !options.includes('Browse for a git executable…')) throw new Error('options ' + options);
+  await run(`await window.octa.setGitExecutable(${JSON.stringify(wrapper)})`);
+  await run(`$click('.pref-nav', 'General')`); await openPrefs('Experimental');
+  await waitFor(`document.querySelector('[data-test=git-executable]')?.value === ${JSON.stringify(wrapper)}`, 'custom git selected');
+  await shot('26-experimental');
+  await run(`$click('.pref-exit')`);
+  await run(`$click('.graph-row.wip')`).catch(() => {});
+  // the app's status polling and refreshes now go through the wrapper
+  for (let i = 0; i < 50 && !(fs.existsSync(calls) && /^status$/m.test(fs.readFileSync(calls, 'utf8'))); i++) await sleep(200);
+  if (!fs.existsSync(calls) || !/^status$/m.test(fs.readFileSync(calls, 'utf8'))) throw new Error('the chosen git was not used');
+  await openPrefs('Experimental');
+  await waitFor(`document.querySelector('[data-test=git-executable]')`, 'experimental again');
+  await run(`$select('[data-test=git-executable]', '')`);
+  await waitFor(`$t('.toast', 'Using the git on your PATH')`, 'back to PATH git');
+  await run(`$click('.pref-exit')`);
+  ok('Experimental: the git executable picker lists installs with versions and OpenSSH; a chosen git runs the app\'s commands, and PATH git can be restored');
+}
+
 const real = errors.filter((e) => !/Electron Security Warning|DevTools/.test(e));
 if (real.length) { console.log('renderer errors:\n' + real.join('\n')); process.exit(1); }
 ok('no renderer errors or warnings');

@@ -17,6 +17,8 @@ const DEFAULTS = {
     consent: false,
   },
   tools: { editor: '', terminal: '' },
+  // Preferences > Experimental: the git binary to run ('' = `git` on PATH).
+  git: { path: '' },
   // Starred repositories, shown first on the dashboard.
   favorites: [],
   // Keyed by repository path: { template: { summary, body, apply }, skipHooks }.

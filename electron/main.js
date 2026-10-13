@@ -130,6 +130,29 @@ function openTerminal(dir) {
   throw new Error('No terminal emulator found. Set the TERMINAL environment variable.');
 }
 
+// Preferences > Experimental > Git Executable.
+async function gitExecutables() {
+  const chosen = settings.get().git.path;
+  const version = await git.gitVersion(chosen || 'git');
+  return {
+    path: chosen, version, minimum: git.GIT_MINIMUM,
+    outdated: !!version && !git.versionAtLeast(version, git.GIT_MINIMUM),
+    found: await git.findGits(chosen || undefined),
+    ssh: git.sshVersion(),
+  };
+}
+
+async function setGitExecutable(p) {
+  const value = typeof p === 'string' ? p.trim() : '';
+  if (value) {
+    if (!path.isAbsolute(value) || value.includes('\0')) throw new Error('Choose the full path to a git executable');
+    if (!(await git.gitVersion(value))) throw new Error(`${value} is not a git executable (git --version failed)`);
+  }
+  settings.update({ git: { path: value } });
+  git.setGitPath(value);
+  return gitExecutables();
+}
+
 async function openRepo(dir) {
   const top = await git.toplevel(dir);
   openRepos.add(top);
@@ -141,6 +164,9 @@ async function openRepo(dir) {
 
 app.whenReady().then(async () => {
   git.setEnv(await askpass.start(() => win));
+  // A git chosen in Preferences that has since gone away falls back to PATH.
+  const chosenGit = settings.get().git.path;
+  if (chosenGit && (await git.gitVersion(chosenGit))) git.setGitPath(chosenGit);
 
   handle('git', (op, repo, ...args) => {
     if (!Object.hasOwn(git.ops, op)) throw new Error(`Unknown operation: ${op}`);
@@ -211,6 +237,12 @@ app.whenReady().then(async () => {
     for (const k of ['ai', 'tools']) if (patch && typeof patch[k] === 'object') allowed[k] = patch[k];
     settings.update(allowed);
     return { ...ai.describe(), tools: settings.get().tools };
+  });
+  handle('gitexe:get', () => gitExecutables());
+  handle('gitexe:set', (p) => setGitExecutable(p));
+  handle('gitexe:browse', async () => {
+    const r = await dialog.showOpenDialog(win, { title: 'Choose a git executable', properties: ['openFile', 'showHiddenFiles'] });
+    return r.canceled ? null : setGitExecutable(r.filePaths[0]);
   });
   handle('settings:repo', (repo) => settings.get().repos[repo] ?? {});
   handle('settings:setRepo', (repo, value) => {
