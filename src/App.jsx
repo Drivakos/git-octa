@@ -1042,11 +1042,7 @@ export default function App() {
           { name: 'patterns', type: 'checkbox', label: 'Use patterns instead of folders (files and globs like /*.md, .gitignore syntax)', value: cur?.enabled ? !cur.cone : false },
         ],
       });
-      if (r) {
-        const paths = r.paths.split('\n').map((p) => p.trim()).filter(Boolean);
-        const what = r.patterns ? 'pattern' : 'folder';
-        run('Updating sparse checkout…', () => api.git('sparseSet', paths, !r.patterns), paths.length ? `Sparse checkout: ${paths.length} ${what}${paths.length > 1 ? 's' : ''}` : 'Sparse checkout: top-level files only');
-      }
+      if (r) act.sparseSet(r.paths.split('\n').map((p) => p.trim()).filter(Boolean), !r.patterns);
     },
     sparseReapply: () => run('Reapplying sparse checkout…', () => api.git('sparseReapply'), 'Sparse checkout reapplied'),
     sparseDisable: async () => {
@@ -1074,8 +1070,7 @@ export default function App() {
         ],
       });
       if (!r) return;
-      const opts = { master: r.master.trim(), develop: r.develop.trim(), prefix: { feature: r.feature.trim(), release: r.release.trim(), hotfix: r.hotfix.trim(), support: r.support.trim() }, versionTag: r.versionTag.trim() };
-      run('Setting up Gitflow…', () => api.git('gitflowInit', opts), cfg?.initialized ? 'Gitflow config updated' : 'Gitflow has been initialized');
+      act.gitflowSave({ master: r.master.trim(), develop: r.develop.trim(), prefix: { feature: r.feature.trim(), release: r.release.trim(), hotfix: r.hotfix.trim(), support: r.support.trim() }, versionTag: r.versionTag.trim() });
     },
     gitflowStart: async (kind) => {
       const Kind = kind[0].toUpperCase() + kind.slice(1);
@@ -1155,6 +1150,10 @@ export default function App() {
       }
     },
     lfsPull: () => run('Pulling LFS files…', () => api.git('lfsPull'), 'LFS files downloaded'),
+    lfsInit: () => run('Initializing LFS…', () => api.git('lfsInit'), 'Git LFS is set up for this repository'),
+    sparseSet: (paths, cone) => run('Updating sparse checkout…', () => api.git('sparseSet', paths, cone),
+      paths.length ? `Sparse checkout: ${paths.length} ${cone ? 'folder' : 'pattern'}${paths.length > 1 ? 's' : ''}` : 'Sparse checkout: top-level files only'),
+    gitflowSave: (opts) => run('Setting up Gitflow…', () => api.git('gitflowInit', opts), data?.gitflow?.initialized ? 'Gitflow config updated' : 'Gitflow has been initialized'),
     unshallow: () => run('Fetching full history…', () => api.git('unshallow'), 'Fetched the full history'),
     updateSubmodules: (paths) => run('Updating submodules…', () => api.git('submoduleUpdate', paths), paths?.length === 1 ? `Updated ${paths[0]}` : 'Submodules updated'),
     openSubmodule: (p) => openPath(`${repoPath}/${p}`),
@@ -2154,7 +2153,7 @@ export default function App() {
       <StatusBar busy={busy} zoom={zoom} setZoom={setZoom} version={version} repo={repo} />
       {prefs && (
         <Preferences section={prefs} setSection={setPrefs} onClose={() => { setPrefs(null); setPrefsEpoch((n) => n + 1); }} repo={repo} ui={ui} act={act} toast={toast}
-          signing={data?.signing} gitflow={data?.gitflow} />
+          gitflow={data?.gitflow} lfs={data?.lfs} sparse={data?.sparse} />
       )}
       {palette && <CommandPalette root={palette} onClose={() => setPalette(null)} />}
       {overlays}

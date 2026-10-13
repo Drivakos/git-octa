@@ -26,6 +26,8 @@ const REPO_SECTIONS = [
   ['hooks', 'Git Hooks', 'braces'],
   ['commit', 'Commit', 'commit'],
   ['conflicts', 'Conflict Prevention', 'warning'],
+  ['lfs', 'LFS', 'file'],
+  ['sparse', 'Sparse Checkout', 'layers'],
 ];
 
 // One-click custom instructions under each AI feature.
@@ -887,26 +889,101 @@ function Experimental({ toast }) {
   );
 }
 
-function Gitflow({ gitflow, act }) {
+// The Gitflow page: the branch names and prefixes, saved with
+// Initialize Gitflow (or Update once it is set up).
+function Gitflow({ gitflow, act, repo }) {
+  const init = gitflow?.initialized;
+  const fresh = () => ({
+    master: gitflow?.master || 'main', develop: gitflow?.develop || 'develop',
+    feature: gitflow?.prefix?.feature ?? 'feature/', release: gitflow?.prefix?.release ?? 'release/',
+    hotfix: gitflow?.prefix?.hotfix ?? 'hotfix/', support: gitflow?.prefix?.support ?? 'support/', versionTag: gitflow?.versionTag ?? '',
+  });
+  const [f, setF] = useState(fresh);
+  useEffect(() => setF(fresh()), [repo.path, init, gitflow?.master, gitflow?.develop]);
+  const field = (key, label) => (
+    <Row label={label}><input value={f[key]} spellCheck={false} onChange={(e) => setF((v) => ({ ...v, [key]: e.target.value }))} data-test={`gitflow-${key}`} /></Row>
+  );
+  const save = () => act.gitflowSave({
+    master: f.master.trim(), develop: f.develop.trim(), versionTag: f.versionTag.trim(),
+    prefix: { feature: f.feature.trim(), release: f.release.trim(), hotfix: f.hotfix.trim(), support: f.support.trim() },
+  });
   return (
     <>
-      <p className="pref-intro">Gitflow keeps finished work on main/master and ongoing work on develop, with feature, release and hotfix branches.</p>
-      {gitflow?.initialized ? (
-        <>
-          <Row label="Production branch">{gitflow.master}</Row>
-          <Row label="Development branch">{gitflow.develop}</Row>
-          <Row label="Prefixes">{['feature', 'release', 'hotfix', 'support'].map((k) => gitflow.prefix[k]).join('  ·  ')}</Row>
-          <Row label="Version tag prefix">{gitflow.versionTag || <span className="muted">none</span>}</Row>
-          <Row label=""><button className="btn-outline" onClick={act.gitflowInit}>Edit Gitflow settings…</button></Row>
-        </>
-      ) : (
-        <Row label=""><button className="btn-outline green" onClick={act.gitflowInit}>Initialize Gitflow</button></Row>
-      )}
+      <h3 className="pref-sub">Branches</h3>
+      {field('master', 'Main/Master')}
+      {field('develop', 'Develop')}
+      <h3 className="pref-sub">Prefixes</h3>
+      {field('feature', 'Feature')}
+      {field('release', 'Release')}
+      {field('hotfix', 'Hotfix')}
+      {field('support', 'Support')}
+      {field('versionTag', 'Version Tag')}
+      <Row label="" help={init ? 'Changing these prefixes will cause any existing branches with different prefixes to be ignored by Gitflow.' : null}>
+        <button className="btn-outline green" disabled={!f.master.trim() || !f.develop.trim()} onClick={save} data-test="gitflow-save">{init ? 'Update Gitflow Config' : 'Initialize Gitflow'}</button>
+      </Row>
     </>
   );
 }
 
-export default function Preferences({ section, setSection, onClose, repo, ui, act, toast, gitflow }) {
+// The LFS page.
+function Lfs({ lfs, act, repo }) {
+  const [pattern, setPattern] = useState('');
+  if (!lfs) return null;
+  const track = () => { if (pattern.trim()) { act.lfsTrack(pattern.trim()); setPattern(''); } };
+  return (
+    <>
+      <h3 className="pref-sub">{lfs.initialized ? 'Git LFS' : 'Initialize LFS'}</h3>
+      {!lfs.installed ? (
+        <p className="pref-intro">git-lfs is not installed, so LFS files stay as small pointer files. Install it from <a href="https://git-lfs.com" target="_blank" rel="noreferrer">git-lfs.com</a> to use LFS here.</p>
+      ) : lfs.initialized ? (
+        <p className="pref-intro">LFS is initialized on {repo.name} ({lfs.version.split(' ')[0]}).</p>
+      ) : (
+        <>
+          <p className="pref-intro">LFS has not been initialized on {repo.name}</p>
+          <button className="btn-outline green" onClick={act.lfsInit} data-test="lfs-init">Initialize LFS on This Repo</button>
+        </>
+      )}
+      <h3 className="pref-sub">Tracked Patterns</h3>
+      <p className="pref-intro">Files matching these patterns are stored with LFS (the filter=lfs lines in .gitattributes).</p>
+      <div className="lfs-patterns" data-test="lfs-patterns">
+        {lfs.patterns.length ? lfs.patterns.map((p) => (
+          <div key={p} className="lfs-pattern"><span className="mono">{p}</span><button className="btn-outline red" onClick={() => act.lfsUntrack(p)}>Untrack</button></div>
+        )) : <span className="muted">No patterns yet.</span>}
+      </div>
+      <div className="input-row lfs-add">
+        <input value={pattern} placeholder="e.g. *.psd" spellCheck={false} onChange={(e) => setPattern(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && track()} data-test="lfs-pattern" />
+        <button className="btn-outline" disabled={!pattern.trim()} onClick={track} data-test="lfs-track">Track</button>
+        {lfs.installed && lfs.patterns.length > 0 && <button className="btn-outline" onClick={act.lfsPull}>Pull LFS files</button>}
+      </div>
+    </>
+  );
+}
+
+// The Sparse checkout page.
+function Sparse({ sparse, act }) {
+  const [paths, setPaths] = useState('');
+  const [patterns, setPatterns] = useState(false);
+  useEffect(() => { setPaths((sparse?.paths ?? []).join('\n')); setPatterns(sparse?.enabled ? !sparse.cone : false); }, [sparse?.enabled, sparse?.cone, (sparse?.paths ?? []).join('\n')]);
+  if (!sparse) return null;
+  const list = () => paths.split('\n').map((p) => p.trim()).filter(Boolean);
+  return (
+    <>
+      <div className="pref-block">
+        <div className="pref-block-label">Paths to include</div>
+        <textarea rows={10} value={paths} placeholder={'e.g.\nsrc/\ndocs/\nREADME.md'} spellCheck={false} onChange={(e) => setPaths(e.target.value)} data-test="sparse-paths" />
+        <div className="pref-help">Enter one path per line. Only these paths will be checked out in your working directory. If no paths are provided, only root files will be checked out.</div>
+        <label className="check small"><input type="checkbox" checked={patterns} onChange={(e) => setPatterns(e.target.checked)} /> Use patterns instead of folders (files and globs like /*.md, .gitignore syntax)</label>
+        <div className="input-row">
+          <button className="btn-outline" onClick={() => act.sparseSet(list(), !patterns)} data-test="sparse-enable">{sparse.enabled ? 'Update sparse checkout' : 'Enable sparse checkout'}</button>
+          <button className="btn-outline" disabled={!sparse.enabled} onClick={act.sparseDisable} data-test="sparse-disable">Disable sparse checkout</button>
+          <button className="btn-outline" disabled={!sparse.enabled} onClick={act.sparseReapply}>Reapply sparse checkout</button>
+        </div>
+      </div>
+    </>
+  );
+}
+
+export default function Preferences({ section, setSection, onClose, repo, ui, act, toast, gitflow, lfs, sparse }) {
   useEffect(() => {
     const onKey = (e) => e.key === 'Escape' && !document.querySelector('.modal') && onClose();
     window.addEventListener('keydown', onKey);
@@ -963,7 +1040,9 @@ export default function Preferences({ section, setSection, onClose, repo, ui, ac
           {id === 'commit' && repo && <Commit repo={repo} ui={ui} toast={toast} />}
           {id === 'hooks' && repo && <Hooks repo={repo} toast={toast} />}
           {id === 'conflicts' && repo && <Conflicts repo={repo} ui={ui} toast={toast} setSection={setSection} />}
-          {id === 'gitflow' && repo && <Gitflow gitflow={gitflow} act={act} />}
+          {id === 'gitflow' && repo && <Gitflow gitflow={gitflow} act={act} repo={repo} />}
+          {id === 'lfs' && repo && <Lfs lfs={lfs} act={act} repo={repo} />}
+          {id === 'sparse' && repo && <Sparse sparse={sparse} act={act} />}
         </div>
       </main>
     </div>

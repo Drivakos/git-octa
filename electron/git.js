@@ -729,7 +729,16 @@ const ops = {
     const version = (await git(repo, ['lfs', 'version']).catch(() => '')).trim();
     const attrs = await fs.readFile(path.join(repo, '.gitattributes'), 'utf8').catch(() => '');
     const patterns = attrs.split(/\r?\n/).filter((l) => /(^|\s)filter=lfs(\s|$)/.test(l)).map((l) => l.trim().split(/\s+/)[0]);
-    return { installed: Boolean(version), version, patterns };
+    // Initialized here: `git lfs install` put its hooks in this repository.
+    const hooks = path.resolve(repo, (await git(repo, ['rev-parse', '--git-path', 'hooks']).catch(() => '')).trim() || '.git/hooks');
+    const prePush = await fs.readFile(path.join(hooks, 'pre-push'), 'utf8').catch(() => '');
+    return { installed: Boolean(version), version, patterns, initialized: /git[ -]lfs/.test(prePush) };
+  },
+
+  // Preferences > LFS > Initialize LFS on This Repo.
+  async lfsInit(repo) {
+    if (!(await ops.lfsInfo(repo)).installed) throw new Error('git-lfs is not installed. Install it from https://git-lfs.com first.');
+    return git(repo, ['lfs', 'install', '--local']);
   },
 
   async lfsTrack(repo, pattern) {

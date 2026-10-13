@@ -1134,6 +1134,43 @@ ok('command palette: Switch Theme sub-list, History (Ctrl+Shift+H) opens a file\
   ok('Repository preferences: Squash merge stages the branch without a merge commit, comments are removed from the message, and hooks run from the chosen Git Hooks folder (listed, .sample ignored)');
 }
 
+// Repository preferences: Gitflow, LFS and Sparse Checkout as forms
+{
+  await openPrefs('Gitflow');
+  await waitFor(`document.querySelector('[data-test=gitflow-hotfix]')?.value === 'hotfix/' && $t('[data-test=gitflow-save]', 'Update Gitflow Config')`, 'gitflow form');
+  await run(`$type('[data-test=gitflow-hotfix]', 'fix/'); document.querySelector('[data-test=gitflow-save]').click()`);
+  await waitFor(`$t('.toast', 'Gitflow config updated')`, 'gitflow updated');
+  if (gitc(demo, 'config', 'gitflow.prefix.hotfix') !== 'fix/') throw new Error('hotfix prefix not saved');
+  await run(`$type('[data-test=gitflow-hotfix]', 'hotfix/'); document.querySelector('[data-test=gitflow-save]').click()`);
+  await waitFor(`$all('.toast').filter((t) => t.textContent.includes('Gitflow config updated')).length === 2`, 'gitflow restored');
+
+  const attrs = path.join(demo, '.gitattributes'); const hadAttrs = fs.existsSync(attrs);
+  await openPrefs('LFS');
+  await waitFor(`$t('.pref-intro', 'git-lfs is not installed') || $t('.pref-intro', 'LFS has not been initialized') || $t('.pref-intro', 'LFS is initialized')`, 'lfs page');
+  await run(`$type('[data-test=lfs-pattern]', '*.psd'); document.querySelector('[data-test=lfs-track]').click()`);
+  await waitFor(`$t('.lfs-pattern', '*.psd')`, 'pattern tracked');
+  if (!fs.readFileSync(attrs, 'utf8').includes('*.psd filter=lfs diff=lfs merge=lfs -text')) throw new Error('.gitattributes not written');
+  await shot('35-lfs');
+  await run(`$click('.lfs-pattern button', 'Untrack')`);
+  await waitFor(`$t('.modal button', 'Untrack') || $t('.modal button', 'Remove') || !$t('.lfs-pattern', '*.psd')`, 'untrack');
+  await run(`const b = $all('.modal button').find((x) => /Untrack|Remove|Stop/.test(x.textContent)); if (b) b.click()`);
+  await waitFor(`!$t('.lfs-pattern', '*.psd')`, 'pattern untracked');
+  if (!hadAttrs) fs.rmSync(attrs, { force: true });
+
+  await openPrefs('Sparse Checkout');
+  await waitFor(`document.querySelector('[data-test=sparse-paths]') && document.querySelector('[data-test=sparse-disable]').disabled`, 'sparse page');
+  await run(`$type(document.querySelector('[data-test=sparse-paths]'), 'other/'); document.querySelector('[data-test=sparse-enable]').click()`);
+  await waitFor(`$t('.toast', 'Sparse checkout: 1 folder') && $t('[data-test=sparse-enable]', 'Update sparse checkout')`, 'sparse enabled from preferences');
+  if (fs.existsSync(path.join(demo, 'sub', 'x.txt')) || !fs.existsSync(path.join(demo, 'other', 'y.txt'))) throw new Error('sparse checkout files');
+  await shot('36-sparse-prefs');
+  await run(`document.querySelector('[data-test=sparse-disable]').click()`);
+  await waitFor(`$t('.modal button', 'Disable')`, 'disable confirm');
+  await run(`$click('.modal button', 'Disable')`);
+  await waitFor(`$t('.toast', 'Sparse checkout disabled') && document.querySelector('[data-test=sparse-disable]').disabled`, 'sparse disabled from preferences');
+  await run(`$click('.pref-exit')`);
+  ok('Repository preferences: Gitflow prefixes edited in place, LFS patterns tracked / untracked, sparse checkout enabled and disabled from its page');
+}
+
 const real = errors.filter((e) => !/Electron Security Warning|DevTools/.test(e));
 if (real.length) { console.log('renderer errors:\n' + real.join('\n')); process.exit(1); }
 ok('no renderer errors or warnings');
