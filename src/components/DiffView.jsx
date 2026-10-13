@@ -379,7 +379,7 @@ function HistoryContent({ spec, view, act }) {
 
 const VIEWS = [['hunk', 'viewHunk', 'Hunk View'], ['inline', 'viewInline', 'Inline View'], ['split', 'viewSplit', 'Split View']];
 
-export default function DiffView({ spec, refreshKey, onClose, act, view, setView, wrap, setWrap, onSelectSha }) {
+export default function DiffView({ spec, refreshKey, onClose, act, view, setView, wrap, setWrap, onSelectSha, encoding = 'utf-8', encodings = [], onEncoding }) {
   // A spec may open straight into Blame or History (the command palette does).
   const [mode, setMode] = useState(spec.initialMode ?? 'diff');
   const [hunkIndex, setHunkIndex] = useState(-1);
@@ -419,7 +419,10 @@ export default function DiffView({ spec, refreshKey, onClose, act, view, setView
         </span>
         <span className="pill">{wip ? MODE_LABEL[spec.mode] : spec.label}</span>
         <span className="grow" />
-        <span className="encoding">UTF-8</span>
+        {/* Encoding picker: how this repository's files are read. */}
+        <select className="encoding" value={encoding} onChange={(e) => onEncoding?.(e.target.value)} title="File encoding for this repository" data-test="diff-encoding">
+          {encodings.map(([id, label]) => <option key={id} value={id}>{label.replace(/^.*\((.*)\)$/, '$1')}</option>)}
+        </select>
         <button className="icon-btn" title="Close (Esc)" onClick={onClose}><Icon name="close" /></button>
       </div>
       <div className="diff-toolbar">

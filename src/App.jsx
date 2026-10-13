@@ -29,6 +29,7 @@ import { WIP } from './graph.js';
 import { conflictCount, parseDiff3 } from './merge.js';
 import { planMove, planRebase } from './multi.js';
 import { setEol } from './eol.js';
+import { ENCODINGS } from './encodings.js';
 
 // The default key bindings.
 const SHORTCUTS = [
@@ -145,6 +146,7 @@ export default function App() {
   // commit summary (they are the same text), and used to name a stash.
   const [wipMessages, setWipMessages] = useState({});
   const [wipBodies, setWipBodies] = useState({});
+  const [encoding, setEncoding] = useState('utf-8');
   const [inline, setInline] = useState(null);
   const [editRequest, setEditRequest] = useState(0);
   const [zoom, setZoomState] = useState(() => load('zoom', 1));
@@ -166,6 +168,10 @@ export default function App() {
   const activeTab = tabs.find((t) => t.id === activeId) ?? tabs[0];
   const repo = activeTab?.path ? { path: activeTab.path, name: activeTab.name } : null;
   const repoPath = repo?.path ?? null;
+  useEffect(() => {
+    if (!repoPath) return;
+    api.repoSettings(repoPath).then((r) => setEncoding(r.encoding || 'utf-8')).catch(() => setEncoding('utf-8'));
+  }, [repoPath, prefsEpoch]);
   const wipMessage = wipMessages[repoPath] ?? '';
   // The commit description, kept here too so Stash can use it.
   const wipBody = wipBodies[repoPath] ?? '';
@@ -1150,6 +1156,16 @@ export default function App() {
       }
     },
     lfsPull: () => run('Pulling LFS files…', () => api.git('lfsPull'), 'LFS files downloaded'),
+    // Preferences > Encoding, also picked from the diff header.
+    setEncoding: async (enc) => {
+      try {
+        const cur = await api.repoSettings(repoPath);
+        await api.setRepoSettings({ ...cur, encoding: enc }, repoPath);
+        setEncoding(enc);
+      } catch (e) {
+        toast(e.message, 'error');
+      }
+    },
     lfsInit: () => run('Initializing LFS…', () => api.git('lfsInit'), 'Git LFS is set up for this repository'),
     sparseSet: (paths, cone) => run('Updating sparse checkout…', () => api.git('sparseSet', paths, cone),
       paths.length ? `Sparse checkout: ${paths.length} ${cone ? 'folder' : 'pattern'}${paths.length > 1 ? 's' : ''}` : 'Sparse checkout: top-level files only'),
@@ -2070,7 +2086,7 @@ export default function App() {
                 </div>
               )}
               {diff ? (
-                <DiffView spec={diff} refreshKey={diff.kind === 'wip' ? status : null} onClose={() => setDiff(null)} act={act}
+                <DiffView key={encoding} encoding={encoding} encodings={ENCODINGS} onEncoding={act.setEncoding} spec={diff} refreshKey={diff.kind === 'wip' ? status : null} onClose={() => setDiff(null)} act={act}
                   view={diffView} setView={setDiffView} wrap={diffWrap} setWrap={setDiffWrap} onSelectSha={selectSha} />
               ) : data ? (
                 <Graph

@@ -7,6 +7,45 @@ const path = require('node:path');
 
 let extraEnv = {};
 const setEnv = (env) => { extraEnv = env; };
+// Preferences > Encoding: each repository's file encoding, used to read
+// diffs, blame and files. Git's own output (paths, messages) stays UTF-8.
+const encodings = new Map();
+const setEncoding = (repo, enc) => { if (enc && enc.toLowerCase() !== 'utf-8') encodings.set(repo, enc); else encodings.delete(repo); };
+const textOf = (repo) => ({ decode: encodings.get(repo) });
+function decodeText(buf, enc) {
+  try { return new TextDecoder(enc).decode(buf); } catch { return buf.toString('utf8'); }
+}
+// The way back for single-byte encodings (Windows 125x, ISO 8859, KOI8):
+// each of the 256 bytes decodes to its own character.
+const byteMaps = new Map();
+function byteMap(enc) {
+  if (!byteMaps.has(enc)) {
+    let map = null;
+    try {
+      const chars = [...new TextDecoder(enc).decode(Uint8Array.from({ length: 256 }, (_, i) => i))];
+      if (chars.length === 256) map = new Map(chars.map((c, i) => [c, i]));
+    } catch { /* unknown encoding */ }
+    byteMaps.set(enc, map);
+  }
+  return byteMaps.get(enc);
+}
+// A patch made from decoded diff text, with its content lines turned back
+// into the file's bytes so `git apply` matches them.
+function encodePatch(patch, enc) {
+  const map = byteMap(enc);
+  if (!map) throw new Error(`Staging parts of a file isn't possible in ${enc}. Stage the whole file, or set the encoding to UTF-8.`);
+  const parts = patch.split(/(?<=\n)/).map((line) => {
+    if (!/^[ +-]/.test(line) || /^(\+\+\+|---) /.test(line)) return Buffer.from(line, 'utf8');
+    const bytes = [];
+    for (const c of line) {
+      const b = map.get(c);
+      if (b === undefined) throw new Error(`"${c}" can't be written in ${enc}`);
+      bytes.push(b);
+    }
+    return Buffer.from(bytes);
+  });
+  return Buffer.concat(parts);
+}
 // Preferences > SSH: with the local agent off, connect with the chosen key
 // file only.
 let sshEnv = {};
@@ -30,8 +69,9 @@ const setSsh = ({ useAgent, privateKey } = {}) => {
 // as "remote: ..."); drop it so git's real message shows.
 const stripLoaderNoise = (text) => text.split('\n').filter((l) => !/^(remote: )?ERROR: ld\.so: object .* LD_PRELOAD/.test(l)).join('\n');
 
-// `raw` resolves with stdout as a Buffer (file contents), not a string.
-function run(cmd, cwd, args, { input, okCodes = [0], env, raw } = {}) {
+// `raw` resolves with stdout as a Buffer (file contents), not a string;
+// `decode` names the character encoding of stdout (default UTF-8).
+function run(cmd, cwd, args, { input, okCodes = [0], env, raw, decode } = {}) {
   return new Promise((resolve, reject) => {
     const child = spawn(cmd, args, {
       cwd,
@@ -53,7 +93,7 @@ function run(cmd, cwd, args, { input, okCodes = [0], env, raw } = {}) {
     child.stderr.on('data', (d) => err.push(d));
     child.on('error', reject);
     child.on('close', (code) => {
-      const stdout = Buffer.concat(out).toString('utf8');
+      const stdout = decode ? decodeText(Buffer.concat(out), decode) : Buffer.concat(out).toString('utf8');
       const stderr = stripLoaderNoise(Buffer.concat(err).toString('utf8'));
       if (okCodes.includes(code)) resolve(raw ? Buffer.concat(out) : stdout);
       // Merge/rebase report conflicts on stdout, so keep both streams.
@@ -949,9 +989,9 @@ const ops = {
     files([file]);
     const unified = `-U${Math.max(0, Math.min(Number(context) || 3, 1e6))}`;
     if (mode === 'untracked') {
-      return git(repo, ['diff', '--no-color', '--no-ext-diff', unified, '--no-index', '--', '/dev/null', file], { okCodes: [0, 1] });
+      return git(repo, ['diff', '--no-color', '--no-ext-diff', unified, '--no-index', '--', '/dev/null', file], { okCodes: [0, 1], ...textOf(repo) });
     }
-    return git(repo, ['diff', '--no-color', '--no-ext-diff', unified, ...(mode === 'staged' ? ['--cached'] : []), '--', file]);
+    return git(repo, ['diff', '--no-color', '--no-ext-diff', unified, ...(mode === 'staged' ? ['--cached'] : []), '--', file], textOf(repo));
   },
 
   // One version of a file, for image and binary diffs: `where` is
@@ -1003,8 +1043,8 @@ const ops = {
     const pathspec = orig ? files([orig, file]) : files([file]);
     const unified = `-U${Math.max(0, Math.min(Number(context) || 3, 1e6))}`;
     const parents = await parentsOf(repo, commit);
-    if (!parents.length) return git(repo, ['show', '--no-color', '--no-ext-diff', unified, '--format=', commit, '--', ...pathspec]);
-    return git(repo, ['diff', '--no-color', '--no-ext-diff', unified, '-M', `${commit}^1`, commit, '--', ...pathspec]);
+    if (!parents.length) return git(repo, ['show', '--no-color', '--no-ext-diff', unified, '--format=', commit, '--', ...pathspec], textOf(repo));
+    return git(repo, ['diff', '--no-color', '--no-ext-diff', unified, '-M', `${commit}^1`, commit, '--', ...pathspec], textOf(repo));
   },
 
   // Several selected commits shown as one change: `from` (null: before the
@@ -1018,7 +1058,7 @@ const ops = {
     const pathspec = orig ? files([orig, file]) : files([file]);
     const unified = `-U${Math.max(0, Math.min(Number(context) || 3, 1e6))}`;
     const base = from ? rev(from) : await emptyTree(repo);
-    return git(repo, ['diff', '--no-color', '--no-ext-diff', unified, '-M', base, rev(to), '--', ...pathspec]);
+    return git(repo, ['diff', '--no-color', '--no-ext-diff', unified, '-M', base, rev(to), '--', ...pathspec], textOf(repo));
   },
 
   stage(repo, list) {
@@ -1059,7 +1099,8 @@ const ops = {
     if (cached) args.push('--cached');
     if (reverse) args.push('--reverse');
     args.push('-');
-    return git(repo, args, { input: patch });
+    const enc = encodings.get(repo);
+    return git(repo, args, { input: enc ? encodePatch(patch, enc) : patch });
   },
 
   // `noVerify` skips the pre-commit and commit-msg hooks. `sign` true/false
@@ -1279,7 +1320,7 @@ const ops = {
 
   // Line-by-line authorship. `rev` blames a commit; omitted, the working copy.
   async blame(repo, file, rev) {
-    const out = await git(repo, ['blame', '--porcelain', ...(rev ? [sha(rev)] : []), '--', ...files([file])]);
+    const out = await git(repo, ['blame', '--porcelain', ...(rev ? [sha(rev)] : []), '--', ...files([file])], textOf(repo));
     const commits = new Map();
     const lines = [];
     let current = null;
@@ -1701,11 +1742,13 @@ const ops = {
   // A commit's version of a file against the working copy.
   compareFileDiff(repo, commit, file, context = 3) {
     const unified = `-U${Math.max(0, Math.min(Number(context) || 3, 1e6))}`;
-    return git(repo, ['diff', '--no-color', '--no-ext-diff', unified, sha(commit), '--', ...files([file])]);
+    return git(repo, ['diff', '--no-color', '--no-ext-diff', unified, sha(commit), '--', ...files([file])], textOf(repo));
   },
 
-  readFile(repo, file) {
-    return fs.readFile(inside(repo, file), 'utf8');
+  async readFile(repo, file) {
+    const enc = encodings.get(repo);
+    const buf = await fs.readFile(inside(repo, file));
+    return enc ? decodeText(buf, enc) : buf.toString('utf8');
   },
 
   writeFile(repo, file, content) {
@@ -1854,4 +1897,4 @@ async function authorCommit(repo, email) {
   return out.trim();
 }
 
-module.exports = { ops, setEnv, setSsh, setIdentity, setOptions, availableTools, keepSubmodulesUpdated, credentialHelpers, setGitPath, gitVersion, findGits, sshVersion, versionAtLeast, GIT_MINIMUM, toplevel, gitDir, init, clone, globalConfig, setGlobalConfig, repoSummary, fetchQuiet, pullQuiet, authorCommit };
+module.exports = { ops, setEnv, setEncoding, setSsh, setIdentity, setOptions, availableTools, keepSubmodulesUpdated, credentialHelpers, setGitPath, gitVersion, findGits, sshVersion, versionAtLeast, GIT_MINIMUM, toplevel, gitDir, init, clone, globalConfig, setGlobalConfig, repoSummary, fetchQuiet, pullQuiet, authorCommit };

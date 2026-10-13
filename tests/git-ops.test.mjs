@@ -5,7 +5,7 @@ import path from 'node:path';
 import assert from 'node:assert/strict';
 const require = createRequire(import.meta.url);
 const APP = process.argv[2] ?? path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
-const { ops, init, clone, toplevel, setOptions, setSsh, setIdentity, keepSubmodulesUpdated, setGitPath, findGits, gitVersion, versionAtLeast } = require(APP + '/electron/git.js');
+const { ops, init, clone, toplevel, setOptions, setSsh, setIdentity, setEncoding, keepSubmodulesUpdated, setGitPath, findGits, gitVersion, versionAtLeast } = require(APP + '/electron/git.js');
 const { layoutGraph } = await import(APP + '/src/graph.js');
 const { parseDiff, hunkPatch, linesPatch } = await import(APP + '/src/diff.js');
 const { parseDiff3, compose, conflictCount, emptyPicks } = await import(APP + '/src/merge.js');
@@ -341,6 +341,28 @@ try {
     Object.assign(process.env, saved);
   }
   ok('profiles: the active profile authors the app\'s commits when .gitconfig is not kept updated; otherwise git config applies');
+
+  // Preferences > Encoding: diffs, blame and files read in the repo's encoding.
+  {
+    fs.writeFileSync(path.join(a, 'latin.txt'), Buffer.from([0x63, 0x61, 0x66, 0xe9, 0x0a]));
+    await ops.stage(a, ['latin.txt']); await ops.commit(a, 'latin-1 file', false);
+    fs.writeFileSync(path.join(a, 'latin.txt'), Buffer.from([0x63, 0x61, 0x66, 0xe9, 0x21, 0x0a]));
+    assert.match(await ops.fileDiff(a, 'latin.txt', 'unstaged'), /\+caf�!/);
+    setEncoding(a, 'windows-1252');
+    assert.match(await ops.fileDiff(a, 'latin.txt', 'unstaged'), /-café\n\+café!/);
+    assert.equal((await ops.blame(a, 'latin.txt')).lines[0].text, 'café!');
+    assert.equal(await ops.readFile(a, 'latin.txt'), 'café!\n');
+    // Staging a hunk writes the file's own bytes back.
+    const [lf] = parseDiff(await ops.fileDiff(a, 'latin.txt', 'unstaged'));
+    await ops.applyPatch(a, hunkPatch(lf, lf.hunks[0]), { cached: true });
+    assert.deepEqual([...require('node:child_process').execFileSync('git', ['-C', a, 'show', ':latin.txt'])], [0x63, 0x61, 0x66, 0xe9, 0x21, 0x0a]);
+    require('node:child_process').execFileSync('git', ['-C', a, 'reset', '-q', '--', 'latin.txt']);
+    setEncoding(a, 'shift_jis');
+    assert.throws(() => ops.applyPatch(a, hunkPatch(lf, lf.hunks[0]), { cached: true }), /Stage the whole file/);
+    setEncoding(a, 'utf-8');
+    require('node:child_process').execFileSync('git', ['-C', a, 'checkout', '--', 'latin.txt']);
+  }
+  ok('encoding: a windows-1252 file reads correctly in diffs, blame and file views once the repository encoding is set, and staging a hunk keeps its bytes');
 
   // ignore, restore from commit, compare with working copy
   const { ignorePattern } = await import(APP + '/src/util.js');

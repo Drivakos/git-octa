@@ -295,6 +295,7 @@ app.whenReady().then(async () => {
   handle('git', async (op, repo, ...args) => {
     if (!Object.hasOwn(git.ops, op)) throw new Error(`Unknown operation: ${op}`);
     if (!openRepos.has(repo)) throw new Error('That repository is not open');
+    git.setEncoding(repo, settings.get().repos[repo]?.encoding);
     const result = await git.ops[op](repo, ...args);
     await git.keepSubmodulesUpdated(repo, op);
     return result;

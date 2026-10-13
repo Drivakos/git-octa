@@ -1171,6 +1171,28 @@ ok('command palette: Switch Theme sub-list, History (Ctrl+Shift+H) opens a file\
   ok('Repository preferences: Gitflow prefixes edited in place, LFS patterns tracked / untracked, sparse checkout enabled and disabled from its page');
 }
 
+// Encoding: the diff header picker and Preferences > Encoding
+{
+  fs.writeFileSync(path.join(demo, 'latin.txt'), Buffer.from([0x63, 0x61, 0x66, 0xe9, 0x0a]));
+  gitc(demo, 'add', 'latin.txt'); gitc(demo, 'commit', '-q', '--no-verify', '-m', 'latin-1 file');
+  fs.writeFileSync(path.join(demo, 'latin.txt'), Buffer.from([0x63, 0x61, 0x66, 0xe9, 0x21, 0x0a]));
+  await run(`$click('.graph-row.wip')`).catch(() => {});
+  await waitFor(`$t('.file-row', 'latin.txt')`, 'latin.txt changed');
+  await run(`$click('.file-row', 'latin.txt')`);
+  await waitFor(`$t('.diff-table', 'caf�!') && document.querySelector('[data-test=diff-encoding]')?.value === 'utf-8'`, 'garbled as UTF-8');
+  await run(`$select('[data-test=diff-encoding]', 'windows-1252')`);
+  await waitFor(`$t('.diff-table', 'café!') && document.querySelector('[data-test=diff-encoding]').value === 'windows-1252'`, 'read as Windows 1252');
+  await shot('37-encoding');
+  await openPrefs('Encoding');
+  await waitFor(`document.querySelector('[data-test=repo-encoding]')?.value === 'windows-1252'`, 'encoding page');
+  await run(`$select('[data-test=repo-encoding]', 'utf-8')`);
+  await run(`$click('.pref-exit')`);
+  await waitFor(`$t('.diff-table', 'caf�!')`, 'back to UTF-8');
+  await key('Escape');
+  gitc(demo, 'checkout', '--', 'latin.txt');
+  ok('Encoding: a Windows 1252 file reads correctly after picking its encoding in the diff header; saved for the repository and shown in Preferences > Encoding');
+}
+
 const real = errors.filter((e) => !/Electron Security Warning|DevTools/.test(e));
 if (real.length) { console.log('renderer errors:\n' + real.join('\n')); process.exit(1); }
 ok('no renderer errors or warnings');

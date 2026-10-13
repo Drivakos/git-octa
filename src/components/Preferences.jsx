@@ -3,6 +3,7 @@ import * as api from '../api.js';
 import Icon from '../icons.jsx';
 import { DEFAULT_COLUMNS } from './Graph.jsx';
 import { formatDate, LOCALES, localeName } from '../datefmt.js';
+import { ENCODINGS } from '../encodings.js';
 
 // Full-window preferences: "Exit Preferences",
 // app-wide sections, then a "Repo-Specific Preferences" group for the open
@@ -22,6 +23,7 @@ const APP_SECTIONS = [
   ['experimental', 'Experimental', 'flask'],
 ];
 const REPO_SECTIONS = [
+  ['encoding', 'Encoding', 'type'],
   ['gitflow', 'Gitflow', 'gitflow'],
   ['hooks', 'Git Hooks', 'braces'],
   ['commit', 'Commit', 'commit'],
@@ -925,6 +927,21 @@ function Gitflow({ gitflow, act, repo }) {
   );
 }
 
+// The Encoding page.
+function Encoding({ repo, act }) {
+  const [enc, setEnc] = useState(null);
+  useEffect(() => { api.repoSettings(repo.path).then((r) => setEnc(r.encoding || 'utf-8')).catch(() => setEnc('utf-8')); }, [repo.path]);
+  if (!enc) return null;
+  const pick = async (v) => { setEnc(v); await act.setEncoding(v); };
+  return (
+    <Row label="Default encoding" help="Default encoding when reading files in this repo: diffs, blame and file views. It can also be changed from the diff header.">
+      <select value={enc} onChange={(e) => pick(e.target.value)} data-test="repo-encoding">
+        {ENCODINGS.map(([id, label]) => <option key={id} value={id}>{label}</option>)}
+      </select>
+    </Row>
+  );
+}
+
 // The LFS page.
 function Lfs({ lfs, act, repo }) {
   const [pattern, setPattern] = useState('');
@@ -1042,6 +1059,7 @@ export default function Preferences({ section, setSection, onClose, repo, ui, ac
           {id === 'conflicts' && repo && <Conflicts repo={repo} ui={ui} toast={toast} setSection={setSection} />}
           {id === 'gitflow' && repo && <Gitflow gitflow={gitflow} act={act} repo={repo} />}
           {id === 'lfs' && repo && <Lfs lfs={lfs} act={act} repo={repo} />}
+          {id === 'encoding' && repo && <Encoding repo={repo} act={act} />}
           {id === 'sparse' && repo && <Sparse sparse={sparse} act={act} />}
         </div>
       </main>
