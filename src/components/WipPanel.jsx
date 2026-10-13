@@ -145,7 +145,9 @@ export default function WipPanel({ status, act, activeDiff, onOpenDiff, onEditCo
   const commit = async () => {
     if (!canCommit) return;
     const trailers = coauthors.split(',').map((c) => c.trim()).filter(Boolean).map((c) => `Co-authored-by: ${c}`);
-    const message = [summary.trim(), body.trim(), trailers.join('\n')].filter(Boolean).join('\n\n');
+    // Preferences > Commit > Remove comments from commit messages.
+    const strip = (t) => (repoPrefs.stripComments ? t.split('\n').filter((l) => !l.startsWith('#')).join('\n') : t).trim();
+    const message = [strip(summary), strip(body), trailers.join('\n')].filter(Boolean).join('\n\n');
     if (await act.commit(message, amend, pushAfterCommit, skipHooks, sign)) {
       fillTemplate(template);
       setAmend(false);

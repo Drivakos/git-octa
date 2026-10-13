@@ -41,6 +41,7 @@ contextBridge.exposeInMainWorld('octa', {
   gitConfigGet: () => ipcRenderer.invoke('gitconfig:get'),
   sshGenerate: () => ipcRenderer.invoke('ssh:generate'),
   profilesGet: () => ipcRenderer.invoke('profiles:get'),
+  chooseFolder: (title, defaultPath) => ipcRenderer.invoke('dialog:folder', title, defaultPath),
   profilesSave: (next) => ipcRenderer.invoke('profiles:save', next),
   sshBrowse: (kind) => ipcRenderer.invoke('ssh:browse', kind),
   sshPublicKey: () => ipcRenderer.invoke('ssh:publicKey'),

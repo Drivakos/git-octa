@@ -780,7 +780,14 @@ export default function App() {
     },
     merge: async (name) => {
       const ok = await dialogs.confirm({ title: 'Merge', message: `Merge ${name} into ${status?.branch ?? 'HEAD'}?`, confirmLabel: 'Merge' });
-      if (ok) run(`Merging ${name}…`, () => api.git('merge', name), `Merged ${name}`);
+      if (!ok) return;
+      // Preferences > Commit > Merge Behavior > Squash.
+      const squash = await api.repoSettings(repoPath).then((r) => !!r.squashMerge).catch(() => false);
+      if (!squash) { run(`Merging ${name}…`, () => api.git('merge', name), `Merged ${name}`); return; }
+      if (await run(`Merging ${name}…`, () => api.git('merge', name, true), `Staged the changes from ${name}; commit them to finish the merge`)) {
+        if (!wipMessage.trim()) setWipMessage(`Merge branch '${name}'`);
+        setSelection({ type: 'wip' });
+      }
     },
     renameBranch: async (name) => {
       const b = refs?.local.find((l) => l.name === name);
@@ -1685,7 +1692,7 @@ export default function App() {
     theme, setTheme, columns, setColumns, gravatar, toggleGravatar, githubAvatars, setGithubAvatars, sidebarCollapsed, setSidebarCollapsed,
     initialsOnly, setInitialsOnly, toastPosition, setToastPosition, desktopNotifications, setDesktopNotifications, toolbarLabels, setToolbarLabels, spellcheck, setSpellcheck,
     dateFormats, setDateFormats: (patch) => setDateFormats((d) => ({ ...d, ...patch })),
-    autoFetch, setAutoFetch, conflictDetection, setConflictDetection,
+    autoFetch, setAutoFetch, conflictDetection, setConflictDetection, pushAfterCommit, setPushAfterCommit,
     commitLoading, setCommitLoading: (patch) => {
       const next = { ...commitLoadingRef.current, ...patch };
       commitLoadingRef.current = next;

@@ -1387,8 +1387,32 @@ const ops = {
     return git(repo, ['push', name(remote), '--delete', name(branch)]);
   },
 
-  merge(repo, ref) {
-    return git(repo, ['merge', '--no-edit', '--autostash', name(ref)]).catch(autostashHint);
+  // `squash` (Preferences > Commit > Merge Behavior): stage the branch's
+  // changes without a merge commit; you commit them yourself.
+  merge(repo, ref, squash) {
+    return git(repo, ['merge', ...(squash ? ['--squash'] : ['--no-edit']), '--autostash', name(ref)]).catch(autostashHint);
+  },
+
+  // Preferences > Git Hooks: core.hooksPath for this repository, the folder
+  // git actually uses, and the hooks in it that will run.
+  async hooksInfo(repo) {
+    const configured = (await git(repo, ['config', '--local', '--get', 'core.hooksPath'], { okCodes: [0, 1] })).trim();
+    const dir = path.resolve(repo, (await git(repo, ['rev-parse', '--git-path', 'hooks'])).trim());
+    const names = await fs.readdir(dir).catch(() => []);
+    const hooks = [];
+    for (const n of names.sort()) {
+      if (n.endsWith('.sample') || n.startsWith('.')) continue;
+      const st = await fs.stat(path.join(dir, n)).catch(() => null);
+      if (st?.isFile() && (process.platform === 'win32' || st.mode & 0o111)) hooks.push(n);
+    }
+    return { configured, dir, hooks };
+  },
+
+  setHooksPath(repo, dir) {
+    const v = String(dir ?? '').trim();
+    if (/[\0\n\r]/.test(v)) throw new Error('Invalid folder');
+    if (!v) return git(repo, ['config', '--local', '--unset', 'core.hooksPath'], { okCodes: [0, 5] });
+    return git(repo, ['config', '--local', 'core.hooksPath', v]);
   },
 
   abort(repo, kind) {

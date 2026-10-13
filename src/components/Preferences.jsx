@@ -23,6 +23,7 @@ const APP_SECTIONS = [
 ];
 const REPO_SECTIONS = [
   ['gitflow', 'Gitflow', 'gitflow'],
+  ['hooks', 'Git Hooks', 'braces'],
   ['commit', 'Commit', 'commit'],
   ['conflicts', 'Conflict Prevention', 'warning'],
 ];
@@ -68,6 +69,9 @@ function Row({ label, help, warn, children, wide }) {
 const Check = ({ checked, onChange, children }) => (
   <label className="check"><input type="checkbox" checked={!!checked} onChange={(e) => onChange(e.target.checked)} /> {children}</label>
 );
+
+// A bare checkbox in the control column.
+const box = (checked, onChange, test) => <input type="checkbox" checked={!!checked} onChange={(e) => onChange(e.target.checked)} data-test={test} />;
 
 // A text box that saves when it loses focus (or on Enter).
 function SavedInput({ value, onSave, multiline, ...rest }) {
@@ -463,7 +467,6 @@ function Ui({ ui }) {
   const now = Date.now() / 1000;
   const cols = { ...DEFAULT_COLUMNS, ...ui.columns };
   const setCol = (key, value) => ui.setColumns((c) => ({ ...c, [key]: value }));
-  const box = (checked, onChange, test) => <input type="checkbox" checked={!!checked} onChange={(e) => onChange(e.target.checked)} data-test={test} />;
   return (
     <>
       <Row label="Theme">
@@ -559,7 +562,6 @@ function Editor({ ui }) {
   useEffect(() => { loadFonts().then(setFonts); }, []);
   const current = ui.editor.fontFamily ?? '';
   const shown = (fonts?.fonts ?? []).filter((f) => !monoOnly || f.mono || f.family === current);
-  const box = (checked, onChange, test) => <input type="checkbox" checked={!!checked} onChange={(e) => onChange(e.target.checked)} data-test={test} />;
   return (
     <>
       <Row label="Font">
@@ -663,7 +665,6 @@ function Signing({ repo, act, toast }) {
   const copyKey = async () => {
     try { await api.copy(await api.signingPublicKey()); toast('Public key copied to clipboard', 'success'); } catch (e) { toast(e.message, 'error'); }
   };
-  const box = (checked, onChange, test) => <input type="checkbox" checked={!!checked} onChange={(e) => onChange(e.target.checked)} data-test={test} />;
   const listed = keys ?? [];
   return (
     <>
@@ -711,25 +712,68 @@ function Signing({ repo, act, toast }) {
   );
 }
 
-function Commit({ repo, toast }) {
+// Repository settings pages share these: settings.json's per-repo entry.
+function useRepoSettings(repo, toast) {
   const [s, setS] = useState(null);
   useEffect(() => { api.repoSettings(repo.path).then(setS).catch(() => setS({})); }, [repo.path]);
+  const save = (patch) => api.setRepoSettings({ ...s, ...patch }, repo.path).then((v) => { setS(v); toast('Saved', 'success'); }).catch((e) => toast(e.message, 'error'));
+  return [s, save];
+}
+
+// The Commit page.
+function Commit({ repo, ui, toast }) {
+  const [s, save] = useRepoSettings(repo, toast);
   if (!s) return null;
   const tpl = s.template ?? { summary: '', body: '', apply: false };
-  const save = (patch) => api.setRepoSettings({ ...s, ...patch }, repo.path).then((v) => { setS(v); toast('Saved', 'success'); }).catch((e) => toast(e.message, 'error'));
   return (
     <>
+      <Row label="Push after each commit" help="Also the toggle under the commit button; it applies to every repository.">{box(ui.pushAfterCommit, ui.setPushAfterCommit, 'push-after-commit')}</Row>
+      <Row label="Skip git hooks by default when committing">{box(s.skipHooks, (v) => save({ skipHooks: v }), 'skip-hooks')}</Row>
+      <h3 className="pref-sub">Merge Behavior</h3>
+      <Row label="Squash" help="When enabled, merging branches locally will stage all changes without creating a merge commit automatically. You will need to commit manually.">
+        {box(s.squashMerge, (v) => save({ squashMerge: v }), 'squash-merge')}
+      </Row>
       <h3 className="pref-sub">Commit Template</h3>
-      <p className="pref-intro">A starting message for new commits in this repository, to keep summaries and descriptions consistent.</p>
-      <Row label="Summary"><SavedInput value={tpl.summary} spellCheck={false} onSave={(v) => save({ template: { ...tpl, summary: v } })} /></Row>
-      <Row label="Description"><SavedInput multiline rows={5} value={tpl.body} spellCheck={false} onSave={(v) => save({ template: { ...tpl, body: v } })} /></Row>
-      <Row label="">
-        <Check checked={tpl.apply} onChange={(v) => save({ template: { ...tpl, apply: v } })}>Apply this template to commit messages</Check>
+      <p className="pref-intro">Create and apply a default initial message for commits to maintain consistency in commit summaries and descriptions.</p>
+      <Row label="Apply this template to commit messages">{box(tpl.apply, (v) => save({ template: { ...tpl, apply: v } }), 'template-apply')}</Row>
+      <Row label="Remove comments from commit messages" help="Lines starting with # are left out of the commit message, so the template can carry notes.">
+        {box(s.stripComments, (v) => save({ stripComments: v }), 'strip-comments')}
       </Row>
-      <h3 className="pref-sub">Defaults</h3>
-      <Row label="Git hooks">
-        <Check checked={s.skipHooks} onChange={(v) => save({ skipHooks: v })}>Skip git hooks by default when committing</Check>
+      <Row label="Summary">
+        <div className="count-input">
+          <SavedInput value={tpl.summary} spellCheck={false} onSave={(v) => save({ template: { ...tpl, summary: v } })} data-test="template-summary" />
+          <span className="count">{72 - (tpl.summary ?? '').length}</span>
+        </div>
       </Row>
+      <Row label="Description" wide><SavedInput multiline rows={12} value={tpl.body} spellCheck={false} onSave={(v) => save({ template: { ...tpl, body: v } })} /></Row>
+    </>
+  );
+}
+
+// The Git Hooks page: where this repository's hooks live.
+function Hooks({ repo, toast }) {
+  const [s, save] = useRepoSettings(repo, toast);
+  const [info, setInfo] = useState(null);
+  const load = () => api.git('hooksInfo').then(setInfo).catch((e) => toast(e.message, 'error'));
+  useEffect(() => { load(); }, [repo.path]);
+  if (!s || !info) return null;
+  const setPath = (dir) => api.git('setHooksPath', dir).then(load).then(() => toast(dir ? `Hooks now run from ${dir}` : 'Hooks run from the default folder', 'success')).catch((e) => toast(e.message, 'error'));
+  const browse = async () => {
+    try { const dir = await api.chooseFolder('Choose the Git hooks folder', info.dir); if (dir) setPath(dir); } catch (e) { toast(e.message, 'error'); }
+  };
+  return (
+    <>
+      <p className="pref-intro">Git hooks are scripts git runs at points such as committing or pushing (pre-commit, commit-msg, pre-push…).</p>
+      <Row label="Git Hooks directory" help={`The directory that Git hooks will use for this repository and its linked worktrees (core.hooksPath). Empty: ${info.dir}`}>
+        <div className="input-row">
+          <SavedInput value={info.configured} placeholder={info.dir} spellCheck={false} onSave={setPath} data-test="hooks-path" />
+          <button className="btn-outline" onClick={browse}>Browse</button>
+        </div>
+      </Row>
+      <Row label="Hooks that will run">
+        <div className="pref-value" data-test="hooks-list">{info.hooks.length ? info.hooks.join(', ') : <span className="muted">None (only executable files without .sample count)</span>}</div>
+      </Row>
+      <Row label="Skip git hooks by default when committing">{box(s.skipHooks, (v) => save({ skipHooks: v }), 'hooks-skip')}</Row>
     </>
   );
 }
@@ -916,7 +960,8 @@ export default function Preferences({ section, setSection, onClose, repo, ui, ac
           {id === 'editor' && <Editor ui={ui} />}
           {id === 'signing' && <Signing act={act} repo={repo} toast={toast} />}
           {id === 'experimental' && <Experimental toast={toast} />}
-          {id === 'commit' && repo && <Commit repo={repo} toast={toast} />}
+          {id === 'commit' && repo && <Commit repo={repo} ui={ui} toast={toast} />}
+          {id === 'hooks' && repo && <Hooks repo={repo} toast={toast} />}
           {id === 'conflicts' && repo && <Conflicts repo={repo} ui={ui} toast={toast} setSection={setSection} />}
           {id === 'gitflow' && repo && <Gitflow gitflow={gitflow} act={act} />}
         </div>

@@ -377,6 +377,10 @@ app.whenReady().then(async () => {
   handle('fonts:list', () => systemFonts());
   handle('ssh:generate', () => generateSshKey());
   handle('profiles:get', () => profilesGet());
+  handle('dialog:folder', async (title, defaultPath) => {
+    const r = await dialog.showOpenDialog(win, { title: String(title || 'Choose a folder'), defaultPath: typeof defaultPath === 'string' ? defaultPath : undefined, properties: ['openDirectory', 'showHiddenFiles'] });
+    return r.canceled ? null : r.filePaths[0];
+  });
   handle('profiles:save', (next) => profilesSave(next));
   handle('ssh:browse', async (kind) => {
     const r = await dialog.showOpenDialog(win, { title: kind === 'public' ? 'Choose your SSH public key' : 'Choose your SSH private key', defaultPath: sshDir(), properties: ['openFile', 'showHiddenFiles'] });

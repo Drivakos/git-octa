@@ -29,7 +29,8 @@ const DEFAULTS = {
   git: { path: '' },
   // Starred repositories, shown first on the dashboard.
   favorites: [],
-  // Keyed by repository path: { template: { summary, body, apply }, skipHooks }.
+  // Keyed by repository path: { template: { summary, body, apply },
+  // skipHooks, squashMerge, stripComments, conflict }.
   repos: {},
 };
 

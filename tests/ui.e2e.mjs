@@ -713,7 +713,7 @@ await openPrefs('Commit');
 await waitFor(`$t('.pref-sub', 'Commit Template')`, 'commit preferences');
 await run(`const i = $t('.pref-row', 'Summary').querySelector('input'); $type(i, 'chore: '); $enter(i)`);
 await waitFor(`$t('.toast', 'Saved')`, 'template summary saved');
-await run(`$t('.pref-control .check', 'Apply this template').querySelector('input').click()`);
+await run(`document.querySelector('[data-test=template-apply]').click()`);
 await sleep(400);
 await run(`$click('.pref-exit')`);
 await run(`$type('.summary', '')`);
@@ -1080,6 +1080,58 @@ ok('command palette: Switch Theme sub-list, History (Ctrl+Shift+H) opens a file\
   await waitFor(`$all('[data-test=profile-row]').length === 1`, 'profile deleted');
   await run(`$click('.pref-exit')`);
   ok('Profiles: edit the default profile (written to .gitconfig), add "Work" and switch to it; with .gitconfig updates off switching leaves it alone; delete');
+}
+
+// Repository preferences: Commit (squash merges, comments removed) and Git Hooks
+{
+  const cur = gitc(demo, 'symbolic-ref', '--short', 'HEAD');
+  const blur = (sel, value) => run(`const i = document.querySelector(${JSON.stringify(sel)}); $type(i, ${JSON.stringify(value)}); i.dispatchEvent(new FocusEvent('focusout', { bubbles: true }))`);
+  await openPrefs('Commit');
+  await waitFor(`document.querySelector('[data-test=squash-merge]') && $t('.pref-sub', 'Merge Behavior')`, 'commit page');
+  await run(`document.querySelector('[data-test=squash-merge]').click()`);
+  await waitFor(`document.querySelector('[data-test=squash-merge]').checked`, 'squash on');
+  await run(`document.querySelector('[data-test=strip-comments]').click()`);
+  await waitFor(`document.querySelector('[data-test=strip-comments]').checked`, 'strip comments on');
+  await shot('33-commit-prefs');
+  const hooksDir = path.join(fixture, 'hooks'); fs.mkdirSync(hooksDir);
+  const ran = path.join(fixture, 'hook-ran');
+  fs.writeFileSync(path.join(hooksDir, 'pre-commit'), `#!/bin/sh\necho ran >> '${ran}'\n`, { mode: 0o755 });
+  fs.writeFileSync(path.join(hooksDir, 'pre-push.sample'), '#!/bin/sh\n', { mode: 0o755 });
+  await openPrefs('Git Hooks');
+  await waitFor(`document.querySelector('[data-test=hooks-path]') && $t('[data-test=hooks-list]', 'None')`, 'hooks page');
+  await blur('[data-test=hooks-path]', hooksDir);
+  await waitFor(`document.querySelector('[data-test=hooks-list]').textContent === 'pre-commit'`, 'custom hooks folder listed');
+  if (gitc(demo, 'config', '--local', 'core.hooksPath') !== hooksDir) throw new Error('core.hooksPath not set');
+  await shot('34-git-hooks');
+  await run(`$click('.pref-exit')`);
+  await key('Escape');
+
+  gitc(demo, 'switch', '-q', '-c', 'squashme');
+  fs.writeFileSync(path.join(demo, 'sq.txt'), 'squashed\n');
+  gitc(demo, 'add', 'sq.txt'); gitc(demo, 'commit', '-q', '--no-verify', '-m', 'On squashme');
+  gitc(demo, 'switch', '-q', cur);
+  const before = gitc(demo, 'rev-parse', 'HEAD');
+  await run(`$click('.tb-right .icon-btn, .icon-btn[title="Refresh"]')`).catch(() => {});
+  await waitFor(`$t('.ref-label', 'squashme')`, 'squashme branch visible', 15000);
+  await run(`$ctx($t('.ref-label', 'squashme'))`);
+  await run(`$click('.context-menu .menu-item', 'Merge squashme into ${cur}')`);
+  await run(`$click('.modal button', 'Merge')`);
+  await waitFor(`$t('.toast', 'Staged the changes from squashme')`, 'squash merge staged', 15000);
+  if (gitc(demo, 'rev-parse', 'HEAD') !== before || !gitc(demo, 'diff', '--cached', '--name-only').split('\n').includes('sq.txt')) throw new Error('squash merge did not just stage');
+  await run(`$click('.graph-row.wip')`).catch(() => {});
+  await waitFor(`$t('.file-row', 'sq.txt')`, 'squashed file staged');
+  await run(`$type('.summary', 'Squash merge squashme'); $type('textarea[placeholder=Description]', 'kept line\\n# a comment line')`);
+  await run(`$click('.commit-btn')`);
+  await waitFor(`$all('.graph-scroll .msg-text')[0]?.textContent.startsWith('Squash merge squashme')`, 'squash commit');
+  if (gitc(demo, 'log', '-1', '--format=%B') !== 'Squash merge squashme\n\nkept line') throw new Error('comments kept: ' + gitc(demo, 'log', '-1', '--format=%B'));
+  if (gitc(demo, 'log', '-1', '--format=%P').split(' ').length !== 1) throw new Error('a merge commit was made');
+  if (!fs.existsSync(ran)) throw new Error('the hook in the chosen folder did not run');
+  gitc(demo, 'config', '--unset', 'core.hooksPath'); gitc(demo, 'branch', '-q', '-D', 'squashme');
+  await openPrefs('Commit');
+  await waitFor(`document.querySelector('[data-test=squash-merge]')?.checked`, 'commit page again');
+  await run(`document.querySelector('[data-test=squash-merge]').click(); document.querySelector('[data-test=strip-comments]').click()`);
+  await run(`$click('.pref-exit')`);
+  ok('Repository preferences: Squash merge stages the branch without a merge commit, comments are removed from the message, and hooks run from the chosen Git Hooks folder (listed, .sample ignored)');
 }
 
 const real = errors.filter((e) => !/Electron Security Warning|DevTools/.test(e));
