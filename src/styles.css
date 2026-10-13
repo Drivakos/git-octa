@@ -481,7 +481,7 @@ code, .mono { font-family: var(--mono); font-size: 12px; }
   background: var(--bg-bar); color: var(--muted); position: sticky; top: 0; z-index: 1;
 }
 .hunk-actions { display: flex; gap: 6px; }
-.diff-table { width: 100%; border-collapse: collapse; font-family: var(--mono); font-size: var(--code-size, 12px); line-height: 1.65; table-layout: auto; tab-size: var(--tab-size, 4); }
+.diff-table { width: 100%; border-collapse: collapse; font-family: var(--code-font, var(--mono)); font-size: var(--code-size, 12px); line-height: 1.65; table-layout: auto; tab-size: var(--tab-size, 4); }
 .diff-table td { padding: 0 6px; vertical-align: top; }
 .diff-table .ln { width: 1%; min-width: 44px; text-align: right; color: var(--muted); user-select: none; white-space: nowrap; }
 .diff-table .sign { width: 14px; color: var(--muted); user-select: none; }
@@ -497,6 +497,9 @@ code, .mono { font-family: var(--mono); font-size: 12px; }
 .diff-table tr.picked td { box-shadow: inset 0 1px 0 var(--accent-line), inset 0 -1px 0 var(--accent-line); }
 .diff-table tr.picked td.ln:first-child { box-shadow: inset 3px 0 0 var(--accent); color: var(--text); }
 .diff-table.split td.code { width: 49%; }
+/* Preferences > Editor > Show Line Numbers off: the sign column still picks lines. */
+.no-line-numbers .diff-table td.ln { display: none; }
+.no-line-numbers .diff-table tr.picked td.sign { box-shadow: inset 3px 0 0 var(--accent); }
 .diff-table.split td.ln + td.code { border-right: 1px solid var(--border-soft); }
 .diff-table td.empty { background: var(--bg-code-empty); }
 
@@ -629,7 +632,7 @@ kbd { font-family: var(--mono); font-size: 11px; padding: 1px 6px; border: 1px s
 .merge-badge { font-size: 11px; font-weight: 700; padding: 0 6px; border-radius: 3px; color: #fff; }
 .merge-side-head.a .merge-badge { background: var(--pill-from-bg); }
 .merge-side-head.b .merge-badge { background: #7a3b8f; }
-.merge-code { flex: 1; overflow: auto; font-family: var(--mono); font-size: 12px; padding: 4px 0; }
+.merge-code { flex: 1; overflow: auto; font-family: var(--code-font, var(--mono)); font-size: var(--code-size, 12px); padding: 4px 0; }
 .merge-line { white-space: pre; padding: 0 10px 0 26px; line-height: 1.55; }
 .merge-line.common { color: var(--muted); }
 .merge-line.empty { color: var(--muted); font-style: italic; }
@@ -642,7 +645,7 @@ kbd { font-family: var(--mono); font-size: 11px; padding: 1px 6px; border: 1px s
 .merge-chunk-head { display: flex; align-items: center; justify-content: space-between; padding: 2px 10px; font-family: var(--sans, inherit); }
 .merge-chunk-head .check { margin: 0; font-size: 12px; }
 .merge-output-head { display: flex; align-items: baseline; justify-content: space-between; margin: 10px 0 4px; font-weight: 600; }
-.merge-output { flex: 1; min-height: 120px; font-family: var(--mono); font-size: 12px; resize: none; white-space: pre; }
+.merge-output { flex: 1; min-height: 120px; font-family: var(--code-font, var(--mono)); font-size: var(--code-size, 12px); resize: none; white-space: pre; }
 .merge-spacer { flex: 1; }
 
 .toasts { position: fixed; right: 16px; bottom: 36px; z-index: 60; display: flex; flex-direction: column; gap: 8px; max-width: 460px; }
@@ -952,6 +955,7 @@ tr.del .word, td.del .word { background: var(--del-word); }
 .pref-control > select { padding: 6px 10px; }
 .pref-control .input-row { max-width: 460px; }
 .pref-control > .check { padding-top: 7px; }
+.pref-control > .check.small { padding-top: 6px; font-size: 12px; }
 .pref-control > button { align-self: flex-start; display: inline-flex; align-items: center; gap: 6px; }
 .pref-control textarea { font-family: var(--mono); font-size: 12px; resize: vertical; max-width: 640px; }
 .pref-help { font-size: 12px; color: var(--text-dim); line-height: 1.45; max-width: 525px; white-space: pre-line; }

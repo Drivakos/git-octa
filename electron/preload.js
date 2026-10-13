@@ -30,6 +30,8 @@ contextBridge.exposeInMainWorld('octa', {
   settingsGet: () => ipcRenderer.invoke('settings:get'),
   gitExecutables: () => ipcRenderer.invoke('gitexe:get'),
   detectTools: () => ipcRenderer.invoke('tools:detect'),
+  systemFonts: () => ipcRenderer.invoke('fonts:list'),
+  focusWindow: () => ipcRenderer.send('window:focus'),
   openRepoInEditor: (repo) => ipcRenderer.invoke('app:openRepoInEditor', repo),
   setGitExecutable: (p) => ipcRenderer.invoke('gitexe:set', p),
   browseGitExecutable: () => ipcRenderer.invoke('gitexe:browse'),

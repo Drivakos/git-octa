@@ -1,6 +1,7 @@
 import { useMemo, useRef, useState } from 'react';
 import * as api from '../api.js';
 import { compose, emptyPicks } from '../merge.js';
+import { withEol } from '../eol.js';
 
 const MARKERS = /^(<{7}|={7}|>{7})( |$)/m;
 const show = (line) => line.replace(/\r?\n$/, '') || ' ';
@@ -50,7 +51,7 @@ export default function ConflictEditor({ path, segments, labels, close, onExtern
   const save = async (withMarkers) => {
     if (!withMarkers && MARKERS.test(output)) { setAskMarkers(true); return; }
     try {
-      await api.git('writeFile', path, output);
+      await api.git('writeFile', path, withEol(output));
       if (!withMarkers) await api.git('stage', [path]);
       close(withMarkers ? 'markers' : 'resolved');
     } catch (e) {

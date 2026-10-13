@@ -28,6 +28,7 @@ import { AvatarContext } from './components/Avatar.jsx';
 import { WIP } from './graph.js';
 import { conflictCount, parseDiff3 } from './merge.js';
 import { planMove, planRebase } from './multi.js';
+import { setEol } from './eol.js';
 
 // The default key bindings.
 const SHORTCUTS = [
@@ -104,7 +105,7 @@ export default function App() {
   const [diffView, setDiffView] = useState(() => load('diffView', 'hunk'));
   const [diffWrap, setDiffWrap] = useState(() => load('diffWrap', true));
   // Editor preferences: code font size and tab width, applied as CSS variables.
-  const [editor, setEditor] = useState(() => ({ fontSize: 12, tabSize: 4, ...load('editor', {}) }));
+  const [editor, setEditor] = useState(() => ({ fontSize: 12, tabSize: 4, fontFamily: '', lineNumbers: true, eol: 'auto', ...load('editor', {}) }));
   const [rememberTabs, setRememberTabs] = useState(() => load('rememberTabs', true));
   const [prefs, setPrefs] = useState(null);
   const [palette, setPalette] = useState(null);
@@ -121,6 +122,11 @@ export default function App() {
   // Preferences > UI Customization.
   const [initialsOnly, setInitialsOnly] = useState(() => load('initialsOnly', false));
   const [toastPosition, setToastPosition] = useState(() => load('toastPosition', 'bottom-right'));
+  // Preferences > Notifications: results also go to the desktop while the
+  // window isn't focused.
+  const [desktopNotifications, setDesktopNotifications] = useState(() => load('desktopNotifications', false));
+  const notifyRef = useRef(desktopNotifications);
+  notifyRef.current = desktopNotifications;
   const [toolbarLabels, setToolbarLabels] = useState(() => load('toolbarLabels', true));
   const [spellcheck, setSpellcheck] = useState(() => load('spellcheck', true));
   const [dateFormats, setDateFormats] = useState(() => ({ locale: '', date: '', word: '', dateTime: '', verbose: '', ...load('dateFormats', {}) }));
@@ -184,6 +190,10 @@ export default function App() {
     save('editor', editor);
     document.documentElement.style.setProperty('--code-size', `${editor.fontSize}px`);
     document.documentElement.style.setProperty('--tab-size', String(editor.tabSize));
+    if (editor.fontFamily) document.documentElement.style.setProperty('--code-font', `"${editor.fontFamily.replace(/"/g, '')}", var(--mono)`);
+    else document.documentElement.style.removeProperty('--code-font');
+    document.documentElement.classList.toggle('no-line-numbers', editor.lineNumbers === false);
+    setEol(editor.eol);
   }, [editor]);
   useEffect(() => save('pullMode', pullMode), [pullMode]);
   useEffect(() => save('pushAfterCommit', pushAfterCommit), [pushAfterCommit]);
@@ -194,6 +204,7 @@ export default function App() {
   useEffect(() => save('conflictDetection', conflictDetection), [conflictDetection]);
   useEffect(() => save('initialsOnly', initialsOnly), [initialsOnly]);
   useEffect(() => save('toastPosition', toastPosition), [toastPosition]);
+  useEffect(() => save('desktopNotifications', desktopNotifications), [desktopNotifications]);
   useEffect(() => save('toolbarLabels', toolbarLabels), [toolbarLabels]);
   useEffect(() => save('dateFormats', dateFormats), [dateFormats]);
   // `spellcheck` is inherited, so this covers every box that doesn't set its own.
@@ -219,6 +230,10 @@ export default function App() {
   const toast = useCallback((text, kind = 'info') => {
     const id = Math.random();
     setToasts((t) => [...t.slice(-4), { id, text, kind }]);
+    if (notifyRef.current && kind !== 'info' && !document.hasFocus() && typeof Notification === 'function') {
+      const n = new Notification(kind === 'error' ? 'Git Octa: something went wrong' : 'Git Octa', { body: text });
+      n.onclick = () => window.octa.focusWindow();
+    }
     setTimeout(() => dismissToast(id), kind === 'error' ? 10000 : 3500);
   }, [dismissToast]);
 
@@ -1668,7 +1683,7 @@ export default function App() {
   };
   const ui = {
     theme, setTheme, columns, setColumns, gravatar, toggleGravatar, githubAvatars, setGithubAvatars, sidebarCollapsed, setSidebarCollapsed,
-    initialsOnly, setInitialsOnly, toastPosition, setToastPosition, toolbarLabels, setToolbarLabels, spellcheck, setSpellcheck,
+    initialsOnly, setInitialsOnly, toastPosition, setToastPosition, desktopNotifications, setDesktopNotifications, toolbarLabels, setToolbarLabels, spellcheck, setSpellcheck,
     dateFormats, setDateFormats: (patch) => setDateFormats((d) => ({ ...d, ...patch })),
     autoFetch, setAutoFetch, conflictDetection, setConflictDetection,
     commitLoading, setCommitLoading: (patch) => {

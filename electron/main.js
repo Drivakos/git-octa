@@ -121,6 +121,23 @@ const EDITORS = [
 const TERMINAL_NAMES = { konsole: 'Konsole', 'gnome-terminal': 'GNOME Terminal', kgx: 'Console', 'xfce4-terminal': 'Xfce Terminal', alacritty: 'Alacritty', kitty: 'kitty', wezterm: 'WezTerm', foot: 'foot', xterm: 'xterm' };
 const installed = (bin) => spawnSync('which', [bin]).status === 0;
 
+// Font families for Preferences > Editor, each marked monospace or not
+// (fontconfig's spacing: 100 mono, 90 dual-width). Null without fontconfig;
+// the page then asks Chromium.
+function systemFonts() {
+  const r = spawnSync('fc-list', ['--format', '%{family[0]}\t%{spacing}\n'], { encoding: 'utf8' });
+  if (r.status !== 0 || !r.stdout) return null;
+  const fonts = new Map();
+  for (const line of r.stdout.split('\n')) {
+    const [family, spacing] = line.split('\t');
+    if (!family) continue;
+    const mono = spacing === '100' || spacing === '90';
+    fonts.set(family, fonts.get(family) || mono);
+  }
+  const fallback = spawnSync('fc-match', ['monospace', '--format', '%{family[0]}'], { encoding: 'utf8' }).stdout?.trim() || null;
+  return { fonts: [...fonts].map(([family, mono]) => ({ family, mono })).sort((a, b) => a.family.localeCompare(b.family)), monospace: fallback };
+}
+
 // What Preferences > External Tools can offer on this machine.
 async function detectTools() {
   const [mergeTools, diffTools] = await Promise.all([git.availableTools('merge'), git.availableTools('diff')]);
@@ -275,6 +292,13 @@ app.whenReady().then(async () => {
   handle('app:copy', (text) => clipboard.writeText(String(text)));
   handle('avatar:github', (repo, email) => avatars.lookup(openRepos.has(repo) ? repo : null, email));
   ipcMain.on('askpass:reply', (_e, id, value) => askpass.reply(id, value));
+  // A desktop notification was clicked: bring the window forward.
+  ipcMain.on('window:focus', (e) => {
+    const w = BrowserWindow.fromWebContents(e.sender);
+    if (!w) return;
+    if (w.isMinimized()) w.restore();
+    w.show(); w.focus();
+  });
 
   // Preferences. Only these sections can be written from the page.
   const prefs = async () => ({ ...ai.describe(), tools: settings.get().tools, general: settings.get().general, credentialHelpers: await git.credentialHelpers() });
@@ -287,6 +311,7 @@ app.whenReady().then(async () => {
     return prefs();
   });
   handle('tools:detect', () => detectTools());
+  handle('fonts:list', () => systemFonts());
   // Open the repository folder in the external editor (Preferences > External Tools).
   handle('app:openRepoInEditor', async (repo) => {
     if (!openRepos.has(repo)) throw new Error('That repository is not open');

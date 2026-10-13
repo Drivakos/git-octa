@@ -28,6 +28,7 @@ export const githubAvatar = (repo, email) => unwrap(window.octa.githubAvatar(rep
 export const settingsGet = () => unwrap(window.octa.settingsGet());
 export const gitExecutables = () => unwrap(window.octa.gitExecutables());
 export const detectTools = () => unwrap(window.octa.detectTools());
+export const systemFonts = () => unwrap(window.octa.systemFonts());
 export const setGitExecutable = (p) => unwrap(window.octa.setGitExecutable(p));
 export const browseGitExecutable = () => unwrap(window.octa.browseGitExecutable());
 export const settingsUpdate = (patch) => unwrap(window.octa.settingsUpdate(patch));

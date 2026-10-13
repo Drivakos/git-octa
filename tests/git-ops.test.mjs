@@ -296,7 +296,14 @@ try {
     setOptions({ diffTool: 'merge' });
     g(a, 'reset', '-q', '--hard');
   }
-  ok('external diff tool: unstaged, staged and committed changes; refuses terminal tools and asks for a tool when none is set');
+  {
+    const { setEol, withEol } = await import(APP + '/src/eol.js');
+    assert.equal(withEol('a\r\nb\n'), 'a\r\nb\n');
+    setEol('lf'); assert.equal(withEol('a\r\nb\n'), 'a\nb\n');
+    setEol('crlf'); assert.equal(withEol('a\r\nb\n'), 'a\r\nb\r\n');
+    setEol('auto');
+  }
+  ok('external diff tool: unstaged, staged and committed changes; refuses terminal tools and asks for a tool when none is set; end-of-line setting for saved files');
 
   // ignore, restore from commit, compare with working copy
   const { ignorePattern } = await import(APP + '/src/util.js');

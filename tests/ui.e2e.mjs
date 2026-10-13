@@ -974,6 +974,41 @@ ok('command palette: Switch Theme sub-list, History (Ctrl+Shift+H) opens a file\
   ok('External Tools: merge, diff, editor and terminal pickers (choices saved); a file opens in the external diff tool from its menu and with Ctrl+D');
 }
 
+// Preferences > Editor: font, line numbers, end of line; Notifications
+{
+  await openPrefs('Editor');
+  await waitFor(`$all('[data-test=editor-font] option').length > 1`, 'installed fonts listed');
+  const mono = await run(`return $all('[data-test=editor-font] option').length`);
+  await run(`document.querySelector('[data-test=mono-only]').click()`);
+  await waitFor(`$all('[data-test=editor-font] option').length > ${mono}`, 'all fonts when not only monospace');
+  await run(`document.querySelector('[data-test=mono-only]').click()`);
+  const font = await run(`return $all('[data-test=editor-font] option')[1].value`);
+  await run(`$select('[data-test=editor-font]', ${JSON.stringify(font)})`);
+  await run(`document.querySelector('[data-test=line-numbers]').click()`);
+  await run(`$select('[data-test=editor-eol]', 'crlf')`);
+  await waitFor(`document.documentElement.classList.contains('no-line-numbers')`, 'line numbers hidden');
+  await shot('30-editor-prefs');
+  await openPrefs('Notifications');
+  await waitFor(`document.querySelector('[data-test=desktop-notifications]')`, 'notifications page');
+  await run(`document.querySelector('[data-test=desktop-notifications]').click()`);
+  await waitFor(`localStorage.getItem('octa.desktopNotifications') === 'true' || JSON.parse(localStorage.getItem('octa.desktopNotifications') ?? 'false') === true`, 'notifications saved');
+  await run(`$click('.pref-exit')`);
+  await run(`$click('.file-row', 'tool.txt')`);
+  await waitFor(`$all('.diff-table').length && getComputedStyle(document.querySelector('.diff-table')).fontFamily.includes(${JSON.stringify(font)})`, 'diff uses the chosen font');
+  await waitFor(`$all('.diff-table td.ln').length && getComputedStyle(document.querySelector('.diff-table td.ln')).display === 'none'`, 'diff without line numbers');
+  // Results reach the desktop while the window is in the background.
+  await run(`window.__notes = []; window.Notification = class { constructor(title, o) { window.__notes.push(title + ': ' + o.body); } static permission = 'granted'; }; document.hasFocus = () => false`);
+  await key('l', { ctrl: true });
+  await waitFor(`window.__notes.some((n) => /Fetched/.test(n))`, 'desktop notification for fetch');
+  await run(`delete document.hasFocus`);
+  await openPrefs('Editor');
+  await run(`$select('[data-test=editor-font]', ''); document.querySelector('[data-test=line-numbers]').click(); $select('[data-test=editor-eol]', 'auto')`);
+  await openPrefs('Notifications');
+  await run(`document.querySelector('[data-test=desktop-notifications]').click()`);
+  await run(`$click('.pref-exit')`);
+  ok('Editor: installed fonts (monospace only or all) set the diff font, line numbers can be hidden, end of line saved; Notifications: results go to the desktop while the window is in the background');
+}
+
 const real = errors.filter((e) => !/Electron Security Warning|DevTools/.test(e));
 if (real.length) { console.log('renderer errors:\n' + real.join('\n')); process.exit(1); }
 ok('no renderer errors or warnings');
