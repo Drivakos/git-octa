@@ -52,8 +52,8 @@ panel on the right.
 - Branches are created and renamed inline in the graph's branch column
 - Conflicts: "Merging X into Y" view, Take current / Take incoming, Mark
   resolved / Mark all resolved, in-app merge editor, abort; rebase continue
-- Optional Gravatar profile pictures (Preferences gear; off by default because
-  it sends hashed author emails to gravatar.com)
+- Optional Gravatar profile pictures (Preferences ▸ UI Customization; off by
+  default because it sends hashed author emails to gravatar.com)
 - Undo / Redo (Ctrl+Z / Ctrl+Shift+Z) for commit, amend, checkout, branch
   create / rename / delete and reset
 - Branches: create anywhere, checkout (local, remote, detached) with
@@ -66,6 +66,18 @@ panel on the right.
 - Commit actions: cherry-pick, revert, reset soft / mixed / hard, copy SHA
 - Conflicts: take current / take incoming, edit in place, abort
 - Terminal button opens your terminal in the repository; zoom (Ctrl+= / Ctrl+-)
+- Dark and Light themes (or follow the system)
+- Dashboard on a new tab: Open / Clone / Create, Favorite and Recent
+  repositories with each one's branch, ahead / behind and uncommitted changes,
+  Fetch all and Pull all
+- Preferences (gear or Ctrl+,): General, Profile (git name / email), AI,
+  External Tools (editor and terminal commands), UI Customization, Editor,
+  Commit Signing, and per repository a commit template and Gitflow
+- AI commit and stash messages with your own API key: OpenAI, Anthropic,
+  Google Gemini, Azure OpenAI, Ollama or any OpenAI-compatible URL. Requests
+  go straight from the app to the provider; the key is encrypted with the OS
+  keychain. Click the sparkles in the commit box
+- Command palette (Ctrl+Shift+P) and keyboard shortcuts; Ctrl+/ lists them
 
 ## Private repositories
 
@@ -80,6 +92,7 @@ git config --global credential.helper libsecret   # or: store, cache
 ## Layout
 
 - `electron/main.js` – window, IPC, repository watcher
+- `electron/ai.js` – AI providers and prompts; `electron/settings.js` – settings and encrypted API keys
 - `electron/git.js` – every git operation the UI can run (argument-validated, no shell)
 - `electron/askpass-server.js`, `electron/askpass.js` – credential prompts
 - `src/` – React UI (`App.jsx` holds state and actions; `graph.js` lays out lanes)
