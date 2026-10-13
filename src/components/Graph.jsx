@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { laneColor, layoutGraph, withStashes, WIP } from '../graph.js';
+import { laneColor, layoutGraph, pinnedChain, withStashes, WIP } from '../graph.js';
 import { short, trackCounts } from '../util.js';
 import { formatDate } from '../datefmt.js';
 import Icon, { PATHS } from '../icons.jsx';
@@ -198,7 +198,7 @@ function WipInput({ value, onChange }) {
       onKeyDown={(e) => {
         // Keep graph shortcuts (arrows, j/k, …) out of the text box.
         e.stopPropagation();
-        if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) window.dispatchEvent(new Event('octa:commit'));
+        if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) window.dispatchEvent(new Event(e.shiftKey ? 'octa:commit-all' : 'octa:commit'));
         else if (e.key === 'Enter' || e.key === 'Escape') e.currentTarget.blur();
       }}
     />
@@ -211,6 +211,7 @@ export const DEFAULT_COLUMNS = { refs: true, graph: true, message: true, desc: '
 export default function Graph({
   log, stashes, refs, status, selection, focus, search, columns, onColumnsMenu,
   onSelect, onCommitMenu, onStashMenu, onLabelMenu, onLabelCheckout, onLabelTrack, onRefDrop, onEndReached, wipCounts, inline, wipMessage = '', onWipMessage,
+  pinned, onJumpToPinned, searchHits,
 }) {
   const cols = { ...DEFAULT_COLUMNS, ...columns };
   const headSha = status?.oid;
@@ -219,14 +220,20 @@ export default function Graph({
     const rows = withStashes(log, stashes);
     return showWip ? [{ sha: WIP, parents: headSha ? [headSha] : [], subject: '// WIP', author: '', email: '' }, ...rows] : rows;
   }, [log, stashes, showWip, headSha]);
-  const layout = useMemo(() => layoutGraph(commits), [commits]);
+  // "Pin to Left": that branch's line takes the leftmost column.
+  const pinnedSha = pinned && (pinned.startsWith('refs/heads/') ? refs?.local.find((b) => `refs/heads/${b.name}` === pinned)
+    : refs?.remote.find((b) => `refs/remotes/${b.name}` === pinned))?.sha;
+  const chain = useMemo(() => (pinnedSha ? pinnedChain(commits, pinnedSha) : null), [commits, pinnedSha]);
+  const layout = useMemo(() => layoutGraph(commits, chain), [commits, chain]);
   const labels = useMemo(() => buildLabels(refs, status), [refs, status]);
 
   const matches = useMemo(() => {
     const q = search?.trim().toLowerCase();
     if (!q) return null;
+    // The search over the whole history, once it has answered.
+    if (searchHits) return searchHits;
     return new Set(commits.filter((c) => c.sha !== WIP).filter((c) => c.subject.toLowerCase().includes(q) || c.author.toLowerCase().includes(q) || c.sha.startsWith(q)).map((c) => c.sha));
-  }, [commits, search]);
+  }, [commits, search, searchHits]);
 
   const scrollRef = useRef(null);
   // The ref popover; closing waits a moment so the pointer can move onto it.
@@ -277,6 +284,7 @@ export default function Graph({
         {cols.author && <span className="c-author">Author</span>}
         {cols.date && <span className="c-date">Date / Time</span>}
         {cols.sha && <span className="c-sha">SHA</span>}
+        {pinnedSha && <button className="icon-btn tiny header-pin" title="Jump to pinned branch" onClick={() => onJumpToPinned?.(pinnedSha)}><Icon name="pin" size={13} /></button>}
         <button className="icon-btn tiny header-gear" title="Choose columns" onClick={onColumnsMenu}><Icon name="gear" size={13} /></button>
       </div>
       <div className="graph-scroll" ref={scrollRef} onScroll={(e) => {

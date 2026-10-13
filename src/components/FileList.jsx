@@ -67,7 +67,9 @@ function buildTree(files) {
 // With `onSelect`, Ctrl/Cmd+click adds or removes a file from the selection
 // and Shift+click selects a range, in the order shown; a plain click selects
 // just that file and opens it.
-export default function FileList({ files, mode, isActive, onOpen, onClose, actionsFor, onContext, pinnedActions, selected, onSelect }) {
+// `onFolderContext(e, folder, files)` gives tree folders a folder
+// menu, for the files under them.
+export default function FileList({ files, mode, isActive, onOpen, onClose, actionsFor, onContext, onFolderContext, pinnedActions, selected, onSelect }) {
   const [closed, setClosed] = useState({});
   const anchor = useRef(null);
   const order = [];
@@ -96,8 +98,9 @@ export default function FileList({ files, mode, isActive, onOpen, onClose, actio
       for (const [name, child] of [...node.dirs].sort(([a], [b]) => a.localeCompare(b))) {
         const key = prefix + name;
         rows.push(
-          <div key={`d:${key}`} className="file-row dir" style={{ paddingLeft: 14 + depth * 14 }}
-            onClick={() => setClosed((c) => ({ ...c, [key]: !c[key] }))}>
+          <div key={`d:${key}`} className="file-row dir" style={{ paddingLeft: 14 + depth * 14 }} title={key}
+            onClick={() => setClosed((c) => ({ ...c, [key]: !c[key] }))}
+            onContextMenu={onFolderContext ? (e) => onFolderContext(e, key, files.filter((f) => f.path.startsWith(`${key}/`))) : undefined}>
             <Icon name="chevron" size={11} className={closed[key] ? '' : 'rot90'} />
             <Icon name="folder" size={13} />
             <span className="file-name">{name}</span>

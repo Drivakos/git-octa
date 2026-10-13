@@ -233,7 +233,8 @@ export default function CommitPanel({ sha, stash, canReword, onRecompose, editRe
           isActive={(f) => activeDiff?.kind === 'commit' && activeDiff.sha === sha && activeDiff.path === f.path}
           onClose={() => onOpenDiff(null)}
           onOpen={(f) => onOpenDiff({ kind: 'commit', sha, path: f.path, orig: f.orig, status: f.status, label: stash ? stash.ref : short(sha) })}
-          onContext={onFileMenu && ((e, f) => onFileMenu(e, f, { sha, stash, files: menuFiles(f) }))} />
+          onContext={onFileMenu && ((e, f) => onFileMenu(e, f, { sha, stash, files: menuFiles(f) }))}
+          onFolderContext={onFileMenu && ((e, dir, list) => onFileMenu(e, list[0], { sha, stash, files: list, folder: dir }))} />
       </div>
     </div>
   );

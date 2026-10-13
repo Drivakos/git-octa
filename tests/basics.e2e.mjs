@@ -1,0 +1,334 @@
+// Drives the redesigned Electron app over the Chrome DevTools protocol.
+import fs from 'node:fs';
+import path from 'node:path';
+import { execFileSync } from 'node:child_process';
+import zlib from 'node:zlib';
+import http from 'node:http';
+const [port, fixture, shotsDir, gitPort] = process.argv.slice(2);
+fs.mkdirSync(shotsDir, { recursive: true });
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const gitc = (cwd, ...a) => execFileSync('git', a, { cwd, encoding: 'utf8' }).trim();
+
+let page;
+for (let i = 0; i < 60 && !page; i++) {
+  try { page = (await (await fetch(`http://127.0.0.1:${port}/json`)).json()).find((t) => t.type === 'page'); } catch {}
+  if (!page) await sleep(500);
+}
+if (!page) throw new Error('Electron did not expose a page');
+const ws = new WebSocket(page.webSocketDebuggerUrl);
+await new Promise((r) => ws.addEventListener('open', r));
+let nextId = 0; const pending = new Map(); const errors = [];
+ws.addEventListener('message', (m) => {
+  const msg = JSON.parse(m.data);
+  if (msg.id) { pending.get(msg.id)?.(msg); pending.delete(msg.id); }
+  else if (msg.method === 'Runtime.exceptionThrown') errors.push(msg.params.exceptionDetails.exception?.description ?? msg.params.exceptionDetails.text);
+  else if (msg.method === 'Runtime.consoleAPICalled' && ['error', 'warning'].includes(msg.params.type)) errors.push(msg.params.args.map((a) => a.value ?? a.description).join(' '));
+});
+const send = (method, params = {}) => new Promise((res) => { const id = ++nextId; pending.set(id, res); ws.send(JSON.stringify({ id, method, params })); });
+const run = async (body) => {
+  const r = await send('Runtime.evaluate', { expression: `(async () => { ${body} })()`, awaitPromise: true, returnByValue: true });
+  if (r.result.exceptionDetails) throw new Error(r.result.exceptionDetails.exception?.description ?? r.result.exceptionDetails.text);
+  return r.result.result.value;
+};
+const shot = async (name) => {
+  const r = await send('Page.captureScreenshot', { format: 'png' });
+  fs.writeFileSync(path.join(shotsDir, `${name}.png`), Buffer.from(r.result.data, 'base64'));
+};
+const waitFor = async (cond, what, timeout = 15000) => {
+  const end = Date.now() + timeout;
+  while (Date.now() < end) { if (await run(`return !!(${cond})`).catch(() => false)) return; await sleep(150); }
+  await shot('FAILED-' + what.replace(/\W+/g, '-'));
+  throw new Error(`Timed out waiting for: ${what}`);
+};
+const key = (k, mods = {}) => run(`window.dispatchEvent(new KeyboardEvent('keydown', { key: ${JSON.stringify(k)}, ctrlKey: ${!!mods.ctrl}, shiftKey: ${!!mods.shift}, bubbles: true }))`);
+let step = 0; const ok = (m) => console.log(`ok ${++step} - ${m}`);
+// A w×h PNG of one colour.
+const png = (w, h, rgb) => {
+  const chunk = (type, data) => {
+    const td = Buffer.concat([Buffer.from(type), data]);
+    const len = Buffer.alloc(4); len.writeUInt32BE(data.length);
+    const crc = Buffer.alloc(4); crc.writeUInt32BE(zlib.crc32(td));
+    return Buffer.concat([len, td, crc]);
+  };
+  const ihdr = Buffer.alloc(13); ihdr.writeUInt32BE(w, 0); ihdr.writeUInt32BE(h, 4); ihdr[8] = 8; ihdr[9] = 2;
+  const row = Buffer.concat([Buffer.from([0]), ...Array.from({ length: w }, () => Buffer.from(rgb))]);
+  return Buffer.concat([Buffer.from('89504e470d0a1a0a', 'hex'), chunk('IHDR', ihdr), chunk('IDAT', zlib.deflateSync(Buffer.concat(Array(h).fill(row)))), chunk('IEND', Buffer.alloc(0))]);
+};
+
+await send('Runtime.enable'); await send('Page.enable');
+await run(`
+  window.$all = (sel) => [...document.querySelectorAll(sel)];
+  window.$t = (sel, text) => $all(sel).find((e) => e.textContent.includes(text));
+  window.$click = (sel, text) => { const e = text ? $t(sel, text) : document.querySelector(sel); if (!e) throw new Error('not found: ' + sel + ' ' + (text ?? '')); e.click(); return true; };
+  window.$tool = (label) => { const t = $all('.tool').find((e) => e.querySelector('.tool-label')?.textContent === label); if (!t) throw new Error('no tool ' + label); return t; };
+  window.$type = (el, value) => { if (typeof el === 'string') el = document.querySelector(el); const proto = el.tagName === 'TEXTAREA' ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype; Object.getOwnPropertyDescriptor(proto, 'value').set.call(el, value); el.dispatchEvent(new Event('input', { bubbles: true })); };
+  window.$prefs = (section) => { if (!document.querySelector('.prefs')) $all('.tab-icon-btn').find((b) => b.title === 'Preferences').click(); return true; };
+  window.$select = (el, value) => { if (typeof el === 'string') el = document.querySelector(el); Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set.call(el, value); el.dispatchEvent(new Event('change', { bubbles: true })); };
+  window.$enter = (el) => el.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+  window.$ctx = (el) => { const r = el.getBoundingClientRect(); el.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, clientX: r.left + 300, clientY: r.top + 10 })); };
+  // The app re-reads the working copy every few seconds while its window
+  // has focus; a test window in the background must count as focused too.
+  document.hasFocus = () => true;
+`);
+
+// Everyday basics.
+// Run: bash tests/run-ui.sh basics.e2e.mjs
+const demo = path.join(fixture, 'demo');
+const main = gitc(demo, 'symbolic-ref', '--short', 'HEAD');
+const keyX = (k, { ctrl, shift, alt, code } = {}) => run(`window.dispatchEvent(new KeyboardEvent('keydown', { key: ${JSON.stringify(k)}, code: ${JSON.stringify(code ?? '')}, ctrlKey: ${!!ctrl}, shiftKey: ${!!shift}, altKey: ${!!alt}, bubbles: true }))`);
+const menuItem = (text) => `$all('.context-menu button').find((b) => b.textContent.trim().startsWith(${JSON.stringify(text)}))`;
+const clickMenu = async (text) => { await waitFor(menuItem(text), `menu item ${text}`); await run(`${menuItem(text)}.click()`); };
+const closeMenu = () => run(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`);
+const prompt = async (values) => {
+  await waitFor(`document.querySelector('.modal form')`, 'prompt');
+  await run(`const f = $all('.modal form input:not([type=checkbox]), .modal form textarea'); ${values.map((v, i) => (v == null ? '' : `$type(f[${i}], ${JSON.stringify(v)});`)).join(' ')}`);
+  await run(`$click('.modal button[type=submit]')`);
+};
+const refreshNow = () => run(`window.dispatchEvent(new Event('focus'))`);
+const rowOf = (subject) => `$all('.graph-row').find((r) => r.querySelector('.msg-text')?.textContent.startsWith(${JSON.stringify(subject)}))`;
+
+// --- dashboard ---------------------------------------------------------------
+await waitFor(`$t('.dash-repo', 'demo')?.querySelector('.dash-chip.wip')`, 'dashboard with WIP summary');
+await run(`$ctx($t('.dash-repo', 'demo'))`);
+await waitFor(`${menuItem('Open in a new tab')} && ${menuItem('Fetch repository')} && ${menuItem('Open in terminal')} && ${menuItem('Remove repository')}`, 'repository row menu');
+await closeMenu();
+await run(`$t('.dash-repo', 'demo').querySelector('.dash-check').click()`);
+await waitFor(`$t('.dash-actions button', 'Fetch 1 repository') && $t('.dash-actions button', 'Open 1 repository')`, 'bulk actions for the checked repository');
+await run(`$t('.dash-repo', 'demo').querySelector('.dash-check').click()`);
+await run(`$t('.dash-options label', 'WIP summary').querySelector('input').click()`);
+await waitFor(`!$t('.dash-repo', 'demo').querySelector('.dash-chip.wip')`, 'WIP summary off');
+await run(`$t('.dash-options label', 'WIP summary').querySelector('input').click()`);
+await run(`$t('.dash-repo', 'demo').querySelector('.star').click()`);
+await waitFor(`$t('.dash-repo', 'demo')?.querySelector('.dash-fav-key')?.textContent === 'Ctrl+Alt+1'`, 'favorite shortcut shown');
+await run(`$t('.dash-group h3', 'Favorite').click()`);
+await waitFor(`!$t('.dash-repo', 'demo')`, 'group collapsed');
+await run(`$t('.dash-group h3', 'Favorite').click()`);
+await shot('b01-dashboard');
+await keyX('1', { ctrl: true, alt: true, code: 'Digit1' });
+await waitFor(`$all('.graph-scroll .graph-row').length >= 9 && document.querySelector('.tab.active .tab-name')?.textContent === 'demo'`, 'Ctrl+Alt+1 opens the favorite');
+ok('dashboard: row menu, check boxes with bulk actions, WIP summary toggle, collapsible groups, Ctrl+Alt+1 opens favorite 1');
+
+// --- tags ------------------------------------------------------------------------
+await run(`$ctx(${rowOf('Commit number 3')})`);
+await clickMenu('Create tag here');
+await prompt(['v0.3']);
+await waitFor(`$t('.toast', 'Created tag v0.3') && $all('.ref-label .ref-name').some((e) => e.textContent === 'v0.3')`, 'lightweight tag created');
+if (gitc(demo, 'cat-file', '-t', 'refs/tags/v0.3') !== 'commit') throw new Error('v0.3 should be lightweight');
+await run(`$ctx(${rowOf('Commit number 2')})`);
+await clickMenu('Create annotated tag here');
+await prompt(['v0.2', 'Second release']);
+await waitFor(`$t('.toast', 'annotated tag v0.2')`, 'annotated tag created');
+if (gitc(demo, 'tag', '-l', '--format=%(objecttype) %(contents:subject)', 'v0.2') !== 'tag Second release') throw new Error('v0.2 should be annotated');
+await run(`$click('.side-head', 'Tags')`);
+await run(`$ctx($all('.side-item').find((e) => e.querySelector('.item-name')?.textContent === 'v0.3'))`);
+await waitFor(`${menuItem('Checkout the commit at v0.3')} && ${menuItem('Delete v0.3 locally')} && ${menuItem('Copy tag name')}`, 'tag menu');
+await clickMenu('Annotate v0.3');
+await prompt(['Annotated later']);
+await waitFor(`$t('.toast', 'v0.3 is now an annotated tag')`, 'tag annotated');
+if (gitc(demo, 'cat-file', '-t', 'refs/tags/v0.3') !== 'tag') throw new Error('v0.3 should now be annotated');
+await run(`$ctx($all('.side-item').find((e) => e.querySelector('.item-name')?.textContent === 'v0.3'))`);
+await clickMenu('Hide all tags');
+await waitFor(`!$all('.ref-label .ref-name').some((e) => e.textContent === 'v0.3') && $t('.side-empty', 'Hidden from the graph')`, 'tags hidden from the graph');
+await run(`$ctx($t('.side-head', 'Tags'))`);
+await clickMenu('Show all tags');
+await waitFor(`$all('.ref-label .ref-name').some((e) => e.textContent === 'v0.3')`, 'tags shown again');
+await run(`$ctx($all('.side-item').find((e) => e.querySelector('.item-name')?.textContent === 'v1.0'))`);
+await clickMenu('Checkout the commit at v1.0');
+await waitFor(`$t('.toast', 'Checked out the commit referenced by v1.0')`, 'tag checked out');
+if (gitc(demo, 'rev-parse', 'HEAD') !== gitc(demo, 'rev-parse', 'v1.0^{commit}')) throw new Error('HEAD should be at v1.0');
+gitc(demo, 'checkout', '-q', main); await refreshNow();
+await shot('b02-tags');
+ok('tags: create (lightweight and annotated) from the commit menu, annotate a lightweight tag, hide / show all tags, check out the commit at a tag');
+
+// --- diff: whitespace, File View, editing ---------------------------------------
+await waitFor(`$t('.group-head', 'Unstaged Files')`, 'WIP panel');
+await run(`$click('.graph-row.wip')`).catch(() => {});
+await waitFor(`$t('.file-row', 'app.txt')`, 'app.txt listed');
+await run(`$click('.file-row', 'app.txt')`);
+await waitFor(`$all('.hunk').length === 2 && $t('.hunk-actions button', 'Stage Hunk')`, 'hunks with stage buttons');
+await run(`document.querySelector('.view-btn[title="Ignore Leading/Trailing Whitespace"]').click()`);
+await waitFor(`$all('.hunk').length === 2 && !$t('.hunk-actions button', 'Stage Hunk')`, 'whitespace ignored: no partial staging');
+await run(`document.querySelector('.view-btn[title="Ignore Leading/Trailing Whitespace"]').click()`);
+await run(`document.querySelector('.view-btn[title="File View"]').click()`);
+await waitFor(`$all('.file-lines tr').length === 31 && $t('.file-view-bar button', 'Edit This File')`, 'File View of the working copy');
+await run(`$click('.file-view-bar button', 'Edit This File')`);
+await waitFor(`document.querySelector('[data-test=file-editor]')`, 'editor');
+await run(`const t = document.querySelector('[data-test=file-editor]'); $type(t, t.value + 'added in the app\\n'); t.dispatchEvent(new KeyboardEvent('keydown', { key: 's', ctrlKey: true, bubbles: true }))`);
+await waitFor(`$t('.toast', 'Saved app.txt') && !document.querySelector('[data-test=file-editor]')`, 'saved with Ctrl+S');
+if (!fs.readFileSync(path.join(demo, 'app.txt'), 'utf8').endsWith('added in the app\n')) throw new Error('app.txt not saved');
+await shot('b03-file-view');
+await run(`document.querySelector('.view-btn[title="Hunk View"]').click()`);
+await run(`document.querySelector('.diff-view .icon-btn[title="Close (Esc)"]').click()`);
+ok('diff: Ignore Leading/Trailing Whitespace (no partial staging while on), File View of the whole file, Edit This File and save with Ctrl+S');
+
+// --- folder menu, file menu, create / delete files ------------------------------
+fs.mkdirSync(path.join(demo, 'pkg'), { recursive: true });
+fs.writeFileSync(path.join(demo, 'pkg', 'a.txt'), 'a\n'); fs.writeFileSync(path.join(demo, 'pkg', 'b.txt'), 'b\n');
+await refreshNow();
+await waitFor(`$t('.file-row', 'pkg/a.txt')`, 'new folder listed');
+await run(`$click('.seg button', 'Tree')`);
+await waitFor(`$all('.file-row.dir').some((e) => e.textContent.trim() === 'pkg')`, 'tree view');
+await run(`$ctx($all('.file-row.dir').find((e) => e.textContent.trim() === 'pkg'))`);
+await waitFor(`${menuItem('Discard all changes in folder')} && ${menuItem('Stash folder')} && ${menuItem('Create Patch from changes in directory')}`, 'folder menu');
+await clickMenu('Stage folder');
+await waitFor(`$t('.group-head', 'Staged Files (2)')`, 'folder staged');
+await run(`$ctx($all('.file-row.dir').find((e) => e.textContent.trim() === 'pkg'))`);
+await clickMenu('Unstage folder');
+await waitFor(`$t('.group-head', 'Staged Files (0)')`, 'folder unstaged');
+await run(`$click('.seg button', 'Path')`);
+await run(`$ctx($t('.file-row', 'pkg/a.txt'))`);
+await waitFor(`${menuItem('Show in folder')} && ${menuItem('Copy file contents to clipboard')} && ${menuItem('Edit file')}`, 'file menu additions');
+await clickMenu('Delete file');
+await waitFor(`$t('.modal .dialog-msg', 'This will delete the "pkg/a.txt"')`, 'delete confirmation');
+await run(`$click('.modal button.danger')`);
+await waitFor(`$t('.toast', 'Deleted pkg/a.txt') && !$t('.file-row', 'pkg/a.txt')`, 'file deleted');
+await key('P', { ctrl: true, shift: true });
+await waitFor(`document.querySelector('.palette')`, 'palette');
+await run(`$type('.palette-input input', 'Create File')`);
+await run(`$all('.palette-item').find((b) => b.querySelector('.palette-label').textContent === 'Create File').click()`);
+await prompt(['pkg/new.md']);
+await waitFor(`$t('.toast', 'Created pkg/new.md') && document.querySelector('[data-test=file-editor]')`, 'created and opened for editing');
+await run(`const t = document.querySelector('[data-test=file-editor]'); $type(t, '# New\\n'); $click('.file-view-bar button', 'Save Changes')`);
+await waitFor(`$t('.toast', 'Saved pkg/new.md')`, 'new file saved');
+if (fs.readFileSync(path.join(demo, 'pkg', 'new.md'), 'utf8') !== '# New\n') throw new Error('new file content');
+await run(`document.querySelector('.diff-view .icon-btn[title="Close (Esc)"]').click()`);
+fs.rmSync(path.join(demo, 'pkg'), { recursive: true });
+gitc(demo, 'checkout', '--', 'app.txt'); gitc(demo, 'stash', 'list');
+await refreshNow();
+ok('folder menu in the tree view (stage / unstage folder), file menu: show in folder, copy contents, delete file; Create File opens it for editing');
+
+// --- tabs ------------------------------------------------------------------------
+await key('t', { ctrl: true });
+await waitFor(`$all('.tab').length === 2`, 'second tab');
+await run(`$ctx($all('.tab')[0])`);
+await waitFor(`${menuItem('Close tabs to the right')} && ${menuItem('Reopen Closed Tab')}`, 'tab menu');
+await clickMenu('Close other tabs');
+await waitFor(`$all('.tab').length === 1 && document.querySelector('.tab.active .tab-name')?.textContent === 'demo'`, 'other tabs closed');
+await run(`$ctx($all('.tab')[0])`);
+await clickMenu('Rename tab');
+await prompt(['Demo Alias']);
+await waitFor(`document.querySelector('.tab.active .tab-name')?.textContent === 'Demo Alias'`, 'tab renamed');
+await keyX('A', { ctrl: true, shift: true });
+await waitFor(`document.querySelector('.palette-input input')?.placeholder === 'Search Tabs' && $t('.palette-item', 'Demo Alias')`, 'tabs list');
+await run(`document.querySelector('.palette-input input').dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`);
+await waitFor(`!document.querySelector('.palette')`, 'palette closed');
+await run(`$ctx($all('.tab')[0])`);
+await clickMenu('Rename tab');
+await prompt(['']);
+await waitFor(`document.querySelector('.tab.active .tab-name')?.textContent === 'demo'`, 'alias cleared');
+ok('tabs: Close other tabs / Close tabs to the right, Rename tab (repository alias), tabs list (Ctrl+Shift+A)');
+
+// --- keyboard ----------------------------------------------------------------------
+await run(`document.activeElement?.blur()`);
+await keyX('k', { ctrl: true });
+await waitFor(`document.querySelector('.main.no-details')`, 'details panel hidden');
+await keyX('k', { ctrl: true });
+await waitFor(`!document.querySelector('.main.no-details')`, 'details panel back');
+await keyX('End', { ctrl: true });
+await waitFor(`$t('.commit-subject', 'Commit number 1')`, 'Ctrl+End selects the last commit');
+await keyX('ArrowUp', { shift: true });
+await waitFor(`$t('.commit-subject', 'Commit number 2')`, 'Shift+Up selects the child');
+await keyX('ArrowDown', { shift: true });
+await waitFor(`$t('.commit-subject', 'Commit number 1')`, 'Shift+Down selects the parent');
+await keyX('Home', { ctrl: true });
+await waitFor(`!document.querySelector('.commit-subject') && document.querySelector('.wip-panel')`, 'Ctrl+Home selects the WIP row');
+fs.writeFileSync(path.join(demo, 'skey.txt'), 's\n');
+await refreshNow();
+await waitFor(`$t('.file-row', 'skey.txt')`, 'skey listed');
+await run(`$click('.file-row', 'skey.txt')`);
+await waitFor(`document.querySelector('.diff-view')`, 'diff open');
+await run(`document.activeElement?.blur()`);
+await keyX('s');
+await waitFor(`$t('.group-head', 'Staged Files (1)')`, 'S stages the open file');
+await run(`$click('.file-row', 'skey.txt')`);
+await waitFor(`$t('.diff-view .pill', 'Staged')`, 'staged diff open');
+await run(`document.activeElement?.blur()`);
+await keyX('u');
+await waitFor(`$t('.group-head', 'Staged Files (0)')`, 'U unstages it');
+await run(`document.querySelector('.diff-view .icon-btn[title="Close (Esc)"]')?.click()`);
+await run(`$type('.summary', 'Commit everything at once')`);
+await run(`document.querySelector('.summary').dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', ctrlKey: true, shiftKey: true, bubbles: true }))`);
+await waitFor(`$all('.graph-scroll .msg-text')[0]?.textContent === 'Commit everything at once'`, 'stage all and commit');
+if (gitc(demo, 'status', '--porcelain')) throw new Error('everything should be committed: ' + gitc(demo, 'status', '--porcelain'));
+ok('keyboard: Ctrl+K details panel, Ctrl+Home / Ctrl+End, Shift+Up / Down along the line, S / U stage and unstage the open file, Ctrl+Shift+Enter stages all and commits');
+
+// --- search over the whole history ---------------------------------------------
+gitc(demo, 'commit', '-q', '--allow-empty', '-m', 'Plain subject', '-m', 'The body has a haystackword in it');
+await refreshNow();
+await waitFor(`$all('.graph-scroll .msg-text')[0]?.textContent.startsWith('Plain subject')`, 'new commit');
+await key('f', { ctrl: true });
+await waitFor(`document.querySelector('.search-bar input')`, 'search bar');
+await run(`$type('.search-bar input', 'haystackword')`);
+await waitFor(`$t('.search-bar .muted', 'of 1')`, 'found by its body');
+await run(`$enter(document.querySelector('.search-bar input'))`);
+await waitFor(`$t('.commit-subject', 'Plain subject')`, 'match selected');
+await run(`$click('.search-bar button[title="Close (Esc)"]')`);
+ok('commit search looks through whole messages (bodies too) across the history');
+
+// --- left panel: branches, pin, remotes, submodules, worktrees -------------------
+const sideItem = (name) => `$all('.side-item').find((e) => e.querySelector('.item-name')?.textContent === ${JSON.stringify(name)})`;
+await run(`${sideItem('experiment')}.dispatchEvent(new MouseEvent('click', { bubbles: true, ctrlKey: true }))`);
+await run(`${sideItem('login')}.dispatchEvent(new MouseEvent('click', { bubbles: true, ctrlKey: true }))`);
+await waitFor(`$t('.picked-bar', '2 branches selected')`, 'two branches picked');
+await run(`$ctx(${sideItem('experiment')})`);
+await waitFor(`${menuItem('Delete 2 local branches')} && ${menuItem('Hide 2 branches')} && ${menuItem('Solo 2 branches')}`, 'multi-branch menu');
+await clickMenu('Hide 2 branches');
+await waitFor(`!$all('.ref-label .ref-name').some((e) => e.textContent === 'experiment')`, 'two branches hidden');
+await run(`$ctx(${sideItem('experiment')})`);
+await clickMenu('Show 2 branches');
+await waitFor(`$all('.ref-label .ref-name').some((e) => e.textContent === 'experiment')`, 'shown again');
+await run(`$click('.picked-bar button', 'Clear')`);
+await run(`$ctx($all('.side-item.folder').find((e) => e.textContent.includes('feature')))`);
+await waitFor(menuItem('Delete 1 branch in folder "feature"'), 'branch folder menu');
+await closeMenu();
+await run(`$ctx(${sideItem('experiment')})`);
+await clickMenu('Pin to Left');
+await waitFor(`document.querySelector('.header-pin')`, 'pinned');
+await run(`document.querySelector('.header-pin').click()`);
+await waitFor(`$t('.commit-subject', 'Experiment')`, 'jump to pinned branch');
+await shot('b04-pinned');
+await run(`$ctx(${sideItem('experiment')})`);
+await clickMenu('Unpin from Left');
+await waitFor(`!document.querySelector('.header-pin')`, 'unpinned');
+
+await run(`$t('.side-head', 'Remote').querySelector('.side-action').click()`);
+await prompt(['mirror', path.join(fixture, 'private.git'), '/push/only.git']);
+await waitFor(`$t('.toast', 'Added remote mirror')`, 'remote added');
+if (gitc(demo, 'config', 'remote.mirror.pushurl') !== '/push/only.git') throw new Error('push URL not set');
+await run(`$ctx($all('.side-item.group').find((e) => e.textContent.includes('mirror')))`);
+await clickMenu('Edit mirror');
+await waitFor(`$all('.modal form input')[1]?.value === '/push/only.git'`, 'edit shows the push URL');
+await prompt([null, '']);
+await waitFor(`$t('.toast', 'mirror now points to')`, 'push URL cleared');
+if (gitc(demo, 'config', '--get-regexp', '^remote\\.mirror\\.').includes('pushurl')) throw new Error('push URL should be gone');
+
+await run(`$t('.side-head', 'Worktrees').querySelector('.side-action').click()`);
+await waitFor(`$t('.modal h3', 'Create worktree from')`, 'add worktree dialog');
+await run(`$click('.modal button', 'Cancel')`);
+execFileSync('git', ['config', '--file', path.join(path.dirname(shotsDir), 'gitconfig'), 'protocol.file.allow', 'always']);
+await run(`$t('.side-head', 'Submodules').querySelector('.side-action').click()`);
+await prompt([path.join(fixture, 'private.git'), 'libs/private']);
+await waitFor(`$t('.toast', 'Submodule Added') && $t('.side-item', 'libs/private')`, 'submodule added', 30000);
+ok('left panel: pick several branches (hide / show / delete N), branch folder menu, Pin to Left and jump to it, remote with a separate push URL, + for worktrees and submodules');
+
+// --- interactive rebase keys and the merge editor's Ctrl+S ------------------------
+gitc(demo, 'switch', '-q', '-c', 'irb');
+for (const n of ['r1', 'r2']) { fs.writeFileSync(path.join(demo, `${n}.txt`), n); gitc(demo, 'add', `${n}.txt`); gitc(demo, 'commit', '-qm', n); }
+await refreshNow();
+await waitFor(`$all('.graph-scroll .msg-text')[0]?.textContent === 'r2'`, 'rebase branch');
+await run(`$ctx(${rowOf('Plain subject')})`);
+await clickMenu('Interactive Rebase');
+await waitFor(`document.querySelector('.rebase-editor')`, 'rebase editor');
+await run(`document.querySelector('.rebase-editor').dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }))`);
+await run(`document.querySelector('.rebase-editor').dispatchEvent(new KeyboardEvent('keydown', { key: 'd', bubbles: true }))`);
+await waitFor(`$all('.rebase-row')[1]?.classList.contains('drop') && $all('.rebase-row select')[1].value === 'drop'`, 'D drops the selected commit');
+await run(`$click('.modal button', 'Start Rebase')`);
+await waitFor(`$t('.toast', 'Rebased irb')`, 'rebased');
+if (gitc(demo, 'log', '--format=%s', '-2') !== 'r2\nPlain subject') throw new Error('r1 should be dropped: ' + gitc(demo, 'log', '--format=%s', '-2'));
+ok('interactive rebase: arrow keys pick the row, D drops it');
+
+const real = errors.filter((e) => !/Electron Security Warning|DevTools/.test(e));
+if (real.length) { console.log('renderer errors:\n' + real.join('\n')); process.exit(1); }
+ok('no renderer errors or warnings');
+console.log(`\nall ${step} UI checks passed`);
+ws.close();

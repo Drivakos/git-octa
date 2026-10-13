@@ -100,8 +100,13 @@ export default function ConflictEditor({ path, segments, labels, close, onExtern
     );
   };
 
+  // Ctrl+S: save the output and mark the file resolved.
+  const onKeyDown = (e) => {
+    if ((e.ctrlKey || e.metaKey) && !e.shiftKey && e.key.toLowerCase() === 's') { e.preventDefault(); save(false); }
+  };
+
   return (
-    <div className="merge-editor">
+    <div className="merge-editor" onKeyDown={onKeyDown}>
       <h3>
         <span className="merge-title">{path}</span>
         <span className="merge-nav">
@@ -135,7 +140,7 @@ export default function ConflictEditor({ path, segments, labels, close, onExtern
           {onExternal && <button onClick={() => { close(null); onExternal(); }}>Open in merge tool</button>}
           <span className="merge-spacer" />
           <button onClick={() => close(null)}>Cancel</button>
-          <button className="primary" onClick={() => save(false)}>Save and mark resolved</button>
+          <button className="primary" title="Ctrl+S" onClick={() => save(false)}>Save and mark resolved</button>
         </div>
       )}
     </div>

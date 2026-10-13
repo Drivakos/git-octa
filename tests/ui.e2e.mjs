@@ -66,6 +66,9 @@ await run(`
   window.$select = (el, value) => { if (typeof el === 'string') el = document.querySelector(el); Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set.call(el, value); el.dispatchEvent(new Event('change', { bubbles: true })); };
   window.$enter = (el) => el.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
   window.$ctx = (el) => { const r = el.getBoundingClientRect(); el.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, clientX: r.left + 300, clientY: r.top + 10 })); };
+  // The app re-reads the working copy every few seconds while its window
+  // has focus; a test window in the background must count as focused too.
+  document.hasFocus = () => true;
 `);
 
 const openPrefs = async (section) => {
@@ -233,7 +236,7 @@ await waitFor(`$t('.side-item.folder', 'feature') && $all('.side-item').some((e)
 await run(`$ctx($t('.graph-scroll .graph-row', 'Commit number 2'))`);
 const menuItems = await run(`return $all('.context-menu .menu-item').map((b) => b.textContent)`);
 // Past the first merge below HEAD, there's no interactive rebase.
-const expected = ['Checkout this commit', 'Create branch here', 'Cherry pick commit', `Rebase ${main} onto this commit`, `Reset ${main} to this commit`, 'Revert commit', 'Copy commit sha', 'Create patch from commit'];
+const expected = ['Checkout this commit', 'Create branch here', 'Create worktree from this commit', 'Create tag here', 'Create annotated tag here', 'Cherry pick commit', `Rebase ${main} onto this commit`, `Reset ${main} to this commit`, 'Revert commit', 'Copy commit sha', 'Create patch from commit'];
 if (JSON.stringify(menuItems) !== JSON.stringify(expected)) throw new Error('commit menu: ' + JSON.stringify(menuItems));
 await run(`$click('.context-menu .menu-item', 'Reset ${main} to this commit')`);
 await waitFor(`$t('.context-menu.nested .menu-item', 'Mixed - keep working copy but reset index')`, 'reset submenu');
@@ -378,7 +381,7 @@ await shot('07f-worktrees');
 await run(`$ctx($t('.side-item', 'demo-feature-login'))`);
 await run(`$click('.context-menu .menu-item', 'Remove worktree')`);
 await run(`$click('.modal button', 'Remove')`);
-await waitFor(`!$t('.side-head', 'Worktrees')`, 'worktree removed');
+await waitFor(`!$t('.side-item', 'demo-feature-login')`, 'worktree removed');
 if (fs.existsSync(wtPath)) throw new Error('worktree folder left behind');
 ok('create a worktree from a branch, see it under Worktrees, remove it');
 

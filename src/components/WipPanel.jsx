@@ -27,7 +27,7 @@ function Group({ title, open, setOpen, action, children, tone }) {
 
 // `summary` and `body` live in App: the summary is also the "// WIP" message
 // on the graph's WIP row, and Stash uses both as the stash's message.
-export default function WipPanel({ status, act, activeDiff, onOpenDiff, onEditConflict, onConflictMenu, onFileMenu, authors = [], signing, fileView, setFileView, pushAfterCommit, setPushAfterCommit, repoPath, prefsEpoch, summary, setSummary, body, setBody }) {
+export default function WipPanel({ status, act, activeDiff, onOpenDiff, onEditConflict, onConflictMenu, onFileMenu, onFolderMenu, authors = [], signing, fileView, setFileView, pushAfterCommit, setPushAfterCommit, repoPath, prefsEpoch, summary, setSummary, body, setBody }) {
   const [amend, setAmend] = useState(false);
   const [skipHooks, setSkipHooks] = useState(false);
   const [coauthors, setCoauthors] = useState('');
@@ -49,13 +49,16 @@ export default function WipPanel({ status, act, activeDiff, onOpenDiff, onEditCo
     const focus = () => summaryRef.current?.focus();
     const ai = () => generateRef.current?.();
     const commitNow = () => commitRef.current?.();
+    const commitAll = () => commitRef.current?.(true);
     window.addEventListener('octa:focus-commit', focus);
     window.addEventListener('octa:ai-commit', ai);
     window.addEventListener('octa:commit', commitNow);
+    window.addEventListener('octa:commit-all', commitAll);
     return () => {
       window.removeEventListener('octa:focus-commit', focus);
       window.removeEventListener('octa:ai-commit', ai);
       window.removeEventListener('octa:commit', commitNow);
+      window.removeEventListener('octa:commit-all', commitAll);
     };
   }, []);
   // Preferences > Commit for this repository: a message template and defaults.
@@ -142,8 +145,11 @@ export default function WipPanel({ status, act, activeDiff, onOpenDiff, onEditCo
 
   const canCommit = summary.trim() && !conflicted.length && (staged.length || amend || op);
 
-  const commit = async () => {
-    if (!canCommit) return;
+  // Ctrl+Shift+Enter: stage everything, then commit.
+  const commit = async (all = false) => {
+    const stageFirst = all === true && !amend && unstaged.length > 0;
+    if (!(canCommit || (stageFirst && summary.trim() && !conflicted.length))) return;
+    if (stageFirst && !(await act.stageAll())) return;
     const trailers = coauthors.split(',').map((c) => c.trim()).filter(Boolean).map((c) => `Co-authored-by: ${c}`);
     // Preferences > Commit > Remove comments from commit messages.
     const strip = (t) => (repoPrefs.stripComments ? t.split('\n').filter((l) => !l.startsWith('#')).join('\n') : t).trim();
@@ -219,6 +225,7 @@ export default function WipPanel({ status, act, activeDiff, onOpenDiff, onEditCo
         <Group title={`Conflicted Files (${conflicted.length})`} tone="conflict" open={open.conflicted} setOpen={toggle('conflicted')}
           action={<button className="btn-outline orange" onClick={() => act.markResolved(conflicted.map((f) => f.path))}>Mark all resolved</button>}>
           <FileList files={conflicted} mode={fileView} onOpen={(f) => onEditConflict(f.path)} onContext={onConflictMenu} pinnedActions
+            onFolderContext={(e, dir, list) => onFolderMenu?.(e, dir, list, 'conflicted')}
             actionsFor={(f) => [{ label: 'Mark resolved', kind: 'orange', onClick: () => act.markResolved([f.path]) }]} />
         </Group>
       )}
@@ -230,6 +237,7 @@ export default function WipPanel({ status, act, activeDiff, onOpenDiff, onEditCo
           onClose={() => onOpenDiff(null)}
           onOpen={(f) => onOpenDiff({ kind: 'wip', path: f.path, status: f.status, mode: f.status === '?' ? 'untracked' : 'unstaged' })}
           onContext={(e, f) => onFileMenu(e, f, f.status === '?' ? 'untracked' : 'unstaged', menuFiles('unstaged', f))}
+          onFolderContext={(e, dir, list) => onFolderMenu?.(e, dir, list, 'unstaged')}
           actionsFor={(f) => [
             { label: 'Discard', icon: 'trash', title: 'Discard changes', kind: 'danger', onClick: () => act.discard(f) },
             { label: 'Stage File', kind: 'green', onClick: () => act.stage([f.path]) },
@@ -243,6 +251,7 @@ export default function WipPanel({ status, act, activeDiff, onOpenDiff, onEditCo
           onClose={() => onOpenDiff(null)}
           onOpen={(f) => onOpenDiff({ kind: 'wip', path: f.path, status: f.status, mode: 'staged' })}
           onContext={(e, f) => onFileMenu(e, f, 'staged', menuFiles('staged', f))}
+          onFolderContext={(e, dir, list) => onFolderMenu?.(e, dir, list, 'staged')}
           actionsFor={(f) => [status.resolved?.includes(f.path)
             ? { label: 'Mark conflicted', kind: 'orange', title: 'Undo Mark resolved', onClick: () => act.markConflicted([f.path]) }
             : { label: 'Unstage File', kind: 'red', onClick: () => act.unstage([f.path]) }]} />
@@ -260,7 +269,7 @@ export default function WipPanel({ status, act, activeDiff, onOpenDiff, onEditCo
           <div className="summary-row">
             <input ref={summaryRef} className="summary" placeholder="Commit summary" value={summary}
               onChange={(e) => setSummary(e.target.value)}
-              onKeyDown={(e) => e.key === 'Enter' && (e.ctrlKey || e.metaKey) && commit()} />
+              onKeyDown={(e) => e.key === 'Enter' && (e.ctrlKey || e.metaKey) && commit(e.shiftKey)} />
             <button className="ai-btn" disabled={!canGenerate || generating} onClick={generate}
               title={generating ? 'Generating message…' : canGenerate ? 'Generate a commit message with AI' : 'No staged changes to describe'}>
               {generating ? <span className="spinner" /> : <Icon name="sparkles" size={15} />}
@@ -268,7 +277,7 @@ export default function WipPanel({ status, act, activeDiff, onOpenDiff, onEditCo
             <span className={`summary-count ${summary.length > SUMMARY_LIMIT ? 'over' : ''}`}>{SUMMARY_LIMIT - summary.length}</span>
           </div>
           <textarea placeholder="Description" value={body} onChange={(e) => setBody(e.target.value)}
-            onKeyDown={(e) => e.key === 'Enter' && (e.ctrlKey || e.metaKey) && commit()} />
+            onKeyDown={(e) => e.key === 'Enter' && (e.ctrlKey || e.metaKey) && commit(e.shiftKey)} />
         </div>
         <div className="commit-options">
           <button className="group-toggle" onClick={() => setOpen((o) => ({ ...o, options: !o.options }))}>
@@ -297,7 +306,7 @@ export default function WipPanel({ status, act, activeDiff, onOpenDiff, onEditCo
         {op === 'rebase' && !conflicted.length ? (
           <button className="commit-btn" onClick={act.rebaseContinue}><Icon name="commit" size={15} /> Continue Rebase</button>
         ) : (
-          <button className="commit-btn" disabled={!canCommit} onClick={commit} title="Ctrl+Enter">
+          <button className="commit-btn" disabled={!canCommit} onClick={() => commit()} title="Ctrl+Enter (Ctrl+Shift+Enter stages all changes first)">
             <Icon name="commit" size={15} /> {commitLabel}
           </button>
         )}

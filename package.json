@@ -14,7 +14,7 @@
     "dev": "vite build && electron .",
     "test": "npm run test:git && npm run test:ui",
     "test:git": "node tests/git-ops.test.mjs",
-    "test:ui": "vite build && bash tests/run-ui.sh",
+    "test:ui": "vite build && bash tests/run-ui.sh && bash tests/run-ui.sh basics.e2e.mjs",
     "dist": "vite build && electron-builder --publish never",
     "dist:linux": "vite build && electron-builder --linux --publish never",
     "dist:win": "vite build && electron-builder --win --publish never",

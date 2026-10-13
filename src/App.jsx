@@ -49,9 +49,18 @@ const SHORTCUTS = [
   ['Ctrl+Shift+U', 'Unstage all changes'],
   ['Ctrl+Shift+M', 'Focus the commit message'],
   ['Ctrl+Enter', 'Commit (in the message box)'],
+  ['Ctrl+Shift+Enter', 'Stage all changes and commit (in the message box)'],
+  ['S / U', 'Stage / unstage the open file'],
   ['Ctrl+Z / Ctrl+Y', 'Undo / redo'],
   ['Ctrl+J', 'Toggle the left panel'],
+  ['Ctrl+K', 'Toggle the commit details panel'],
   ['↑ ↓ / K J', 'Previous / next commit in the graph'],
+  ['Shift+↑ ↓ / Shift+K J', 'Child / parent of the selected commit'],
+  ['Ctrl+Home / Ctrl+End', 'First / last commit in the graph'],
+  ['Ctrl+Shift+A', 'Tabs list'],
+  ['Ctrl+Alt+1 … 9', 'Open favorite repository 1 to 9'],
+  ['Ctrl+S', 'Save (merge editor, file editor)'],
+  ['P R S F D', 'Pick, reword, squash, fixup, drop (interactive rebase)'],
   ['Ctrl+= / Ctrl+- / Ctrl+0', 'Zoom in / out / reset'],
   ['Ctrl+/', 'This list'],
   ['Esc', 'Close the open view'],
@@ -103,10 +112,19 @@ export default function App() {
   const [toasts, setToasts] = useState([]);
   const [searchOpen, setSearchOpen] = useState(false);
   const [search, setSearch] = useState('');
+  // Commit search over the whole history: { q, list: [{ sha, index }] }.
+  const [historyHits, setHistoryHits] = useState(null);
   const [columns, setColumns] = useState(() => ({ ...DEFAULT_COLUMNS, ...load('columns', {}) }));
   const [fileView, setFileView] = useState(() => load('fileView', 'path'));
   const [diffView, setDiffView] = useState(() => load('diffView', 'hunk'));
   const [diffWrap, setDiffWrap] = useState(() => load('diffWrap', true));
+  // "Ignore Leading/Trailing Whitespace" in diffs.
+  const [ignoreWs, setIgnoreWs] = useState(() => load('diffIgnoreWs', false));
+  // Repository aliases (Rename tab), by path.
+  const [aliases, setAliases] = useState(() => load('repoAliases', {}));
+  const [favorites, setFavorites] = useState([]);
+  // Ctrl+K hides the commit details panel on the right.
+  const [detailsHidden, setDetailsHidden] = useState(() => load('detailsHidden', false));
   // Editor preferences: code font size and tab width, applied as CSS variables.
   const [editor, setEditor] = useState(() => ({ fontSize: 12, tabSize: 4, fontFamily: '', lineNumbers: true, eol: 'auto', ...load('editor', {}) }));
   const [rememberTabs, setRememberTabs] = useState(() => load('rememberTabs', true));
@@ -193,6 +211,9 @@ export default function App() {
   useEffect(() => save('fileView', fileView), [fileView]);
   useEffect(() => save('diffView', diffView), [diffView]);
   useEffect(() => save('diffWrap', diffWrap), [diffWrap]);
+  useEffect(() => save('diffIgnoreWs', ignoreWs), [ignoreWs]);
+  useEffect(() => save('repoAliases', aliases), [aliases]);
+  useEffect(() => save('detailsHidden', detailsHidden), [detailsHidden]);
   useEffect(() => save('rememberTabs', rememberTabs), [rememberTabs]);
   useEffect(() => {
     save('editor', editor);
@@ -249,6 +270,9 @@ export default function App() {
 
   const loadRecent = useCallback(() => api.recentList().then(setRecent).catch(() => {}), []);
   useEffect(() => { loadRecent(); }, [loadRecent]);
+  const loadFavorites = useCallback(() => api.favorites().then(setFavorites).catch(() => {}), []);
+  useEffect(() => { loadFavorites(); }, [loadFavorites]);
+  const aliasOf = (p) => aliases[p] || p.split('/').pop();
 
   const refresh = useCallback(async () => {
     const path = repoRef.current;
@@ -288,7 +312,7 @@ export default function App() {
   }, []);
 
   const setRefView = (fn) => {
-    const next = fn(refViewRef.current);
+    const next = { ...refViewRef.current, ...fn(refViewRef.current) };
     refViewRef.current = next;
     setRefViewState(next);
     save(`refView:${repoPath}`, next);
@@ -334,6 +358,17 @@ export default function App() {
       clearInterval(timer);
     };
   }, [repoPath, refresh, refreshStatus]);
+
+  useEffect(() => {
+    const text = search.trim();
+    setHistoryHits(null);
+    if (!searchOpen || !text || !repoPath) return undefined;
+    const timer = setTimeout(() => {
+      const { hide, solo } = refViewRef.current;
+      api.git('searchCommits', text, { hide, solo }).then((list) => { if (repoRef.current === repoPath) setHistoryHits({ q: text, list }); }).catch(() => {});
+    }, 250);
+    return () => clearTimeout(timer);
+  }, [search, searchOpen, repoPath]);
 
   // GitHub pull requests and issues for the left panel, with the repository's
   // saved filters (null: the defaults). Reloaded when the GitHub
@@ -408,6 +443,35 @@ export default function App() {
     });
   };
 
+  // "Close other tabs" / "Close tabs to the right".
+  const closeTabs = (ids) => {
+    const gone = tabs.filter((t) => ids.includes(t.id));
+    for (const t of gone.filter((x) => x.path)) closedTabs.current = [...closedTabs.current.filter((p) => p !== t.path), t.path].slice(-20);
+    for (const t of gone) if (t.path && !tabs.some((x) => !ids.includes(x.id) && x.path === t.path)) api.closeRepo(t.path).catch(() => {});
+    setTabState((s) => {
+      let next = s.tabs.filter((t) => !ids.includes(t.id));
+      if (!next.length) next = [newTab()];
+      return { tabs: next, active: next.some((t) => t.id === s.active) ? s.active : next[next.length - 1].id };
+    });
+  };
+  // "Rename tab": the repository's alias, shown on the tab, the
+  // dashboard and the repository picker.
+  const renameTab = async (t) => {
+    const r = await dialogs.prompt({
+      title: 'Rename tab',
+      message: t.path,
+      submitLabel: 'Save alias',
+      fields: [{ name: 'alias', label: 'Repository alias', value: aliases[t.path] ?? '', placeholder: t.name, help: 'Leave empty to clear the alias.' }],
+    });
+    if (!r) return;
+    const alias = r.alias.trim();
+    setAliases((m) => {
+      const next = { ...m };
+      if (alias && alias !== t.path.split('/').pop()) next[t.path] = alias; else delete next[t.path];
+      return next;
+    });
+  };
+
   // Show a repository: switch to its tab if open, fill the current tab if it
   // is empty, otherwise open it in a new tab.
   const showRepo = (r) => {
@@ -436,6 +500,10 @@ export default function App() {
   };
 
   const openPath = (dir) => withBusy('Opening…', async () => showRepo(await api.openRepo(dir)));
+  // "Open all repos in new tabs": each in a tab of its own.
+  const openInNewTab = (dirs) => withBusy('Opening…', async () => {
+    for (const dir of dirs) showRepo(await api.openRepo(dir));
+  });
   const repoActions = {
     open: async () => {
       const dir = await api.pickDir('Open a Git repository');
@@ -988,18 +1056,64 @@ export default function App() {
       if (ok) run('Deleting remote branch…', () => api.git('deleteRemoteBranch', b.remote, b.branch), `Deleted ${b.name}`);
     },
 
-    createTag: async (sha) => {
+    // "Create tag here" (a name) and "Create annotated tag here"
+    // (a name and a message, signed when tag.gpgSign says so).
+    createTag: async (sha = status?.oid, annotated = false) => {
+      if (!sha) return;
       const r = await dialogs.prompt({
-        title: `Create tag at ${short(sha)}`,
-        submitLabel: 'Create Tag',
+        title: `Create ${annotated ? 'annotated ' : ''}tag at ${short(sha)}`,
+        message: 'Enter a name for the new tag:',
+        submitLabel: annotated ? 'Create Annotated Tag' : 'Create Tag',
         fields: [
-          { name: 'name', label: 'Tag name', placeholder: 'v1.0.0' },
-          { name: 'message', label: 'Message (optional, makes an annotated tag)' },
-          { name: 'sign', type: 'checkbox', label: 'Sign tag (annotated tags only)', value: !!data?.signing?.signTags },
+          { name: 'name', label: 'Tag name', placeholder: 'tag name' },
+          ...(annotated ? [
+            { name: 'message', type: 'textarea', label: 'Message:', placeholder: 'Annotation message' },
+            { name: 'sign', type: 'checkbox', label: 'Sign tag', value: !!data?.signing?.signTags },
+          ] : []),
         ],
       });
       const n = r?.name.trim();
-      if (n) run('Creating tag…', () => api.git('createTag', n, sha, r.message.trim(), r.sign), `Created ${r.sign && r.message.trim() ? 'signed ' : ''}tag ${n}`);
+      if (!n) return;
+      if (annotated && !r.message.trim()) { toast('An annotated tag needs a message', 'error'); return; }
+      run('Creating tag…', () => api.git('createTag', n, sha, annotated ? r.message.trim() : '', annotated ? r.sign : undefined),
+        `Created ${annotated && r.sign ? 'signed ' : annotated ? 'annotated ' : ''}tag ${n}`);
+    },
+    annotateTag: async (t) => {
+      const r = await dialogs.prompt({
+        title: `Annotate ${t.name}`,
+        submitLabel: 'Annotate',
+        fields: [
+          { name: 'message', type: 'textarea', label: 'Message:', placeholder: 'Annotation message' },
+          { name: 'sign', type: 'checkbox', label: 'Sign tag', value: !!data?.signing?.signTags },
+        ],
+      });
+      if (r?.message.trim()) run('Annotating tag…', () => api.git('annotateTag', t.name, r.message.trim(), r.sign), `${t.name} is now an annotated tag`);
+    },
+    // "Checkout the commit at {0}": detached, like any commit.
+    checkoutTag: (t) => undoable(`checkout ${t.name}`, `Checking out ${t.name}…`, () => smartCheckout(t.name, () => api.git('checkoutDetached', t.sha)),
+      `Checked out the commit referenced by ${t.name}`, (before, after) => ({ undo: () => goTo(before), redo: () => goTo(after) })),
+    pushTagTo: (name, remote) => run(`Pushing tag ${name}…`, () => api.git('pushTag', remote, name), `Pushed ${name} to ${remote}`),
+    pushTagAll: (name) => {
+      const remotes = refs?.remotes.map((r) => r.name) ?? [];
+      return run(`Pushing tag ${name}…`, async () => { for (const r of remotes) await api.git('pushTag', r, name); }, `Pushed ${name} to ${remotes.length} remotes`);
+    },
+    // `remote` null: every remote.
+    deleteRemoteTag: async (name, remote = null) => {
+      const remotes = remote ? [remote] : refs?.remotes.map((r) => r.name) ?? [];
+      const ok = await dialogs.confirm({
+        title: 'Delete tag from remote',
+        message: remote ? `This is a destructive operation, are you sure you want to delete "${name}" from "${remote}"?`
+          : `This is a destructive operation, are you sure you want to delete "${name}" from your remote repos?`,
+        confirmLabel: 'Delete', danger: true,
+      });
+      if (!ok) return;
+      run(`Deleting tag ${name}…`, async () => {
+        const failed = [];
+        for (const r of remotes) {
+          try { await api.git('deleteRemoteTag', r, name); } catch (e) { if (!/remote ref does not exist|unable to delete/i.test(e.message) || remote) failed.push(`${r}: ${e.message.split('\n')[0]}`); }
+        }
+        if (failed.length) throw new Error(`Delete Failed: ${name}\n${failed.join('\n')}`);
+      }, remote ? `Deleted ${name} from ${remote}` : `Deleted ${name} from all remotes`);
     },
     signing: async () => {
       const initial = data?.signing ?? (await api.git('signingConfig'));
@@ -1019,10 +1133,86 @@ export default function App() {
         run('Deleting tag…', () => api.git('deleteTag', name), `Deleted tag ${name}`);
       }
     },
+    // "Delete {0} and {1}": the local branch and its remote one.
+    deleteBranchAndRemote: async (b, rb) => {
+      const ok = await dialogs.confirm({
+        title: 'Delete branches',
+        message: `Delete local branch ${b.name} and ${rb.name}? Deleting ${rb.name} affects everyone using ${rb.remote}.`,
+        confirmLabel: 'Delete', danger: true,
+      });
+      if (!ok) return;
+      run(`Deleting ${b.name} and ${rb.name}…`, async () => {
+        await api.git('deleteBranch', b.name, true);
+        await api.git('deleteRemoteBranch', rb.remote, rb.branch);
+      }, `Deleted ${b.name} and ${rb.name}`);
+    },
+    // "Delete {0} local branches" (also every branch in a folder). Branches
+    // with unmerged commits are listed and deleted only after a second yes;
+    // Undo brings them all back.
+    deleteBranches: async (list, folder) => {
+      const names = list.filter((b) => !b.current).map((b) => b.name);
+      if (!names.length) { toast("The checked-out branch can't be deleted", 'error'); return; }
+      const ok = await dialogs.confirm({
+        title: 'Delete branches',
+        message: folder
+          ? `This is a destructive operation, are you sure you want to delete ${names.length === 1 ? '1 local branch' : `${names.length} local branches`} in "${folder}"?`
+          : `This is a destructive operation, are you sure you want to delete ${names.length} local branches?\n\n${names.join('\n')}`,
+        confirmLabel: 'Delete', danger: true,
+      });
+      if (!ok) return;
+      const shas = new Map(names.map((n) => [n, refs?.local.find((b) => b.name === n)?.sha]));
+      const before = await headNow().catch(() => null);
+      const deleted = [];
+      const unmerged = [];
+      setBusy('Deleting branches…');
+      try {
+        for (const n of names) {
+          try { await api.git('deleteBranch', n, false); deleted.push(n); } catch (e) {
+            if (/not fully merged/.test(e.message)) unmerged.push(n); else toast(`${n}: ${e.message}`, 'error');
+          }
+        }
+      } finally { setBusy(null); }
+      if (unmerged.length && await dialogs.confirm({
+        title: 'Branches not merged',
+        message: `${unmerged.join(', ')} ${unmerged.length === 1 ? 'has' : 'have'} commits that aren't merged anywhere. Delete ${unmerged.length === 1 ? 'it' : 'them'} anyway? You can undo this right after.`,
+        confirmLabel: 'Force delete', danger: true,
+      })) {
+        for (const n of unmerged) await api.git('deleteBranch', n, true).then(() => deleted.push(n)).catch((e) => toast(`${n}: ${e.message}`, 'error'));
+      }
+      if (deleted.length) {
+        toast(`Deleted ${deleted.length === 1 ? deleted[0] : `${deleted.length} branches`}`, 'success');
+        if (before) {
+          const h = history();
+          h.undo = [...h.undo.slice(-49), {
+            label: `delete ${deleted.length} branches`, before, after: before,
+            undo: async () => { for (const n of deleted) await api.git('createBranch', n, shas.get(n), false); },
+            redo: async () => { for (const n of deleted) await api.git('deleteBranch', n, true); },
+          }];
+          h.redo = [];
+          bumpHistory();
+        }
+      }
+      refresh();
+    },
+    // "Pin to Left": one branch's line in the graph's first column.
+    togglePin: (ref) => setRefView((v) => ({ ...v, pinned: v.pinned === ref ? null : ref })),
+    toggleHideTags: () => setRefView((v) => ({ ...v, hideTags: !v.hideTags })),
+    toggleHideStashes: () => setRefView((v) => ({ ...v, hideStashes: !v.hideStashes })),
+    // Hide, show or solo several branches at once (full ref names).
+    hideRefs: (list, hide) => setRefView((v) => ({
+      ...v,
+      hide: hide ? [...new Set([...v.hide, ...list])] : v.hide.filter((r) => !list.includes(r)),
+      solo: v.solo.filter((r) => !list.includes(r)),
+    })),
+    soloRefs: (list, solo) => setRefView((v) => ({
+      ...v,
+      hide: v.hide.filter((r) => !list.includes(r)),
+      solo: solo ? [...new Set([...v.solo, ...list])] : v.solo.filter((r) => !list.includes(r)),
+    })),
     pushTag: (name) => {
       const remote = defaultRemote();
       if (!remote) return toast('This repository has no remotes', 'error');
-      return run(`Pushing tag ${name}…`, () => api.git('pushTag', remote, name), `Pushed ${name} to ${remote}`);
+      return act.pushTagTo(name, remote);
     },
 
     // Ask whether to commit the cherry-picked / reverted changes.
@@ -1204,14 +1394,84 @@ export default function App() {
       }
     },
     copy: (text) => api.copy(text).then(() => toast('Copied to clipboard')).catch((e) => toast(e.message, 'error')),
+    // "Copy file contents to clipboard": `where` is 'worktree',
+    // 'index' or a commit.
+    copyFileContents: async (path, where = 'worktree') => {
+      try {
+        const f = await api.git('fileText', where, path);
+        if (!f) throw new Error(`${path} doesn't exist there`);
+        if (f.binary || f.tooLarge) throw new Error(`${path} is ${f.binary ? 'a binary file' : 'too large'}`);
+        await api.copy(f.text);
+        toast('Copied file contents to clipboard');
+      } catch (e) {
+        toast(e.message, 'error');
+      }
+    },
+    showInFolder: (path = '') => api.showInFolder(path).catch((e) => toast(e.message, 'error')),
+    saveFile: (path, text) => run('Saving…', () => api.git('saveFile', path, text), `Saved ${path}`),
+    // "Create a file in this folder" / "Create File".
+    createFile: async (folder = '') => {
+      const r = await dialogs.prompt({
+        title: folder ? `Create a file in ${folder}/` : 'Create File',
+        submitLabel: 'Create File',
+        fields: [{ name: 'name', label: 'File name', placeholder: 'Enter a new file name', value: folder ? `${folder}/` : '' }],
+      });
+      const name = r?.name.trim().replace(/^\/+/, '');
+      if (!name) return;
+      if (await run('Creating file…', () => api.git('createFile', name), `Created ${name}`)) {
+        setSelection({ type: 'wip' });
+        setDiff({ kind: 'wip', path: name, status: '?', mode: 'untracked', edit: true });
+      }
+    },
+    // "Edit File": the File View of the working copy, editing.
+    editFile: (path) => { setSelection({ type: 'wip' }); setDiff({ kind: 'wip', path, status: 'M', mode: 'unstaged', edit: true }); },
+    deleteFile: async (path) => {
+      if (await dialogs.confirm({ title: 'Delete file', message: `This will delete the "${path}". Are you sure you want to continue?`, confirmLabel: 'Delete', danger: true })) {
+        if (await run('Deleting file…', () => api.git('deleteFile', path), `Deleted ${path}`) && diff?.path === path) setDiff(null);
+      }
+    },
+    // "Create Patch from changes in directory".
+    folderPatch: async (folder, paths, staged) => {
+      try {
+        const text = await api.git('wipPatch', paths, staged);
+        if (!text.trim()) { toast('No changes to put in a patch'); return; }
+        const where = await api.savePatch(text, `${folder.replace(/\//g, '-')}.patch`);
+        if (where) toast(`Saved patch to ${where}`, 'success');
+      } catch (e) {
+        toast(e.message, 'error');
+      }
+    },
+    // "Add a new submodule".
+    addSubmodule: async () => {
+      const r = await dialogs.prompt({
+        title: 'Add a new submodule',
+        submitLabel: 'Add Submodule',
+        fields: [
+          { name: 'url', label: 'URL', placeholder: 'https://github.com/owner/repo.git' },
+          { name: 'path', label: 'Path (optional)', placeholder: 'Defaults to the repository name' },
+        ],
+      });
+      const url = r?.url.trim();
+      if (url) run('Adding submodule…', () => api.git('submoduleAdd', url, r.path.trim().replace(/\/+$/, '') || undefined), 'Submodule Added');
+    },
 
     addRemote: async () => {
       const r = await dialogs.prompt({
         title: 'Add remote',
         submitLabel: 'Add Remote',
-        fields: [{ name: 'name', label: 'Name', value: refs?.remotes.length ? '' : 'origin' }, { name: 'url', label: 'URL', placeholder: 'git@github.com:you/repo.git' }],
+        fields: [
+          { name: 'name', label: 'Name', value: refs?.remotes.length ? '' : 'origin' },
+          { name: 'url', label: 'Pull URL', placeholder: 'git@github.com:you/repo.git' },
+          { name: 'pushUrl', label: 'Push URL (optional)', placeholder: 'Same as the pull URL' },
+        ],
       });
-      if (r?.name.trim() && r.url.trim()) run('Adding remote…', () => api.git('addRemote', r.name.trim(), r.url.trim()), `Added remote ${r.name.trim()}`);
+      const n = r?.name.trim();
+      if (n && r.url.trim()) {
+        run('Adding remote…', async () => {
+          await api.git('addRemote', n, r.url.trim());
+          if (r.pushUrl.trim()) await api.git('setRemotePushUrl', n, r.pushUrl.trim());
+        }, `Added remote ${n}`);
+      }
     },
 
     // Pull Requests and GitHub Issues (left panel).
@@ -1331,7 +1591,9 @@ export default function App() {
     updateSubmodules: (paths) => run('Updating submodules…', () => api.git('submoduleUpdate', paths), paths?.length === 1 ? `Updated ${paths[0]}` : 'Submodules updated'),
     openSubmodule: (p) => openPath(`${repoPath}/${p}`),
     openWorktree: (p) => openPath(p),
-    createWorktree: async (branch, start) => {
+    // With no branch or commit: a new branch from HEAD ("Add a new worktree").
+    createWorktree: async (branch, start = branch ? undefined : status?.oid) => {
+      if (!branch && !start) { toast('Make a commit first, then add a worktree', 'error'); return; }
       const parent = repoPath.slice(0, repoPath.lastIndexOf('/'));
       const base = (branch ?? short(start)).replace(/[^\w.-]+/g, '-');
       const exists = branch && refs?.local.some((b) => b.name === branch);
@@ -1371,9 +1633,24 @@ export default function App() {
     },
     fetchRemote: (name) => run(`Fetching ${name}…`, () => api.git('fetchRemote', name), `Fetched ${name}`),
     pushTo: (remote, branch, dest = branch) => run(`Pushing ${branch} to ${remote}/${dest}…`, () => api.git('pushTo', remote, branch, dest), `Pushed ${branch} to ${remote}/${dest}`),
+    // Edit Remote: a pull URL and, if it differs, a push URL.
     editRemote: async (r) => {
-      const v = await dialogs.prompt({ title: `Edit ${r.name}`, submitLabel: 'Save', fields: [{ name: 'url', label: 'URL', value: r.url }] });
-      if (v?.url.trim() && v.url.trim() !== r.url) run('Updating remote…', () => api.git('setRemoteUrl', r.name, v.url.trim()), `${r.name} now points to ${v.url.trim()}`);
+      const v = await dialogs.prompt({
+        title: `Edit ${r.name}`,
+        submitLabel: 'Save',
+        fields: [
+          { name: 'url', label: 'Pull URL', value: r.url },
+          { name: 'pushUrl', label: 'Push URL', value: r.pushUrl ?? '', placeholder: 'Same as the pull URL', help: 'Leave empty to push to the pull URL.' },
+        ],
+      });
+      if (!v?.url.trim()) return;
+      const url = v.url.trim();
+      const pushUrl = v.pushUrl.trim() === url ? '' : v.pushUrl.trim();
+      if (url === r.url && pushUrl === (r.pushUrl ?? '')) return;
+      run('Updating remote…', async () => {
+        if (url !== r.url) await api.git('setRemoteUrl', r.name, url);
+        if (pushUrl !== (r.pushUrl ?? '') || url !== r.url) await api.git('setRemotePushUrl', r.name, pushUrl);
+      }, pushUrl ? `${r.name} pulls from ${url} and pushes to ${pushUrl}` : `${r.name} now points to ${url}`);
     },
     removeRemote: async (name) => {
       if (await dialogs.confirm({ title: 'Remove remote', message: `Remove remote ${name}? Its remote-tracking branches will be removed locally.`, confirmLabel: 'Remove', danger: true })) {
@@ -1560,6 +1837,9 @@ export default function App() {
       else if (mod && e.key === ',' && !blocked) take(keys.prefs);
       else if (mod && e.key === '/' && !blocked) take(keys.shortcutsSheet);
       else if (mod && e.shiftKey && k === 't') take(keys.reopenTab);
+      else if (mod && e.shiftKey && k === 'a' && !blocked) take(keys.tabsList);
+      // Ctrl+Alt+1…9: the favorite repositories, in order.
+      else if (mod && e.altKey && /^Digit[1-9]$/.test(e.code) && !blocked) take(() => keys.openFavorite(Number(e.code.slice(5)) - 1));
       else if (mod && k === 't' && !e.shiftKey) take(addTab);
       else if (mod && k === 'w' && !e.shiftKey && !blocked) take(keys.closeTab);
       else if (mod && k === 'f' && !e.altKey && repoRef.current && !overlay) {
@@ -1578,6 +1858,7 @@ export default function App() {
       } else if (!repoRef.current || overlay) {
         // The rest act on the open repository.
       } else if (mod && k === 'j' && !e.shiftKey) take(keys.toggleLeft);
+      else if (mod && k === 'k' && !e.shiftKey) take(keys.toggleDetails);
       else if (mod && k === 'l' && !e.shiftKey) take(actRef.current.fetch);
       else if (mod && k === 'd' && !e.shiftKey && !typing) take(keys.diffTool);
       else if (mod && e.shiftKey && k === 's') take(() => actRef.current.stageAll());
@@ -1588,8 +1869,15 @@ export default function App() {
         e.preventDefault();
         if (e.shiftKey) actRef.current.redo(); else actRef.current.undo();
       } else if (mod && k === 'y' && !typing) take(actRef.current.redo);
+      else if (mod && !e.altKey && !typing && e.key === 'Home') take(() => keys.edgeGraph(-1));
+      else if (mod && !e.altKey && !typing && e.key === 'End') take(() => keys.edgeGraph(1));
+      // Shift: along the commit's own line (its parent / its child).
+      else if (!mod && !e.altKey && !typing && e.shiftKey && (e.key === 'ArrowDown' || k === 'j')) take(() => keys.stepTopo(1));
+      else if (!mod && !e.altKey && !typing && e.shiftKey && (e.key === 'ArrowUp' || k === 'k')) take(() => keys.stepTopo(-1));
       else if (!mod && !e.altKey && !typing && (e.key === 'ArrowDown' || e.key === 'j')) take(() => keys.stepGraph(1));
       else if (!mod && !e.altKey && !typing && (e.key === 'ArrowUp' || e.key === 'k')) take(() => keys.stepGraph(-1));
+      // S / U: stage or unstage the file that's open.
+      else if (!mod && !e.altKey && !e.shiftKey && !typing && (k === 's' || k === 'u')) keys.stageKey(k, e);
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
@@ -1659,6 +1947,10 @@ export default function App() {
     return [
       ...(withCheckout ? [{ label: 'Checkout this commit', onClick: () => act.checkoutCommit(c.sha), disabled: isHead }, '-'] : []),
       { label: 'Create branch here', onClick: () => act.createBranch(c.sha) },
+      { label: 'Create worktree from this commit', onClick: () => act.createWorktree(undefined, c.sha) },
+      { label: 'Create tag here', onClick: () => act.createTag(c.sha) },
+      { label: 'Create annotated tag here', onClick: () => act.createTag(c.sha, true) },
+      '-',
       { label: 'Cherry pick commit', onClick: () => act.cherryPick(c), disabled: isHead },
       ...(status?.branch && !status.operation && !isHead ? [{ label: `Rebase ${cur} onto this commit`, onClick: () => act.rebase(c.sha, status.branch, short(c.sha)) }] : []),
       resetItem(c.sha),
@@ -1676,6 +1968,7 @@ export default function App() {
     return [
       { label: hidden ? 'Show in graph' : 'Hide', onClick: () => act.toggleHide(ref), disabled: current && !hidden },
       { label: soloed ? 'Stop soloing' : 'Solo', onClick: () => act.toggleSolo(ref) },
+      { label: refView.pinned === ref ? 'Unpin from Left' : 'Pin to Left', onClick: () => act.togglePin(ref) },
       ...(refView.hide.length || refView.solo.length ? [{ label: 'Show all branches', onClick: act.showAllRefs }] : []),
     ];
   };
@@ -1714,6 +2007,11 @@ export default function App() {
     ] : [
       { label: `Rename ${name}`, onClick: () => act.renameBranch(name) },
       { label: `Delete ${name}`, onClick: () => act.deleteBranch(name), disabled: current, danger: true },
+      ...(() => {
+        const b = refs?.local.find((l) => l.name === name);
+        const rb = b?.upstream && refs.remote.find((r) => r.name === b.upstream);
+        return rb ? [{ label: `Delete ${name} and ${rb.name}`, onClick: () => act.deleteBranchAndRemote(b, rb), disabled: current, danger: true }] : [];
+      })(),
     ]),
     '-',
     ...viewItems(refOf(name, !!remote), current),
@@ -1811,6 +2109,16 @@ export default function App() {
     setDiff({ kind: 'commit', sha: status.oid, path, status: 'M', initialMode });
   };
 
+  // The tabs list (Ctrl+Shift+A): open tabs, then recently closed.
+  const tabsList = () => ({
+    prefix: 'Tabs', placeholder: 'Search Tabs',
+    items: [
+      ...tabs.map((t) => ({ id: t.id, label: t.path ? aliasOf(t.path) : 'New tab', detail: t.id === activeTab.id ? 'Open Tabs · current' : 'Open Tabs', keywords: t.path ?? 'new tab', run: () => activate(t.id) })),
+      ...[...closedTabs.current].reverse().filter((p) => !tabs.some((t) => t.path === p))
+        .map((p) => ({ id: `closed:${p}`, label: aliasOf(p), detail: 'Closed Recently', keywords: p, run: () => { closedTabs.current = closedTabs.current.filter((x) => x !== p); openPath(p); } })),
+    ],
+  });
+
   const paletteRoot = (start) => {
     const C = (label, run, extra = {}) => ({ label, run, ...extra });
     const repoOpen = {
@@ -1829,6 +2137,7 @@ export default function App() {
       C('Clone Repository', repoActions.clone),
       C('Create Repository', repoActions.init),
       C('New Tab', addTab, { keys: 'Ctrl+T' }),
+      C('Tabs List', () => setPalette(tabsList()), { keys: 'Ctrl+Shift+A', keywords: 'search tabs' }),
       C('Close Tab', () => closeTab(activeTab.id), { keys: 'Ctrl+W' }),
       ...(closedTabs.current.length ? [C('Reopen Closed Tab', reopenTab, { keys: 'Ctrl+Shift+T' })] : []),
       C('Preferences', () => setPrefs('general'), { keys: 'Ctrl+,', keywords: 'settings options' }),
@@ -1869,6 +2178,17 @@ export default function App() {
         C('History', null, { list: () => fileList('History', 'Search for a file to view its history', (f) => openFileMode(f, 'history')), keys: 'Ctrl+Shift+H', keywords: 'file log' }),
         C('Blame', null, { list: () => fileList('Blame', 'Search for a file to view who changed each line', (f) => openFileMode(f, 'blame')) }),
         C('Open File', null, { list: () => fileList('Open File', 'Search for a file to open', (f) => act.openFile(f)) }),
+        C('Edit File', null, { list: () => fileList('Edit File', 'Search for a file to edit', (f) => act.editFile(f)) }),
+        C('Create File', () => act.createFile(), { keywords: 'create new file' }),
+        C('Delete File', null, { list: () => fileList('Delete File', 'Search for a file to delete', (f) => act.deleteFile(f)) }),
+        C('Create Tag', () => act.createTag()),
+        C('Create Annotated Tag', () => act.createTag(undefined, true)),
+        C('Add Submodule', act.addSubmodule),
+        C('Add Worktree', () => act.createWorktree()),
+        C('Open in File Manager', () => act.showInFolder(), { keywords: 'folder explorer finder' }),
+        C(refView.hideTags ? 'Show All Tags' : 'Hide All Tags', act.toggleHideTags),
+        C(refView.hideStashes ? 'Show All Stashes' : 'Hide All Stashes', act.toggleHideStashes),
+        C('Toggle Commit Details Panel', () => setDetailsHidden((v) => !v), { keys: 'Ctrl+K' }),
         C('Open in Terminal', act.terminal),
         C('Add Remote', act.addRemote),
         C('Configure Commit Signing', act.signing, { keywords: 'gpg ssh' }),
@@ -1899,8 +2219,33 @@ export default function App() {
     if (!next || next === cur) return;
     if (next === 'wip') showWip(); else selectSha(next);
   };
+  // Shift+Up/Down: the selected commit's child / first parent.
+  const stepTopo = (delta) => {
+    if (!data || diff || selection.type !== 'commit') return;
+    const c = data.log.find((x) => x.sha === selection.sha);
+    if (!c) return;
+    const next = delta > 0 ? c.parents[0] : data.log.find((x) => x.parents[0] === c.sha)?.sha ?? data.log.find((x) => x.parents.includes(c.sha))?.sha;
+    if (next && data.log.some((x) => x.sha === next)) selectSha(next);
+    else if (delta < 0 && wipCounts && c.sha === status?.oid) showWip();
+  };
+  // Ctrl+Home / Ctrl+End: the first / last row of the graph.
+  const edgeGraph = (dir) => {
+    if (!data || diff) return;
+    if (dir < 0 && wipCounts) { showWip(); return; }
+    const c = dir < 0 ? data.log[0] : data.log[data.log.length - 1];
+    if (c) selectSha(c.sha);
+  };
   const keysRef = useRef({});
-  keysRef.current = { stepGraph, reopenTab, shortcutsSheet, closeTab: () => closeTab(activeTab.id), wipEvent, toggleLeft: () => setSidebarCollapsed((v) => !v), prefs: () => setPrefs((p) => p ?? 'general'),
+  keysRef.current = { stepGraph, stepTopo, edgeGraph, reopenTab, shortcutsSheet, closeTab: () => closeTab(activeTab.id), wipEvent, toggleLeft: () => setSidebarCollapsed((v) => !v), prefs: () => setPrefs((p) => p ?? 'general'),
+    toggleDetails: () => setDetailsHidden((v) => !v),
+    tabsList: () => setPalette(tabsList()),
+    openFavorite: (i) => { if (favorites[i]) openPath(favorites[i]); },
+    stageKey: (k, e) => {
+      if (diff?.kind !== 'wip') return;
+      e.preventDefault();
+      if (k === 's' && diff.mode !== 'staged') act.stage([diff.path]);
+      if (k === 'u' && diff.mode === 'staged') act.unstage([diff.path]);
+    },
     // Ctrl+D: the open diff, else nothing.
     diffTool: () => {
       if (diff?.kind === 'wip' && diff.mode !== 'untracked') act.difftool(diff.path, diff.mode);
@@ -1962,12 +2307,113 @@ export default function App() {
       '-',
       { label: `Remove ${r.name}`, onClick: () => act.removeRemote(r.name), danger: true },
     ]),
-    tag: (e, t) => openMenu(e, [
-      { label: `Push ${t.name} to ${defaultRemote() ?? 'remote'}`, onClick: () => act.pushTag(t.name), disabled: !defaultRemote() },
-      { label: 'Create branch here', onClick: () => act.createBranch(t.sha) },
-      '-',
-      { label: `Delete ${t.name}`, onClick: () => act.deleteTag(t.name), danger: true },
+    // The tag menu.
+    tag: (e, t) => {
+      const remotes = refs?.remotes.map((r) => r.name) ?? [];
+      openMenu(e, [
+        { label: `Checkout the commit at ${t.name}`, onClick: () => act.checkoutTag(t), disabled: t.sha === status?.oid && !status?.branch },
+        { label: 'Create branch here', onClick: () => act.createBranch(t.sha) },
+        ...(t.annotated ? [] : [{ label: `Annotate ${t.name}`, onClick: () => act.annotateTag(t) }]),
+        '-',
+        remotes.length > 1 ? {
+          label: 'Push tag to remote',
+          submenu: [...remotes.map((r) => ({ label: r, onClick: () => act.pushTagTo(t.name, r) })), '-', { label: 'All remotes', onClick: () => act.pushTagAll(t.name) }],
+        } : { label: `Push ${t.name} to ${remotes[0] ?? 'remote'}`, onClick: () => act.pushTagTo(t.name, remotes[0]), disabled: !remotes.length },
+        '-',
+        { label: `Delete ${t.name} locally`, onClick: () => act.deleteTag(t.name), danger: true },
+        ...(remotes.length ? [{
+          label: 'Delete tag from remote',
+          submenu: [
+            ...remotes.map((r) => ({ label: `Delete ${t.name} from ${r}`, onClick: () => act.deleteRemoteTag(t.name, r), danger: true })),
+            ...(remotes.length > 1 ? ['-', { label: `Delete ${t.name} from all remotes`, onClick: () => act.deleteRemoteTag(t.name), danger: true }] : []),
+          ],
+        }] : []),
+        '-',
+        { label: refView.hideTags ? 'Show all tags' : 'Hide all tags', onClick: act.toggleHideTags },
+        { label: 'Copy tag name', onClick: () => act.copy(t.name) },
+        { label: 'Copy commit sha', onClick: () => act.copy(t.sha) },
+      ]);
+    },
+    tagSection: (e) => openMenu(e, [
+      { label: refView.hideTags ? 'Show all tags' : 'Hide all tags', onClick: act.toggleHideTags },
+      { label: 'Create tag at HEAD', onClick: () => act.createTag(), disabled: !status?.oid },
     ]),
+    stashSection: (e) => openMenu(e, [
+      { label: refView.hideStashes ? 'Show all stashes' : 'Hide all stashes', onClick: act.toggleHideStashes },
+    ]),
+    // The Local header: hide or show every local branch at once.
+    localSection: (e) => {
+      const all = refs?.local.filter((b) => !b.current).map((b) => `refs/heads/${b.name}`) ?? [];
+      const anyHidden = all.some((r) => refView.hide.includes(r));
+      openMenu(e, [
+        { label: 'Hide all local branches', onClick: () => act.hideRefs(all, true), disabled: !all.length || all.every((r) => refView.hide.includes(r)) },
+        { label: 'Show all local branches', onClick: () => act.hideRefs(all, false), disabled: !anyHidden },
+      ]);
+    },
+    // Several local branches picked in the left panel.
+    locals: (e, list) => {
+      const refsOf = list.map((b) => `refs/heads/${b.name}`);
+      const allHidden = refsOf.every((r) => refView.hide.includes(r));
+      const allSolo = refsOf.every((r) => refView.solo.includes(r));
+      openMenu(e, [
+        { label: `${list.length} branches selected`, disabled: true },
+        '-',
+        { label: allHidden ? `Show ${list.length} branches` : `Hide ${list.length} branches`, onClick: () => act.hideRefs(refsOf.filter((r, i) => !list[i].current), !allHidden) },
+        { label: allSolo ? `Stop soloing ${list.length} branches` : `Solo ${list.length} branches`, onClick: () => act.soloRefs(refsOf, !allSolo) },
+        '-',
+        { label: `Delete ${list.filter((b) => !b.current).length} local branches`, onClick: () => act.deleteBranches(list), danger: true, disabled: list.every((b) => b.current) },
+        '-',
+        { label: 'Copy branch names', onClick: () => act.copy(list.map((b) => b.name).join('\n')) },
+      ]);
+    },
+    // A branch folder ("feature/") in the left panel.
+    branchFolder: (e, folder, list) => {
+      const n = list.filter((b) => !b.current).length;
+      const refsOf = list.map((b) => `refs/heads/${b.name}`);
+      const allHidden = refsOf.every((r, i) => list[i].current || refView.hide.includes(r));
+      openMenu(e, [
+        { label: allHidden ? `Show ${list.length} branches` : `Hide ${list.length} branches`, onClick: () => act.hideRefs(refsOf.filter((r, i) => !list[i].current), !allHidden) },
+        { label: `Solo ${list.length} branches`, onClick: () => act.soloRefs(refsOf, true) },
+        '-',
+        { label: n === 1 ? `Delete 1 branch in folder "${folder}"` : `Delete ${n} branches in folder "${folder}"`, onClick: () => act.deleteBranches(list, folder), danger: true, disabled: !n },
+      ]);
+    },
+    // A folder in the working copy's tree view (Folder menu).
+    wipFolder: (e, folder, files, mode) => {
+      const paths = files.map((f) => f.path);
+      if (mode === 'conflicted') {
+        return openMenu(e, [{ label: 'Mark all resolved', onClick: () => act.markResolved(paths) }, '-', { label: 'Copy folder path', onClick: () => act.copy(folder) }]);
+      }
+      return openMenu(e, [
+        mode === 'staged'
+          ? { label: 'Unstage folder', onClick: () => act.unstage(paths) }
+          : { label: 'Stage folder', onClick: () => act.stage(paths) },
+        ...(mode === 'staged' ? [] : [{ label: 'Discard all changes in folder', onClick: () => act.discardFiles(files), danger: true }]),
+        { label: 'Stash folder', onClick: () => act.stashFiles(paths) },
+        ...(mode === 'staged' ? [] : [{ label: `Ignore all files in '${folder}/'`, onClick: () => act.ignore(files[0], `${ignorePattern(folder)}/`) }]),
+        '-',
+        { label: 'Create Patch from changes in directory', onClick: () => act.folderPatch(folder, paths, mode === 'staged') },
+        { label: 'Create a file in this folder', onClick: () => act.createFile(folder) },
+        '-',
+        { label: 'Open folder', onClick: () => act.showInFolder(folder) },
+        { label: 'Copy folder path', onClick: () => act.copy(folder) },
+      ]);
+    },
+    // A repository tab (tab menu).
+    tab: (e, t) => {
+      const i = tabs.findIndex((x) => x.id === t.id);
+      openMenu(e, [
+        { label: 'Close tab', onClick: () => closeTab(t.id) },
+        { label: 'Close other tabs', onClick: () => closeTabs(tabs.filter((x) => x.id !== t.id).map((x) => x.id)), disabled: tabs.length < 2 },
+        { label: 'Close tabs to the right', onClick: () => closeTabs(tabs.slice(i + 1).map((x) => x.id)), disabled: i === tabs.length - 1 },
+        '-',
+        { label: 'Rename tab', onClick: () => renameTab(t), disabled: !t.path },
+        { label: 'Reopen Closed Tab', onClick: reopenTab, disabled: !closedTabs.current.length, keys: 'Ctrl+Shift+T' },
+        '-',
+        { label: 'New tab', onClick: addTab, keys: 'Ctrl+T' },
+        ...(t.path ? [{ label: 'Copy repository path', onClick: () => act.copy(t.path) }] : []),
+      ]);
+    },
     sparse: (e) => openMenu(e, [
       { label: 'Edit sparse checkout paths', onClick: act.sparseEdit },
       { label: 'Reapply sparse checkout', onClick: act.sparseReapply },
@@ -2101,10 +2547,22 @@ export default function App() {
         '-',
         { label: 'Open in external diff tool', onClick: () => act.difftool(f.path, mode), disabled: mode === 'untracked' || f.status === '?', keys: 'Ctrl+D' },
         { label: 'Open file', onClick: () => act.openFile(f.path) },
+        { label: 'Edit file', onClick: () => act.editFile(f.path), disabled: f.status === 'D' },
+        { label: 'Show in folder', onClick: () => act.showInFolder(f.path), disabled: f.status === 'D' },
+        '-',
         { label: 'Copy file path', onClick: () => act.copy(f.path) },
+        { label: 'Copy file contents to clipboard', onClick: () => act.copyFileContents(f.path, mode === 'staged' ? 'index' : 'worktree'), disabled: f.status === 'D' },
+        ...(f.status === 'D' ? [] : ['-', { label: 'Delete file', onClick: () => act.deleteFile(f.path), danger: true }]),
       ]);
     },
-    commitFile: (e, f, { sha, stash, files = [f] }) => openMenu(e, files.length > 1 ? [
+    commitFile: (e, f, { sha, stash, files = [f], folder }) => openMenu(e, folder ? [
+      ...(stash
+        ? [{ label: 'Apply stashed folder', onClick: () => run('Applying files…', async () => { for (const x of files.filter((y) => y.status !== 'D')) await api.git('stashApplyFile', stash.ref, x.path); }, `Applied ${folder}/ from ${stash.ref}`) }]
+        : [{ label: 'Restore folder from this commit', onClick: () => act.restoreFiles(sha, files.filter((x) => x.status !== 'D').map((x) => x.path)) }]),
+      '-',
+      { label: 'Open folder', onClick: () => act.showInFolder(folder) },
+      { label: 'Copy folder path', onClick: () => act.copy(folder) },
+    ] : files.length > 1 ? [
       { label: `${files.length} files selected`, disabled: true },
       '-',
       ...(stash
@@ -2122,11 +2580,21 @@ export default function App() {
       '-',
       { label: 'Open in external diff tool', onClick: () => act.difftool(f.path, sha), keys: 'Ctrl+D' },
       { label: 'Open file', onClick: () => act.openFile(f.path), disabled: f.status === 'D' },
+      { label: 'Show in folder', onClick: () => act.showInFolder(f.path), disabled: f.status === 'D' },
+      '-',
       { label: 'Copy file path', onClick: () => act.copy(f.path) },
+      { label: 'Copy file contents to clipboard', onClick: () => act.copyFileContents(f.path, sha), disabled: f.status === 'D' },
     ]),
+    // The repository picker: Favorites (Ctrl+Alt+1…9), Recently
+    // opened, and "View all repositories" (the dashboard, in a new tab).
     repo: (e) => menuBelow(e, [
-      ...recent.filter((p) => p !== repoPath).slice(0, 10).map((p) => ({ label: p.split('/').pop(), onClick: () => openPath(p) })),
-      ...(recent.some((p) => p !== repoPath) ? ['-'] : []),
+      ...(favorites.length ? [{ label: 'Favorites', disabled: true }] : []),
+      ...favorites.map((p, i) => ({ label: `${p === repoPath ? '✓ ' : ''}${aliasOf(p)}`, onClick: () => openPath(p), keys: i < 9 ? `Ctrl+Alt+${i + 1}` : undefined, disabled: p === repoPath })),
+      ...(favorites.length ? ['-'] : []),
+      ...(recent.some((p) => p !== repoPath && !favorites.includes(p)) ? [{ label: 'Recently opened', disabled: true }] : []),
+      ...recent.filter((p) => p !== repoPath && !favorites.includes(p)).slice(0, 10).map((p) => ({ label: aliasOf(p), onClick: () => openPath(p) })),
+      { label: 'View all repositories', onClick: addTab },
+      '-',
       { label: 'Open repository…', onClick: repoActions.open },
       { label: 'Clone repository…', onClick: repoActions.clone },
       { label: 'Init repository…', onClick: repoActions.init },
@@ -2192,17 +2660,28 @@ export default function App() {
 
   // --- search -------------------------------------------------------------
 
-  const searchMatches = search.trim() && data
-    ? data.log.filter((c) => {
-      const q = search.trim().toLowerCase();
-      return c.subject.toLowerCase().includes(q) || c.author.toLowerCase().includes(q) || c.sha.startsWith(q);
-    })
+  // The loaded commits match at once; then git searches the whole history
+  // (full messages, authors, sha).
+  const searchText = search.trim();
+  const loadedMatches = searchText && data
+    ? data.graphLog.map((c, index) => ({ c, index })).filter(({ c }) => !c.stashIndex
+      && (c.subject.toLowerCase().includes(searchText.toLowerCase()) || c.author.toLowerCase().includes(searchText.toLowerCase()) || c.sha.startsWith(searchText.toLowerCase())))
+      .map(({ c, index }) => ({ sha: c.sha, index }))
     : [];
+  const fromHistory = historyHits && historyHits.q === searchText ? historyHits.list : null;
+  const searchMatches = fromHistory ?? loadedMatches;
+  const searchHits = useMemo(() => (fromHistory ? new Set(fromHistory.map((m) => m.sha)) : null), [fromHistory]);
   const matchIndex = selection.type === 'commit' ? searchMatches.findIndex((c) => c.sha === selection.sha) : -1;
-  const stepMatch = (dir) => {
+  const stepMatch = async (dir) => {
     if (!searchMatches.length) return;
     const next = (matchIndex + dir + searchMatches.length) % searchMatches.length;
-    selectSha(searchMatches[next === -1 ? 0 : next].sha);
+    const m = searchMatches[next === -1 ? 0 : next];
+    // A match past the loaded commits: load the graph down to it first.
+    if (data && !data.graphLog.some((c) => c.sha === m.sha) && !commitLoadingRef.current.showAll) {
+      logLimitRef.current = Math.max(logLimitRef.current, m.index + 50);
+      await refresh();
+    }
+    selectSha(m.sha);
   };
 
   // --- render ------------------------------------------------------------
@@ -2310,10 +2789,12 @@ export default function App() {
   const selectedCommits = selection.type === 'commits' ? (data?.log ?? []).filter((c) => selection.shas.includes(c.sha)) : [];
   // The graph only labels branches that are shown (the current one always is).
   const shown = (ref, current) => current || (refView.solo.length ? refView.solo.includes(ref) : !refView.hide.includes(ref));
-  const graphRefs = refs && (refView.hide.length || refView.solo.length) ? {
+  const graphRefs = refs && (refView.hide.length || refView.solo.length || refView.hideTags) ? {
     ...refs,
     local: refs.local.filter((b) => shown(`refs/heads/${b.name}`, b.current)),
     remote: refs.remote.filter((b) => shown(`refs/remotes/${b.name}`, false)),
+    // "Hide all tags": tags leave the graph's labels (the left panel keeps them).
+    tags: refView.hideTags ? [] : refs.tags,
   } : refs;
   const avatarSources = useMemo(() => ({ github: githubAvatars, gravatar, initials: initialsOnly, repo: repoPath }), [githubAvatars, gravatar, initialsOnly, repoPath]);
   // Co-author suggestions: everyone who has committed here.
@@ -2322,7 +2803,8 @@ export default function App() {
   return (
     <AvatarContext.Provider value={avatarSources}>
     <div className="app">
-      <TabBar tabs={tabs} activeId={activeTab.id} onActivate={activate} onClose={closeTab} onNew={addTab} onOpen={repoActions.open} onSettings={() => { if (prefs) { setPrefs(null); setPrefsEpoch((n) => n + 1); } else setPrefs('general'); }} />
+      <TabBar tabs={tabs} activeId={activeTab.id} onActivate={activate} onClose={closeTab} onNew={addTab} onOpen={repoActions.open} onSettings={() => { if (prefs) { setPrefs(null); setPrefsEpoch((n) => n + 1); } else setPrefs('general'); }}
+        onContext={menus.tab} onTabsList={() => setPalette(tabsList())} aliases={aliases} />
       {repo ? (
         <>
           <Toolbar
@@ -2346,7 +2828,7 @@ export default function App() {
             <ConflictDetection repoPath={repoPath} status={status} refs={refs} enabled={conflictDetection} busy={busy} prefsEpoch={prefsEpoch}
               onResolve={act.resolveTarget} onSelectSha={selectSha} onOpenPrefs={setPrefs} toast={toast} />
           </Toolbar>
-          <div className={`main ${(diff && !sidebarOpen) || sidebarCollapsed ? 'compact' : ''}`}>
+          <div className={`main ${(diff && !sidebarOpen) || sidebarCollapsed ? 'compact' : ''} ${detailsHidden ? 'no-details' : ''}`}>
             <Sidebar
               refs={refs}
               refView={refView}
@@ -2393,13 +2875,16 @@ export default function App() {
               )}
               {diff ? (
                 <DiffView key={encoding} encoding={encoding} encodings={ENCODINGS} onEncoding={act.setEncoding} spec={diff} refreshKey={diff.kind === 'wip' ? status : null} onClose={() => setDiff(null)} act={act}
-                  view={diffView} setView={setDiffView} wrap={diffWrap} setWrap={setDiffWrap} onSelectSha={selectSha} />
+                  view={diffView} setView={setDiffView} wrap={diffWrap} setWrap={setDiffWrap} ignoreWs={ignoreWs} setIgnoreWs={setIgnoreWs} onSelectSha={selectSha} />
               ) : data ? (
                 <Graph
                   log={data.graphLog}
-                  stashes={data.stashes}
+                  stashes={refView.hideStashes ? [] : data.stashes}
                   onEndReached={loadMoreCommits}
                   refs={graphRefs}
+                  pinned={refView.pinned}
+                  onJumpToPinned={selectSha}
+                  searchHits={searchHits}
                   status={status}
                   selection={selection}
                   focus={focus}
@@ -2438,7 +2923,7 @@ export default function App() {
             </main>
             <aside className="right">
               {selection.type === 'wip' && (
-                <WipPanel status={status} act={act} activeDiff={diff} onOpenDiff={setDiff} onEditConflict={editConflict} onConflictMenu={menus.conflict} onFileMenu={menus.wipFile} authors={authors} signing={data?.signing}
+                <WipPanel status={status} act={act} activeDiff={diff} onOpenDiff={setDiff} onEditConflict={editConflict} onConflictMenu={menus.conflict} onFileMenu={menus.wipFile} onFolderMenu={menus.wipFolder} authors={authors} signing={data?.signing}
                   fileView={fileView} setFileView={setFileView} pushAfterCommit={pushAfterCommit} setPushAfterCommit={setPushAfterCommit} repoPath={repoPath} prefsEpoch={prefsEpoch}
                   summary={wipMessage} setSummary={setWipMessage} body={wipBody} setBody={setWipBody} />
               )}
@@ -2471,12 +2956,17 @@ export default function App() {
       ) : (
         <Dashboard
           recent={recent}
+          favorites={favorites}
+          setFavorites={setFavorites}
+          aliases={aliases}
           busy={busy}
           onOpen={repoActions.open}
           onOpenPath={openPath}
+          onOpenInNewTab={openInNewTab}
           onClone={repoActions.clone}
           onInit={repoActions.init}
           onRemoveRecent={(p) => api.recentRemove(p).then(loadRecent)}
+          onMenu={openMenu}
           onOpenPrefs={setPrefs}
           toast={toast}
           prefsEpoch={prefsEpoch}

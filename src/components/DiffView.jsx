@@ -184,27 +184,109 @@ function BinaryContent({ spec, refreshKey }) {
   );
 }
 
-function useDiffText(spec, context, refreshKey) {
+function useDiffText(spec, context, refreshKey, ignoreWs) {
   const [text, setText] = useState(null);
   const [error, setError] = useState(null);
   // A diff loaded for another file or view mode must never be shown (or
   // used to build a hunk patch), so clear it before loading the new one.
-  useEffect(() => { setText(null); setError(null); }, [spec, context]);
+  useEffect(() => { setText(null); setError(null); }, [spec, context, ignoreWs]);
   useEffect(() => {
     let live = true;
-    const load = spec.kind === 'wip' ? api.git('fileDiff', spec.path, spec.mode, context)
-      : spec.kind === 'compare' ? api.git('compareFileDiff', spec.sha, spec.path, context)
-        : spec.kind === 'range' ? api.git('rangeFileDiff', spec.from, spec.to, spec.path, spec.orig, context)
-          : api.git('commitFileDiff', spec.sha, spec.path, spec.orig, context);
+    const load = spec.kind === 'wip' ? api.git('fileDiff', spec.path, spec.mode, context, ignoreWs)
+      : spec.kind === 'compare' ? api.git('compareFileDiff', spec.sha, spec.path, context, ignoreWs)
+        : spec.kind === 'range' ? api.git('rangeFileDiff', spec.from, spec.to, spec.path, spec.orig, context, ignoreWs)
+          : api.git('commitFileDiff', spec.sha, spec.path, spec.orig, context, ignoreWs);
     load.then((t) => { if (live) { setText(t); setError(null); } }).catch((e) => live && setError(e.message));
     return () => { live = false; };
-  }, [spec, refreshKey, context]);
+  }, [spec, refreshKey, context, ignoreWs]);
   return [text, error];
 }
 
-function DiffContent({ spec, view, refreshKey, act, hunkRefs }) {
+// File View: the whole file as it is after the change (the
+// working copy, the index or the commit; before it, for a deletion). The
+// working copy can be edited and saved here ("Edit This File").
+function FileContent({ spec, refreshKey, act }) {
+  // undefined while loading; null when that version doesn't exist.
+  const [file, setFile] = useState(undefined);
+  const [error, setError] = useState(null);
+  const [draft, setDraft] = useState(null);
+  const [saving, setSaving] = useState(false);
+  const [from, to] = versions(spec);
+  const where = to ?? from;
+  const editable = where === 'worktree';
+  const path = to ? spec.path : (spec.orig ?? spec.path);
+  // A refresh (the working copy changed) keeps the text shown, and the edit.
+  // `spec.edit` (Edit File, Create File) opens straight into editing.
+  const autoEdit = useRef(false);
+  useEffect(() => { setDraft(null); setFile(undefined); autoEdit.current = !!spec.edit; }, [spec]);
+  useEffect(() => {
+    if (autoEdit.current && editable && file?.text != null) { autoEdit.current = false; setDraft(file.text); }
+  }, [file, editable]);
+  useEffect(() => {
+    let live = true;
+    setError(null);
+    api.git('fileText', where, path).then((f) => live && setFile(f)).catch((e) => live && setError(e.message));
+    return () => { live = false; };
+  }, [spec, refreshKey, where, path]);
+  const save = async () => {
+    if (draft == null || saving) return;
+    setSaving(true);
+    try {
+      if (await act.saveFile(path, draft)) setDraft(null);
+    } finally {
+      setSaving(false);
+    }
+  };
+  if (error) return <p className="error-text pad">{error}</p>;
+  if (file === undefined) return <p className="muted pad">Loading…</p>;
+  if (file === null) return <p className="muted pad">This version of the file doesn't exist.</p>;
+  if (file.binary) return <BinaryContent spec={spec} refreshKey={refreshKey} />;
+  if (file.tooLarge) return <p className="muted pad">This file is too large to show ({bytes(file.size)}).</p>;
+  const lines = file.text.replace(/\n$/, '').split('\n');
+  return (
+    <div className="file-view">
+      <div className="file-view-bar">
+        <span className="muted small">{editable ? (draft != null ? 'Editing the working copy' : 'Working copy') : `${lines.length} lines`}</span>
+        <span className="grow" />
+        {editable && draft == null && <button className="btn-outline" onClick={() => setDraft(file.text)}><Icon name="pen" size={13} /> Edit This File</button>}
+        {draft != null && (
+          <>
+            <button className="btn-outline" onClick={() => setDraft(null)}>Cancel</button>
+            <button className="btn-outline green" disabled={saving || draft === file.text} onClick={save} title="Ctrl+S">Save Changes</button>
+          </>
+        )}
+      </div>
+      {draft != null ? (
+        <textarea className="file-editor" value={draft} spellCheck={false} autoFocus data-test="file-editor"
+          onChange={(e) => setDraft(e.target.value)}
+          onKeyDown={(e) => {
+            e.stopPropagation();
+            if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') { e.preventDefault(); save(); }
+            else if (e.key === 'Escape') setDraft(null);
+          }} />
+      ) : (
+        <table className="diff-table file-lines">
+          <tbody>
+            {lines.map((l, i) => (
+              <tr key={i} className="ctx"><td className="ln">{i + 1}</td><td className="code">{l || ' '}</td></tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+    </div>
+  );
+}
+
+// "old mode 100644" / "new mode 100755" in a diff's header.
+function modeChange(file) {
+  const old = file.header.map((l) => /^old mode (\d+)/.exec(l)?.[1]).find(Boolean);
+  const next = file.header.map((l) => /^new mode (\d+)/.exec(l)?.[1]).find(Boolean);
+  return old && next ? [old, next] : null;
+}
+
+function DiffContent({ spec, view, refreshKey, act, hunkRefs, ignoreWs }) {
   const [showLarge, setShowLarge] = useState(false);
-  const [text, error] = useDiffText(spec, view === 'inline' ? FULL_FILE : 3, refreshKey);
+  const [text, error] = useDiffText(spec, view === 'inline' ? FULL_FILE : 3, refreshKey, ignoreWs);
   useEffect(() => setShowLarge(false), [spec]);
   const files = useMemo(() => (text == null || (text.length > LARGE && !showLarge) ? [] : parseDiff(text)), [text, showLarge]);
   const wip = spec.kind === 'wip';
@@ -212,7 +294,9 @@ function DiffContent({ spec, view, refreshKey, act, hunkRefs }) {
   const [sel, setSel] = useState(null);
   useEffect(() => setSel(null), [text]);
   if (hunkRefs) hunkRefs.current = [];
-  const linesEnabled = wip && spec.mode !== 'untracked' && view === 'hunk';
+  // With whitespace ignored the hunks aren't the file's real changes, so
+  // they can't be staged or discarded from here.
+  const linesEnabled = wip && spec.mode !== 'untracked' && view === 'hunk' && !ignoreWs;
 
   const pick = (key, hunk) => (i, range) => setSel((cur) => {
     const lines = new Set(cur?.key === key ? cur.lines : []);
@@ -226,7 +310,7 @@ function DiffContent({ spec, view, refreshKey, act, hunkRefs }) {
   });
 
   const hunkButtons = (file, hunk, key) => {
-    if (!wip || spec.mode === 'untracked' || view === 'inline') return null;
+    if (!wip || spec.mode === 'untracked' || view === 'inline' || ignoreWs) return null;
     const picked = sel?.key === key ? sel.lines : null;
     if (picked) {
       const n = `${picked.size} line${picked.size === 1 ? '' : 's'}`;
@@ -263,12 +347,14 @@ function DiffContent({ spec, view, refreshKey, act, hunkRefs }) {
         <p className="muted pad">This file is stored in Git LFS; the diff shows its pointer (object id and size), not its contents.</p>
       )}
       {text != null && !text.trim() && (
-        <p className="muted pad">No {wip ? `${MODE_LABEL[spec.mode].toLowerCase()} ` : ''}changes in this file{wip ? ' anymore' : ''}.</p>
+        <p className="muted pad">{ignoreWs ? 'Only whitespace changed in this file.' : `No ${wip ? `${MODE_LABEL[spec.mode].toLowerCase()} ` : ''}changes in this file${wip ? ' anymore' : ''}.`}</p>
       )}
       {files.map((file, fi) => (
         <div key={fi}>
           {file.binary && <BinaryContent spec={spec} refreshKey={refreshKey} />}
-          {file.hunks.length === 0 && !file.binary && file.header.some((l) => /mode/.test(l)) && (
+          {modeChange(file) ? (
+            <p className="muted pad mode-change" data-test="mode-change">File Mode Changes from {modeChange(file)[0]} to {modeChange(file)[1]}</p>
+          ) : file.hunks.length === 0 && !file.binary && file.header.some((l) => /mode/.test(l)) && (
             <p className="muted pad">{file.header.filter((l) => /mode/.test(l)).join(', ')}</p>
           )}
           {view === 'inline' ? (
@@ -339,7 +425,7 @@ function BlameContent({ spec, refreshKey, onSelectSha }) {
   );
 }
 
-function HistoryContent({ spec, view, act }) {
+function HistoryContent({ spec, view, act, ignoreWs }) {
   const [list, setList] = useState(null);
   const [error, setError] = useState(null);
   const [picked, setPicked] = useState(null);
@@ -372,16 +458,22 @@ function HistoryContent({ spec, view, act }) {
           </button>
         ))}
       </div>
-      <div className="history-diff">{commitSpec && <DiffContent spec={commitSpec} view={view} act={act} />}</div>
+      <div className="history-diff">{commitSpec && (view === 'file' ? <FileContent spec={commitSpec} act={act} /> : <DiffContent spec={commitSpec} view={view} act={act} ignoreWs={ignoreWs} />)}</div>
     </div>
   );
 }
 
-const VIEWS = [['hunk', 'viewHunk', 'Hunk View'], ['inline', 'viewInline', 'Inline View'], ['split', 'viewSplit', 'Split View']];
+const VIEWS = [['hunk', 'viewHunk', 'Hunk View'], ['inline', 'viewInline', 'Inline View'], ['split', 'viewSplit', 'Split View'], ['file', 'fileView', 'File View']];
 
-export default function DiffView({ spec, refreshKey, onClose, act, view, setView, wrap, setWrap, onSelectSha, encoding = 'utf-8', encodings = [], onEncoding }) {
-  // A spec may open straight into Blame or History (the command palette does).
+export default function DiffView({ spec, refreshKey, onClose, act, view, setView, wrap, setWrap, ignoreWs = false, setIgnoreWs, onSelectSha, encoding = 'utf-8', encodings = [], onEncoding }) {
+  // A spec may open straight into Blame or History (the command palette does),
+  // or into the File View to edit the file (`edit`), without changing the
+  // view the other diffs use.
   const [mode, setMode] = useState(spec.initialMode ?? 'diff');
+  const [localView, setLocalView] = useState(spec.edit ? 'file' : null);
+  useEffect(() => setLocalView(spec.edit ? 'file' : null), [spec]);
+  const shownView = localView ?? view;
+  const pickView = (v) => { setLocalView(null); setView(v); };
   const [hunkIndex, setHunkIndex] = useState(-1);
   const hunkRefs = useRef([]);
   useEffect(() => { setMode(spec.initialMode ?? 'diff'); setHunkIndex(-1); }, [spec]);
@@ -440,7 +532,7 @@ export default function DiffView({ spec, refreshKey, onClose, act, view, setView
           <button className={mode === 'history' ? 'on' : ''} onClick={() => setMode('history')}><Icon name="history" size={12} /> History</button>
         </span>
         <span className="dt-right">
-          {mode === 'diff' && (
+          {mode === 'diff' && shownView !== 'file' && (
             <>
               <button className="icon-btn tiny" title="Previous change" onClick={() => jump(-1)}><Icon name="up" size={14} /></button>
               <button className="icon-btn tiny" title="Next change" onClick={() => jump(1)}><Icon name="down" size={14} /></button>
@@ -448,17 +540,22 @@ export default function DiffView({ spec, refreshKey, onClose, act, view, setView
             </>
           )}
           {mode !== 'blame' && VIEWS.map(([v, icon, title]) => (
-            <button key={v} className={`icon-btn tiny view-btn ${view === v ? 'on' : ''}`} title={title} aria-label={title} onClick={() => setView(v)}>
+            <button key={v} className={`icon-btn tiny view-btn ${shownView === v ? 'on' : ''}`} title={title} aria-label={title} onClick={() => pickView(v)}>
               <Icon name={icon} size={14} />
             </button>
           ))}
+          {mode !== 'blame' && shownView !== 'file' && setIgnoreWs && (
+            <button className={`icon-btn tiny view-btn ${ignoreWs ? 'on' : ''}`} title="Ignore Leading/Trailing Whitespace" aria-label="Ignore Leading/Trailing Whitespace"
+              onClick={() => setIgnoreWs((v) => !v)}><Icon name="whitespace" size={14} /></button>
+          )}
           <button className={`icon-btn tiny view-btn ${wrap ? 'on' : ''}`} title="Word wrap" onClick={() => setWrap((w) => !w)}><Icon name="wrap" size={14} /></button>
         </span>
       </div>
       <div className={`diff-body ${wrap ? 'wrap' : 'nowrap'} ${mode === 'history' ? 'no-scroll' : ''}`}>
-        {mode === 'diff' && <DiffContent spec={spec} view={view} refreshKey={refreshKey} act={act} hunkRefs={hunkRefs} />}
+        {mode === 'diff' && shownView === 'file' && <FileContent spec={spec} refreshKey={refreshKey} act={act} />}
+        {mode === 'diff' && shownView !== 'file' && <DiffContent spec={spec} view={shownView} refreshKey={refreshKey} act={act} hunkRefs={hunkRefs} ignoreWs={ignoreWs} />}
         {mode === 'blame' && <BlameContent spec={spec} refreshKey={refreshKey} onSelectSha={onSelectSha} />}
-        {mode === 'history' && <HistoryContent spec={spec} view={view} act={act} />}
+        {mode === 'history' && <HistoryContent spec={spec} view={shownView} act={act} ignoreWs={ignoreWs} />}
       </div>
     </div>
   );

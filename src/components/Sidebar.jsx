@@ -11,10 +11,10 @@ function Count({ value }) {
   return <span className="count">{n === all ? n : <><b>{n}</b>/<span>{all}</span></>}</span>;
 }
 
-function Section({ id, icon, title, count, collapsed, toggle, action, children }) {
+function Section({ id, icon, title, count, collapsed, toggle, action, onContext, children }) {
   return (
     <section className={`side-section ${collapsed ? '' : 'open'}`}>
-      <div className="side-head" onClick={() => toggle(id)}>
+      <div className="side-head" onClick={() => toggle(id)} onContextMenu={onContext}>
         <Icon name="chevron" size={12} className={collapsed ? '' : 'rot90'} />
         <Icon name={icon} size={14} />
         <span className="side-title">{title}</span>
@@ -95,20 +95,23 @@ function folderTree(items, nameOf, depth = 0) {
 
 // Rows for a folder tree: a folder row (click to fold it) then its contents,
 // each level indented a step further.
-function TreeRows({ nodes, path, depth, indent, collapsed, toggle, open, row }) {
+// `onFolderMenu(e, folder, items)` is the folder row's menu.
+function TreeRows({ nodes, path, depth, indent, collapsed, toggle, open, row, onFolderMenu, prefix = '' }) {
   return nodes.map((n) => {
     if (!n.folder) return row(n.item, n.label, indent + depth * 14);
     const key = `${path}/${n.folder}`;
     const folded = !open && collapsed[key];
+    const folderName = `${prefix}${n.folder}`;
     return (
       <div key={key}>
         <div className={`side-item folder ${n.items.some((b) => b.current) ? 'has-current' : ''}`} style={{ paddingLeft: indent + depth * 14 }}
-          onClick={() => toggle(key)}>
+          onClick={() => toggle(key)} onContextMenu={onFolderMenu ? (e) => onFolderMenu(e, folderName, n.items) : undefined}>
           <span className="item-check"><Icon name="folder" size={12} /></span>
           <span className="item-name">{n.folder}</span>
           {folded && <span className="track muted">{n.items.length}</span>}
         </div>
-        {!folded && <TreeRows nodes={n.children} path={key} depth={depth + 1} indent={indent} collapsed={collapsed} toggle={toggle} open={open} row={row} />}
+        {!folded && <TreeRows nodes={n.children} path={key} depth={depth + 1} indent={indent} collapsed={collapsed} toggle={toggle} open={open} row={row}
+          onFolderMenu={onFolderMenu} prefix={`${folderName}/`} />}
       </div>
     );
   });
@@ -176,6 +179,11 @@ function HostingSection({ kind, hosting, loading, collapsed, toggle, act, menus,
 export default function Sidebar({ refs, refView = { hide: [], solo: [] }, submodules = [], worktrees = [], lfs, gitflow, sparse, repoPath, stashes, hosting, selection, onSelectSha, onSelectPullRequest, onSelectIssue, onSelectStash, act, menus, compact, onExpand, onCollapse }) {
   const [q, setQ] = useState('');
   const [collapsed, setCollapsed] = useState({ tags: true });
+  // Local branches picked with Ctrl/Shift+click, for
+  // "Delete {0} local branches" and the like.
+  const [picked, setPicked] = useState([]);
+  const anchor = useRef(null);
+  useEffect(() => { setPicked([]); }, [repoPath]);
   const filterRef = useRef(null);
   const toggle = (id) => setCollapsed((c) => ({ ...c, [id]: !c[id] }));
 
@@ -214,21 +222,46 @@ export default function Sidebar({ refs, refView = { hide: [], solo: [] }, submod
   const dnd = (ref) => ({ ...dragSource(ref), ...dropTarget(ref, menus.refDrop) });
   const localRef = (b) => ({ name: b.name, sha: b.sha, local: b, remotes: [], current: b.current });
 
+  // Local branches in the order shown, for Shift+click ranges.
+  const localOrder = [];
+  const flatten = (nodes) => nodes.forEach((n) => (n.folder ? flatten(n.children) : localOrder.push(n.item.name)));
+  const localTree = folderTree(local, (b) => b.name);
+  flatten(localTree);
+  const pickLocal = (e, b) => {
+    if (e.ctrlKey || e.metaKey) {
+      const base = picked.length ? picked : [];
+      setPicked(base.includes(b.name) ? base.filter((n) => n !== b.name) : [...base, b.name]);
+      anchor.current = b.name;
+      return true;
+    }
+    if (e.shiftKey && anchor.current && localOrder.includes(anchor.current)) {
+      const [a, z] = [localOrder.indexOf(anchor.current), localOrder.indexOf(b.name)].sort((x, y) => x - y);
+      setPicked(localOrder.slice(a, z + 1));
+      return true;
+    }
+    anchor.current = b.name;
+    setPicked([]);
+    return false;
+  };
+  const pickedBranches = refs.local.filter((b) => picked.includes(b.name));
+
   const localRow = (b, label, pad) => {
     const t = trackCounts(b.track);
+    const isPinned = refView.pinned === `refs/heads/${b.name}`;
     return (
       <div
         key={b.name}
         {...dnd(localRef(b))}
-        className={`side-item ${b.current ? 'current' : ''} ${selSha === b.sha ? 'selected' : ''} ${isDimmed(`refs/heads/${b.name}`, b.current) ? 'dimmed' : ''}`}
+        className={`side-item ${b.current ? 'current' : ''} ${selSha === b.sha ? 'selected' : ''} ${picked.includes(b.name) && picked.length > 1 ? 'picked' : ''} ${isDimmed(`refs/heads/${b.name}`, b.current) ? 'dimmed' : ''}`}
         style={{ paddingLeft: pad }}
         title={b.upstream ? `${b.name} → ${b.upstream}` : b.name}
-        onClick={() => onSelectSha(b.sha)}
+        onClick={(e) => { if (!pickLocal(e, b)) onSelectSha(b.sha); }}
         onDoubleClick={() => !b.current && act.checkout(b.name, true)}
-        onContextMenu={(e) => menus.local(e, b)}
+        onContextMenu={(e) => (picked.length > 1 && picked.includes(b.name) ? menus.locals(e, pickedBranches) : menus.local(e, b))}
       >
         <span className="item-check">{b.current ? <Icon name="check" size={12} /> : <Icon name="branch" size={12} />}</span>
         <span className="item-name">{label}</span>
+        {isPinned && <span className="track muted" title="Pinned to the left of the graph"><Icon name="pin" size={11} /></span>}
         {t.gone && <span className="track muted">gone</span>}
         {t.ahead > 0 && <span className="track">{t.ahead}<Icon name="push" size={11} /></span>}
         {t.behind > 0 && <span className="track">{t.behind}<Icon name="pull" size={11} /></span>}
@@ -313,8 +346,15 @@ export default function Sidebar({ refs, refView = { hide: [], solo: [] }, submod
             })}
           </Section>
         )}
-        <Section id="local" icon="laptop" title="Local" count={ratio(local.length, refs.local.length)} collapsed={collapsed.local} toggle={toggle}>
-          <TreeRows nodes={folderTree(local, (b) => b.name)} path="local" depth={0} indent={18} collapsed={collapsed} toggle={toggle} open={Boolean(q)} row={localRow} />
+        <Section id="local" icon="laptop" title="Local" count={ratio(local.length, refs.local.length)} collapsed={collapsed.local} toggle={toggle}
+          onContext={(e) => menus.localSection(e)}>
+          {pickedBranches.length > 1 && (
+            <div className="side-empty picked-bar">
+              {pickedBranches.length} branches selected <button className="link small" onClick={() => setPicked([])}>Clear</button>
+            </div>
+          )}
+          <TreeRows nodes={localTree} path="local" depth={0} indent={18} collapsed={collapsed} toggle={toggle} open={Boolean(q)} row={localRow}
+            onFolderMenu={(e, folder, items) => menus.branchFolder(e, folder, items)} />
         </Section>
 
         <Section id="remote" icon="cloud" title="Remote" count={ratio(remote.length, refs.remote.length)} collapsed={collapsed.remote} toggle={toggle}
@@ -339,8 +379,9 @@ export default function Sidebar({ refs, refView = { hide: [], solo: [] }, submod
           {refs.remotes.length === 0 && <div className="side-empty">No remotes. Use + to add one.</div>}
         </Section>
 
-        {worktrees.length > 1 && (
-          <Section id="worktrees" icon="folder" title="Worktrees" count={worktrees.length} collapsed={collapsed.worktrees} toggle={toggle}>
+        {worktrees.length > 0 && (
+          <Section id="worktrees" icon="folder" title="Worktrees" count={worktrees.length} collapsed={collapsed.worktrees} toggle={toggle}
+            action={{ title: 'Add a new worktree', onClick: () => act.createWorktree() }}>
             {worktrees.map((w) => (
               <div key={w.path} className={`side-item ${w.path === repoPath ? 'current' : ''}`} title={w.path}
                 onDoubleClick={() => w.path !== repoPath && act.openWorktree(w.path)} onContextMenu={(e) => menus.worktree(e, w)}>
@@ -351,10 +392,12 @@ export default function Sidebar({ refs, refView = { hide: [], solo: [] }, submod
             ))}
           </Section>
         )}
-        <Section id="stashes" icon="stash" title="Stashes" count={ratio(stashList.length, stashes?.length ?? 0)} collapsed={collapsed.stashes} toggle={toggle}>
+        <Section id="stashes" icon="stash" title="Stashes" count={ratio(stashList.length, stashes?.length ?? 0)} collapsed={collapsed.stashes} toggle={toggle}
+          onContext={(e) => menus.stashSection(e)}>
+          {refView.hideStashes && stashList.length > 0 && <div className="side-empty">Hidden from the graph</div>}
           {stashList.map((s) => (
             <div key={s.ref}
-              className={`side-item ${selection.type === 'stash' && selection.ref === s.ref ? 'selected' : ''}`}
+              className={`side-item ${selection.type === 'stash' && selection.ref === s.ref ? 'selected' : ''} ${refView.hideStashes ? 'dimmed' : ''}`}
               title={[s.name, s.body].filter(Boolean).join('\n\n')} onClick={() => onSelectStash(s)} onContextMenu={(e) => menus.stash(e, s)}>
               <span className="item-check" />
               <span className="item-name">{s.name}</span>
@@ -366,9 +409,11 @@ export default function Sidebar({ refs, refView = { hide: [], solo: [] }, submod
             row={kind === 'pr' ? pullRequestRow : issueRow} />
         ))}
         {refs.tags.length > 0 && (
-          <Section id="tags" icon="tag" title="Tags" count={ratio(tags.length, refs.tags.length)} collapsed={collapsed.tags} toggle={toggle}>
+          <Section id="tags" icon="tag" title="Tags" count={ratio(tags.length, refs.tags.length)} collapsed={collapsed.tags} toggle={toggle}
+            onContext={(e) => menus.tagSection(e)}>
+            {refView.hideTags && <div className="side-empty">Hidden from the graph</div>}
             {tags.map((t) => (
-              <div key={t.name} {...dnd({ name: t.name, sha: t.sha, local: null, remotes: [], tag: t })} className={`side-item ${selSha === t.sha ? 'selected' : ''}`}
+              <div key={t.name} {...dnd({ name: t.name, sha: t.sha, local: null, remotes: [], tag: t })} className={`side-item ${selSha === t.sha ? 'selected' : ''} ${refView.hideTags ? 'dimmed' : ''}`}
                 onClick={() => onSelectSha(t.sha)} onContextMenu={(e) => menus.tag(e, t)}>
                 <span className="item-check"><Icon name="tag" size={12} /></span>
                 <span className="item-name">{t.name}</span>
@@ -376,8 +421,10 @@ export default function Sidebar({ refs, refView = { hide: [], solo: [] }, submod
             ))}
           </Section>
         )}
-        {submodules.length > 0 && (
-          <Section id="submodules" icon="file" title="Submodules" count={submodules.length} collapsed={collapsed.submodules} toggle={toggle}>
+        {(
+          <Section id="submodules" icon="file" title="Submodules" count={submodules.length} collapsed={collapsed.submodules} toggle={toggle}
+            action={{ title: 'Add a new submodule', onClick: act.addSubmodule }}>
+            {submodules.length === 0 && <div className="side-empty">No submodules. Use + to add one.</div>}
             {submodules.map((m) => (
               <div key={m.path} className="side-item" title={`${m.path} @ ${m.sha.slice(0, 7)}`}
                 onDoubleClick={() => m.state !== 'uninitialized' && act.openSubmodule(m.path)} onContextMenu={(e) => menus.submodule(e, m)}>

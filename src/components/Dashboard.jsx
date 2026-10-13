@@ -7,21 +7,35 @@ import { relTime } from '../util.js';
 // Clone / Create, a search box once there are more than 10 repositories
 // (Ctrl+Alt+F), and Favorite and Recent lists; a side column with cards and
 // resources. Each repository shows
-// its branch, ahead/behind and uncommitted changes, with Fetch all / Pull all.
+// its branch, ahead/behind and uncommitted changes ("WIP summary", which can
+// be turned off), has a menu of its own (right-click or ⋮), and can be
+// checked to open, fetch, pull or remove several at once.
 
 const SHORTCUTS = [
   ['Ctrl+Shift+P', 'Command palette'],
   ['Ctrl+Shift+O', 'Open a repository'],
+  ['Ctrl+Alt+1 … 9', 'Open a favorite repository'],
   ['Ctrl+T', 'New tab'],
+  ['Ctrl+Shift+A', 'Tabs list'],
   ['Ctrl+F', 'Search commits'],
   ['Ctrl+Enter', 'Commit'],
   ['Ctrl+Z / Ctrl+Y', 'Undo / Redo'],
   ['Ctrl+/', 'All keyboard shortcuts'],
 ];
 
-function Status({ s }) {
+const load = (key, fallback) => { try { return JSON.parse(localStorage.getItem(`octa.${key}`)) ?? fallback; } catch { return fallback; } };
+const save = (key, value) => { try { localStorage.setItem(`octa.${key}`, JSON.stringify(value)); } catch { /* ignore */ } };
+
+function Status({ s, summary }) {
   if (!s) return <span className="dash-status muted"><span className="spinner small-spin" /></span>;
-  if (s.error) return <span className="dash-status warn-text" title={s.error}><Icon name="warning" size={12} /> unavailable</span>;
+  if (s.error) {
+    const gone = /no such file|not a git repository|ENOENT|cannot change to/i.test(s.error);
+    return (
+      <span className="dash-status warn-text" title={s.error}>
+        <Icon name="warning" size={12} /> {gone ? 'Repo is unreachable and may have been deleted' : 'unavailable'}
+      </span>
+    );
+  }
   return (
     <span className="dash-status">
       <span className="dash-chip" title={s.upstream ? `Tracking ${s.upstream}` : 'No upstream'}>
@@ -29,7 +43,7 @@ function Status({ s }) {
       </span>
       {s.ahead > 0 && <span className="dash-chip ahead" title={`${s.ahead} commit${s.ahead > 1 ? 's' : ''} to push`}><Icon name="up" size={11} />{s.ahead}</span>}
       {s.behind > 0 && <span className="dash-chip behind" title={`${s.behind} commit${s.behind > 1 ? 's' : ''} to pull`}><Icon name="down" size={11} />{s.behind}</span>}
-      {s.changes > 0 && (
+      {summary && s.changes > 0 && (
         <span className={`dash-chip wip ${s.conflicts ? 'conflict' : ''}`} title="Uncommitted changes (WIP)">
           <Icon name="edit" size={11} /> {s.changes} {s.conflicts ? `(${s.conflicts} conflicted)` : ''}
         </span>
@@ -39,51 +53,67 @@ function Status({ s }) {
   );
 }
 
-function RepoGroup({ title, repos, home, summaries, favorites, busy, onOpenPath, onToggleFavorite, onRemove }) {
+function RepoGroup({ id, title, repos, home, summaries, summary, favorites, aliases, busy, checked, onCheck, collapsed, onCollapse, onOpenPath, onMenu, onToggleFavorite, onRemove }) {
   if (!repos.length) return null;
+  const allChecked = repos.every((p) => checked.has(p));
   return (
     <div className="dash-group">
-      <h3>{title}</h3>
-      <ul className="dash-list">
-        {repos.map((p) => {
-          const shown = home && p.startsWith(`${home}/`) ? `~${p.slice(home.length)}` : p;
-          const fav = favorites.includes(p);
-          return (
-            <li key={p} className="dash-repo">
-              <button className={`icon-btn tiny star ${fav ? 'on' : ''}`} title={fav ? 'Remove repository from favorites' : 'Add repository to favorites'} onClick={() => onToggleFavorite(p)}>
-                <Icon name="star" size={14} />
-              </button>
-              <button className="recent-open" disabled={!!busy} title={p} onClick={() => onOpenPath(p)}>
-                <strong>{p.split('/').pop()}</strong>
-                <span className="dash-path">{shown}</span>
-              </button>
-              <Status s={summaries[p]} />
-              {onRemove && (
-                <button className="icon-btn tiny dash-remove" title="Remove repository from the list" onClick={() => onRemove(p)}>
-                  <Icon name="close" size={13} />
+      <div className="dash-group-head">
+        <input type="checkbox" className="dash-check" title={allChecked ? 'Unselect all' : 'Select all'} checked={allChecked}
+          onChange={() => onCheck(repos, !allChecked)} />
+        <h3 onClick={() => onCollapse(id)} title={collapsed ? 'Expand' : 'Collapse'}>
+          <Icon name="chevron" size={11} className={collapsed ? '' : 'rot90'} /> {title} <span className="count">{repos.length}</span>
+        </h3>
+      </div>
+      {!collapsed && (
+        <ul className="dash-list">
+          {repos.map((p) => {
+            const shown = home && p.startsWith(`${home}/`) ? `~${p.slice(home.length)}` : p;
+            const fav = favorites.indexOf(p);
+            return (
+              <li key={p} className={`dash-repo ${checked.has(p) ? 'checked' : ''}`} onContextMenu={(e) => onMenu(e, p)}>
+                <input type="checkbox" className="dash-check" checked={checked.has(p)} onChange={() => onCheck([p], !checked.has(p))} title="Select repository" />
+                <button className={`icon-btn tiny star ${fav >= 0 ? 'on' : ''}`} title={fav >= 0 ? 'Remove repository from favorites' : 'Add repository to favorites'} onClick={() => onToggleFavorite(p)}>
+                  <Icon name="star" size={14} />
                 </button>
-              )}
-            </li>
-          );
-        })}
-      </ul>
+                <button className="recent-open" disabled={!!busy} title={p} onClick={() => onOpenPath(p)}>
+                  <strong>{aliases[p] || p.split('/').pop()}</strong>
+                  {aliases[p] && <span className="dash-path">{p.split('/').pop()} ·</span>}
+                  <span className="dash-path">{shown}</span>
+                </button>
+                {fav >= 0 && fav < 9 && <kbd className="dash-fav-key" title={`Open with Ctrl+Alt+${fav + 1}`}>Ctrl+Alt+{fav + 1}</kbd>}
+                <Status s={summaries[p]} summary={summary} />
+                <button className="icon-btn tiny dash-more" title="More options" onClick={(e) => onMenu(e, p)}><Icon name="list" size={13} /></button>
+                {onRemove && (
+                  <button className="icon-btn tiny dash-remove" title="Remove repository from the list" onClick={() => onRemove([p])}>
+                    <Icon name="close" size={13} />
+                  </button>
+                )}
+              </li>
+            );
+          })}
+        </ul>
+      )}
     </div>
   );
 }
 
-export default function Dashboard({ recent, busy, onOpen, onOpenPath, onClone, onInit, onRemoveRecent, onOpenPrefs, toast, prefsEpoch }) {
-  const [favorites, setFavorites] = useState([]);
+export default function Dashboard({ recent, favorites, setFavorites, aliases = {}, busy, onOpen, onOpenPath, onOpenInNewTab, onClone, onInit, onRemoveRecent, onOpenPrefs, onMenu, toast, prefsEpoch }) {
   const [summaries, setSummaries] = useState({});
   const [home, setHome] = useState('');
   const [query, setQuery] = useState('');
   const [bulk, setBulk] = useState(null);
   const [ai, setAi] = useState(null);
+  const [checked, setChecked] = useState(() => new Set());
+  const [collapsed, setCollapsed] = useState(() => load('dashCollapsed', {}));
+  // "WIP summary": counting uncommitted changes can be slow in
+  // large repositories, so it can be turned off.
+  const [wipSummary, setWipSummary] = useState(() => load('dashWipSummary', true));
   const searchRef = useRef(null);
 
-  useEffect(() => {
-    api.favorites().then(setFavorites).catch(() => {});
-    api.homeDir().then(setHome).catch(() => {});
-  }, []);
+  useEffect(() => { api.homeDir().then(setHome).catch(() => {}); }, []);
+  useEffect(() => save('dashCollapsed', collapsed), [collapsed]);
+  useEffect(() => save('dashWipSummary', wipSummary), [wipSummary]);
   // Re-read after Preferences closes, so the AI card is current.
   useEffect(() => { api.settingsGet().then(setAi).catch(() => {}); }, [prefsEpoch]);
 
@@ -93,6 +123,8 @@ export default function Dashboard({ recent, busy, onOpen, onOpenPath, onClone, o
     .then((s) => setSummaries((m) => ({ ...m, [p]: s })))
     .catch((e) => setSummaries((m) => ({ ...m, [p]: { error: e.message } }))))), []);
   useEffect(() => { loadSummaries(allKey ? allKey.split('\n') : []); }, [allKey, loadSummaries]);
+  // Checked repositories that left the lists are forgotten.
+  useEffect(() => setChecked((c) => new Set([...c].filter((p) => all.includes(p)))), [allKey]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     const onKey = (e) => {
@@ -107,29 +139,66 @@ export default function Dashboard({ recent, busy, onOpen, onOpenPath, onClone, o
   }, []);
 
   const toggleFavorite = (p) => api.toggleFavorite(p).then(setFavorites).catch((e) => toast(e.message, 'error'));
+  const check = (paths, on) => setChecked((c) => {
+    const next = new Set(c);
+    for (const p of paths) if (on) next.add(p); else next.delete(p);
+    return next;
+  });
+  // Bulk actions work on the checked repositories, or on all of them.
+  const targets = checked.size ? all.filter((p) => checked.has(p)) : all;
+  const many = (n, one, other) => (n === 1 ? one : other.replace('{0}', n));
 
-  // Fetch or pull every listed repository, one at a time. Repositories that
-  // need a login are skipped rather than prompting for each one.
-  const runAll = async (kind) => {
+  // Fetch or pull repositories, one at a time. Repositories that need a
+  // login are skipped rather than prompting for each one.
+  const runAll = async (kind, list = targets) => {
     const fn = kind === 'fetch' ? api.fetchRepo : api.pullRepo;
     const failed = [];
-    for (const [i, p] of all.entries()) {
-      setBulk(`${kind === 'fetch' ? 'Fetching' : 'Pulling'} ${p.split('/').pop()} (${i + 1} of ${all.length})…`);
+    for (const [i, p] of list.entries()) {
+      setBulk(`${kind === 'fetch' ? 'Fetching' : 'Pulling'} ${p.split('/').pop()} (${i + 1} of ${list.length})…`);
       try { await fn(p); } catch (e) { failed.push(`${p.split('/').pop()}: ${e.message.split('\n')[0]}`); }
     }
     setBulk(null);
-    await loadSummaries(all);
-    const done = all.length - failed.length;
+    await loadSummaries(list);
+    const done = list.length - failed.length;
     const verb = kind === 'fetch' ? 'Fetched' : 'Pulled';
-    toast(failed.length ? `${verb} ${done} of ${all.length} repositories.\n${failed.join('\n')}` : `${verb} ${all.length} repositor${all.length === 1 ? 'y' : 'ies'}`, failed.length ? 'error' : 'success');
+    toast(failed.length ? `${verb} ${done} of ${list.length} repositories.\n${failed.join('\n')}` : `${verb} ${list.length} repositor${list.length === 1 ? 'y' : 'ies'}`, failed.length ? 'error' : 'success');
+  };
+  const remove = async (paths) => {
+    for (const p of paths) {
+      if (favorites.includes(p)) await api.toggleFavorite(p).then(setFavorites).catch(() => {});
+      await onRemoveRecent(p);
+    }
+    check(paths, false);
+  };
+  const tool = (fn, p) => fn(p).catch((e) => toast(e.message, 'error'));
+
+  // The repository row menu.
+  const repoMenu = (e, p) => {
+    const fav = favorites.includes(p);
+    onMenu(e, [
+      { label: 'Open repository', onClick: () => onOpenPath(p) },
+      { label: 'Open in a new tab', onClick: () => onOpenInNewTab([p]) },
+      '-',
+      { label: 'Fetch repository', onClick: () => runAll('fetch', [p]) },
+      { label: 'Pull repository', onClick: () => runAll('pull', [p]) },
+      '-',
+      { label: 'Open in file manager', onClick: () => tool(api.openRepoFolder, p) },
+      { label: 'Open in terminal', onClick: () => tool(api.repoTerminal, p) },
+      { label: 'Open in external editor', onClick: () => tool(api.repoEditor, p) },
+      { label: 'Copy repository path', onClick: () => api.copy(p).then(() => toast('Copied to clipboard')).catch(() => {}) },
+      '-',
+      { label: fav ? 'Remove repository from favorites' : 'Add repository to favorites', onClick: () => toggleFavorite(p) },
+      { label: 'Remove repository', onClick: () => remove([p]), danger: true },
+    ]);
   };
 
   const q = query.trim().toLowerCase();
-  const match = (p) => !q || p.toLowerCase().includes(q);
+  const match = (p) => !q || p.toLowerCase().includes(q) || (aliases[p] ?? '').toLowerCase().includes(q);
   const favList = favorites.filter(match).slice(0, 8);
   const recentList = recent.filter((p) => !favorites.includes(p)).filter(match);
   const provider = ai && ai.providers[ai.ai.provider];
   const aiReady = ai && ai.ai.enabled && (ai.keys[ai.ai.provider] || provider?.optionalKey);
+  const n = checked.size;
 
   return (
     <div className="dash">
@@ -150,27 +219,42 @@ export default function Dashboard({ recent, busy, onOpen, onOpenPath, onClone, o
             <span className="grow" />
             {all.length > 0 && (
               <>
-                <button className="btn-outline" disabled={!!bulk || !!busy} onClick={() => runAll('fetch')} title="Fetch all repositories"><Icon name="fetch" size={13} /> Fetch all</button>
-                <button className="btn-outline" disabled={!!bulk || !!busy} onClick={() => runAll('pull')} title="Pull all repositories (fast-forward only)"><Icon name="pull" size={13} /> Pull all</button>
+                {n > 0 && <button className="btn-outline" disabled={!!busy} onClick={() => onOpenInNewTab(targets)} title="Open the selected repositories in new tabs">{many(n, 'Open 1 repository', 'Open {0} repositories')}</button>}
+                <button className="btn-outline" disabled={!!bulk || !!busy} onClick={() => runAll('fetch')} title={n ? 'Fetch the selected repositories' : 'Fetch all repositories'}>
+                  <Icon name="fetch" size={13} /> {n ? many(n, 'Fetch 1 repository', 'Fetch {0} repositories') : 'Fetch all'}
+                </button>
+                <button className="btn-outline" disabled={!!bulk || !!busy} onClick={() => runAll('pull')} title={n ? 'Pull the selected repositories (fast-forward only)' : 'Pull all repositories (fast-forward only)'}>
+                  <Icon name="pull" size={13} /> {n ? many(n, 'Pull 1 repository', 'Pull {0} repositories') : 'Pull all'}
+                </button>
+                {n > 0 && <button className="btn-outline red" onClick={() => remove(targets)} title="Remove the selected repositories from the lists (the folders stay)">{many(n, 'Remove 1 repository', 'Remove {0} repositories')}</button>}
               </>
             )}
           </div>
           {(busy || bulk) && <p className="busy-line"><span className="spinner" /> {bulk ?? busy}</p>}
-          {all.length > 10 && (
-            <div className="dash-search">
-              <Icon name="search" size={14} />
-              <input ref={searchRef} value={query} placeholder="Search repositories (Ctrl + Alt + F)" spellCheck={false}
-                onChange={(e) => setQuery(e.target.value)} onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); setQuery(''); } }} />
+          {all.length > 0 && (
+            <div className="dash-options">
+              {all.length > 10 && (
+                <div className="dash-search">
+                  <Icon name="search" size={14} />
+                  <input ref={searchRef} value={query} placeholder="Search repositories (Ctrl + Alt + F)" spellCheck={false}
+                    onChange={(e) => setQuery(e.target.value)} onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); setQuery(''); } }} />
+                </div>
+              )}
+              <label className="check" title="Display WIP summary for all repos. Note: large repos may take longer to load this data.">
+                <input type="checkbox" checked={wipSummary} onChange={(e) => setWipSummary(e.target.checked)} /> WIP summary
+              </label>
             </div>
           )}
           {all.length === 0 ? (
             <p className="muted dash-empty">No repositories yet. Open, clone or create one to get started.</p>
           ) : (
             <>
-              <RepoGroup title="Favorite" repos={favList} home={home} summaries={summaries} favorites={favorites} busy={busy}
-                onOpenPath={onOpenPath} onToggleFavorite={toggleFavorite} />
-              <RepoGroup title="Recent" repos={recentList} home={home} summaries={summaries} favorites={favorites} busy={busy}
-                onOpenPath={onOpenPath} onToggleFavorite={toggleFavorite} onRemove={onRemoveRecent} />
+              <RepoGroup id="favorite" title="Favorite" repos={favList} home={home} summaries={summaries} summary={wipSummary} favorites={favorites} aliases={aliases} busy={busy}
+                checked={checked} onCheck={check} collapsed={collapsed.favorite} onCollapse={(id) => setCollapsed((c) => ({ ...c, [id]: !c[id] }))}
+                onOpenPath={onOpenPath} onMenu={repoMenu} onToggleFavorite={toggleFavorite} />
+              <RepoGroup id="recent" title="Recent" repos={recentList} home={home} summaries={summaries} summary={wipSummary} favorites={favorites} aliases={aliases} busy={busy}
+                checked={checked} onCheck={check} collapsed={collapsed.recent} onCollapse={(id) => setCollapsed((c) => ({ ...c, [id]: !c[id] }))}
+                onOpenPath={onOpenPath} onMenu={repoMenu} onToggleFavorite={toggleFavorite} onRemove={remove} />
               {!favList.length && !recentList.length && <p className="muted dash-empty">No repositories match “{query}”.</p>}
             </>
           )}
@@ -194,6 +278,7 @@ export default function Dashboard({ recent, busy, onOpen, onOpenPath, onClone, o
           <div className="dash-resources">
             <span>Resources</span>
             <a href="https://github.com/Drivakos/git-octa#readme" target="_blank" rel="noreferrer"><Icon name="book" size={13} /> Git Octa documentation</a>
+            <a href="https://github.com/Drivakos/git-octa/releases" target="_blank" rel="noreferrer"><Icon name="book" size={13} /> Release notes</a>
             <a href="https://git-scm.com/doc" target="_blank" rel="noreferrer"><Icon name="book" size={13} /> Git documentation</a>
             <button className="link" onClick={() => onOpenPrefs('general')}><Icon name="gear" size={13} /> Preferences</button>
           </div>
