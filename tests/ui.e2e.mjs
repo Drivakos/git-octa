@@ -372,6 +372,44 @@ await key('Escape');
 gitc(demo, 'checkout', '--', 'logo.png');
 ok(`image diff shows the old and new image (${dims.join(' / ')}) and a difference overlay`);
 
+// commit signing: set up SSH signing for this repository, commit signed by default
+const sshKey = path.join(fixture, 'signing-key');
+execFileSync('ssh-keygen', ['-q', '-t', 'ed25519', '-N', '', '-C', 'ada@example.com', '-f', sshKey]);
+await run(`$all('.tab-icon-btn').find((b) => b.title === 'Preferences').click()`);
+await run(`$click('.context-menu .menu-item', 'Commit signing')`);
+await waitFor(`$t('.modal h3', 'Commit Signing')`, 'signing dialog');
+await run(`$click('.modal .seg button', 'SSH')`);
+await waitFor(`$t('.modal .warn-text', 'A key is required for SSH signing')`, 'key required');
+await run(`$type($t('.modal .field', 'Signing key').querySelector('input'), ${JSON.stringify(sshKey + '.pub')}); $t('.modal .check', 'Sign Commits by Default').querySelector('input').click(); $click('.modal .seg button', 'This repository')`);
+await shot('13-signing-dialog');
+await run(`$click('.modal button[type=submit]')`);
+await waitFor(`$t('.toast', 'Saved commit signing settings for this repository')`, 'signing saved');
+if (gitc(demo, 'config', 'gpg.format') !== 'ssh' || gitc(demo, 'config', 'commit.gpgsign') !== 'true') throw new Error('signing config not written');
+await waitFor(`$t('.commit-options .check', 'Sign commit (SSH)')?.querySelector('input').checked`, 'sign commit on by default');
+fs.writeFileSync(path.join(demo, 'signed.txt'), 'signed\n'); gitc(demo, 'add', 'signed.txt');
+await waitFor(`$t('.file-row', 'signed.txt')`, 'staged file');
+await waitFor(`!document.querySelector('.toast')`, 'earlier toasts gone', 15000);
+await run(`const push = $t('.commit-options label', 'Push after committing').querySelector('input'); if (push.checked) push.click();`);
+await run(`$type('.summary', 'Signed from Git Octa'); $click('.commit-btn')`);
+await waitFor(`$all('.graph-scroll .msg-text')[0]?.textContent === 'Signed from Git Octa' || document.querySelector('.toast.error')`, 'signed commit');
+const signError = await run(`return document.querySelector('.toast.error')?.textContent`);
+if (signError) throw new Error('signing failed: ' + signError);
+if (!gitc(demo, 'cat-file', 'commit', 'HEAD').includes('BEGIN SSH SIGNATURE')) throw new Error('commit not signed');
+await run(`$click('.graph-scroll .graph-row', 'Signed from Git Octa')`);
+await waitFor(`$t('.sig-badge', 'Signed')`, 'unverified badge');
+fs.writeFileSync(path.join(fixture, 'allowed-signers'), `ada@example.com ${fs.readFileSync(sshKey + '.pub', 'utf8')}`);
+gitc(demo, 'config', 'gpg.ssh.allowedSignersFile', path.join(fixture, 'allowed-signers'));
+await run(`$click('.graph-scroll .graph-row', 'Merge branch')`);
+await run(`$click('.graph-scroll .graph-row', 'Signed from Git Octa')`);
+await waitFor(`$t('.sig-badge', 'Verified')`, 'verified badge');
+await run(`$click('.sig-badge')`);
+await waitFor(`$t('.sig-details', 'SSH Signature Details') && $t('.sig-details', 'Verification completed successfully')`, 'signature details');
+await shot('14-signature');
+for (const k of ['gpg.format', 'user.signingkey', 'commit.gpgsign', 'tag.gpgSign', 'gpg.ssh.allowedSignersFile']) {
+  try { execFileSync('git', ['config', '--unset', k], { cwd: demo, stdio: 'ignore' }); } catch { /* not set */ }
+}
+ok('Commit Signing preferences (SSH key, sign by default, this repository) → signed commit; badge goes from Signed to Verified with signature details');
+
 const real = errors.filter((e) => !/Electron Security Warning|DevTools/.test(e));
 if (real.length) { console.log('renderer errors:\n' + real.join('\n')); process.exit(1); }
 ok('no renderer errors or warnings');

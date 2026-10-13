@@ -45,6 +45,29 @@ function MessageBox({ message, editable, onSave, editRequest }) {
   );
 }
 
+// "Verified" when the signature checks out; details ("GPG / SSH
+// Signature Details") on click.
+function SignatureBadge({ sig }) {
+  const [open, setOpen] = useState(false);
+  const label = sig.valid ? 'Verified' : sig.status === 'B' ? 'Bad signature' : 'Signed';
+  return (
+    <>
+      <button className={`sig-badge ${sig.valid ? 'good' : sig.status === 'B' ? 'bad' : 'unknown'}`} title={sig.message} onClick={() => setOpen((o) => !o)}>
+        <Icon name={sig.valid ? 'check' : 'warning'} size={11} /> {label}
+      </button>
+      {open && (
+        <div className="sig-details">
+          <div className="sig-title">{sig.type === 'ssh' ? 'SSH' : 'GPG'} Signature Details</div>
+          <div>{sig.message}</div>
+          {sig.signer && <div><span className="muted">{sig.type === 'ssh' ? 'Signer:' : 'Primary User ID:'}</span> {sig.signer}</div>}
+          {sig.key && <div><span className="muted">{sig.type === 'ssh' ? 'Key:' : 'Key ID:'}</span> <span className="mono">{sig.key}</span></div>}
+          {sig.trust && <div><span className="muted">Trust:</span> {sig.trust}</div>}
+        </div>
+      )}
+    </>
+  );
+}
+
 export default function CommitPanel({ sha, stash, headSha, editRequest, activeDiff, onOpenDiff, onSelectSha, onFileMenu, act, fileView, setFileView }) {
   const [info, setInfo] = useState(null);
   const [files, setFiles] = useState(null);
@@ -75,6 +98,7 @@ export default function CommitPanel({ sha, stash, headSha, editRequest, activeDi
           <span>
             commit: <span className="mono sha-chip">{short(info.sha)}</span>
             <button className="icon-btn tiny" title="Copy commit sha" onClick={() => act.copy(info.sha)}><Icon name="copy" size={13} /></button>
+            {info.signature && <SignatureBadge sig={info.signature} />}
           </span>
         )}
       </div>

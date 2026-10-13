@@ -450,6 +450,62 @@ try {
   await assert.rejects(async () => ops.fileBlob(img, '--output=x', 'logo.png'), /Invalid revision/);
   ok('image / binary diffs: file versions from HEAD, index, working copy and a commit (missing side is null)');
 
+  // commit signing with throwaway SSH and GPG keys (nothing outside tmp)
+  const sh = (cmd, args, env = {}) => new Promise((res, rej) => require('node:child_process').execFile(cmd, args, { cwd: tmp, env: { ...process.env, ...env } }, (e, out) => (e ? rej(e) : res(out))));
+  const sig = path.join(tmp, 'sig');
+  await init(sig);
+  await sh('ssh-keygen', ['-q', '-t', 'ed25519', '-N', '', '-C', 'test@example.com', '-f', path.join(tmp, 'sshkey')]);
+  await ops.setSigningConfig(sig, { format: 'ssh', key: path.join(tmp, 'sshkey.pub'), signCommits: true, signTags: false, program: '', sshProgram: '' }, false);
+  assert.deepEqual(await ops.signingConfig(sig), { format: 'ssh', key: path.join(tmp, 'sshkey.pub'), signCommits: true, signTags: false, program: '', sshProgram: '' });
+  write(sig, 's.txt', 'one\n'); await ops.stageAll(sig); await ops.commit(sig, 'Signed by default', false);
+  let info = await ops.commitInfo(sig, (await ops.log(sig))[0].sha);
+  assert.equal(info.signature.type, 'ssh'); assert.equal(info.signature.valid, false);
+  assert.match(info.signature.message, /allowedSignersFile/);
+  assert.equal(info.message, 'Signed by default');
+  fs.writeFileSync(path.join(tmp, 'allowed'), `test@example.com ${read(tmp, 'sshkey.pub')}`);
+  await sh('git', ['-C', sig, 'config', 'gpg.ssh.allowedSignersFile', path.join(tmp, 'allowed')]);
+  info = await ops.commitInfo(sig, info.sha);
+  assert.deepEqual([info.signature.valid, info.signature.signer, info.signature.message], [true, 'test@example.com', 'Verification completed successfully']);
+  write(sig, 's.txt', 'two\n'); await ops.stageAll(sig); await ops.commit(sig, 'Not signed', false, false, false);
+  assert.equal((await ops.commitInfo(sig, (await ops.log(sig))[0].sha)).signature, null);
+  assert.equal(await ops.publicKey(sig), read(tmp, 'sshkey.pub').trim());
+  await ops.createTag(sig, 'v-signed', info.sha, 'Signed tag', true);
+  assert.match(await sh('git', ['-C', sig, 'cat-file', 'tag', 'v-signed']), /BEGIN SSH SIGNATURE/);
+  await ops.setSigningConfig(sig, { signTags: true }, false);
+  await ops.createTag(sig, 'v-light', info.sha, '');
+  assert.equal((await sh('git', ['-C', sig, 'cat-file', '-t', 'v-light'])).trim(), 'commit');
+  await ops.setSigningConfig(sig, { key: path.join(tmp, 'nope.pub') }, false);
+  write(sig, 's.txt', 'three\n'); await ops.stageAll(sig);
+  await assert.rejects(ops.commit(sig, 'Bad key', false, false, true), /could not be signed/);
+  // "global" writes the user's global config (here a temp file)
+  const globalCfg = path.join(tmp, 'gitconfig');
+  process.env.GIT_CONFIG_GLOBAL = globalCfg;
+  await ops.setSigningConfig(sig, { signCommits: true, format: 'ssh' }, true);
+  assert.match(read(tmp, 'gitconfig'), /gpgsign = true/);
+  process.env.GIT_CONFIG_GLOBAL = '/dev/null';
+  const home = process.env.HOME;
+  process.env.HOME = tmp; fs.mkdirSync(path.join(tmp, '.ssh')); fs.copyFileSync(path.join(tmp, 'sshkey.pub'), path.join(tmp, '.ssh', 'id_test.pub'));
+  assert.deepEqual(await ops.signingKeys(sig, 'ssh'), [{ id: path.join(tmp, '.ssh', 'id_test.pub'), label: 'id_test.pub (test@example.com)' }]);
+  process.env.HOME = home;
+  // GPG, in a private GNUPGHOME
+  const gnupg = path.join(tmp, 'gnupg');
+  fs.mkdirSync(gnupg, { mode: 0o700 });
+  process.env.GNUPGHOME = gnupg;
+  try {
+    await sh('gpg', ['--batch', '--passphrase', '', '--quick-gen-key', 'Test User <test@example.com>', 'ed25519', 'sign', '1y']);
+    const keys = await ops.signingKeys(sig, 'openpgp');
+    assert.equal(keys.length, 1); assert.match(keys[0].label, /^Test User <test@example.com> \([0-9A-F]{16}\)$/);
+    await ops.setSigningConfig(sig, { format: 'openpgp', key: keys[0].id }, false);
+    await ops.commit(sig, 'GPG signed', false, false, true);
+    info = await ops.commitInfo(sig, (await ops.log(sig))[0].sha);
+    assert.deepEqual([info.signature.type, info.signature.valid, info.signature.key, info.signature.trust], ['gpg', true, keys[0].id, 'ultimate']);
+    assert.match(await ops.publicKey(sig), /BEGIN PGP PUBLIC KEY BLOCK/);
+  } finally {
+    await sh('gpgconf', ['--kill', 'gpg-agent']).catch(() => {});
+    delete process.env.GNUPGHOME;
+  }
+  ok('commit signing: SSH and GPG signing by default or per commit, signed tags, signature status and details, keys, public key, global or repo config');
+
   await assert.rejects(async () => ops.checkout(top, '--orphan'), /Invalid name/);
   await assert.rejects(async () => ops.readFile(top, '../../etc/passwd'), /outside/);
   await assert.rejects(() => ops.createBranch(top, 'bad..name', undefined, false), /not a valid branch name/);

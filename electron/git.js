@@ -14,9 +14,9 @@ const setEnv = (env) => { extraEnv = env; };
 const stripLoaderNoise = (text) => text.split('\n').filter((l) => !/^(remote: )?ERROR: ld\.so: object .* LD_PRELOAD/.test(l)).join('\n');
 
 // `raw` resolves with stdout as a Buffer (file contents), not a string.
-function git(cwd, args, { input, okCodes = [0], env, raw } = {}) {
+function run(cmd, cwd, args, { input, okCodes = [0], env, raw } = {}) {
   return new Promise((resolve, reject) => {
-    const child = spawn('git', args, {
+    const child = spawn(cmd, args, {
       cwd,
       env: {
         ...process.env,
@@ -38,12 +38,14 @@ function git(cwd, args, { input, okCodes = [0], env, raw } = {}) {
       const stderr = stripLoaderNoise(Buffer.concat(err).toString('utf8'));
       if (okCodes.includes(code)) resolve(raw ? Buffer.concat(out) : stdout);
       // Merge/rebase report conflicts on stdout, so keep both streams.
-      else reject(new Error([stderr.trim(), stdout.trim()].filter(Boolean).join('\n') || `git ${args[0]} exited with code ${code}`));
+      else reject(new Error([stderr.trim(), stdout.trim()].filter(Boolean).join('\n') || `${cmd} ${args[0]} exited with code ${code}`));
     });
     child.stdin.on('error', () => {});
     child.stdin.end(input ?? undefined);
   });
 }
+
+const git = (cwd, args, opts) => run('git', cwd, args, opts);
 
 // --- argument validation -------------------------------------------------
 
@@ -136,6 +138,33 @@ async function takeSide(repo, file, side) {
 }
 
 const shq = (s) => `'${s.replace(/'/g, `'\\''`)}'`;
+
+// --- commit signing --------------------------------------------------------
+
+// The Commit Signing preferences, as git config keys.
+const SIGNING = {
+  format: 'gpg.format', key: 'user.signingkey', signCommits: 'commit.gpgsign', signTags: 'tag.gpgSign',
+  program: 'gpg.program', sshProgram: 'gpg.ssh.program',
+};
+
+// Signing fails without a usable key or a way to ask for its passphrase.
+function signHint(e) {
+  if (/gpg failed to sign|failed to write commit object|signing failed|Couldn't load public key|No such file or directory.*\.pub|incorrect passphrase|agent refused/i.test(e.message)) {
+    e.message += '\n\nThe commit could not be signed. Check the signing key in Preferences > Commit Signing. For a GPG key with a passphrase, gpg-agent asks for it with its own (pinentry) window.';
+  }
+  throw e;
+}
+
+// What git's %G? letters mean.
+const VERIFICATION = {
+  G: 'Verification completed successfully',
+  B: 'Verification failed because the signature was invalid',
+  U: 'Verification failed because the key was not trusted',
+  X: 'Verification failed because the key or signature was expired',
+  Y: 'Verification failed because the key or signature was expired',
+  R: 'Verification failed because the key was revoked',
+  E: 'Verification failed because the public key used to sign the commit was not found',
+};
 
 async function hasHead(repo) {
   return Boolean((await git(repo, ['rev-parse', '-q', '--verify', 'HEAD'], { okCodes: [0, 1] })).trim());
@@ -461,11 +490,24 @@ const ops = {
   },
 
   async commitInfo(repo, commit) {
-    const out = await git(repo, ['show', '-s', '--format=%H%x1f%P%x1f%an%x1f%ae%x1f%at%x1f%cn%x1f%ce%x1f%ct%x1f%B', sha(commit)]);
-    const [hash, parents, author, email, time, committer, committerEmail, commitTime, body] = out.split('\x1f');
+    const [out, raw] = await Promise.all([
+      git(repo, ['show', '-s', '--format=%H%x1f%P%x1f%an%x1f%ae%x1f%at%x1f%cn%x1f%ce%x1f%ct%x1f%G?%x1f%GS%x1f%GK%x1f%GT%x1f%B', sha(commit)]),
+      git(repo, ['cat-file', 'commit', commit]),
+    ]);
+    const [hash, parents, author, email, time, committer, committerEmail, commitTime, check, signer, key, trust, body] = out.split('\x1f');
+    // The signature itself is a "gpgsig" header; %G? says whether it checks out.
+    const header = raw.slice(0, raw.indexOf('\n\n'));
+    let signature = null;
+    if (/^gpgsig(-sha256)? /m.test(header)) {
+      const type = /BEGIN SSH SIGNATURE/.test(header) ? 'ssh' : 'gpg';
+      const allowed = type === 'ssh' && (await git(repo, ['config', '--get', 'gpg.ssh.allowedSignersFile'], { okCodes: [0, 1] })).trim();
+      const message = VERIFICATION[check]
+        ?? (type === 'ssh' && !allowed ? 'gpg.ssh.allowedSignersFile needs to be configured and exist for ssh signature verification' : 'Verification failed for unknown reason');
+      signature = { type, status: check, valid: check === 'G', signer, key, trust: trust === 'undefined' ? '' : trust, message };
+    }
     return {
       sha: hash, parents: parents ? parents.split(' ') : [], author, email, time: Number(time),
-      committer, committerEmail, commitTime: Number(commitTime), message: body.replace(/\n+$/, ''),
+      committer, committerEmail, commitTime: Number(commitTime), message: body.replace(/\n+$/, ''), signature,
     };
   },
 
@@ -526,10 +568,74 @@ const ops = {
     return git(repo, args, { input: patch });
   },
 
-  // `noVerify` skips the pre-commit and commit-msg hooks.
-  commit(repo, message, amend, noVerify) {
+  // `noVerify` skips the pre-commit and commit-msg hooks. `sign` true/false
+  // signs or doesn't, whatever commit.gpgsign says; undefined follows it.
+  commit(repo, message, amend, noVerify, sign) {
     if (typeof message !== 'string' || !message.trim()) throw new Error('Enter a commit message');
-    return git(repo, ['commit', '-F', '-', ...(amend ? ['--amend'] : []), ...(noVerify ? ['--no-verify'] : [])], { input: message });
+    const signing = sign === true ? ['-S'] : sign === false ? ['--no-gpg-sign'] : [];
+    return git(repo, ['commit', '-F', '-', ...(amend ? ['--amend'] : []), ...(noVerify ? ['--no-verify'] : []), ...signing], { input: message }).catch(signHint);
+  },
+
+  // The signing settings in effect here (repository config wins over global).
+  async signingConfig(repo) {
+    const get = async (key, bool) => (await git(repo, ['config', ...(bool ? ['--type=bool'] : []), '--get', key], { okCodes: [0, 1] })).trim();
+    const v = Object.fromEntries(await Promise.all(Object.entries(SIGNING).map(async ([k, key]) => [k, await get(key, k.startsWith('sign'))])));
+    return { ...v, format: v.format || 'openpgp', signCommits: v.signCommits === 'true', signTags: v.signTags === 'true' };
+  },
+
+  // Save signing settings for every repository (`global`) or just this one.
+  // Empty values are removed so git's defaults apply.
+  async setSigningConfig(repo, values, global) {
+    const where = global ? '--global' : '--local';
+    if (values.format && !['openpgp', 'ssh', 'x509'].includes(values.format)) throw new Error(`Unknown signing format: ${values.format}`);
+    for (const [k, key] of Object.entries(SIGNING)) {
+      if (!(k in values)) continue;
+      const v = values[k];
+      if (typeof v === 'boolean') await git(repo, ['config', where, '--type=bool', key, String(v)]);
+      else if (typeof v === 'string' && v.trim() && !/[\n\0]/.test(v)) await git(repo, ['config', where, key, v.trim()]);
+      else await git(repo, ['config', where, '--unset', key], { okCodes: [0, 5] });
+    }
+  },
+
+  // Keys to sign with: GPG secret keys, or SSH public key files in ~/.ssh.
+  async signingKeys(repo, format) {
+    if (format === 'ssh') {
+      const dir = path.join(os.homedir(), '.ssh');
+      const names = (await fs.readdir(dir).catch(() => [])).filter((f) => f.endsWith('.pub')).sort();
+      return Promise.all(names.map(async (f) => {
+        const comment = (await fs.readFile(path.join(dir, f), 'utf8').catch(() => '')).trim().split(/\s+/).slice(2).join(' ');
+        return { id: path.join(dir, f), label: comment ? `${f} (${comment})` : f };
+      }));
+    }
+    const program = (await git(repo, ['config', '--get', 'gpg.program'], { okCodes: [0, 1] })).trim() || 'gpg';
+    if (program.startsWith('-')) throw new Error(`Invalid GPG program: ${program}`);
+    const out = await run(program, repo, ['--list-secret-keys', '--with-colons']).catch(() => '');
+    const keys = [];
+    for (const line of out.split('\n')) {
+      const f = line.split(':');
+      if (f[0] === 'sec') keys.push({ id: f[4], usable: !/[erd]/.test(f[1]), expires: Number(f[6]) || null, label: f[4] });
+      else if (f[0] === 'uid' && keys.length && keys[keys.length - 1].label === keys[keys.length - 1].id) {
+        keys[keys.length - 1].label = `${f[9]} (${keys[keys.length - 1].id})`;
+      }
+    }
+    return keys.filter((k) => k.usable);
+  },
+
+  // The public half of the signing key, to paste into GitHub or GitLab.
+  async publicKey(repo) {
+    const cfg = await ops.signingConfig(repo);
+    if (cfg.format === 'ssh') {
+      if (!cfg.key) throw new Error('A key is required for SSH signing.');
+      if (cfg.key.startsWith('key::')) return cfg.key.slice(5);
+      const file = cfg.key.replace(/^~(?=\/)/, os.homedir());
+      return (await fs.readFile(file.endsWith('.pub') ? file : `${file}.pub`, 'utf8')).trim();
+    }
+    const program = cfg.program || 'gpg';
+    const who = cfg.key || (await git(repo, ['config', '--get', 'user.email'], { okCodes: [0, 1] })).trim();
+    if (!who || who.startsWith('-') || program.startsWith('-')) throw new Error('No GPG key configured');
+    const text = await run(program, repo, ['--armor', '--export', who]);
+    if (!text.trim()) throw new Error(`No public GPG key found for ${who}`);
+    return text;
   },
 
   // Reword HEAD without touching whatever is staged.
@@ -894,10 +1000,15 @@ const ops = {
       () => git(repo, ['revert', '--no-edit', ...(isMerge ? ['-m', '1'] : []), ...(noCommit ? ['--no-commit'] : []), commit]));
   },
 
-  createTag(repo, tag, commit, message) {
+  // Only annotated tags (with a message) can be signed; `sign` undefined
+  // follows tag.gpgSign.
+  createTag(repo, tag, commit, message, sign) {
     name(tag);
-    if (message) return git(repo, ['tag', '-a', tag, '-m', String(message), sha(commit)]);
-    return git(repo, ['tag', tag, sha(commit)]);
+    if (message) {
+      const signing = sign === true ? ['-s'] : sign === false ? ['--no-sign'] : [];
+      return git(repo, ['tag', '-a', ...signing, tag, '-m', String(message), sha(commit)]).catch(signHint);
+    }
+    return git(repo, ['tag', '--no-sign', tag, sha(commit)]);
   },
 
   deleteTag(repo, tag) {

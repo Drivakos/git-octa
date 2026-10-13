@@ -25,12 +25,15 @@ function Group({ title, open, setOpen, action, children, tone }) {
   );
 }
 
-export default function WipPanel({ status, act, activeDiff, onOpenDiff, onEditConflict, onConflictMenu, onFileMenu, authors = [], fileView, setFileView, pushAfterCommit, setPushAfterCommit }) {
+export default function WipPanel({ status, act, activeDiff, onOpenDiff, onEditConflict, onConflictMenu, onFileMenu, authors = [], signing, fileView, setFileView, pushAfterCommit, setPushAfterCommit }) {
   const [summary, setSummary] = useState('');
   const [body, setBody] = useState('');
   const [amend, setAmend] = useState(false);
   const [skipHooks, setSkipHooks] = useState(false);
   const [coauthors, setCoauthors] = useState('');
+  // Follows "Sign Commits by Default" (commit.gpgsign) until changed here.
+  const [sign, setSign] = useState(!!signing?.signCommits);
+  useEffect(() => setSign(!!signing?.signCommits), [signing?.signCommits]);
   const [open, setOpen] = useState({ unstaged: true, staged: true, conflicted: true, options: true });
   const [sortAZ, setSortAZ] = useState(false);
   const op = status?.operation;
@@ -70,7 +73,7 @@ export default function WipPanel({ status, act, activeDiff, onOpenDiff, onEditCo
     if (!canCommit) return;
     const trailers = coauthors.split(',').map((c) => c.trim()).filter(Boolean).map((c) => `Co-authored-by: ${c}`);
     const message = [summary.trim(), body.trim(), trailers.join('\n')].filter(Boolean).join('\n\n');
-    if (await act.commit(message, amend, pushAfterCommit, skipHooks)) {
+    if (await act.commit(message, amend, pushAfterCommit, skipHooks, sign)) {
       setSummary('');
       setBody('');
       setAmend(false);
@@ -177,6 +180,10 @@ export default function WipPanel({ status, act, activeDiff, onOpenDiff, onEditCo
               <label className="check" title="Commit without running the pre-commit and commit-msg hooks">
                 <input type="checkbox" checked={skipHooks} onChange={(e) => setSkipHooks(e.target.checked)} />
                 Skip Git hooks
+              </label>
+              <label className="check" title={signing?.format === 'ssh' ? `Sign with the SSH key ${signing.key}` : signing?.key ? `Sign with GPG key ${signing.key}` : 'Sign with your GPG key (set it in Preferences > Commit Signing)'}>
+                <input type="checkbox" checked={sign} onChange={(e) => setSign(e.target.checked)} />
+                Sign commit ({signing?.format === 'ssh' ? 'SSH' : 'GPG'})
               </label>
               <input className="coauthors" list="octa-authors" placeholder="Co-authors: Name <email>, …" value={coauthors}
                 spellCheck={false} onChange={(e) => setCoauthors(e.target.value)} />

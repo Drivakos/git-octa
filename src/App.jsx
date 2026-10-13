@@ -16,6 +16,7 @@ import StatusBar from './components/StatusBar.jsx';
 import CloneDialog from './components/CloneDialog.jsx';
 import ConflictEditor from './components/ConflictEditor.jsx';
 import RebaseEditor from './components/RebaseEditor.jsx';
+import SigningDialog from './components/SigningDialog.jsx';
 import Toasts from './components/Toasts.jsx';
 import { GravatarContext } from './components/Avatar.jsx';
 import { WIP } from './graph.js';
@@ -128,12 +129,12 @@ export default function App() {
       // Forget hidden / soloed branches that no longer exist.
       const names = new Set([...refs.local.map((b) => `refs/heads/${b.name}`), ...refs.remote.map((b) => `refs/remotes/${b.name}`)]);
       const view = { hide: refViewRef.current.hide.filter((r) => names.has(r)), solo: refViewRef.current.solo.filter((r) => names.has(r)) };
-      const [log, status, stashes, submodules, worktrees, lfs] = await Promise.all([
+      const [log, status, stashes, submodules, worktrees, lfs, signing] = await Promise.all([
         api.git('log', undefined, view), api.git('status'), api.git('stashes'),
         api.git('submodules').catch(() => []), api.git('worktrees').catch(() => []),
-        api.git('lfsInfo').catch(() => null),
+        api.git('lfsInfo').catch(() => null), api.git('signingConfig').catch(() => null),
       ]);
-      if (repoRef.current === path) setData({ log, refs, status, stashes, submodules, worktrees, lfs });
+      if (repoRef.current === path) setData({ log, refs, status, stashes, submodules, worktrees, lfs, signing });
     } catch (e) {
       if (repoRef.current === path) toast(e.message, 'error');
     }
@@ -672,10 +673,27 @@ export default function App() {
       const r = await dialogs.prompt({
         title: `Create tag at ${short(sha)}`,
         submitLabel: 'Create Tag',
-        fields: [{ name: 'name', label: 'Tag name', placeholder: 'v1.0.0' }, { name: 'message', label: 'Message (optional, makes an annotated tag)' }],
+        fields: [
+          { name: 'name', label: 'Tag name', placeholder: 'v1.0.0' },
+          { name: 'message', label: 'Message (optional, makes an annotated tag)' },
+          { name: 'sign', type: 'checkbox', label: 'Sign tag (annotated tags only)', value: !!data?.signing?.signTags },
+        ],
       });
       const n = r?.name.trim();
-      if (n) run('Creating tag…', () => api.git('createTag', n, sha, r.message.trim()), `Created tag ${n}`);
+      if (n) run('Creating tag…', () => api.git('createTag', n, sha, r.message.trim(), r.sign), `Created ${r.sign && r.message.trim() ? 'signed ' : ''}tag ${n}`);
+    },
+    signing: async () => {
+      const initial = data?.signing ?? (await api.git('signingConfig'));
+      const copyKey = async () => {
+        try {
+          await api.copy(await api.git('publicKey'));
+          toast('Public key copied to clipboard', 'success');
+        } catch (e) {
+          toast(e.message, 'error');
+        }
+      };
+      const r = await dialogs.custom(({ close }) => <SigningDialog initial={initial} close={close} onCopy={copyKey} />);
+      if (r) run('Saving signing settings…', () => api.git('setSigningConfig', r.values, r.global), `Saved commit signing settings${r.global ? '' : ' for this repository'}`);
     },
     deleteTag: async (name) => {
       if (await dialogs.confirm({ title: 'Delete tag', message: `Delete local tag ${name}?`, confirmLabel: 'Delete', danger: true })) {
@@ -832,9 +850,9 @@ export default function App() {
         run('Discarding…', () => api.git('applyPatch', patch, { cached: false, reverse: true }));
       }
     },
-    commit: async (message, amend, push, noVerify) => {
+    commit: async (message, amend, push, noVerify, sign) => {
       const ok = await undoable(amend ? 'amend' : 'commit', amend ? 'Amending…' : 'Committing…',
-        () => api.git('commit', message, amend, noVerify), amend ? 'Commit amended' : 'Committed',
+        () => api.git('commit', message, amend, noVerify, sign), amend ? 'Commit amended' : 'Committed',
         (before, after) => (before.sha ? { undo: () => api.git('reset', before.sha, 'soft'), redo: () => api.git('reset', after.sha, 'soft') } : null));
       if (ok && push) await act.push();
       return ok;
@@ -1164,6 +1182,7 @@ export default function App() {
           onClick: () => setAutoFetch(m),
         })),
       },
+      ...(repoPath ? [{ label: '\u2003Commit signing…', onClick: act.signing }] : []),
       '-',
       { label: `${sidebarCollapsed ? '\u2003' : '✓ '}Show left panel`, onClick: () => setSidebarCollapsed((v) => !v) },
       { label: 'Reset zoom', onClick: () => setZoom(1) },
@@ -1381,7 +1400,7 @@ export default function App() {
             </main>
             <aside className="right">
               {selection.type === 'wip' && (
-                <WipPanel status={status} act={act} activeDiff={diff} onOpenDiff={setDiff} onEditConflict={editConflict} onConflictMenu={menus.conflict} onFileMenu={menus.wipFile} authors={authors}
+                <WipPanel status={status} act={act} activeDiff={diff} onOpenDiff={setDiff} onEditConflict={editConflict} onConflictMenu={menus.conflict} onFileMenu={menus.wipFile} authors={authors} signing={data?.signing}
                   fileView={fileView} setFileView={setFileView} pushAfterCommit={pushAfterCommit} setPushAfterCommit={setPushAfterCommit} />
               )}
               {selection.type === 'commit' && (
