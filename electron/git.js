@@ -122,7 +122,7 @@ const pruneArg = () => (options.prune ? ['--prune'] : []);
 
 // "Keep submodules up to date": after an action that changes which commit is
 // checked out, update submodules to the commits it records.
-const MOVES_HEAD = new Set(['checkout', 'checkoutRemote', 'checkoutDetached', 'createBranch', 'merge', 'rebase', 'rebaseContinue',
+const MOVES_HEAD = new Set(['checkout', 'checkoutRemote', 'checkoutDetached', 'createBranch', 'merge', 'mergeInto', 'mergeIntoAbort', 'rebase', 'rebaseContinue',
   'rebaseSkip', 'rebaseCommits', 'rebaseInteractive', 'rewordCommit', 'fastForward', 'pull', 'reset', 'cherryPick', 'cherryPickMany', 'revert',
   'revertMany', 'gitflowStart', 'gitflowFinish', 'stashPop', 'stashApply']);
 async function keepSubmodulesUpdated(repo, op) {
@@ -1454,9 +1454,57 @@ const ops = {
   },
 
   // `squash` (Preferences > Commit > Merge Behavior): stage the branch's
-  // changes without a merge commit; you commit them yourself.
-  merge(repo, ref, squash) {
-    return git(repo, ['merge', ...(squash ? ['--squash'] : ['--no-edit']), '--autostash', name(ref)]).catch(autostashHint);
+  // changes without a merge commit; you commit them yourself. `noFf` always
+  // makes a merge commit, like the "Merge X into Y" item (the
+  // "Fast-forward" item is the other choice).
+  merge(repo, ref, squash, noFf) {
+    return git(repo, ['merge', ...(squash ? ['--squash'] : ['--no-edit', ...(noFf ? ['--no-ff'] : [])]), '--autostash', name(ref)]).catch(autostashHint);
+  },
+
+  // Merge into a branch that isn't checked out: stash local
+  // changes ("Auto stash before merge of ..."), check `into` out, merge, then
+  // check the original branch out again and restore the changes. On a
+  // conflict it stops on `into` and returns { conflict, back, stashed } so the
+  // app can ask whether to stay and resolve it
+  // (mergeIntoAbort goes back). A squash merge stays on `into`, staged, with
+  // the changes left in the stash.
+  async mergeInto(repo, ref, into, squash) {
+    name(ref); name(into);
+    const branch = (await git(repo, ['symbolic-ref', '-q', '--short', 'HEAD'], { okCodes: [0, 1] })).trim();
+    const back = branch || (await git(repo, ['rev-parse', 'HEAD'])).trim();
+    const message = `Auto stash before merge of "${ref}" and "${into}"`;
+    const stashed = (await git(repo, ['status', '--porcelain'])).trim() ? message : null;
+    if (stashed) await git(repo, ['stash', 'push', '--include-untracked', '-m', message]);
+    const goBack = async () => {
+      await git(repo, branch ? ['switch', branch] : ['switch', '--detach', back]);
+      if (stashed) await git(repo, ['stash', 'pop']);
+    };
+    try {
+      await git(repo, ['switch', into]);
+    } catch (e) {
+      if (stashed) await git(repo, ['stash', 'pop']).catch(() => {});
+      throw e;
+    }
+    try {
+      await git(repo, ['merge', ...(squash ? ['--squash'] : ['--no-edit', '--no-ff']), ref]);
+    } catch (e) {
+      const unmerged = (await git(repo, ['diff', '--name-only', '--diff-filter=U'])).trim();
+      if (unmerged) return { conflict: true, back, stashed };
+      await git(repo, ['merge', '--abort']).catch(() => {});
+      await goBack().catch(() => {});
+      throw e;
+    }
+    if (squash) return { squashed: true, back, stashed };
+    await goBack();
+    return { back, stashed: null };
+  },
+
+  // Cancelling the "Merge conflicts detected ..." prompt: abort the
+  // merge, go back to the branch it started from and restore the changes.
+  async mergeIntoAbort(repo, back, stashed) {
+    await git(repo, ['merge', '--abort']).catch(() => git(repo, ['reset', '--hard', 'HEAD']));
+    await git(repo, /^[0-9a-f]{40}$/.test(back) ? ['switch', '--detach', back] : ['switch', name(back)]);
+    if (stashed) await git(repo, ['stash', 'pop']);
   },
 
   // Preferences > Git Hooks: core.hooksPath for this repository, the folder
@@ -1487,8 +1535,11 @@ const ops = {
   },
 
   // With `branch`, git checks it out first (a branch dropped onto another).
-  rebase(repo, onto, branch) {
-    return git(repo, ['rebase', '--autostash', name(onto), ...(branch ? [name(branch)] : [])]).catch(autostashHint);
+  // With `upstream`, only the commits after it move: "Rebase onto
+  // X > N selected commits" (`git rebase --onto X <upstream> <branch>`).
+  rebase(repo, onto, branch, upstream) {
+    const from = upstream ? ['--onto', name(onto), sha(upstream)] : [name(onto)];
+    return git(repo, ['rebase', '--autostash', ...from, ...(branch ? [name(branch)] : [])]).catch(autostashHint);
   },
 
   // `true` as the editor accepts each commit message unchanged.
@@ -1510,8 +1561,11 @@ const ops = {
   // { sha, action: pick | reword | squash | fixup | drop, message }. The todo
   // list is written for git; rewording runs `commit --amend` from the todo,
   // so no editor is ever needed.
-  async rebaseInteractive(repo, base, steps, branch) {
+  // With `onto`, the commits after `base` are replayed onto it instead
+  // ("Interactive Rebase onto X > N selected commits").
+  async rebaseInteractive(repo, base, steps, branch, onto) {
     sha(base);
+    if (onto) sha(onto);
     if (!Array.isArray(steps) || !steps.length) throw new Error('Nothing to rebase');
     const dir = path.join(await gitDir(repo), 'octa-rebase');
     await fs.rm(dir, { recursive: true, force: true });
@@ -1537,7 +1591,7 @@ const ops = {
     const file = path.join(dir, 'todo');
     await fs.writeFile(file, `${todo.join('\n')}\n`);
     const env = { GIT_SEQUENCE_EDITOR: `cp ${shq(file)}`, GIT_EDITOR: 'true' };
-    return git(repo, ['rebase', '-i', '--autostash', base, ...(branch ? [name(branch)] : [])], { env }).catch(autostashHint);
+    return git(repo, ['rebase', '-i', '--autostash', ...(onto ? ['--onto', onto] : []), base, ...(branch ? [name(branch)] : [])], { env }).catch(autostashHint);
   },
 
   // Drop the commit being replayed (e.g. its change is already applied).

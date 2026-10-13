@@ -317,7 +317,45 @@ ok('branch label menu (Rebase / Fast-forward / Merge / Checkout / Rename / Delet
   if (await run(`return $drag($all('.side-item').find((e) => e.title === 'dnd-ff'), ${label(main)})`)) throw new Error('same-commit drop accepted');
   if (await run(`return !!document.querySelector('.context-menu')`)) throw new Error('menu for a same-commit drop');
   gitc(demo, 'branch', '-D', 'dnd-ff');
-  ok('drag a branch label (graph or left panel) onto another: merge / rebase / interactive rebase / reset / fast-forward menu; fast-forward moves a branch that is not checked out');
+
+  // Merge into a branch that isn't checked out: it merges
+  // there (a merge commit, though a fast-forward was possible) and comes back
+  // with the uncommitted changes restored.
+  gitc(demo, 'branch', 'dnd-into', `${main}~1`);
+  const dirty = gitc(demo, 'status', '--porcelain');
+  await waitFor(`${label('dnd-into')}`, 'dnd-into shown');
+  await run(`$drag($all('.side-item').find((e) => e.title === '${main}'), ${label('dnd-into')})`);
+  await waitFor(`$t('.context-menu .menu-item', 'Fast-forward dnd-into to ${main}') && $t('.context-menu .menu-item', 'Merge ${main} into dnd-into')`, 'fast-forward and merge offered');
+  await run(`$click('.context-menu .menu-item', 'Merge ${main} into dnd-into')`);
+  await run(`$click('.modal button', 'Merge')`);
+  await waitFor(`$t('.toast', 'Merged ${main} into dnd-into')`, 'merged into a branch that is not checked out', 15000);
+  if (gitc(demo, 'branch', '--show-current') !== main) throw new Error('merge did not come back to ' + main);
+  if (gitc(demo, 'rev-list', '--parents', '-n', '1', 'dnd-into').split(' ').length !== 3) throw new Error('merge fast-forwarded instead of making a merge commit');
+  if (gitc(demo, 'status', '--porcelain') !== dirty || gitc(demo, 'stash', 'list').includes('Auto stash before merge')) throw new Error('uncommitted changes not restored');
+  gitc(demo, 'branch', '-D', 'dnd-into');
+
+  // Several commits selected, then the branch dropped: "Rebase onto X > 2 selected commits".
+  // (The fixture's uncommitted edits are set aside, so they come back exactly.)
+  gitc(demo, 'stash', 'push', '-q', '--include-untracked', '-m', 'ui test: set aside');
+  gitc(demo, 'switch', '-q', '-c', 'dnd-sel');
+  for (const n of [1, 2]) { fs.writeFileSync(path.join(demo, `sel-${n}.txt`), `${n}\n`); gitc(demo, 'add', `sel-${n}.txt`); gitc(demo, 'commit', '-q', '-m', `Select ${n}`); }
+  const pick = (subject, mods = '') => run(`$all('.graph-scroll .graph-row').find((r) => r.querySelector('.msg-text')?.textContent === '${subject}').dispatchEvent(new MouseEvent('click', { bubbles: true, ${mods} }))`);
+  await waitFor(`${label('dnd-sel')} && $all('.graph-scroll .msg-text').some((e) => e.textContent === 'Select 1')`, 'selected-commit branch shown', 10000);
+  await pick('Select 2'); await pick('Select 1', 'ctrlKey: true');
+  await waitFor(`$t('.commit-head', '2 commits selected')`, 'two commits selected');
+  await run(`$drag(${label('dnd-sel')}, ${label('experiment-2')})`);
+  await waitFor(`$t('.context-menu .menu-item', 'Rebase onto experiment-2') && $t('.context-menu .menu-item', 'Interactive Rebase onto experiment-2')`, 'selected-commits rebase menus');
+  await run(`$click('.context-menu .menu-item', 'Rebase onto experiment-2')`);
+  await waitFor(`$t('.context-menu.nested .menu-item', '2 selected commits') && $t('.context-menu.nested .menu-item', 'All of dnd-sel')`, 'selected commits or all');
+  await shot('07e-drag-selected-commits');
+  await run(`$click('.context-menu.nested .menu-item', '2 selected commits')`);
+  await run(`$click('.modal button', 'Rebase')`);
+  await waitFor(`$t('.toast', 'Rebased 2 commits onto experiment-2')`, 'selected commits rebased', 15000);
+  if (gitc(demo, 'rev-parse', 'dnd-sel~2') !== gitc(demo, 'rev-parse', 'experiment-2')) throw new Error('only the selected commits should sit on experiment-2');
+  if (gitc(demo, 'log', '--format=%s', '-2', 'dnd-sel') !== 'Select 2\nSelect 1') throw new Error('selected commits not kept');
+  gitc(demo, 'switch', '-q', main); gitc(demo, 'branch', '-D', 'dnd-sel'); gitc(demo, 'stash', 'pop', '-q');
+  if (gitc(demo, 'status', '--porcelain') !== dirty) throw new Error('uncommitted changes not back after the rebase test');
+  ok('drag a branch label (graph or left panel) onto another: merge / rebase / interactive rebase / reset / fast-forward menu; fast-forward moves a branch that is not checked out; merging into one merges there (merge commit) and comes back; with commits selected, "Rebase onto X" moves just those');
 }
 
 // hide a branch from the graph with the eye in the left panel, then show all

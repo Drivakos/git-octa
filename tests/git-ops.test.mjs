@@ -1189,8 +1189,55 @@ try {
     await ops.pushTo(d, 'origin', 'feature', 'review/feature');
     assert.equal(require('node:child_process').execFileSync('git', ['rev-parse', 'review/feature'], { cwd: bare2, encoding: 'utf8' }).trim(), g('rev-parse', 'feature'));
     assert.equal(g('rev-parse', '--abbrev-ref', 'feature@{upstream}'), 'origin/review/feature');
+
+    // Merge into a branch that isn't checked out: local changes
+    // stashed, a merge commit there (even when it could fast-forward), and
+    // back to the original branch with the changes restored.
+    g('switch', '-q', 'main');
+    g('branch', 'into', 'main~1');
+    write(d, 'dirty.txt', 'local\n');
+    write(d, 'a.txt', 'a edited\n');
+    let r = await ops.mergeInto(d, 'main', 'into');
+    assert.equal(g('branch', '--show-current'), 'main');
+    assert.equal(g('rev-list', '--parents', '-n', '1', 'into').split(' ').length, 3, 'a merge commit, not a fast-forward');
+    assert.equal(fs.readFileSync(path.join(d, 'dirty.txt'), 'utf8'), 'local\n');
+    assert.equal(fs.readFileSync(path.join(d, 'a.txt'), 'utf8'), 'a edited\n');
+    assert.equal(g('stash', 'list'), '');
+    g('checkout', '--', 'a.txt');
+    // A conflict stops on the target; cancelling aborts, comes back and restores.
+    g('switch', '-q', '-c', 'c1', 'main'); write(d, 'a.txt', 'one\n'); g('commit', '-qam', 'c1');
+    g('switch', '-q', '-c', 'c2', 'main'); write(d, 'a.txt', 'two\n'); g('commit', '-qam', 'c2');
+    g('switch', '-q', 'main');
+    r = await ops.mergeInto(d, 'c1', 'c2');
+    assert.ok(r.conflict);
+    assert.equal(g('branch', '--show-current'), 'c2');
+    assert.match(g('stash', 'list'), /Auto stash before merge of "c1" and "c2"/);
+    await ops.mergeIntoAbort(d, r.back, r.stashed);
+    assert.equal(g('branch', '--show-current'), 'main');
+    assert.equal(fs.readFileSync(path.join(d, 'dirty.txt'), 'utf8'), 'local\n');
+    assert.equal(g('stash', 'list'), '');
+    assert.equal(g('rev-parse', 'c2~1'), g('rev-parse', 'main'), 'c2 left as it was');
+    // The plain merge makes a merge commit too.
+    g('branch', 'ahead', 'main'); g('switch', '-q', 'ahead'); write(d, 'h.txt', 'h\n'); g('add', 'h.txt'); g('commit', '-qm', 'ahead'); g('switch', '-q', 'main');
+    await ops.merge(d, 'ahead', false, true);
+    assert.equal(g('rev-list', '--parents', '-n', '1', 'HEAD').split(' ').length, 3);
+
+    // "Rebase onto X > N selected commits": only the newest commits move.
+    g('switch', '-q', '-c', 'sel', 'main');
+    for (const n of ['s1', 's2']) { write(d, `${n}.txt`, n); g('add', `${n}.txt`); g('commit', '-qm', n); }
+    await ops.rebase(d, 'c1', undefined, g('rev-parse', 'sel~2'));
+    assert.equal(g('rev-parse', 'sel~2'), g('rev-parse', 'c1'));
+    assert.equal(g('log', '--format=%s', '-2', 'sel'), 's2\ns1');
+    // ...and interactively, with the steps applied.
+    g('switch', '-q', '-c', 'sel2', 'main');
+    for (const n of ['t1', 't2']) { write(d, `${n}.txt`, n); g('add', `${n}.txt`); g('commit', '-qm', n); }
+    const base = g('rev-parse', 'sel2~2');
+    const steps = (await ops.rebaseCommits(d, base)).map((c) => ({ sha: c.sha, action: c.subject === 't1' ? 'drop' : 'pick' }));
+    await ops.rebaseInteractive(d, base, steps, undefined, g('rev-parse', 'c2'));
+    assert.equal(g('rev-parse', 'sel2~1'), g('rev-parse', 'c2'));
+    assert.equal(g('log', '--format=%s', '-1', 'sel2'), 't2');
   }
-  ok('drag and drop: fast-forward a branch that is not checked out (non-fast-forwards refused), rebase or list commits of another branch, push to a differently named remote branch');
+  ok('drag and drop: fast-forward a branch that is not checked out (non-fast-forwards refused), rebase or list commits of another branch, push to a differently named remote branch; merge into another branch (stash, merge commit, back; conflict stops there, cancel restores); rebase only the selected commits, also interactively');
 
   await assert.rejects(async () => ops.checkout(top, '--orphan'), /Invalid name/);
   await assert.rejects(async () => ops.readFile(top, '../../etc/passwd'), /outside/);

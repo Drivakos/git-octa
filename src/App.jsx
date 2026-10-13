@@ -820,19 +820,34 @@ export default function App() {
           (before, after) => ({ undo: () => goTo(before), redo: () => goTo(after) }));
       }
     },
-    // `into` (a branch dropped onto) is checked out first.
+    // "Merge X into Y" always makes a merge commit (its
+    // "Fast-forward" item is the other choice). For `into` other than the
+    // checked-out branch it merges there and comes back (git.mergeInto).
     merge: async (name, into = status?.branch) => {
       const other = into && into !== status?.branch;
-      const ok = await dialogs.confirm({
-        title: 'Merge',
-        message: `Merge ${name} into ${into ?? 'HEAD'}?${other ? ` This checks out ${into} first.` : ''}`,
-        confirmLabel: 'Merge',
-      });
+      const ok = await dialogs.confirm({ title: 'Merge', message: `Merge ${name} into ${into ?? 'HEAD'}?`, confirmLabel: 'Merge' });
       if (!ok) return;
-      if (other && !(await act.checkout(into))) return;
       // Preferences > Commit > Merge Behavior > Squash.
       const squash = await api.repoSettings(repoPath).then((r) => !!r.squashMerge).catch(() => false);
-      if (!squash) { run(`Merging ${name}…`, () => api.git('merge', name), `Merged ${name}`); return; }
+      if (other) {
+        let result;
+        if (!(await run(`Merging ${name} into ${into}…`, async () => { result = await api.git('mergeInto', name, into, squash); }))) return;
+        if (result.conflict) {
+          const stay = await dialogs.confirm({
+            title: 'Merge conflicts',
+            message: `Merge conflicts detected. To proceed with the merge, you must stash any changes and checkout branch ${into}. Do you want to do this now?`,
+            confirmLabel: 'Yes',
+          });
+          if (!stay) run('Aborting merge…', () => api.git('mergeIntoAbort', result.back, result.stashed), `Merge of ${name} into ${into} cancelled`);
+          else setSelection({ type: 'wip' });
+        } else if (result.squashed) {
+          if (!wipMessage.trim()) setWipMessage(`Merge branch '${name}' into ${into}`);
+          setSelection({ type: 'wip' });
+          toast(`Staged the changes from ${name} on ${into}; commit them to finish the merge.${result.stashed ? ` Your uncommitted changes are in the stash "${result.stashed}".` : ''}`, 'success');
+        } else toast(`Merged ${name} into ${into}`, 'success');
+        return;
+      }
+      if (!squash) { run(`Merging ${name}…`, () => api.git('merge', name, false, true), `Merged ${name}`); return; }
       if (await run(`Merging ${name}…`, () => api.git('merge', name, true), `Staged the changes from ${name}; commit them to finish the merge`)) {
         if (!wipMessage.trim()) setWipMessage(`Merge branch '${name}'`);
         setSelection({ type: 'wip' });
@@ -862,7 +877,9 @@ export default function App() {
         run(`Rebasing ${cur} onto ${label}…`, () => api.git('rebase', onto, other), `Rebased ${cur} onto ${label}`);
       }
     },
-    interactiveRebase: async (base, onto, branch = status?.branch) => {
+    // With `ontoSha`, the commits after `base` move onto it (as in
+    // "Interactive Rebase onto X > N selected commits").
+    interactiveRebase: async (base, onto, branch = status?.branch, ontoSha) => {
       const name = branch ?? cur;
       const other = branch && branch !== status?.branch ? branch : undefined;
       let commits;
@@ -874,7 +891,14 @@ export default function App() {
       }
       if (!commits.length) { toast(`${name} has no commits after ${onto} to rebase`); return; }
       const steps = await dialogs.custom(({ close }) => <RebaseEditor commits={commits} branch={name} onto={onto} close={close} />, { wide: true });
-      if (steps) run(`Rebasing ${name}…`, () => api.git('rebaseInteractive', base, steps, other), `Rebased ${name}`);
+      if (steps) run(`Rebasing ${name}…`, () => api.git('rebaseInteractive', base, steps, other, ontoSha), `Rebased ${name}`);
+    },
+    // "Rebase onto X > N selected commits": only the commits after
+    // `upstream` move onto `onto` (`git rebase --onto`).
+    rebaseSelected: async (onto, upstream, count) => {
+      const cur = status?.branch ?? 'HEAD';
+      const ok = await dialogs.confirm({ title: 'Rebase', message: `Rebase ${count} selected commits of ${cur} onto ${onto}? The commits below them stay where they are.`, confirmLabel: 'Rebase' });
+      if (ok) run(`Rebasing ${count} commits onto ${onto}…`, () => api.git('rebase', onto, undefined, upstream), `Rebased ${count} commits onto ${onto}`);
     },
     rebaseContinue: () => run('Continuing rebase…', () => api.git('rebaseContinue'), 'Rebase complete'),
     rebaseSkip: async () => {
@@ -1717,9 +1741,21 @@ export default function App() {
     }
     if (from.local) {
       const b = from.local.name;
-      groups.push([
+      const all = rebasable(from.sha, to.sha);
+      const sel = from.local.current && rebaseSelection(from.sha, to.sha);
+      groups.push(sel ? [
+        // Several commits selected in the graph: move just those, or all.
+        { label: `Rebase onto ${dst}`, submenu: [
+          { label: `${sel.moved.length} selected commits`, onClick: () => act.rebaseSelected(dst, sel.oldParent, sel.moved.length) },
+          { label: `All of ${b}`, onClick: () => act.rebase(dst, b) },
+        ] },
+        { label: `Interactive Rebase onto ${dst}`, submenu: [
+          { label: `${sel.moved.length} selected commits`, onClick: () => act.interactiveRebase(sel.oldParent, dst, b, to.sha) },
+          ...(all ? [{ label: `All of ${b}`, onClick: () => act.interactiveRebase(to.sha, dst, b) }] : []),
+        ] },
+      ] : [
         { label: `Rebase ${b} onto ${dst}`, onClick: () => act.rebase(dst, b) },
-        ...(rebasable(from.sha, to.sha) ? [{ label: `Interactive Rebase ${b} onto ${dst}`, onClick: () => act.interactiveRebase(to.sha, dst, b) }] : []),
+        ...(all ? [{ label: `Interactive Rebase ${b} onto ${dst}`, onClick: () => act.interactiveRebase(to.sha, dst, b) }] : []),
       ]);
     }
     groups.push([
@@ -2205,6 +2241,19 @@ export default function App() {
     if (i > 0) return i;
     const last = rewordChain[rewordChain.length - 1];
     return last && commitOf(last).parents[0] === sha ? rewordChain.length : 0;
+  };
+  // Rebase onto from a graph selection: several commits
+  // selected that are exactly the newest ones on HEAD's chain (before the
+  // first merge), including the dragged branch's tip. They move onto the
+  // target; `oldParent` is the commit below the oldest of them.
+  const rebaseSelection = (fromSha, toSha) => {
+    if (selection.type !== 'commits' || selection.shas.length < 2 || status?.operation) return null;
+    const chain = rewordChain.filter((sha) => commitOf(sha).parents.length === 1);
+    const moved = chain.slice(0, selection.shas.length);
+    if (!selection.shas.includes(fromSha) || moved.length !== selection.shas.length || !moved.every((sha) => selection.shas.includes(sha))) return null;
+    const oldParent = commitOf(moved[moved.length - 1]).parents[0];
+    if (!oldParent || moved.includes(toSha) || toSha === oldParent) return null;
+    return { oldParent, moved };
   };
   // Whether rebasing `from` onto `onto` replays at least one commit and no
   // merge commits, as required before offering an interactive
