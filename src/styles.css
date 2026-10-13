@@ -981,3 +981,15 @@ select option { background: var(--bg-panel); color: var(--text); }
 .prefs input[type='checkbox'] { accent-color: var(--link); }
 /* A checkbox on its own sits at the start of the label's line. */
 .pref-control > input[type='checkbox'] { align-self: flex-start; width: auto; height: auto; margin: 9px 0 0; }
+
+/* Preferences > UI Customization */
+.toasts.top-right { top: 46px; bottom: auto; }
+.toasts.top-left { top: 46px; bottom: auto; right: auto; left: 16px; }
+.toasts.bottom-left { right: auto; left: 16px; }
+.toolbar.no-labels .tool-label { display: none; }
+.graph.desc-hover .graph-row:not(:hover) .msg-desc { display: none; }
+.pref-sub.ruled { padding-bottom: 6px; border-bottom: 1px solid var(--border-strong); }
+.pref-rule { border: none; border-top: 1px solid var(--border-strong); margin: 4px 0 18px; }
+.date-row { display: flex; align-items: center; gap: 10px; }
+.date-preview { font-size: 12px; color: var(--text-dim); white-space: nowrap; }
+.date-row input { flex: none; width: 300px; }

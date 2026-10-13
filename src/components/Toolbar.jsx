@@ -20,12 +20,12 @@ function Tool({ icon, label, onClick, disabled, badge, caret, onCaret, title }) 
   );
 }
 
-export default function Toolbar({ repo, status, stashes, busy, history, act, onRepoMenu, onBranchPicker, onPullMenu, onSearch, searchOpen, children }) {
+export default function Toolbar({ repo, status, stashes, busy, history, act, onRepoMenu, onBranchPicker, onPullMenu, onSearch, searchOpen, showLabels = true, children }) {
   const dirty = status && (status.staged.length || status.unstaged.length || status.untracked.length);
   const head = status?.branch ?? (status?.oid ? `HEAD ${short(status.oid)}` : 'no commits');
   const off = !!busy;
   return (
-    <header className="toolbar">
+    <header className={`toolbar ${showLabels ? '' : 'no-labels'}`}>
       <div className="tb-left">
         <button className="tb-picker" onClick={onRepoMenu} title={repo.path}>
           <span className="tb-small">repository</span>

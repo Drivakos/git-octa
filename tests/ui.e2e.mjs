@@ -790,6 +790,39 @@ ok('command palette: Switch Theme sub-list, History (Ctrl+Shift+H) opens a file\
   ok('conflict prevention: target found from the reflog, warning with the conflicting file once the target moves, Merge from the popover hits that conflict, "Stop detecting conflicts with remote" writes a !cp/** rule shown in Preferences');
 }
 
+// Preferences > UI Customization options
+{
+  await openPrefs('UI Customization');
+  await waitFor(`document.querySelector('[data-test=toast-position]') && $t('.pref-sub', 'Date/Time')`, 'ui page');
+  await run(`$select('[data-test=toast-position]', 'top-left')`);
+  await run(`$select('[data-test=date-locale]', 'el')`);
+  await run(`const i = document.querySelector('[data-test=date-dateTime]'); $type(i, 'YYYY-MM-DD [at] HH:mm'); $enter(i)`);
+  await waitFor(`/^[0-9]{4}-[0-9]{2}-[0-9]{2} at [0-9]{2}:[0-9]{2}$/.test(document.querySelector('[data-test=date-dateTime-preview]').textContent)`, 'live date preview');
+  await run(`$type(document.querySelector('[data-test=date-word]'), 'D MMMM YYYY'); $enter(document.querySelector('[data-test=date-word]'))`);
+  await waitFor(`/^[0-9]+ [^ ]*ου [0-9]{4}$/.test(document.querySelector('[data-test=date-word-preview]').textContent)`, 'Greek month name in the genitive');
+  await run(`document.querySelector('[data-test=toolbar-labels]').click(); document.querySelector('[data-test=col-date]').click(); document.querySelector('[data-test=col-refs]').click()`);
+  await run(`$select('[data-test=col-desc]', 'never')`);
+  await shot('28-ui-prefs');
+  await run(`$click('.pref-exit')`);
+  await waitFor(`document.querySelector('.toolbar.no-labels') && !document.querySelector('.graph-header .c-refs') && !document.querySelector('.msg-desc')`, 'labels, refs and descriptions hidden');
+  await waitFor(`/^[0-9]{4}-[0-9]{2}-[0-9]{2} at [0-9]{2}:[0-9]{2}$/.test($all('.graph-row:not(.wip) .c-date')[0]?.textContent ?? '')`, 'graph dates use the format');
+  await run(`$click('.graph-row:not(.wip)')`);
+  await waitFor(`/authored [0-9]{4}-[0-9]{2}-[0-9]{2} at/.test(document.querySelector('aside.right')?.textContent ?? '')`, 'commit panel date uses the format');
+  await run(`$click('.graph-row.wip')`).catch(() => {});
+  await run(`$prefs()`); await waitFor(`document.querySelector('.pref-exit')`, 'prefs');
+  await run(`$click('.pref-exit')`);
+  await waitFor(`document.querySelector('.toasts.top-left')`, 'toasts at the top left');
+  // back to the defaults for the rest of the run
+  await openPrefs('UI Customization');
+  await waitFor(`document.querySelector('[data-test=toast-position]')`, 'ui page again');
+  await run(`$select('[data-test=toast-position]', 'bottom-right'); $select('[data-test=date-locale]', ''); $select('[data-test=col-desc]', 'always')`);
+  await run(`const i = document.querySelector('[data-test=date-dateTime]'); $type(i, ''); $enter(i); const w = document.querySelector('[data-test=date-word]'); $type(w, ''); $enter(w)`);
+  await run(`document.querySelector('[data-test=toolbar-labels]').click(); document.querySelector('[data-test=col-date]').click(); document.querySelector('[data-test=col-refs]').click()`);
+  await run(`$click('.pref-exit')`);
+  await waitFor(`!document.querySelector('.toolbar.no-labels') && document.querySelector('.graph-header .c-refs')`, 'defaults back');
+  ok('UI Customization: notification location, date locale + formats with live preview (graph and commit panel use them), toolbar labels, graph columns and description mode');
+}
+
 // Preferences > General options
 {
   await openPrefs('General');

@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { laneColor, layoutGraph, WIP } from '../graph.js';
-import { relTime, short, trackCounts } from '../util.js';
+import { short, trackCounts } from '../util.js';
+import { formatDate } from '../datefmt.js';
 import Icon from '../icons.jsx';
 import Avatar, { SvgAvatar } from './Avatar.jsx';
 
@@ -174,12 +175,14 @@ function WipInput({ value, onChange }) {
   );
 }
 
-export const DEFAULT_COLUMNS = { author: false, date: false, sha: false };
+// "Show … in graph" options; `desc` is 'always', 'hover' or 'never'.
+export const DEFAULT_COLUMNS = { refs: true, graph: true, message: true, desc: 'always', author: false, date: false, sha: false };
 
 export default function Graph({
   log, refs, status, selection, focus, search, columns, onColumnsMenu,
   onSelect, onCommitMenu, onLabelMenu, onLabelCheckout, onLabelTrack, onEndReached, wipCounts, inline, wipMessage = '', onWipMessage,
 }) {
+  const cols = { ...DEFAULT_COLUMNS, ...columns };
   const headSha = status?.oid;
   const showWip = Boolean(wipCounts);
   const commits = useMemo(
@@ -222,14 +225,14 @@ export default function Graph({
   const picked = selection.type === 'commits' ? new Set(selection.shas) : null;
 
   return (
-    <div className="graph">
+    <div className={`graph desc-${cols.desc}`}>
       <div className="graph-header">
-        <span className="c-refs" style={{ width: REFS_W }}>Branch / Tag</span>
-        <span className="c-graph" style={{ width: graphW }}>Graph</span>
-        <span className="c-msg">Commit message</span>
-        {columns.author && <span className="c-author">Author</span>}
-        {columns.date && <span className="c-date">Date / Time</span>}
-        {columns.sha && <span className="c-sha">SHA</span>}
+        {cols.refs && <span className="c-refs" style={{ width: REFS_W }}>Branch / Tag</span>}
+        {cols.graph && <span className="c-graph" style={{ width: graphW }}>Graph</span>}
+        <span className="c-msg">{cols.message ? 'Commit message' : ''}</span>
+        {cols.author && <span className="c-author">Author</span>}
+        {cols.date && <span className="c-date">Date / Time</span>}
+        {cols.sha && <span className="c-sha">SHA</span>}
         <button className="icon-btn tiny header-gear" title="Choose columns" onClick={onColumnsMenu}><Icon name="gear" size={13} /></button>
       </div>
       <div className="graph-scroll" ref={scrollRef} onScroll={(e) => {
@@ -256,7 +259,7 @@ export default function Graph({
                 onClick={(e) => onSelect(isWip ? { type: 'wip' } : { type: 'commit', sha: c.sha }, e)}
                 onContextMenu={(e) => !isWip && onCommitMenu(e, c)}
               >
-                <span className="c-refs" style={{ width: REFS_W }}>
+                {cols.refs && <span className="c-refs" style={{ width: REFS_W }}>
                   {inline?.kind === 'create' && inline.sha === (isWip ? WIP : c.sha) ? (
                     <InlineInput placeholder="Enter branch name" color={color} onSubmit={inline.onSubmit} onCancel={inline.onCancel} />
                   ) : (
@@ -264,10 +267,10 @@ export default function Graph({
                       renaming={inline?.kind === 'rename' ? inline.name : null} inline={inline} />
                   )}
                   {(rowLabels?.length > 0 || (inline?.kind === 'create' && inline.sha === (isWip ? WIP : c.sha))) && <span className="ref-line" style={{ background: color }} />}
-                </span>
-                <span className="c-graph" style={{ width: graphW }}>
-                  <GraphCell row={row} commit={c} width={graphW} isHead={isHead} hasRefs={rowLabels?.length > 0} />
-                </span>
+                </span>}
+                {cols.graph && <span className="c-graph" style={{ width: graphW }}>
+                  <GraphCell row={row} commit={c} width={graphW} isHead={isHead} hasRefs={cols.refs && rowLabels?.length > 0} />
+                </span>}
                 <span className="c-msg" title={isWip ? '' : [c.subject, c.description].filter(Boolean).join('\n\n')}>
                   <span className="msg-bar" style={{ background: color }} />
                   {isWip && wipCounts.conflict ? (
@@ -282,20 +285,20 @@ export default function Graph({
                         {wipCounts.conflicted > 0 && <span className="wc del">!{wipCounts.conflicted}</span>}
                       </span>
                     </span>
-                  ) : (
+                  ) : cols.message ? (
                     <span className="msg-text">
                       {c.subject}
-                      {c.description && <span className="msg-desc">{c.description}</span>}
+                      {c.description && cols.desc !== 'never' && <span className="msg-desc">{c.description}</span>}
                     </span>
-                  )}
+                  ) : null}
                 </span>
-                {columns.author && (
+                {cols.author && (
                   <span className="c-author" title={c.email}>
                     {!isWip && <><Avatar email={c.email} name={c.author} />{c.author}</>}
                   </span>
                 )}
-                {columns.date && <span className="c-date">{isWip ? '' : relTime(c.time)}</span>}
-                {columns.sha && <span className="c-sha mono">{isWip ? '' : short(c.sha)}</span>}
+                {cols.date && <span className="c-date">{isWip ? '' : formatDate(c.time, 'dateTime')}</span>}
+                {cols.sha && <span className="c-sha mono">{isWip ? '' : short(c.sha)}</span>}
               </div>
             );
           })}

@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react';
 import * as api from '../api.js';
 import Icon from '../icons.jsx';
+import { DEFAULT_COLUMNS } from './Graph.jsx';
+import { formatDate, LOCALES, localeName } from '../datefmt.js';
 
 // Full-window preferences: "Exit Preferences",
 // app-wide sections, then a "Repo-Specific Preferences" group for the open
@@ -288,28 +290,81 @@ function Tools({ toast }) {
   );
 }
 
+const DATE_FIELDS = [
+  ['date', 'Date Format', 'DD/MM/YYYY'],
+  ['word', 'Date word Format', 'D MMMM YYYY'],
+  ['dateTime', 'Date/Time Format', 'DD/MM/YYYY @ h:mm A'],
+  ['verbose', 'Date verbose Format', 'D MMMM YYYY h:mm A'],
+];
+
 function Ui({ ui }) {
+  const now = Date.now() / 1000;
+  const cols = { ...DEFAULT_COLUMNS, ...ui.columns };
+  const setCol = (key, value) => ui.setColumns((c) => ({ ...c, [key]: value }));
+  const box = (checked, onChange, test) => <input type="checkbox" checked={!!checked} onChange={(e) => onChange(e.target.checked)} data-test={test} />;
   return (
     <>
       <Row label="Theme">
         <select value={ui.theme} onChange={(e) => ui.setTheme(e.target.value)}>
           <option value="dark">Dark</option>
           <option value="light">Light</option>
-          <option value="system">Follow system</option>
+          <option value="system">Sync with system</option>
         </select>
       </Row>
-      <Row label="Graph columns">
-        {[['author', 'Show commit author'], ['date', 'Show commit date / time'], ['sha', 'Show commit SHA']].map(([key, label]) => (
-          <Check key={key} checked={ui.columns[key]} onChange={(v) => ui.setColumns((c) => ({ ...c, [key]: v }))}>{label}</Check>
-        ))}
+      <Row label="Notification Location">
+        <select value={ui.toastPosition} onChange={(e) => ui.setToastPosition(e.target.value)} data-test="toast-position">
+          <option value="top-left">Top Left</option>
+          <option value="top-right">Top Right</option>
+          <option value="bottom-left">Bottom Left</option>
+          <option value="bottom-right">Bottom Right</option>
+        </select>
       </Row>
+      <h3 className="pref-sub ruled">Date/Time</h3>
+      <p className="pref-intro">
+        Formats use tokens like <code>DD</code> day, <code>MM</code> / <code>MMMM</code> month, <code>YYYY</code> year, <code>h</code> / <code>HH</code> hour,
+        {' '}<code>mm</code> minutes and <code>A</code> AM/PM; put other text in [brackets]. Leave a format empty for the locale&apos;s own style.
+      </p>
+      <Row label="Date/Time Locale">
+        <select value={ui.dateFormats.locale} onChange={(e) => ui.setDateFormats({ locale: e.target.value })} data-test="date-locale">
+          <option value="">System [system]</option>
+          {LOCALES.map((l) => {
+            let sample = '';
+            try { sample = new Intl.DateTimeFormat(l, { dateStyle: 'long' }).format(now * 1000); } catch { /* unsupported */ }
+            return <option key={l} value={l}>{`${localeName(l)} [${l.toLowerCase()}]: ${sample}`}</option>;
+          })}
+        </select>
+      </Row>
+      {DATE_FIELDS.map(([key, label, placeholder]) => (
+        <Row key={key} label={label}>
+          <div className="input-row date-row">
+            <SavedInput value={ui.dateFormats[key]} placeholder={placeholder} spellCheck={false} data-test={`date-${key}`}
+              onSave={(v) => ui.setDateFormats({ [key]: v.trim() })} />
+            <span className="date-preview" data-test={`date-${key}-preview`}>{formatDate(now, key)}</span>
+          </div>
+        </Row>
+      ))}
+      <hr className="pref-rule" />
+      <Row label="Show toolbar icon labels">{box(ui.toolbarLabels, ui.setToolbarLabels, 'toolbar-labels')}</Row>
+      <Row label="Enable spell checking">{box(ui.spellcheck, ui.setSpellcheck)}</Row>
+      <Row label="Display author initials instead of avatars">{box(ui.initialsOnly, ui.setInitialsOnly, 'initials-only')}</Row>
       <Row label="Avatars" help="GitHub: looks up commit authors through the repository's github.com remote (uses your gh login if present). Gravatar: sends a SHA-256 hash of each author's email to gravatar.com.">
         <Check checked={ui.githubAvatars} onChange={ui.setGithubAvatars}>Show GitHub profile pictures</Check>
         <Check checked={ui.gravatar} onChange={ui.toggleGravatar}>Show Gravatar profile pictures</Check>
       </Row>
-      <Row label="Left panel">
-        <Check checked={!ui.sidebarCollapsed} onChange={(v) => ui.setSidebarCollapsed(!v)}>Show the left panel</Check>
+      <Row label="Show branches and tags in graph">{box(cols.refs, (v) => setCol('refs', v), 'col-refs')}</Row>
+      <Row label="Show commit author in graph">{box(cols.author, (v) => setCol('author', v))}</Row>
+      <Row label="Show commit date/time in graph">{box(cols.date, (v) => setCol('date', v), 'col-date')}</Row>
+      <Row label="Show commit message in graph">{box(cols.message, (v) => setCol('message', v))}</Row>
+      <Row label="Show commit description in graph">
+        <select value={cols.desc} onChange={(e) => setCol('desc', e.target.value)} data-test="col-desc">
+          <option value="always">Always</option>
+          <option value="hover">On hover</option>
+          <option value="never">Never</option>
+        </select>
       </Row>
+      <Row label="Show commit sha in graph">{box(cols.sha, (v) => setCol('sha', v))}</Row>
+      <Row label="Show commit tree in graph">{box(cols.graph, (v) => setCol('graph', v))}</Row>
+      <Row label="Show the left panel">{box(!ui.sidebarCollapsed, (v) => ui.setSidebarCollapsed(!v))}</Row>
       <Row label="Zoom">
         <select value={ui.zoom} onChange={(e) => ui.setZoom(Number(e.target.value))}>
           {[0.8, 0.9, 1, 1.1, 1.2, 1.3, 1.5].map((z) => <option key={z} value={z}>{Math.round(z * 100)}%</option>)}

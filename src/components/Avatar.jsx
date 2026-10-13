@@ -7,7 +7,8 @@ import { hue, initials } from '../util.js';
 //   looked up through the repository's github.com remote (main process).
 // - Gravatar (opt-in): sends a hash of each author's email to gravatar.com.
 // Otherwise authors get coloured initials.
-export const AvatarContext = createContext({ github: false, gravatar: false, repo: null });
+// `initials`: Preferences > UI Customization, initials instead of photos.
+export const AvatarContext = createContext({ github: false, gravatar: false, initials: false, repo: null });
 
 const cache = new Map(); // `${source}\0${repo}\0${email}` -> Promise<string | null>
 
@@ -37,7 +38,9 @@ function lookup(source, email, repo) {
 }
 
 export function useAvatarUrl(email) {
-  const { github, gravatar, repo } = useContext(AvatarContext);
+  const { github: gh, gravatar: gr, initials: off, repo } = useContext(AvatarContext);
+  const github = gh && !off;
+  const gravatar = gr && !off;
   const [url, setUrl] = useState(null);
   useEffect(() => {
     let live = true;

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import * as api from './api.js';
 import { ignorePattern, short, stashName } from './util.js';
+import { setDateConfig } from './datefmt.js';
 import { useDialogs } from './components/Dialogs.jsx';
 import Dashboard from './components/Dashboard.jsx';
 import TabBar from './components/TabBar.jsx';
@@ -115,6 +116,14 @@ export default function App() {
   const [sidebarCollapsed, setSidebarCollapsed] = useState(() => load('sidebarCollapsed', false));
   const [gravatar, setGravatar] = useState(() => load('gravatar', false));
   const [githubAvatars, setGithubAvatars] = useState(() => load('githubAvatars', true));
+  // Preferences > UI Customization.
+  const [initialsOnly, setInitialsOnly] = useState(() => load('initialsOnly', false));
+  const [toastPosition, setToastPosition] = useState(() => load('toastPosition', 'bottom-right'));
+  const [toolbarLabels, setToolbarLabels] = useState(() => load('toolbarLabels', true));
+  const [spellcheck, setSpellcheck] = useState(() => load('spellcheck', true));
+  const [dateFormats, setDateFormats] = useState(() => ({ locale: '', date: '', word: '', dateTime: '', verbose: '', ...load('dateFormats', {}) }));
+  // Dates are formatted while rendering, so the settings apply before children render.
+  setDateConfig(dateFormats);
   const [autoFetch, setAutoFetch] = useState(() => load('autoFetch', 0));
   // Conflict Prevention for all repositories (each can also turn it off).
   const [conflictDetection, setConflictDetection] = useState(() => load('conflictDetection', true));
@@ -174,6 +183,12 @@ export default function App() {
   useEffect(() => save('githubAvatars', githubAvatars), [githubAvatars]);
   useEffect(() => save('autoFetch', autoFetch), [autoFetch]);
   useEffect(() => save('conflictDetection', conflictDetection), [conflictDetection]);
+  useEffect(() => save('initialsOnly', initialsOnly), [initialsOnly]);
+  useEffect(() => save('toastPosition', toastPosition), [toastPosition]);
+  useEffect(() => save('toolbarLabels', toolbarLabels), [toolbarLabels]);
+  useEffect(() => save('dateFormats', dateFormats), [dateFormats]);
+  // `spellcheck` is inherited, so this covers every box that doesn't set its own.
+  useEffect(() => { save('spellcheck', spellcheck); document.documentElement.spellcheck = spellcheck; }, [spellcheck]);
   useEffect(() => save('commitLoading', commitLoading), [commitLoading]);
   useEffect(() => { if (!diff) setSidebarOpen(false); }, [diff]);
   useEffect(() => { window.octa.setZoom(zoom); save('zoom', zoom); }, [zoom]);
@@ -1595,6 +1610,8 @@ export default function App() {
   };
   const ui = {
     theme, setTheme, columns, setColumns, gravatar, toggleGravatar, githubAvatars, setGithubAvatars, sidebarCollapsed, setSidebarCollapsed,
+    initialsOnly, setInitialsOnly, toastPosition, setToastPosition, toolbarLabels, setToolbarLabels, spellcheck, setSpellcheck,
+    dateFormats, setDateFormats: (patch) => setDateFormats((d) => ({ ...d, ...patch })),
     autoFetch, setAutoFetch, conflictDetection, setConflictDetection,
     commitLoading, setCommitLoading: (patch) => {
       const next = { ...commitLoadingRef.current, ...patch };
@@ -1790,9 +1807,9 @@ export default function App() {
       });
     },
     columns: (e) => menuBelow(e, [
-      ...[['author', 'Author'], ['date', 'Date / Time'], ['sha', 'SHA']].map(([key, label]) => ({
-        label: `${columns[key] ? '✓ ' : ' '}${label}`,
-        onClick: () => setColumns((c) => ({ ...c, [key]: !c[key] })),
+      ...[['refs', 'Branch / Tag'], ['graph', 'Graph'], ['message', 'Commit message'], ['author', 'Author'], ['date', 'Date / Time'], ['sha', 'SHA']].map(([key, label]) => ({
+        label: `${{ ...DEFAULT_COLUMNS, ...columns }[key] ? '✓ ' : ' '}${label}`,
+        onClick: () => setColumns((c) => ({ ...c, [key]: !{ ...DEFAULT_COLUMNS, ...c }[key] })),
       })),
     ]),
   };
@@ -1846,7 +1863,7 @@ export default function App() {
       {menu && <ContextMenu {...menu} onClose={() => setMenu(null)} />}
       {picker && <Picker {...picker} onClose={() => setPicker(null)} />}
       {dialogs.element}
-      <Toasts toasts={toasts} onDismiss={dismissToast} />
+      <Toasts toasts={toasts} onDismiss={dismissToast} position={toastPosition} />
     </>
   );
 
@@ -1880,7 +1897,7 @@ export default function App() {
     local: refs.local.filter((b) => shown(`refs/heads/${b.name}`, b.current)),
     remote: refs.remote.filter((b) => shown(`refs/remotes/${b.name}`, false)),
   } : refs;
-  const avatarSources = useMemo(() => ({ github: githubAvatars, gravatar, repo: repoPath }), [githubAvatars, gravatar, repoPath]);
+  const avatarSources = useMemo(() => ({ github: githubAvatars, gravatar, initials: initialsOnly, repo: repoPath }), [githubAvatars, gravatar, initialsOnly, repoPath]);
   // Co-author suggestions: everyone who has committed here.
   const authors = [...new Set((data?.log ?? []).map((c) => `${c.author} <${c.email}>`))];
 
@@ -1891,6 +1908,7 @@ export default function App() {
       {repo ? (
         <>
           <Toolbar
+            showLabels={toolbarLabels}
             repo={repo}
             status={status}
             stashes={data?.stashes}

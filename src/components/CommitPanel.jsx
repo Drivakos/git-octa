@@ -2,14 +2,12 @@ import { useEffect, useState } from 'react';
 import * as api from '../api.js';
 import Icon from '../icons.jsx';
 import { short } from '../util.js';
+import { formatDate } from '../datefmt.js';
 import Avatar from './Avatar.jsx';
 import FileList, { ViewToggle, countByKind } from './FileList.jsx';
 
-const when = (sec) => {
-  const d = new Date(sec * 1000);
-  const date = `${String(d.getMonth() + 1).padStart(2, '0')}/${String(d.getDate()).padStart(2, '0')}/${d.getFullYear()}`;
-  return `${date} @ ${d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}`;
-};
+// Preferences > UI Customization > Date/Time Format.
+const when = (sec) => formatDate(sec, 'dateTime');
 
 // Click-to-edit message box; only the HEAD commit can be reworded, and a
 // stash's message can always be changed.
