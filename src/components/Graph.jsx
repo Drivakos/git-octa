@@ -39,7 +39,7 @@ function GraphCell({ row, commit, width, isHead, hasRefs }) {
 
   let node;
   if (commit.sha === WIP) {
-    node = <circle cx={cx} cy={mid} r={NODE_R - 1} fill="#1d2025" stroke={color} strokeWidth="2" strokeDasharray="3 3" />;
+    node = <circle cx={cx} cy={mid} r={NODE_R - 1} style={{ fill: 'var(--bg-graph)' }} stroke={color} strokeWidth="2" strokeDasharray="3 3" />;
   } else if (commit.parents.length > 1) {
     node = <circle cx={cx} cy={mid} r={5} fill={color} />;
   } else {

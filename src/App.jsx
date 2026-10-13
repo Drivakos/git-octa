@@ -82,6 +82,7 @@ export default function App() {
   const [inline, setInline] = useState(null);
   const [editRequest, setEditRequest] = useState(0);
   const [zoom, setZoomState] = useState(() => load('zoom', 1));
+  const [theme, setTheme] = useState(() => load('theme', 'dark'));
   const [version, setVersion] = useState('');
   const [, setHistoryTick] = useState(0);
   const histories = useRef(new Map());
@@ -111,6 +112,15 @@ export default function App() {
   useEffect(() => save('autoFetch', autoFetch), [autoFetch]);
   useEffect(() => { if (!diff) setSidebarOpen(false); }, [diff]);
   useEffect(() => { window.octa.setZoom(zoom); save('zoom', zoom); }, [zoom]);
+  useEffect(() => {
+    save('theme', theme);
+    const media = window.matchMedia('(prefers-color-scheme: light)');
+    const apply = () => { document.documentElement.dataset.theme = theme === 'system' ? (media.matches ? 'light' : 'dark') : theme; };
+    apply();
+    if (theme !== 'system') return undefined;
+    media.addEventListener('change', apply);
+    return () => media.removeEventListener('change', apply);
+  }, [theme]);
   useEffect(() => { api.version().then(setVersion).catch(() => {}); }, []);
   const setZoom = (z) => setZoomState(Math.round(Math.min(2, Math.max(0.5, z)) * 10) / 10);
 
@@ -1466,6 +1476,13 @@ export default function App() {
       ...(repoPath ? [{ label: '\u2003Commit signing…', onClick: act.signing }] : []),
       '-',
       { label: `${sidebarCollapsed ? '\u2003' : '✓ '}Show left panel`, onClick: () => setSidebarCollapsed((v) => !v) },
+      {
+        label: 'Theme',
+        submenu: [['dark', 'Dark'], ['light', 'Light'], ['system', 'Follow system']].map(([v, label]) => ({
+          label: `${theme === v ? '✓ ' : '\u2003'}${label}`,
+          onClick: () => setTheme(v),
+        })),
+      },
       { label: 'Reset zoom', onClick: () => setZoom(1) },
     ]),
     repo: (e) => menuBelow(e, [
