@@ -29,6 +29,8 @@ contextBridge.exposeInMainWorld('octa', {
   pullRepo: (dir) => ipcRenderer.invoke('dash:pull', dir),
   settingsGet: () => ipcRenderer.invoke('settings:get'),
   gitExecutables: () => ipcRenderer.invoke('gitexe:get'),
+  detectTools: () => ipcRenderer.invoke('tools:detect'),
+  openRepoInEditor: (repo) => ipcRenderer.invoke('app:openRepoInEditor', repo),
   setGitExecutable: (p) => ipcRenderer.invoke('gitexe:set', p),
   browseGitExecutable: () => ipcRenderer.invoke('gitexe:browse'),
   settingsUpdate: (patch) => ipcRenderer.invoke('settings:update', patch),

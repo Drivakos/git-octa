@@ -270,8 +270,33 @@ try {
   await ops.commit(a, await ops.mergeMessage(a), false);
   assert.equal(read(a, 'm.txt'), 'x\nshared\nMAIN\nMC\nz\n');
   assert.equal(compose(parseDiff3('a\n<<<<<<< x\n1\n=======\n2\n>>>>>>> y\nend'), [{ a: new Set(), b: new Set([0]) }]), 'a\n2\nend');
-  await assert.rejects(ops.mergetool(a, 'm.txt'), /no merge tool configured/);
+  await assert.rejects(ops.mergetool(a, 'm.txt'), /no merge tool set/);
   ok('three-way merge: diff3 parts from the index, take lines from both sides, save; merge tool needs merge.tool');
+
+  // External diff tool (Ctrl+D): a user-defined tool sees both sides of the
+  // unstaged, staged or committed change.
+  {
+    const seen = path.join(tmp, 'difftool-seen');
+    const tool = path.join(tmp, 'fake-difftool.sh');
+    const g = (r, ...args) => require('node:child_process').execFileSync('git', ['-C', r, ...args], { encoding: 'utf8' });
+    fs.writeFileSync(tool, `#!/bin/sh\nprintf '%s|%s\\n' "$(cat "$1")" "$(cat "$2")" >> "${seen}"\n`, { mode: 0o755 });
+    g(a, 'config', 'difftool.fake.cmd', `"${tool}" "$LOCAL" "$REMOTE"`);
+    await assert.rejects(ops.difftool(a, 'm.txt', 'unstaged'), /no diff tool set/);
+    setOptions({ diffTool: 'fake' });
+    write(a, 'd.txt', 'one'); await ops.stage(a, ['d.txt']); await ops.commit(a, 'add d', false);
+    write(a, 'd.txt', 'two'); await ops.stage(a, ['d.txt']); await ops.commit(a, 'change d', false);
+    write(a, 'd.txt', 'three'); await ops.stage(a, ['d.txt']);
+    write(a, 'd.txt', 'four');
+    await ops.difftool(a, 'd.txt', 'unstaged');
+    await ops.difftool(a, 'd.txt', 'staged');
+    await ops.difftool(a, 'd.txt', g(a, 'rev-parse', 'HEAD').trim());
+    assert.equal(fs.readFileSync(seen, 'utf8'), 'three|four\ntwo|three\none|two\n');
+    setOptions({ diffTool: 'vimdiff' });
+    await assert.rejects(ops.difftool(a, 'd.txt', 'unstaged'), /runs in a terminal/);
+    setOptions({ diffTool: 'merge' });
+    g(a, 'reset', '-q', '--hard');
+  }
+  ok('external diff tool: unstaged, staged and committed changes; refuses terminal tools and asks for a tool when none is set');
 
   // ignore, restore from commit, compare with working copy
   const { ignorePattern } = await import(APP + '/src/util.js');

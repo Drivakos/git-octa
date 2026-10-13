@@ -782,6 +782,8 @@ tr.del .word, td.del .word { background: var(--del-word); }
 .context-menu .menu-item.danger:hover:not(:disabled) { background: var(--menu-hover); }
 .context-menu .menu-item .icon { color: var(--muted); }
 .context-menu .menu-item:hover .icon, .context-menu .menu-item.open .icon { color: #fff; }
+.context-menu .menu-keys { background: none; border: 0; padding: 0; font: inherit; font-size: 11px; color: var(--muted); }
+.context-menu .menu-item:hover .menu-keys { color: #fff; }
 .context-menu.nested { position: fixed; min-width: 280px; }
 .menu-sep { background: var(--border-menu); margin: 5px 10px; }
 
@@ -1043,3 +1045,4 @@ select option { background: var(--bg-panel); color: var(--text); }
 .date-row { display: flex; align-items: center; gap: 10px; }
 .date-preview { font-size: 12px; color: var(--text-dim); white-space: nowrap; }
 .date-row input { flex: none; width: 300px; }
+.mono-help { font-family: var(--mono); }

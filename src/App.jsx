@@ -39,6 +39,7 @@ const SHORTCUTS = [
   ['Ctrl+,', 'Preferences'],
   ['Ctrl+F', 'Search commits'],
   ['Ctrl+L', 'Fetch'],
+  ['Ctrl+D', 'Open the file in the external diff tool'],
   ['Ctrl+B', 'Create branch'],
   ['Ctrl+Shift+S', 'Stage all changes'],
   ['Ctrl+Shift+U', 'Unstage all changes'],
@@ -1274,6 +1275,10 @@ export default function App() {
       if (ok) setSelection({ type: 'wip' });
     },
     openFile: (file) => api.openFile(file).catch((e) => toast(e.message, 'error')),
+    // "Open in external diff tool": `at` is 'unstaged', 'staged'
+    // or a commit. The tool runs on its own; nothing waits for it to close.
+    difftool: (path, at) => { api.git('difftool', path, at).catch((e) => toast(e.message, 'error')); },
+    openRepoInEditor: () => api.openRepoInEditor().catch((e) => toast(e.message, 'error')),
     resolveOurs: (path) => run('Resolving…', () => api.git('resolveOurs', path), `Kept the current version of ${path}`),
     resolveTheirs: (path) => run('Resolving…', () => api.git('resolveTheirs', path), `Took the incoming version of ${path}`),
     abort: async (kind) => {
@@ -1380,6 +1385,7 @@ export default function App() {
         // The rest act on the open repository.
       } else if (mod && k === 'j' && !e.shiftKey) take(keys.toggleLeft);
       else if (mod && k === 'l' && !e.shiftKey) take(actRef.current.fetch);
+      else if (mod && k === 'd' && !e.shiftKey && !typing) take(keys.diffTool);
       else if (mod && e.shiftKey && k === 's') take(() => actRef.current.stageAll());
       else if (mod && e.shiftKey && k === 'u') take(() => actRef.current.unstageAll());
       else if (mod && e.shiftKey && k === 'm') take(() => keys.wipEvent('octa:focus-commit'));
@@ -1643,7 +1649,13 @@ export default function App() {
     if (next === 'wip') showWip(); else selectSha(next);
   };
   const keysRef = useRef({});
-  keysRef.current = { stepGraph, reopenTab, shortcutsSheet, closeTab: () => closeTab(activeTab.id), wipEvent, toggleLeft: () => setSidebarCollapsed((v) => !v), prefs: () => setPrefs((p) => p ?? 'general') };
+  keysRef.current = { stepGraph, reopenTab, shortcutsSheet, closeTab: () => closeTab(activeTab.id), wipEvent, toggleLeft: () => setSidebarCollapsed((v) => !v), prefs: () => setPrefs((p) => p ?? 'general'),
+    // Ctrl+D: the open diff, else nothing.
+    diffTool: () => {
+      if (diff?.kind === 'wip' && diff.mode !== 'untracked') act.difftool(diff.path, diff.mode);
+      else if (diff?.kind === 'commit' && diff.sha) act.difftool(diff.path, diff.sha);
+      else toast('Open a changed file first, then press Ctrl+D to see it in the external diff tool');
+    } };
 
   const toggleGravatar = async (on) => {
     if (!on) { setGravatar(false); return; }
@@ -1801,6 +1813,7 @@ export default function App() {
           ],
         },
         '-',
+        { label: 'Open in external diff tool', onClick: () => act.difftool(f.path, mode), disabled: mode === 'untracked' || f.status === '?', keys: 'Ctrl+D' },
         { label: 'Open file', onClick: () => act.openFile(f.path) },
         { label: 'Copy file path', onClick: () => act.copy(f.path) },
       ]);
@@ -1821,6 +1834,7 @@ export default function App() {
           { label: 'Compare with working copy', onClick: () => setDiff({ kind: 'compare', sha, path: f.path, status: f.status, label: `${short(sha)} ↔ working copy` }) },
         ]),
       '-',
+      { label: 'Open in external diff tool', onClick: () => act.difftool(f.path, sha), keys: 'Ctrl+D' },
       { label: 'Open file', onClick: () => act.openFile(f.path), disabled: f.status === 'D' },
       { label: 'Copy file path', onClick: () => act.copy(f.path) },
     ]),
@@ -1834,6 +1848,7 @@ export default function App() {
       { label: data?.gitflow?.initialized ? 'Gitflow settings…' : 'Initialize Gitflow…', onClick: act.gitflowInit },
       { label: data?.sparse?.enabled ? 'Edit sparse checkout paths…' : 'Enable sparse checkout…', onClick: act.sparseEdit },
       '-',
+      { label: 'Open in external editor', onClick: act.openRepoInEditor },
       { label: 'Copy repository path', onClick: () => act.copy(repoPath) },
     ]),
     pull: (e) => {

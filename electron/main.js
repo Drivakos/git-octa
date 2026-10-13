@@ -99,6 +99,40 @@ const TERMINALS = [
   ['xterm', () => []],
 ];
 
+// Editors offered in Preferences > External Tools when installed: id, name,
+// open-file command, open-folder command.
+const EDITORS = [
+  ['code', 'Visual Studio Code', 'code -g %f', 'code %d'],
+  ['codium', 'VSCodium', 'codium -g %f', 'codium %d'],
+  ['cursor', 'Cursor', 'cursor -g %f', 'cursor %d'],
+  ['zed', 'Zed', 'zed %f', 'zed %d'],
+  ['subl', 'Sublime Text', 'subl %f', 'subl %d'],
+  ['kate', 'Kate', 'kate %f', 'kate %d'],
+  ['gnome-text-editor', 'GNOME Text Editor', 'gnome-text-editor %f', ''],
+  ['gedit', 'gedit', 'gedit %f', ''],
+  ['idea', 'IntelliJ IDEA', 'idea %f', 'idea %d'],
+  ['webstorm', 'WebStorm', 'webstorm %f', 'webstorm %d'],
+  ['phpstorm', 'PhpStorm', 'phpstorm %f', 'phpstorm %d'],
+  ['pycharm', 'PyCharm', 'pycharm %f', 'pycharm %d'],
+  ['goland', 'GoLand', 'goland %f', 'goland %d'],
+  ['emacs', 'Emacs', 'emacs %f', 'emacs %d'],
+  ['gvim', 'gVim', 'gvim %f', 'gvim %d'],
+];
+const TERMINAL_NAMES = { konsole: 'Konsole', 'gnome-terminal': 'GNOME Terminal', kgx: 'Console', 'xfce4-terminal': 'Xfce Terminal', alacritty: 'Alacritty', kitty: 'kitty', wezterm: 'WezTerm', foot: 'foot', xterm: 'xterm' };
+const installed = (bin) => spawnSync('which', [bin]).status === 0;
+
+// What Preferences > External Tools can offer on this machine.
+async function detectTools() {
+  const [mergeTools, diffTools] = await Promise.all([git.availableTools('merge'), git.availableTools('diff')]);
+  return {
+    mergeTools, diffTools,
+    editors: EDITORS.filter(([bin]) => installed(bin)).map(([id, label, file, repo]) => ({ id, label, file, repo })),
+    terminals: TERMINALS.filter(([bin]) => installed(bin)).map(([id, args]) => ({
+      id, label: TERMINAL_NAMES[id] ?? id, command: [id, ...args('%d')].map((a) => (/\s/.test(a) ? `"${a}"` : a)).join(' '),
+    })),
+  };
+}
+
 // A command from Preferences > External Tools, split like a shell would
 // (quotes group words); "%d" / "%f" become the directory / file.
 function splitCommand(cmd) {
@@ -132,8 +166,11 @@ function openTerminal(dir) {
 
 // Preferences > General options that change how git runs.
 function applyGeneral() {
-  const g = settings.get().general;
-  git.setOptions({ prune: g.autoPrune !== false, submodules: !!g.updateSubmodules, deleteOrig: g.deleteOrig !== false });
+  const { general: g, tools: t } = settings.get();
+  git.setOptions({
+    prune: g.autoPrune !== false, submodules: !!g.updateSubmodules, deleteOrig: g.deleteOrig !== false,
+    mergeTool: t.mergeTool || '', diffTool: t.diffTool ?? 'merge',
+  });
 }
 
 // Preferences > Experimental > Git Executable.
@@ -248,6 +285,16 @@ app.whenReady().then(async () => {
     settings.update(allowed);
     applyGeneral();
     return prefs();
+  });
+  handle('tools:detect', () => detectTools());
+  // Open the repository folder in the external editor (Preferences > External Tools).
+  handle('app:openRepoInEditor', async (repo) => {
+    if (!openRepos.has(repo)) throw new Error('That repository is not open');
+    const cmd = settings.get().tools.editorRepo.trim();
+    if (cmd) return runTool(cmd, { d: repo }, repo);
+    const err = await shell.openPath(repo);
+    if (err) throw new Error(err);
+    return null;
   });
   handle('gitexe:get', () => gitExecutables());
   handle('gitexe:set', (p) => setGitExecutable(p));

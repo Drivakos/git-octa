@@ -51,8 +51,13 @@ let gitBin = 'git';
 const setGitPath = (p) => { gitBin = p || 'git'; };
 const git = (cwd, args, opts) => run(gitBin, cwd, args, opts);
 
+// git's empty tree, to diff a root commit against.
+const EMPTY_TREE = '4b825dc642cb6eb9a060e54bf8d69288fbee4904';
+// Merge/diff tools that run inside a terminal, which Git Octa can't host.
+const TERMINAL_TOOLS = /^(n?vimdiff\d?|emerge)$/;
+
 // Preferences > General, set by main from settings.json.
-const options = { prune: true, submodules: false, deleteOrig: true };
+const options = { prune: true, submodules: false, deleteOrig: true, mergeTool: '', diffTool: 'merge' };
 const setOptions = (o) => Object.assign(options, o);
 const pruneArg = () => (options.prune ? ['--prune'] : []);
 
@@ -1571,15 +1576,38 @@ const ops = {
     }
   },
 
-  // Open the merge tool configured in git (`merge.tool`); resolves when the
-  // tool exits. git stages the file if the tool reports it resolved.
+  // Open the merge tool (Preferences > External Tools, else git's merge.tool);
+  // resolves when the tool exits. git stages the file if the tool reports it
+  // resolved.
   async mergetool(repo, file) {
     files([file]);
-    const tool = (await git(repo, ['config', '--get', 'merge.tool'], { okCodes: [0, 1] })).trim();
-    if (!tool) throw new Error('There is no merge tool configured. Set one with: git config --global merge.tool <meld | kdiff3 | vscode | …>');
-    if (/^(n?vimdiff\d?|emerge)$/.test(tool)) throw new Error(`"${tool}" runs in a terminal. Open the Terminal and run: git mergetool -- ${file}`);
+    const tool = options.mergeTool || (await git(repo, ['config', '--get', 'merge.tool'], { okCodes: [0, 1] })).trim();
+    if (!tool) throw new Error('There is no merge tool set. Choose one in Preferences > External Tools.');
+    if (TERMINAL_TOOLS.test(tool)) throw new Error(`"${tool}" runs in a terminal. Open the Terminal and run: git mergetool -- ${file}`);
     // "Delete .orig files after merging": git's backups of the conflicted file.
-    return git(repo, ['-c', `mergetool.keepBackup=${options.deleteOrig ? 'false' : 'true'}`, 'mergetool', '--no-prompt', '--', file]);
+    return git(repo, ['-c', `mergetool.keepBackup=${options.deleteOrig ? 'false' : 'true'}`, 'mergetool', '--no-prompt', `--tool=${tool}`, '--', file]);
+  },
+
+  // Open one file's changes in the external diff tool (Ctrl+D).
+  // `at`: 'unstaged' | 'staged' | a commit sha (its changes against its first
+  // parent). Resolves when the tool exits.
+  async difftool(repo, file, at) {
+    files([file]);
+    const config = async (key) => (await git(repo, ['config', '--get', key], { okCodes: [0, 1] })).trim();
+    const tool = options.diffTool === 'merge'
+      ? options.mergeTool || (await config('diff.tool')) || (await config('merge.tool'))
+      : options.diffTool || (await config('diff.tool')) || (await config('merge.tool'));
+    if (!tool) throw new Error('There is no diff tool set. Choose one in Preferences > External Tools.');
+    if (TERMINAL_TOOLS.test(tool)) throw new Error(`"${tool}" runs in a terminal. Open the Terminal and run: git difftool -- ${file}`);
+    let range;
+    if (at === 'unstaged') range = [];
+    else if (at === 'staged') range = ['--cached'];
+    else {
+      sha(at);
+      const parent = (await git(repo, ['rev-parse', '-q', '--verify', `${at}^`], { okCodes: [0, 1] })).trim();
+      range = [parent || EMPTY_TREE, at];
+    }
+    return git(repo, ['difftool', '--no-prompt', `--tool=${tool}`, ...range, '--', file]);
   },
 
   // Undo "Mark resolved": bring back the conflict entries, keeping whatever
@@ -1747,6 +1775,19 @@ async function repoSummary(dir) {
 
 const fetchQuiet = (dir) => git(dir, ['fetch', '--all', ...pruneArg()], { env: QUIET });
 
+// The merge or diff tools git can run here (`git mergetool --tool-help`, first
+// list). Terminal tools (vimdiff, emerge) are left out: they need a terminal.
+async function availableTools(kind) {
+  const out = await git(os.homedir(), [kind === 'diff' ? 'difftool' : 'mergetool', '--tool-help'], { okCodes: [0, 1] });
+  const tools = [];
+  for (const line of out.split('\n').slice(1)) {
+    if (!line.trim()) break;
+    const m = /^\s+(\S+)\s+Use (.+?)(?: \(requires a graphical session\))?(?: with| where|$)/.exec(line);
+    if (m && !TERMINAL_TOOLS.test(m[1])) tools.push({ id: m[1], label: m[2] });
+  }
+  return tools;
+}
+
 // What stores passwords for git (Git Octa itself never does).
 async function credentialHelpers() {
   const out = await git(os.homedir(), ['config', '--get-all', 'credential.helper'], { okCodes: [0, 1] });
@@ -1760,4 +1801,4 @@ async function authorCommit(repo, email) {
   return out.trim();
 }
 
-module.exports = { ops, setEnv, setOptions, keepSubmodulesUpdated, credentialHelpers, setGitPath, gitVersion, findGits, sshVersion, versionAtLeast, GIT_MINIMUM, toplevel, gitDir, init, clone, globalConfig, setGlobalConfig, repoSummary, fetchQuiet, pullQuiet, authorCommit };
+module.exports = { ops, setEnv, setOptions, availableTools, keepSubmodulesUpdated, credentialHelpers, setGitPath, gitVersion, findGits, sshVersion, versionAtLeast, GIT_MINIMUM, toplevel, gitDir, init, clone, globalConfig, setGlobalConfig, repoSummary, fetchQuiet, pullQuiet, authorCommit };

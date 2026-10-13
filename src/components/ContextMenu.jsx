@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import Icon from '../icons.jsx';
 
-// items: [{ label, onClick, danger, disabled, submenu: [...] } | '-']
+// items: [{ label, onClick, danger, disabled, keys, submenu: [...] } | '-']
 function MenuList({ items, onClose, style, innerRef, nested }) {
   const [open, setOpen] = useState(null);
   const [subPos, setSubPos] = useState(null);
@@ -39,6 +39,7 @@ function MenuList({ items, onClose, style, innerRef, nested }) {
         }}
       >
         <span>{item.label}</span>
+        {item.keys && <kbd className="menu-keys">{item.keys}</kbd>}
         {item.submenu && <Icon name="chevron" size={13} />}
       </button>,
     );

@@ -936,6 +936,44 @@ ok('command palette: Switch Theme sub-list, History (Ctrl+Shift+H) opens a file\
   ok('Experimental: the git executable picker lists installs with versions and OpenSSH; a chosen git runs the app\'s commands, and PATH git can be restored');
 }
 
+// Preferences > External Tools, and a file's changes in the external diff
+// tool from its context menu or Ctrl+D
+{
+  await openPrefs('External Tools');
+  await waitFor(`['merge-tool', 'diff-tool', 'editor', 'terminal'].every((t) => document.querySelector('[data-test=' + t + ']')) && $t('.pref-sub', 'Diff Tool')`, 'external tools page');
+  await run(`$select('[data-test=editor]', 'custom')`);
+  await waitFor(`document.querySelector('[data-test=editor-file]')`, 'custom editor command');
+  const settingsFile = path.join(path.dirname(shotsDir), 'userdata', 'settings.json');
+  for (let i = 0; i < 30 && JSON.parse(fs.readFileSync(settingsFile, 'utf8')).tools?.editorId !== 'custom'; i++) await sleep(100);
+  if (JSON.parse(fs.readFileSync(settingsFile, 'utf8')).tools?.editorId !== 'custom') throw new Error('editor choice not saved');
+  await shot('29-external-tools');
+  await run(`$select('[data-test=editor]', '')`);
+  await run(`$click('.pref-exit')`);
+
+  const seen = path.join(fixture, 'difftool-seen');
+  const tool = path.join(fixture, 'fake-difftool.sh');
+  fs.writeFileSync(tool, `#!/bin/sh\nprintf '%s|%s\\n' "$(cat "$1")" "$(cat "$2")" >> '${seen}'\n`, { mode: 0o755 });
+  gitc(demo, 'config', 'difftool.fake.cmd', `'${tool}' "$LOCAL" "$REMOTE"`);
+  await run(`await window.octa.settingsUpdate({ tools: { diffTool: 'fake' } })`);
+  fs.writeFileSync(path.join(demo, 'tool.txt'), 'before');
+  gitc(demo, 'add', 'tool.txt'); gitc(demo, 'commit', '-q', '-m', 'add tool.txt');
+  fs.writeFileSync(path.join(demo, 'tool.txt'), 'after');
+  await run(`$click('.graph-row.wip')`).catch(() => {});
+  await waitFor(`$t('.file-row', 'tool.txt')`, 'tool.txt changed');
+  await run(`$ctx($t('.file-row', 'tool.txt'))`);
+  await waitFor(`$t('.menu-item', 'Open in external diff tool')?.querySelector('.menu-keys')?.textContent === 'Ctrl+D'`, 'diff tool menu item');
+  await run(`$click('.menu-item', 'Open in external diff tool')`);
+  for (let i = 0; i < 50 && !fs.existsSync(seen); i++) await sleep(100);
+  await run(`$click('.file-row', 'tool.txt')`);
+  await waitFor(`$all('.hunk').length >= 1`, 'tool.txt diff');
+  await key('d', { ctrl: true });
+  for (let i = 0; i < 50 && (fs.existsSync(seen) ? fs.readFileSync(seen, 'utf8') : '').split('\n').length < 3; i++) await sleep(100);
+  const got = fs.existsSync(seen) ? fs.readFileSync(seen, 'utf8') : '';
+  if (got !== 'before|after\nbefore|after\n') throw new Error('diff tool saw ' + JSON.stringify(got));
+  await run(`await window.octa.settingsUpdate({ tools: { diffTool: 'merge' } })`);
+  ok('External Tools: merge, diff, editor and terminal pickers (choices saved); a file opens in the external diff tool from its menu and with Ctrl+D');
+}
+
 const real = errors.filter((e) => !/Electron Security Warning|DevTools/.test(e));
 if (real.length) { console.log('renderer errors:\n' + real.join('\n')); process.exit(1); }
 ok('no renderer errors or warnings');

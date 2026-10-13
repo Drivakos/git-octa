@@ -16,7 +16,11 @@ const DEFAULTS = {
     // Ask once before the first request sends code to a provider.
     consent: false,
   },
-  tools: { editor: '', terminal: '' },
+  // External Tools. `editor` opens a file (%f) and `editorRepo` a folder (%d);
+  // the *Id fields remember which preset was picked ('' = none / automatic,
+  // 'custom'). mergeTool / diffTool '' mean git's own config; diffTool
+  // 'merge' means the same tool as for merges.
+  tools: { editor: '', editorRepo: '', editorId: '', terminal: '', terminalId: '', mergeTool: '', diffTool: 'merge' },
   // Preferences > General settings the main process needs.
   general: { autoPrune: true, updateSubmodules: false, deleteOrig: true },
   // Preferences > Experimental: the git binary to run ('' = `git` on PATH).
