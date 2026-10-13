@@ -333,33 +333,44 @@ function checkRules(rules) {
   return rules;
 }
 
-// The refs that may be a base branch: by default every remote branch
-// (local ones only through a refs/heads/... rule), never the
-// current branch, its copy on a remote or a symbolic ref like origin/HEAD.
+// The refs that may be a base branch: by default every remote branch,
+// or every local branch in a repository without remotes; never
+// the current branch or a symbolic ref like origin/HEAD. The branch's copy on
+// a remote (origin/feature for feature) is kept apart as `upstream`: it is
+// the last resort, so every branch has something to be checked against.
 async function baseCandidates(repo, branch, rules) {
   const out = await git(repo, ['for-each-ref', '--format=%(refname)%1f%(objectname)%1f%(symref)%1f%(upstream)', 'refs/heads', 'refs/remotes']);
   const refs = out.split('\n').filter(Boolean).map((l) => {
     const [ref, oid, symref, upstream] = l.split('\x1f');
     return { ref, oid, symref, upstream };
   });
-  // The upstream is skipped only when it is this branch on a remote
-  // (origin/feature); a branch tracking origin/main is meant to merge there.
+  // A branch tracking origin/main (not origin/<itself>) is meant to merge
+  // there, so that upstream stays an ordinary candidate.
   const own = refs.find((r) => r.ref === `refs/heads/${branch}`)?.upstream;
-  const sameBranch = own && own.replace(/^refs\/remotes\/[^/]+\//, '') === branch;
-  const skip = new Set([`refs/heads/${branch}`, sameBranch ? own : null].filter(Boolean));
-  const usable = refs.filter((r) => !r.symref && !skip.has(r.ref));
+  const sameBranch = own && own.replace(/^refs\/remotes\/[^/]+\//, '') === branch ? own : null;
   const { include, exclude } = ruleMatcher(rules);
-  const included = (r) => (include.length ? include.some((re) => re.test(r.ref)) : r.ref.startsWith('refs/remotes/'));
-  return { all: refs, list: usable.filter((r) => included(r) && !exclude.some((re) => re.test(r.ref))) };
+  const allowed = (r) => !exclude.some((re) => re.test(r.ref)) && (!include.length || include.some((re) => re.test(r.ref)));
+  const hasRemotes = refs.some((r) => !r.symref && r.ref.startsWith('refs/remotes/'));
+  const inScope = (r) => include.length || r.ref.startsWith(hasRemotes ? 'refs/remotes/' : 'refs/heads/');
+  const list = refs.filter((r) => !r.symref && r.ref !== `refs/heads/${branch}` && r.ref !== sameBranch && inScope(r) && allowed(r));
+  const upstream = sameBranch ? refs.find((r) => r.ref === sameBranch && allowed(r)) ?? null : null;
+  return { all: refs, list, upstream };
 }
 
-// The branch the current one most likely started from. Trust
-// the reflog's "branch: Created from X" (unless the branch was reset since),
-// then fall back to git's own guess, `%(is-base:HEAD)`.
+// The branch the current one will most likely be merged into.
+// Trust the reflog's "branch: Created from X" (unless the branch was reset
+// since), then git's own guess, `%(is-base:HEAD)`, then the remote's default
+// branch. The default branch itself (main) and any branch left without a
+// target are compared with their upstream: a pull that would conflict.
 async function detectBase(repo, branch, headSha, rules) {
-  const { all, list } = await baseCandidates(repo, branch, rules);
-  if (!list.length) return null;
+  const { all, list, upstream } = await baseCandidates(repo, branch, rules);
+  const fromUpstream = () => (upstream ? { ...upstream, source: 'upstream' } : null);
   const byRef = new Map(list.map((r) => [r.ref, r]));
+
+  // main / master (or whatever origin/HEAD names) has no branch to merge into.
+  const remoteHead = all.find((r) => r.symref && r.symref === upstream?.ref);
+  if (remoteHead || /^(main|master)$/.test(branch)) return fromUpstream();
+  if (!list.length) return fromUpstream();
 
   const reflog = await git(repo, ['log', '-g', '--format=%gs', `refs/heads/${branch}`], { okCodes: [0, 128] });
   const created = /^branch: Created from (.+)$/m.exec(reflog)?.[1]?.trim();
@@ -382,7 +393,7 @@ async function detectBase(repo, branch, headSha, rules) {
   // The remote's default branch (origin/HEAD), else main / master.
   const head = all.find((r) => r.symref && byRef.has(r.symref));
   const fallback = head ? byRef.get(head.symref) : list.find((r) => /\/(main|master)$/.test(r.ref));
-  return fallback ? { ...fallback, source: 'default' } : null;
+  return fallback ? { ...fallback, source: 'default' } : fromUpstream();
 }
 
 const shortRef = (ref) => ref.replace(/^refs\/(heads|remotes)\//, '');

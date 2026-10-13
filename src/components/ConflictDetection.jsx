@@ -15,6 +15,7 @@ const SOURCE = {
   reflog: 'the branch was created from it',
   'is-base': 'it is the closest branch this one started from',
   default: "it is the remote's default branch",
+  upstream: "it is this branch's upstream, so pulling would merge it",
 };
 
 function Option({ icon, children, onClick, disabled, title }) {
@@ -85,8 +86,9 @@ export default function ConflictDetection({ repoPath, status, refs, enabled, bus
     }
   };
 
-  // Nothing to show mid-merge or rebase, or when no target branch was found.
-  if (!on || !result?.base || result.error || status?.operation) return null;
+  // Nothing to show mid-merge or rebase, when no target branch was found, or
+  // while the result still describes the branch checked out before.
+  if (!on || !result?.base || result.error || status?.operation || result.branch !== status?.branch) return null;
   const { base, branch, conflicts, behind } = result;
   const conflicted = conflicts.length > 0;
   const tip = conflicted

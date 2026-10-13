@@ -717,10 +717,20 @@ try {
     assert.equal((await ops.conflictCheck(t, ['!origin/**'])).base, null);
     assert.equal((await ops.conflictCheck(t, ['origin/ma*'])).base.name, 'origin/main');
     await assert.rejects(() => ops.conflictCheck(t, ['bad\nrule']), /Invalid base branch rule/);
-    // local branches only through an explicit rule (a repository without remotes has no target by default)
+    // local branches through an explicit rule
     await run(t, 'branch', 'develop', 'origin/main');
     assert.equal((await ops.conflictCheck(t, ['refs/heads/develop'])).base.name, 'develop');
-    assert.equal((await ops.conflictCheck(o, [])).base, null);
+    // every branch is covered: main is compared with its upstream (a pull that would conflict)
+    write(t, 'g.txt', 'local\n'); await run(t, 'stash', '-q');
+    await run(t, 'switch', '-q', 'main'); write(t, 'g.txt', 'mine\n'); await run(t, 'commit', '-qam', 'local g');
+    cc = await ops.conflictCheck(t, []);
+    assert.equal(cc.base.name, 'origin/main'); assert.equal(cc.base.source, 'upstream'); assert.deepEqual(cc.conflicts, ['g.txt']);
+    // a repository without remotes uses its local branches
+    await run(o, 'switch', '-qc', 'topic'); write(o, 'g.txt', 'topic\n'); await run(o, 'commit', '-qam', 'topic g');
+    cc = await ops.conflictCheck(o, []);
+    assert.equal(cc.base.name, 'main'); assert.deepEqual(cc.conflicts, []);
+    await run(o, 'switch', '-q', 'main');
+    assert.equal((await ops.conflictCheck(o, [])).base, null, 'local main without an upstream has no target');
     await run(t, 'switch', '-q', '--detach');
     assert.equal((await ops.conflictCheck(t, [])).branch, null);
   }

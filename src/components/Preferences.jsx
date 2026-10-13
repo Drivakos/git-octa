@@ -377,7 +377,7 @@ function Conflicts({ repo, ui, toast, setSection }) {
         {!ui.conflictDetection && <button className="link" onClick={() => setSection('general')}>Open General preferences</button>}
       </Row>
       <Row label="Target branches" wide
-        help="One rule per line. A branch is a possible target if it matches a rule and no rule starting with ! excludes it. Short names are remote branches. Leave empty to consider every remote branch.">
+        help="One rule per line. A branch is a possible target if it matches a rule and no rule starting with ! excludes it. Short names are remote branches. Leave empty to consider every remote branch (or every local branch when there are no remotes). A branch with no other target, like main, is compared with its upstream, so you hear about a pull that would conflict.">
         <SavedInput multiline rows={4} value={rulesKey} placeholder="origin/main" spellCheck={false} className="mono" onSave={saveRules} />
         <ul className="rule-examples">
           {RULE_EXAMPLES.map(([pattern, what]) => <li key={pattern}><code>{pattern}</code> {what}</li>)}

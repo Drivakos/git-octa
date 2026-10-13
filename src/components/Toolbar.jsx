@@ -36,6 +36,8 @@ export default function Toolbar({ repo, status, stashes, busy, history, act, onR
           <span className="tb-small">branch</span>
           <span className="tb-big">{head}<Icon name="caret" size={12} /></span>
         </button>
+        {/* Conflict Prevention sits right after the branch */}
+        {children}
       </div>
       <div className="tb-center">
         <Tool icon="undo" label="Undo" onClick={act.undo} disabled={off || !history.undo}
@@ -52,7 +54,6 @@ export default function Toolbar({ repo, status, stashes, busy, history, act, onR
         <Tool icon="terminal" label="Terminal" onClick={act.terminal} />
       </div>
       <div className="tb-right">
-        {children}
         <div className={`tool ${searchOpen ? 'on' : ''}`}>
           <span className="tool-label">Search</span>
           <span className="tool-row">

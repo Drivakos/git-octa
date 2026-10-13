@@ -932,12 +932,12 @@ select option { background: var(--bg-panel); color: var(--text); }
 .shortcuts td:first-child { width: 220px; }
 
 /* --- conflict prevention (toolbar button and its popover) --------------- */
-.tool.cd { position: relative; }
+.tool.cd { position: relative; flex: none; margin-left: 6px; }
 .tool.cd.conflict .tool-btn, .tool.cd.conflict .tool-label { color: var(--warn); }
 .tool.cd.clean .tool-btn { color: var(--add); }
 .badge.warn { background: var(--warn); color: var(--bg); }
 .cd-pop {
-  position: absolute; top: calc(100% + 6px); right: 0; z-index: 60; width: 500px; max-width: calc(100vw - 24px);
+  position: absolute; top: calc(100% + 6px); left: 0; z-index: 60; width: 500px; max-width: calc(100vw - 24px);
   background: var(--bg-menu); border: 1px solid var(--border-menu); border-radius: 6px; box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
   padding: 10px 0 6px; font-size: 13px; color: var(--text); text-align: left;
 }

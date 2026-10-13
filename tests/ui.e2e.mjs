@@ -752,8 +752,7 @@ ok('command palette: Switch Theme sub-list, History (Ctrl+Shift+H) opens a file\
   gitc(demo, 'remote', 'add', 'cp', cpo); gitc(demo, 'fetch', '-q', 'cp');
   gitc(demo, 'switch', '-q', '-c', 'topic', `cp/${main}`);
   fs.writeFileSync(path.join(demo, 'README.md'), '# Topic readme\n'); gitc(demo, 'commit', '-qam', 'Topic readme');
-  await waitFor(`$all('.tb-big')[1]?.textContent === 'topic' && $all('.tool.cd.clean').length`, 'clean target check');
-  if (!(await run(`return $tool('No conflicts').querySelector('.tool-btn').title`)).includes(`cp/${main}`)) throw new Error('clean tooltip');
+  await waitFor(`$all('.tb-big')[1]?.textContent === 'topic' && document.querySelector('.tool.cd.clean .tool-btn')?.title === 'No conflicts detected against cp/${main}'`, 'clean target check');
   gitc(fixture, 'clone', '-q', '-b', main, cpo, cpw);
   fs.writeFileSync(path.join(cpw, 'README.md'), '# Upstream readme\n'); gitc(cpw, 'commit', '-qam', 'Upstream readme'); gitc(cpw, 'push', '-q', 'origin', `HEAD:${main}`);
   gitc(demo, 'fetch', '-q', 'cp');
@@ -785,7 +784,9 @@ ok('command palette: Switch Theme sub-list, History (Ctrl+Shift+H) opens a file\
   await waitFor(`$all('.tool.cd.conflict').length`, 'warning back after clearing the rules');
   gitc(demo, 'switch', '-q', startBranch); gitc(demo, 'branch', '-q', '-D', 'topic'); gitc(demo, 'remote', 'remove', 'cp');
   gitc(demo, 'stash', 'pop', '-q');
-  await waitFor(`!$all('.tool.cd').length`, 'no target without the remote');
+  // back on the starting branch, with local branches as possible targets now that cp is gone
+  await waitFor(`$all('.tb-big')[1]?.textContent === ${JSON.stringify(startBranch)} && !$all('.tool.cd .tool-btn').some((b) => b.title.includes('cp/'))`, 'cp no longer a target');
+  if (await run(`return $all('.tb-left .tool.cd').length !== $all('.tool.cd').length`)) throw new Error('conflict indicator is not next to the branch');
   ok('conflict prevention: target found from the reflog, warning with the conflicting file once the target moves, Merge from the popover hits that conflict, "Stop detecting conflicts with remote" writes a !cp/** rule shown in Preferences');
 }
 
