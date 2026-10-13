@@ -178,7 +178,7 @@ export const DEFAULT_COLUMNS = { author: false, date: false, sha: false };
 
 export default function Graph({
   log, refs, status, selection, focus, search, columns, onColumnsMenu,
-  onSelect, onCommitMenu, onLabelMenu, onLabelCheckout, onLabelTrack, wipCounts, inline, wipMessage = '', onWipMessage,
+  onSelect, onCommitMenu, onLabelMenu, onLabelCheckout, onLabelTrack, onEndReached, wipCounts, inline, wipMessage = '', onWipMessage,
 }) {
   const headSha = status?.oid;
   const showWip = Boolean(wipCounts);
@@ -232,7 +232,11 @@ export default function Graph({
         {columns.sha && <span className="c-sha">SHA</span>}
         <button className="icon-btn tiny header-gear" title="Choose columns" onClick={onColumnsMenu}><Icon name="gear" size={13} /></button>
       </div>
-      <div className="graph-scroll" ref={scrollRef} onScroll={(e) => setScroll(e.currentTarget.scrollTop)}>
+      <div className="graph-scroll" ref={scrollRef} onScroll={(e) => {
+        const el = e.currentTarget;
+        setScroll(el.scrollTop);
+        if (el.scrollTop + el.clientHeight >= el.scrollHeight - ROW * 10) onEndReached?.();
+      }}>
         {commits.length === 0 && <div className="empty-graph muted">No commits yet. Stage some files and make the first commit.</div>}
         <div style={{ height: commits.length * ROW, position: 'relative' }}>
           {commits.slice(start, end).map((c, i) => {

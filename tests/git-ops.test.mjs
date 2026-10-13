@@ -5,7 +5,7 @@ import path from 'node:path';
 import assert from 'node:assert/strict';
 const require = createRequire(import.meta.url);
 const APP = process.argv[2] ?? path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
-const { ops, init, clone, toplevel, setGitPath, findGits, gitVersion, versionAtLeast } = require(APP + '/electron/git.js');
+const { ops, init, clone, toplevel, setOptions, keepSubmodulesUpdated, setGitPath, findGits, gitVersion, versionAtLeast } = require(APP + '/electron/git.js');
 const { layoutGraph } = await import(APP + '/src/graph.js');
 const { parseDiff, hunkPatch, linesPatch } = await import(APP + '/src/diff.js');
 const { parseDiff3, compose, conflictCount, emptyPicks } = await import(APP + '/src/merge.js');
@@ -399,6 +399,19 @@ try {
   const recursed = path.join(tmp, 'recursed');
   await clone(a, recursed, { submodules: true });
   assert.equal(read(recursed, 'vendor/lib/lib.txt'), 'lib\n');
+  // "Keep submodules up to date": an action that moves HEAD also updates submodules
+  write(sub, 'lib2.txt', 'two\n'); await commitAll(sub, 'lib2');
+  await new Promise((res, rej) => require('node:child_process').execFile('git', ['pull', '-q'], { cwd: path.join(a, 'vendor/lib') }, (e) => (e ? rej(e) : res())));
+  await commitAll(a, 'bump lib');
+  await ops.pull(withSub);
+  await keepSubmodulesUpdated(withSub, 'pull');
+  assert.ok(!fs.existsSync(path.join(withSub, 'vendor/lib/lib2.txt')), 'off by default');
+  setOptions({ submodules: true });
+  await keepSubmodulesUpdated(withSub, 'status');
+  assert.ok(!fs.existsSync(path.join(withSub, 'vendor/lib/lib2.txt')), 'only after actions that move HEAD');
+  await keepSubmodulesUpdated(withSub, 'pull');
+  setOptions({ submodules: false });
+  assert.equal(read(withSub, 'vendor/lib/lib2.txt'), 'two\n');
   delete process.env.GIT_CONFIG_COUNT; delete process.env.GIT_CONFIG_KEY_0; delete process.env.GIT_CONFIG_VALUE_0;
 
   const wtDir = path.join(tmp, 'a-side');
@@ -416,7 +429,7 @@ try {
   await assert.rejects(ops.removeWorktree(a, a, true), /Not a linked worktree/);
   wts = await ops.worktrees(a);
   assert.equal(wts.length, 1);
-  ok('shallow clone + fetch full history; submodules (status, init/update, clone with submodules); worktrees (add, list, remove, force)');
+  ok('shallow clone + fetch full history; submodules (status, init/update, clone with submodules, kept up to date after actions when enabled); worktrees (add, list, remove, force)');
 
   // Git LFS: tracking via .gitattributes works without git-lfs; pulling needs it
   const hasLfs = (await ops.lfsInfo(a)).installed;
@@ -733,8 +746,18 @@ try {
     assert.equal((await ops.conflictCheck(o, [])).base, null, 'local main without an upstream has no target');
     await run(t, 'switch', '-q', '--detach');
     assert.equal((await ops.conflictCheck(t, [])).branch, null);
+    // Auto-Prune: fetch drops remote branches deleted on the remote only when on
+    await run(o, 'branch', 'gone'); await run(t, 'fetch', '-q');
+    await run(o, 'branch', '-D', 'gone');
+    setOptions({ prune: false }); await ops.fetch(t);
+    assert.ok((await ops.refs(t)).remote.some((r) => r.name === 'origin/gone'));
+    setOptions({ prune: true }); await ops.fetch(t);
+    assert.ok(!(await ops.refs(t)).remote.some((r) => r.name === 'origin/gone'));
+    // Show All Commits: limit 0 loads every commit
+    assert.equal((await ops.log(t, 1)).length, 1);
+    assert.equal((await ops.log(t, 0)).length, Number((await run(t, 'rev-list', '--exclude=refs/stash', '--all', '--count')).trim()));
   }
-  ok('conflict prevention: base branch from the reflog or %(is-base), rules include/exclude, merge-tree reports conflicting files without touching the working tree, ahead/behind');
+  ok('conflict prevention: base branch from the reflog or %(is-base), rules include/exclude, merge-tree reports conflicting files without touching the working tree, ahead/behind; auto-prune on/off; log limit 0 loads all commits');
 
   {
     // Preferences > Experimental > Git Executable: every command goes through the chosen binary

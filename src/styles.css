@@ -979,3 +979,5 @@ select option { background: var(--bg-panel); color: var(--text); }
 .ref-track { display: inline-flex; align-items: center; gap: 3px; margin-left: 2px; padding: 0 3px; border-radius: 3px; background: var(--bg-input); font-size: 10px; font-weight: 700; cursor: default; }
 .ref-track > span { display: inline-flex; align-items: center; }
 .prefs input[type='checkbox'] { accent-color: var(--link); }
+/* A checkbox on its own sits at the start of the label's line. */
+.pref-control > input[type='checkbox'] { align-self: flex-start; width: auto; height: auto; margin: 9px 0 0; }

@@ -118,6 +118,12 @@ export default function App() {
   const [autoFetch, setAutoFetch] = useState(() => load('autoFetch', 0));
   // Conflict Prevention for all repositories (each can also turn it off).
   const [conflictDetection, setConflictDetection] = useState(() => load('conflictDetection', true));
+  // Preferences > General: how many commits the graph loads, and whether it
+  // loads more when you scroll to the end.
+  const [commitLoading, setCommitLoading] = useState(() => ({ showAll: false, initial: 2000, lazy: true, ...load('commitLoading', {}) }));
+  const commitLoadingRef = useRef(commitLoading);
+  const logLimitRef = useRef(commitLoading.initial);
+  const loadingMoreRef = useRef(false);
   // The "// WIP" message per repository: typed in the graph's WIP row or the
   // commit summary (they are the same text), and used to name a stash.
   const [wipMessages, setWipMessages] = useState({});
@@ -168,6 +174,7 @@ export default function App() {
   useEffect(() => save('githubAvatars', githubAvatars), [githubAvatars]);
   useEffect(() => save('autoFetch', autoFetch), [autoFetch]);
   useEffect(() => save('conflictDetection', conflictDetection), [conflictDetection]);
+  useEffect(() => save('commitLoading', commitLoading), [commitLoading]);
   useEffect(() => { if (!diff) setSidebarOpen(false); }, [diff]);
   useEffect(() => { window.octa.setZoom(zoom); save('zoom', zoom); }, [zoom]);
   useEffect(() => {
@@ -206,7 +213,7 @@ export default function App() {
       const names = new Set([...refs.local.map((b) => `refs/heads/${b.name}`), ...refs.remote.map((b) => `refs/remotes/${b.name}`)]);
       const view = { hide: refViewRef.current.hide.filter((r) => names.has(r)), solo: refViewRef.current.solo.filter((r) => names.has(r)) };
       const [log, status, stashes, submodules, worktrees, lfs, signing, gitflow, sparse] = await Promise.all([
-        api.git('log', undefined, view), api.git('status'), api.git('stashes'),
+        api.git('log', commitLoadingRef.current.showAll ? 0 : logLimitRef.current, view), api.git('status'), api.git('stashes'),
         api.git('submodules').catch(() => []), api.git('worktrees').catch(() => []),
         api.git('lfsInfo').catch(() => null), api.git('signingConfig').catch(() => null),
         api.git('gitflowConfig').catch(() => null), api.git('sparseInfo').catch(() => null),
@@ -241,6 +248,7 @@ export default function App() {
   // Switching tabs (or restoring them at startup) opens that repository.
   useEffect(() => {
     refViewRef.current = { hide: [], solo: [], ...load(`refView:${repoPath}`, {}) };
+    logLimitRef.current = commitLoadingRef.current.initial;
     setRefViewState(refViewRef.current);
     repoRef.current = null;
     api.setRepo(null);
@@ -1352,6 +1360,15 @@ export default function App() {
     setSelection(shas.length > 1 ? { type: 'commits', shas } : shas.length ? { type: 'commit', sha: shas[0] } : { type: 'wip' });
   };
 
+  // Lazy loading: scrolling to the last loaded commit fetches the next batch.
+  const loadMoreCommits = async () => {
+    const c = commitLoadingRef.current;
+    if (!c.lazy || c.showAll || loadingMoreRef.current || !data || data.log.length < logLimitRef.current) return;
+    loadingMoreRef.current = true;
+    logLimitRef.current += c.initial;
+    try { await refresh(); } finally { loadingMoreRef.current = false; }
+  };
+
   const selectSha = (sha) => {
     setSelection({ type: 'commit', sha });
     setFocus({ sha, n: Date.now() });
@@ -1578,7 +1595,14 @@ export default function App() {
   };
   const ui = {
     theme, setTheme, columns, setColumns, gravatar, toggleGravatar, githubAvatars, setGithubAvatars, sidebarCollapsed, setSidebarCollapsed,
-    autoFetch, setAutoFetch, conflictDetection, setConflictDetection, pullMode, setPullMode, diffView, setDiffView, diffWrap, setDiffWrap,
+    autoFetch, setAutoFetch, conflictDetection, setConflictDetection,
+    commitLoading, setCommitLoading: (patch) => {
+      const next = { ...commitLoadingRef.current, ...patch };
+      commitLoadingRef.current = next;
+      logLimitRef.current = next.initial;
+      setCommitLoading(next);
+      refresh();
+    }, pullMode, setPullMode, diffView, setDiffView, diffWrap, setDiffWrap,
     editor, setEditor, rememberTabs, setRememberTabs, zoom, setZoom,
   };
 
@@ -1931,6 +1955,7 @@ export default function App() {
               ) : data ? (
                 <Graph
                   log={data.log}
+                  onEndReached={loadMoreCommits}
                   refs={graphRefs}
                   status={status}
                   selection={selection}

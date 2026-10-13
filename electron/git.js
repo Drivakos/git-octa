@@ -51,6 +51,26 @@ let gitBin = 'git';
 const setGitPath = (p) => { gitBin = p || 'git'; };
 const git = (cwd, args, opts) => run(gitBin, cwd, args, opts);
 
+// Preferences > General, set by main from settings.json.
+const options = { prune: true, submodules: false, deleteOrig: true };
+const setOptions = (o) => Object.assign(options, o);
+const pruneArg = () => (options.prune ? ['--prune'] : []);
+
+// "Keep submodules up to date": after an action that changes which commit is
+// checked out, update submodules to the commits it records.
+const MOVES_HEAD = new Set(['checkout', 'checkoutRemote', 'checkoutDetached', 'createBranch', 'merge', 'rebase', 'rebaseContinue',
+  'rebaseSkip', 'rebaseCommits', 'rebaseInteractive', 'fastForward', 'pull', 'reset', 'cherryPick', 'cherryPickMany', 'revert',
+  'revertMany', 'gitflowStart', 'gitflowFinish', 'stashPop', 'stashApply']);
+async function keepSubmodulesUpdated(repo, op) {
+  if (!options.submodules || !MOVES_HEAD.has(op)) return;
+  try {
+    await fs.access(path.join(repo, '.gitmodules'));
+  } catch {
+    return;
+  }
+  await git(repo, ['submodule', 'update', '--init', '--recursive']);
+}
+
 // Below this, features that rely on `git merge-tree --write-tree` (conflict
 // prevention) and `git switch` / `git restore` stop working.
 const GIT_MINIMUM = '2.38.0';
@@ -465,7 +485,8 @@ const ops = {
     const hide = (view.hide ?? []).map(refname);
     const which = solo.length ? [...solo, 'HEAD'] : ['--exclude=refs/stash', ...hide.map((r) => `--exclude=${r}`), '--all'];
     const out = await git(repo, [
-      'log', ...which, '--topo-order', `--max-count=${Number(limit) || 3000}`,
+      // limit 0 loads every commit (Preferences > General > Show All Commits)
+      'log', ...which, '--topo-order', ...(Number(limit) === 0 ? [] : [`--max-count=${Math.max(1, Number(limit) || 3000)}`]),
       '--format=%H%x1f%P%x1f%an%x1f%ae%x1f%at%x1f%s%x1f%b%x1e', '--',
     ]);
     return out.split('\x1e').map((s) => s.replace(/^\n/, '')).filter(Boolean).map((rec) => {
@@ -1242,7 +1263,7 @@ const ops = {
   // `quiet` (auto-fetch) never asks for credentials; it just fails.
   fetch(repo, quiet) {
     const env = quiet ? { GIT_ASKPASS: 'false', SSH_ASKPASS: 'false', SSH_ASKPASS_REQUIRE: 'force' } : undefined;
-    return git(repo, ['fetch', '--all', '--prune'], { env });
+    return git(repo, ['fetch', '--all', ...pruneArg()], { env });
   },
 
   // mode: 'ff' (fast-forward if possible, else merge), 'ff-only', 'rebase'
@@ -1252,7 +1273,7 @@ const ops = {
   },
 
   fetchRemote(repo, remote) {
-    return git(repo, ['fetch', '--prune', name(remote)]);
+    return git(repo, ['fetch', ...pruneArg(), name(remote)]);
   },
 
   // Push a local branch to a chosen remote; the first push sets its upstream.
@@ -1369,7 +1390,8 @@ const ops = {
     const tool = (await git(repo, ['config', '--get', 'merge.tool'], { okCodes: [0, 1] })).trim();
     if (!tool) throw new Error('There is no merge tool configured. Set one with: git config --global merge.tool <meld | kdiff3 | vscode | …>');
     if (/^(n?vimdiff\d?|emerge)$/.test(tool)) throw new Error(`"${tool}" runs in a terminal. Open the Terminal and run: git mergetool -- ${file}`);
-    return git(repo, ['-c', 'mergetool.keepBackup=false', 'mergetool', '--no-prompt', '--', file]);
+    // "Delete .orig files after merging": git's backups of the conflicted file.
+    return git(repo, ['-c', `mergetool.keepBackup=${options.deleteOrig ? 'false' : 'true'}`, 'mergetool', '--no-prompt', '--', file]);
   },
 
   // Undo "Mark resolved": bring back the conflict entries, keeping whatever
@@ -1535,7 +1557,13 @@ async function repoSummary(dir) {
   return s;
 }
 
-const fetchQuiet = (dir) => git(dir, ['fetch', '--all', '--prune'], { env: QUIET });
+const fetchQuiet = (dir) => git(dir, ['fetch', '--all', ...pruneArg()], { env: QUIET });
+
+// What stores passwords for git (Git Octa itself never does).
+async function credentialHelpers() {
+  const out = await git(os.homedir(), ['config', '--get-all', 'credential.helper'], { okCodes: [0, 1] });
+  return out.split('\n').map((l) => l.trim()).filter(Boolean);
+}
 const pullQuiet = (dir) => git(dir, ['pull', '--ff-only'], { env: QUIET });
 
 // Newest commit by this author email in any ref, or '' (for avatar lookups).
@@ -1544,4 +1572,4 @@ async function authorCommit(repo, email) {
   return out.trim();
 }
 
-module.exports = { ops, setEnv, setGitPath, gitVersion, findGits, sshVersion, versionAtLeast, GIT_MINIMUM, toplevel, gitDir, init, clone, globalConfig, setGlobalConfig, repoSummary, fetchQuiet, pullQuiet, authorCommit };
+module.exports = { ops, setEnv, setOptions, keepSubmodulesUpdated, credentialHelpers, setGitPath, gitVersion, findGits, sshVersion, versionAtLeast, GIT_MINIMUM, toplevel, gitDir, init, clone, globalConfig, setGlobalConfig, repoSummary, fetchQuiet, pullQuiet, authorCommit };

@@ -130,6 +130,12 @@ function openTerminal(dir) {
   throw new Error('No terminal emulator found. Set the TERMINAL environment variable.');
 }
 
+// Preferences > General options that change how git runs.
+function applyGeneral() {
+  const g = settings.get().general;
+  git.setOptions({ prune: g.autoPrune !== false, submodules: !!g.updateSubmodules, deleteOrig: g.deleteOrig !== false });
+}
+
 // Preferences > Experimental > Git Executable.
 async function gitExecutables() {
   const chosen = settings.get().git.path;
@@ -164,14 +170,17 @@ async function openRepo(dir) {
 
 app.whenReady().then(async () => {
   git.setEnv(await askpass.start(() => win));
+  applyGeneral();
   // A git chosen in Preferences that has since gone away falls back to PATH.
   const chosenGit = settings.get().git.path;
   if (chosenGit && (await git.gitVersion(chosenGit))) git.setGitPath(chosenGit);
 
-  handle('git', (op, repo, ...args) => {
+  handle('git', async (op, repo, ...args) => {
     if (!Object.hasOwn(git.ops, op)) throw new Error(`Unknown operation: ${op}`);
     if (!openRepos.has(repo)) throw new Error('That repository is not open');
-    return git.ops[op](repo, ...args);
+    const result = await git.ops[op](repo, ...args);
+    await git.keepSubmodulesUpdated(repo, op);
+    return result;
   });
   handle('repo:pickDir', async (title) => {
     const r = await dialog.showOpenDialog(win, { title, properties: ['openDirectory', 'createDirectory'] });
@@ -231,12 +240,14 @@ app.whenReady().then(async () => {
   ipcMain.on('askpass:reply', (_e, id, value) => askpass.reply(id, value));
 
   // Preferences. Only these sections can be written from the page.
-  handle('settings:get', () => ({ ...ai.describe(), tools: settings.get().tools }));
+  const prefs = async () => ({ ...ai.describe(), tools: settings.get().tools, general: settings.get().general, credentialHelpers: await git.credentialHelpers() });
+  handle('settings:get', () => prefs());
   handle('settings:update', (patch) => {
     const allowed = {};
-    for (const k of ['ai', 'tools']) if (patch && typeof patch[k] === 'object') allowed[k] = patch[k];
+    for (const k of ['ai', 'tools', 'general']) if (patch && typeof patch[k] === 'object') allowed[k] = patch[k];
     settings.update(allowed);
-    return { ...ai.describe(), tools: settings.get().tools };
+    applyGeneral();
+    return prefs();
   });
   handle('gitexe:get', () => gitExecutables());
   handle('gitexe:set', (p) => setGitExecutable(p));

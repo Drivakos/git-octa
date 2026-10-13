@@ -17,6 +17,8 @@ const DEFAULTS = {
     consent: false,
   },
   tools: { editor: '', terminal: '' },
+  // Preferences > General settings the main process needs.
+  general: { autoPrune: true, updateSubmodules: false, deleteOrig: true },
   // Preferences > Experimental: the git binary to run ('' = `git` on PATH).
   git: { path: '' },
   // Starred repositories, shown first on the dashboard.

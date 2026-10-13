@@ -790,6 +790,29 @@ ok('command palette: Switch Theme sub-list, History (Ctrl+Shift+H) opens a file\
   ok('conflict prevention: target found from the reflog, warning with the conflicting file once the target moves, Merge from the popover hits that conflict, "Stop detecting conflicts with remote" writes a !cp/** rule shown in Preferences');
 }
 
+// Preferences > General options
+{
+  await openPrefs('General');
+  await waitFor(`document.querySelector('[data-test=auto-prune]') && $t('.pref-label', 'Initial Commits in Graph') && $t('.pref-label', 'Usernames and Passwords')`, 'general page');
+  const labels = await run(`return $all('.pref-label').map((l) => l.textContent)`);
+  for (const l of ['Auto-Fetch Interval', 'Auto-Prune', 'Keep submodules up to date', 'Default Branch Name', 'Delete ".orig" files after merging', 'Show All Commits in Graph', 'Lazy Load Commits in Graph', 'Remember tabs']) {
+    if (!labels.includes(l)) throw new Error('missing ' + l + ' in ' + labels);
+  }
+  await run(`document.querySelector('[data-test=auto-prune]').click()`);
+  const settingsFile = path.join(path.dirname(shotsDir), 'userdata', 'settings.json');
+  for (let i = 0; i < 30 && JSON.parse(fs.readFileSync(settingsFile, 'utf8')).general?.autoPrune !== false; i++) await sleep(100);
+  if (JSON.parse(fs.readFileSync(settingsFile, 'utf8')).general?.autoPrune !== false) throw new Error('auto-prune not saved');
+  await run(`document.querySelector('[data-test=auto-prune]').click()`);
+  await run(`const i = document.querySelector('[data-test=initial-commits]'); $type(i, '100'); i.dispatchEvent(new FocusEvent('focusout', { bubbles: true }))`);
+  await waitFor(`document.querySelector('[data-test=initial-commits]').value === '500'`, 'minimum 500 commits');
+  await run(`document.querySelector('[data-test=show-all-commits]').click()`);
+  await waitFor(`document.querySelector('[data-test=initial-commits]').disabled`, 'show all disables the limit');
+  await shot('27-general-prefs');
+  await run(`document.querySelector('[data-test=show-all-commits]').click()`);
+  await run(`$click('.pref-exit')`);
+  ok('General: Auto-Prune (saved for the main process), submodules, .orig files, Show All / Initial (min 500) / Lazy Load commits, credential helper info');
+}
+
 // Preferences > Experimental: choose the git executable
 {
   const bin = path.join(fixture, 'alt-git'); fs.mkdirSync(bin, { recursive: true });
