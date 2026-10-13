@@ -188,6 +188,23 @@ function applyGeneral() {
     prune: g.autoPrune !== false, submodules: !!g.updateSubmodules, deleteOrig: g.deleteOrig !== false,
     mergeTool: t.mergeTool || '', diffTool: t.diffTool ?? 'merge',
   });
+  git.setSsh(settings.get().ssh);
+}
+
+// Preferences > SSH > Generate new Private/Public key: an ed25519 pair in
+// ~/.ssh (GITOCTA_SSH_DIR in tests), used from then on instead of the agent.
+const sshDir = () => process.env.GITOCTA_SSH_DIR || path.join(os.homedir(), '.ssh');
+async function generateSshKey() {
+  const dir = sshDir();
+  await fs.promises.mkdir(dir, { recursive: true, mode: 0o700 });
+  let file = path.join(dir, 'git_octa_ed25519');
+  for (let n = 2; fs.existsSync(file) || fs.existsSync(`${file}.pub`); n++) file = path.join(dir, `git_octa_ed25519_${n}`);
+  const email = (await git.globalConfig().catch(() => ({})))['user.email'] || 'git-octa';
+  const r = spawnSync('ssh-keygen', ['-q', '-t', 'ed25519', '-N', '', '-C', email, '-f', file], { encoding: 'utf8' });
+  if (r.error || r.status !== 0) throw new Error(`Couldn't generate the key: ${r.error?.message || r.stderr.trim()}`);
+  settings.update({ ssh: { useAgent: false, privateKey: file, publicKey: `${file}.pub` } });
+  applyGeneral();
+  return settings.get().ssh;
 }
 
 // Preferences > Experimental > Git Executable.
@@ -301,17 +318,35 @@ app.whenReady().then(async () => {
   });
 
   // Preferences. Only these sections can be written from the page.
-  const prefs = async () => ({ ...ai.describe(), tools: settings.get().tools, general: settings.get().general, credentialHelpers: await git.credentialHelpers() });
+  const prefs = async () => ({ ...ai.describe(), tools: settings.get().tools, general: settings.get().general, ssh: settings.get().ssh, credentialHelpers: await git.credentialHelpers() });
   handle('settings:get', () => prefs());
   handle('settings:update', (patch) => {
     const allowed = {};
-    for (const k of ['ai', 'tools', 'general']) if (patch && typeof patch[k] === 'object') allowed[k] = patch[k];
+    for (const k of ['ai', 'tools', 'general', 'ssh']) if (patch && typeof patch[k] === 'object') allowed[k] = patch[k];
     settings.update(allowed);
     applyGeneral();
     return prefs();
   });
   handle('tools:detect', () => detectTools());
   handle('fonts:list', () => systemFonts());
+  handle('ssh:generate', () => generateSshKey());
+  handle('ssh:browse', async (kind) => {
+    const r = await dialog.showOpenDialog(win, { title: kind === 'public' ? 'Choose your SSH public key' : 'Choose your SSH private key', defaultPath: sshDir(), properties: ['openFile', 'showHiddenFiles'] });
+    if (r.canceled) return settings.get().ssh;
+    const file = r.filePaths[0];
+    // Picking one half fills in the other when it sits next to it.
+    const patch = kind === 'public'
+      ? { publicKey: file, ...(file.endsWith('.pub') && fs.existsSync(file.slice(0, -4)) ? { privateKey: file.slice(0, -4) } : {}) }
+      : { privateKey: file, ...(fs.existsSync(`${file}.pub`) ? { publicKey: `${file}.pub` } : {}) };
+    settings.update({ ssh: patch });
+    applyGeneral();
+    return settings.get().ssh;
+  });
+  handle('ssh:publicKey', async () => {
+    const file = settings.get().ssh.publicKey;
+    if (!file) throw new Error('Choose or generate an SSH public key first');
+    return (await fs.promises.readFile(file, 'utf8')).trim();
+  });
   // Open the repository folder in the external editor (Preferences > External Tools).
   handle('app:openRepoInEditor', async (repo) => {
     if (!openRepos.has(repo)) throw new Error('That repository is not open');

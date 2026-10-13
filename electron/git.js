@@ -7,6 +7,15 @@ const path = require('node:path');
 
 let extraEnv = {};
 const setEnv = (env) => { extraEnv = env; };
+// Preferences > SSH: with the local agent off, connect with the chosen key
+// file only.
+let sshEnv = {};
+const shellQuote = (s) => `'${String(s).replace(/'/g, `'\\''`)}'`;
+const setSsh = ({ useAgent, privateKey } = {}) => {
+  sshEnv = useAgent === false && privateKey && path.isAbsolute(privateKey)
+    ? { GIT_SSH_COMMAND: `ssh -i ${shellQuote(privateKey)} -o IdentitiesOnly=yes` }
+    : {};
+};
 
 // A broken LD_PRELOAD in the user's environment makes every process print
 // "ld.so: object ... cannot be preloaded" (git relays the remote side's copy
@@ -21,6 +30,7 @@ function run(cmd, cwd, args, { input, okCodes = [0], env, raw } = {}) {
       env: {
         ...process.env,
         ...extraEnv,
+        ...sshEnv,
         GIT_TERMINAL_PROMPT: '0',
         GIT_OPTIONAL_LOCKS: '0',
         LC_ALL: 'C.UTF-8',
@@ -1802,4 +1812,4 @@ async function authorCommit(repo, email) {
   return out.trim();
 }
 
-module.exports = { ops, setEnv, setOptions, availableTools, keepSubmodulesUpdated, credentialHelpers, setGitPath, gitVersion, findGits, sshVersion, versionAtLeast, GIT_MINIMUM, toplevel, gitDir, init, clone, globalConfig, setGlobalConfig, repoSummary, fetchQuiet, pullQuiet, authorCommit };
+module.exports = { ops, setEnv, setSsh, setOptions, availableTools, keepSubmodulesUpdated, credentialHelpers, setGitPath, gitVersion, findGits, sshVersion, versionAtLeast, GIT_MINIMUM, toplevel, gitDir, init, clone, globalConfig, setGlobalConfig, repoSummary, fetchQuiet, pullQuiet, authorCommit };

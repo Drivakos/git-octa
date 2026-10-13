@@ -5,7 +5,9 @@ mkdir -p $S
 export GIT_CONFIG_GLOBAL=$S/gitconfig GIT_CONFIG_NOSYSTEM=1 GIT_AUTHOR_NAME="Ada Lovelace" GIT_AUTHOR_EMAIL=ada@example.com GIT_COMMITTER_NAME="Ada Lovelace" GIT_COMMITTER_EMAIL=ada@example.com
 # A private GPG home, so generating keys never touches the user's keyring.
 export GNUPGHOME=$S/gnupg
-rm -rf $F $S/shots $S/userdata $GNUPGHOME; mkdir -p $F $S/userdata; mkdir -m 700 $GNUPGHOME; : > $GIT_CONFIG_GLOBAL
+# Keys generated under Preferences > SSH go here, not ~/.ssh.
+export GITOCTA_SSH_DIR=$S/ssh
+rm -rf $F $S/shots $S/userdata $GNUPGHOME $GITOCTA_SSH_DIR; mkdir -p $F $S/userdata; mkdir -m 700 $GNUPGHOME; : > $GIT_CONFIG_GLOBAL
 ( cd $F; git init -q -b main demo && cd demo
   for i in 1 2 3; do printf "line %s\n" $(seq 1 30) > app.txt; echo "v$i" >> app.txt; echo "# Demo $i" > README.md; git add -A; git commit -qm "Commit number $i"; done
   git switch -qc feature/login; echo "login" > login.txt; git add -A; git commit -qm "Add login page"; echo more >> login.txt; git commit -qam "Polish login"

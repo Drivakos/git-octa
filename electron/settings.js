@@ -23,6 +23,7 @@ const DEFAULTS = {
   tools: { editor: '', editorRepo: '', editorId: '', terminal: '', terminalId: '', mergeTool: '', diffTool: 'merge' },
   // Preferences > General settings the main process needs.
   general: { autoPrune: true, updateSubmodules: false, deleteOrig: true },
+  ssh: { useAgent: true, privateKey: '', publicKey: '' },
   // Preferences > Experimental: the git binary to run ('' = `git` on PATH).
   git: { path: '' },
   // Starred repositories, shown first on the dashboard.

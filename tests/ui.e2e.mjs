@@ -1020,6 +1020,27 @@ ok('command palette: Switch Theme sub-list, History (Ctrl+Shift+H) opens a file\
   ok('Editor: installed fonts (monospace only or all) set the diff font, line numbers can be hidden, end of line saved; Notifications: results go to the desktop while the window is in the background');
 }
 
+// Preferences > SSH: local agent, or a key pair generated here
+{
+  await openPrefs('SSH');
+  await waitFor(`document.querySelector('[data-test=ssh-agent]')?.checked && document.querySelector('[data-test=ssh-private]').disabled`, 'ssh page with the agent on');
+  await run(`document.querySelector('[data-test=ssh-generate]').click()`);
+  await waitFor(`$t('.toast', 'git_octa_ed25519')`, 'ssh key generated', 30000);
+  await waitFor(`!document.querySelector('[data-test=ssh-agent]').checked && $t('.ssh-file', 'git_octa_ed25519.pub')`, 'key in use');
+  const sshDir = path.join(path.dirname(shotsDir), 'ssh');
+  const pub = fs.readFileSync(path.join(sshDir, 'git_octa_ed25519.pub'), 'utf8');
+  if (!pub.startsWith('ssh-ed25519 ') || !fs.existsSync(path.join(sshDir, 'git_octa_ed25519'))) throw new Error('key pair not written');
+  const saved = JSON.parse(fs.readFileSync(path.join(path.dirname(shotsDir), 'userdata', 'settings.json'), 'utf8')).ssh;
+  if (saved.useAgent !== false || saved.privateKey !== path.join(sshDir, 'git_octa_ed25519')) throw new Error('ssh settings ' + JSON.stringify(saved));
+  await run(`$click('.pref-control button', 'Copy Public Key')`);
+  await waitFor(`$t('.toast', 'Public key copied')`, 'public key copied');
+  await shot('31-ssh');
+  await run(`document.querySelector('[data-test=ssh-agent]').click()`);
+  await waitFor(`$t('.toast', 'Using the local SSH agent')`, 'agent back on');
+  await run(`$click('.pref-exit')`);
+  ok('SSH: local agent by default; Generate creates an ed25519 pair and uses it (agent off), public key copied, agent back on');
+}
+
 const real = errors.filter((e) => !/Electron Security Warning|DevTools/.test(e));
 if (real.length) { console.log('renderer errors:\n' + real.join('\n')); process.exit(1); }
 ok('no renderer errors or warnings');

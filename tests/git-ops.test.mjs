@@ -5,7 +5,7 @@ import path from 'node:path';
 import assert from 'node:assert/strict';
 const require = createRequire(import.meta.url);
 const APP = process.argv[2] ?? path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
-const { ops, init, clone, toplevel, setOptions, keepSubmodulesUpdated, setGitPath, findGits, gitVersion, versionAtLeast } = require(APP + '/electron/git.js');
+const { ops, init, clone, toplevel, setOptions, setSsh, keepSubmodulesUpdated, setGitPath, findGits, gitVersion, versionAtLeast } = require(APP + '/electron/git.js');
 const { layoutGraph } = await import(APP + '/src/graph.js');
 const { parseDiff, hunkPatch, linesPatch } = await import(APP + '/src/diff.js');
 const { parseDiff3, compose, conflictCount, emptyPicks } = await import(APP + '/src/merge.js');
@@ -304,6 +304,25 @@ try {
     setEol('auto');
   }
   ok('external diff tool: unstaged, staged and committed changes; refuses terminal tools and asks for a tool when none is set; end-of-line setting for saved files');
+
+  // Preferences > SSH: with the agent off, ssh gets only the chosen key.
+  {
+    const bin = path.join(tmp, 'fake-ssh-bin'); fs.mkdirSync(bin);
+    const log = path.join(tmp, 'ssh-args');
+    fs.writeFileSync(path.join(bin, 'ssh'), `#!/bin/sh\nprintf '%s\\n' "$@" > '${log}'\nexit 1\n`, { mode: 0o755 });
+    const PATH = process.env.PATH; process.env.PATH = `${bin}:${PATH}`;
+    await ops.addRemote(a, 'sshremote', 'ssh://git@example.invalid/x.git');
+    const key = path.join(tmp, "my keys/it's_ed25519");
+    setSsh({ useAgent: false, privateKey: key });
+    await assert.rejects(ops.fetchRemote(a, 'sshremote'));
+    assert.deepEqual(fs.readFileSync(log, 'utf8').split('\n').slice(0, 4), ['-i', key, '-o', 'IdentitiesOnly=yes']);
+    setSsh({ useAgent: true, privateKey: key });
+    await assert.rejects(ops.fetchRemote(a, 'sshremote'));
+    assert.ok(!fs.readFileSync(log, 'utf8').includes(key), 'the agent setting leaves ssh alone');
+    process.env.PATH = PATH;
+    await ops.removeRemote(a, 'sshremote');
+  }
+  ok('SSH: with the local agent off, git connects with only the chosen private key (paths with spaces and quotes); with it on, ssh is left alone');
 
   // ignore, restore from commit, compare with working copy
   const { ignorePattern } = await import(APP + '/src/util.js');
