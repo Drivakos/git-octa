@@ -303,11 +303,12 @@ try {
   assert.deepEqual(sl.map((x) => x.message), [`On ${main}: second`, `On ${main}: just m`]);
   await ops.stashRename(a, 'stash@{1}', 'renamed m');
   sl = await ops.stashes(a);
-  assert.deepEqual(sl.map((x) => x.message), [`On ${main}: renamed m`, `On ${main}: second`]);
-  await ops.stashApplyFile(a, 'stash@{0}', 'new.txt');
-  await ops.stashApplyFile(a, 'stash@{0}', 'm.txt');
+  // the reworded stash keeps its place and its commit
+  assert.deepEqual(sl.map((x) => x.message), [`On ${main}: second`, `On ${main}: renamed m`]);
+  await ops.stashApplyFile(a, 'stash@{1}', 'new.txt');
+  await ops.stashApplyFile(a, 'stash@{1}', 'm.txt');
   assert.equal(read(a, 'new.txt'), 'untracked\n'); assert.equal(read(a, 'm.txt'), 'stash me\n');
-  await ops.stashDrop(a, 'stash@{0}'); await ops.stashPop(a, 'stash@{0}');
+  await ops.stashDrop(a, 'stash@{1}'); await ops.stashPop(a, 'stash@{0}');
   assert.equal(read(a, 'h.txt'), 'keep me\n');
   assert.ok((await ops.status(a)).untracked.some((f) => f.path === 'new.txt'));
   await ops.reset(a, (await ops.log(a))[0].sha, 'hard'); fs.rmSync(path.join(a, 'new.txt'));
@@ -690,6 +691,36 @@ try {
     assert.deepEqual(ai.parse('<summary>Adds stash</summary>'), { summary: 'Adds stash', body: '' });
   }
   ok('AI context: staged diff (amend adds the commit being amended), branch, last main-branch messages overall and by the author; stash diff with untracked files; prompt filling cuts long diffs; <summary>/<body> parsing with a plain-text fallback');
+
+  {
+    // Conflict prevention: base branch from the reflog, from %(is-base), rules
+    const t = path.join(tmp, 'cp'); const o = path.join(tmp, 'cp-origin');
+    const run = (cwd, ...a) => new Promise((res, rej) => require('node:child_process').execFile('git', a, { cwd }, (e, out) => (e ? rej(e) : res(out))));
+    fs.mkdirSync(o); await run(o, 'init', '-q', '-b', 'main');
+    write(o, 'f.txt', 'a\nb\nc\n'); write(o, 'g.txt', '1\n'); await run(o, 'add', '.'); await run(o, 'commit', '-qm', 'init');
+    await run(tmp, 'clone', '-q', o, t);
+    await run(t, 'switch', '-qc', 'feature', 'origin/main');
+    write(t, 'f.txt', 'a\nOURS\nc\n'); await run(t, 'commit', '-qam', 'ours');
+    let cc = await ops.conflictCheck(t, []);
+    assert.equal(cc.branch, 'feature'); assert.equal(cc.base.name, 'origin/main'); assert.equal(cc.base.source, 'reflog');
+    assert.equal(cc.base.remote, 'origin'); assert.deepEqual(cc.conflicts, []); assert.equal(cc.ahead, 1); assert.equal(cc.behind, 0);
+    write(o, 'f.txt', 'a\nTHEIRS\nc\n'); write(o, 'g.txt', '2\n'); await run(o, 'commit', '-qam', 'theirs');
+    await run(t, 'fetch', '-q');
+    cc = await ops.conflictCheck(t, []);
+    assert.deepEqual(cc.conflicts, ['f.txt']); assert.equal(cc.behind, 1);
+    assert.equal((await ops.status(t)).unstaged.length, 0, 'merge-tree leaves the working tree alone');
+    // a reset makes the reflog untrustworthy; %(is-base) still finds origin/main (never origin/HEAD)
+    await run(t, 'reset', '-q', '--soft', 'HEAD~1'); await run(t, 'commit', '-qm', 'ours again');
+    cc = await ops.conflictCheck(t, []);
+    assert.equal(cc.base.name, 'origin/main'); assert.notEqual(cc.base.source, 'reflog');
+    // rules: an excluded remote leaves nothing to compare against
+    assert.equal((await ops.conflictCheck(t, ['!origin/**'])).base, null);
+    assert.equal((await ops.conflictCheck(t, ['origin/ma*'])).base.name, 'origin/main');
+    await assert.rejects(() => ops.conflictCheck(t, ['bad\nrule']), /Invalid base branch rule/);
+    await run(t, 'switch', '-q', '--detach');
+    assert.equal((await ops.conflictCheck(t, [])).branch, null);
+  }
+  ok('conflict prevention: base branch from the reflog or %(is-base), rules include/exclude, merge-tree reports conflicting files without touching the working tree, ahead/behind');
 
   await assert.rejects(async () => ops.checkout(top, '--orphan'), /Invalid name/);
   await assert.rejects(async () => ops.readFile(top, '../../etc/passwd'), /outside/);

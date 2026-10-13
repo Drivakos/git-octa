@@ -298,6 +298,98 @@ async function operationState(repo, st) {
   return { operation: null };
 }
 
+// --- conflict prevention ---------------------------------------------------
+
+// Conflict Prevention: guess which branch the current one will
+// be merged into (its "base" or target), then do the merge in memory with
+// `git merge-tree` to see whether it would conflict. Nothing is written to the
+// working tree or the index.
+
+// Base branch rules, as set in Preferences: `origin/main`,
+// `origin/**`, `origin/feature/**`, and `!origin/abc` to leave one out. Short
+// names mean remote branches; full `refs/...` names are taken as they are.
+function ruleMatcher(rules) {
+  const escape = (text) => text.replace(/[.+?^$(){}|[\]\\]/g, '\\$&');
+  const toRegex = (glob) => {
+    const body = glob.split(/(\*\*|\*)/).map((part) => (part === '**' ? '.*' : part === '*' ? '[^/]*' : escape(part))).join('');
+    return new RegExp(`^${body}$`);
+  };
+  const full = (p) => (p.startsWith('refs/') ? p : `refs/remotes/${p}`);
+  const include = [];
+  const exclude = [];
+  for (const raw of rules) {
+    const r = raw.trim();
+    if (!r) continue;
+    if (r.startsWith('!')) exclude.push(toRegex(full(r.slice(1).trim())));
+    else include.push(toRegex(full(r)));
+  }
+  return { include, exclude };
+}
+
+function checkRules(rules) {
+  if (rules == null) return [];
+  if (!Array.isArray(rules) || rules.length > 100) throw new Error('Invalid base branch rules');
+  for (const r of rules) if (typeof r !== 'string' || /[\0\n\r]/.test(r)) throw new Error(`Invalid base branch rule: ${r}`);
+  return rules;
+}
+
+// The refs that may be a base branch: by default every remote branch (or,
+// in a repository without remotes, every local branch), never the current
+// branch, its copy on a remote or a symbolic ref like origin/HEAD.
+async function baseCandidates(repo, branch, rules) {
+  const out = await git(repo, ['for-each-ref', '--format=%(refname)%1f%(objectname)%1f%(symref)%1f%(upstream)', 'refs/heads', 'refs/remotes']);
+  const refs = out.split('\n').filter(Boolean).map((l) => {
+    const [ref, oid, symref, upstream] = l.split('\x1f');
+    return { ref, oid, symref, upstream };
+  });
+  // The upstream is skipped only when it is this branch on a remote
+  // (origin/feature); a branch tracking origin/main is meant to merge there.
+  const own = refs.find((r) => r.ref === `refs/heads/${branch}`)?.upstream;
+  const sameBranch = own && own.replace(/^refs\/remotes\/[^/]+\//, '') === branch;
+  const skip = new Set([`refs/heads/${branch}`, sameBranch ? own : null].filter(Boolean));
+  const usable = refs.filter((r) => !r.symref && !skip.has(r.ref));
+  const { include, exclude } = ruleMatcher(rules);
+  const hasRemotes = refs.some((r) => r.ref.startsWith('refs/remotes/'));
+  const included = (r) => (include.length
+    ? include.some((re) => re.test(r.ref))
+    : r.ref.startsWith(hasRemotes ? 'refs/remotes/' : 'refs/heads/'));
+  return { all: refs, list: usable.filter((r) => included(r) && !exclude.some((re) => re.test(r.ref))) };
+}
+
+// The branch the current one most likely started from. Trust
+// the reflog's "branch: Created from X" (unless the branch was reset since),
+// then fall back to git's own guess, `%(is-base:HEAD)`.
+async function detectBase(repo, branch, headSha, rules) {
+  const { all, list } = await baseCandidates(repo, branch, rules);
+  if (!list.length) return null;
+  const byRef = new Map(list.map((r) => [r.ref, r]));
+
+  const reflog = await git(repo, ['log', '-g', '--format=%gs', `refs/heads/${branch}`], { okCodes: [0, 128] });
+  const created = /^branch: Created from (.+)$/m.exec(reflog)?.[1]?.trim();
+  if (created && created !== 'HEAD' && !/^(reset: moving to|branch: Reset to) /m.test(reflog)) {
+    // A local start point counts through its upstream.
+    const local = all.find((r) => r.ref === `refs/heads/${created}`);
+    const tries = [local?.upstream, `refs/remotes/${created}`, `refs/heads/${created}`, created];
+    const hit = tries.find((t) => t && byRef.has(t));
+    if (hit) return { ...byRef.get(hit), source: 'reflog' };
+  }
+
+  try {
+    const out = await git(repo, ['for-each-ref', `--format=%(refname)%1f%(is-base:${headSha})`, '--no-contains', headSha, ...list.map((r) => r.ref)]);
+    const line = out.split('\n').find((l) => l.split('\x1f')[1]?.trim());
+    if (line) return { ...byRef.get(line.split('\x1f')[0]), source: 'is-base' };
+  } catch {
+    // git older than 2.48 has no %(is-base); use the default branch below.
+  }
+
+  // The remote's default branch (origin/HEAD), else main / master.
+  const head = all.find((r) => r.symref && byRef.has(r.symref));
+  const fallback = head ? byRef.get(head.symref) : list.find((r) => /\/(main|master)$/.test(r.ref));
+  return fallback ? { ...fallback, source: 'default' } : null;
+}
+
+const shortRef = (ref) => ref.replace(/^refs\/(heads|remotes)\//, '');
+
 // --- operations exposed to the renderer ---------------------------------
 
 const ops = {
@@ -628,6 +720,32 @@ const ops = {
       const [ref, hash, time, message] = line.split('\x1f');
       return { ref, sha: hash, time: Number(time), message };
     });
+  },
+
+  // Would merging the current branch into its base branch conflict? Returns
+  // the base (with how it was found), the files that would conflict, and how
+  // far the two branches have diverged. `rules` are the repository's base
+  // branch rules (see ruleMatcher).
+  async conflictCheck(repo, rules) {
+    checkRules(rules);
+    const branch = (await git(repo, ['symbolic-ref', '-q', '--short', 'HEAD'], { okCodes: [0, 1] })).trim();
+    if (!branch) return { branch: null, base: null };
+    const headSha = (await git(repo, ['rev-parse', '-q', '--verify', 'HEAD^{commit}'], { okCodes: [0, 1] })).trim();
+    if (!headSha) return { branch, base: null };
+    const base = await detectBase(repo, branch, headSha, rules ?? []);
+    if (!base) return { branch, headSha, base: null };
+    const remote = base.ref.startsWith('refs/remotes/') ? shortRef(base.ref).split('/')[0] : null;
+    const info = { branch, headSha, base: { ref: base.ref, name: shortRef(base.ref), sha: base.oid, remote, source: base.source } };
+    try {
+      // With --name-only -z: the merged tree, then each conflicted path.
+      const out = await git(repo, ['merge-tree', '--write-tree', '--name-only', '--no-messages', '-z', base.ref, headSha], { okCodes: [0, 1] });
+      info.conflicts = out.split('\0').slice(1).filter(Boolean);
+    } catch (e) {
+      // e.g. unrelated histories: nothing sensible to compare.
+      return { ...info, conflicts: [], error: e.message.split('\n')[0] };
+    }
+    const [behind, ahead] = (await git(repo, ['rev-list', '--left-right', '--count', `${base.ref}...${headSha}`])).trim().split(/\s+/).map(Number);
+    return { ...info, behind, ahead };
   },
 
   // `context` > 3 is used by the inline view to show the whole file.
@@ -1102,14 +1220,22 @@ const ops = {
     return git(repo, ['stash', 'push', '--include-untracked', ...(message ? ['-m', String(message)] : []), '--', ...files(list)]);
   },
 
-  // git can't reword a stash in place: drop it and store it again (it moves
-  // to stash@{0}), keeping the "On <branch>:" prefix.
+  // git can't reword a stash in place. The stash list is the reflog of
+  // refs/stash, so rebuild it with the new message: every stash keeps its
+  // commit and its place in the list, and the "On <branch>:" prefix stays.
   async stashRename(repo, ref, message) {
     if (typeof message !== 'string' || !message.trim() || /[\n\r\0]/.test(message)) throw new Error('Enter a stash message');
-    const [oid, old] = (await git(repo, ['log', '-g', '-1', '--format=%H%x1f%gs', stashRef(ref)])).trim().split('\x1f');
-    const prefix = /^(?:WIP on|On) [^:]+: /.exec(old)?.[0] ?? '';
-    await git(repo, ['stash', 'drop', ref]);
-    return git(repo, ['stash', 'store', '-m', prefix.replace(/^WIP on/, 'On') + message.trim(), oid]);
+    const index = Number(/\d+/.exec(stashRef(ref))[0]);
+    const entries = (await git(repo, ['log', '-g', '--format=%H%x1f%gs', 'refs/stash'])).split('\n').filter(Boolean).map((l) => l.split('\x1f'));
+    if (index >= entries.length) throw new Error(`${ref} no longer exists`);
+    const prefix = /^(?:WIP on|On) [^:]+: /.exec(entries[index][1])?.[0] ?? '';
+    entries[index] = [entries[index][0], prefix.replace(/^WIP on/, 'On') + message.trim()];
+    await git(repo, ['update-ref', '-d', 'refs/stash']);
+    try {
+      for (const [oid, msg] of [...entries].reverse()) await git(repo, ['stash', 'store', '-m', msg, oid]);
+    } catch (e) {
+      throw new Error(`${e.message}\n\nThe stashes are safe as commits ${entries.map(([oid]) => oid.slice(0, 10)).join(', ')}; "git stash store <commit>" brings one back.`);
+    }
   },
 
   // Bring one file back from a stash; untracked files live in its third parent.
