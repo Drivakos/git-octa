@@ -226,7 +226,9 @@ await shot('07-pull-menu');
 await key('Escape');
 ok('Pull dropdown offers fetch and the three pull modes');
 
-await waitFor(`document.querySelector('.viewing').textContent.includes('Viewing 4/4') && $t('.side-item.current', '${main}')`, 'viewing counts + current branch row');
+await waitFor(`document.querySelector('.viewing').textContent.includes('Viewing 4') && $t('.side-item.current', '${main}')`, 'viewing counts + current branch row');
+// branch names with "/" sit in folders
+await waitFor(`$t('.side-item.folder', 'feature') && $all('.side-item').some((e) => e.title === 'feature/login' && e.querySelector('.item-name').textContent === 'login')`, 'branch folders');
 
 await run(`$ctx($t('.graph-scroll .graph-row', 'Commit number 2'))`);
 const menuItems = await run(`return $all('.context-menu .menu-item').map((b) => b.textContent)`);
@@ -276,14 +278,14 @@ ok('branch label menu (Rebase / Fast-forward / Merge / Checkout / Rename / Delet
 // hide a branch from the graph with the eye in the left panel, then show all
 await waitFor(`$t('.graph-scroll .msg-text', 'Experiment')`, 'experiment commit visible');
 await run(`$all('.side-item').find((e) => e.querySelector('.item-name')?.textContent.startsWith('experiment')).querySelector('.ref-view button').click()`);
-await waitFor(`!$t('.graph-scroll .msg-text', 'Experiment') && $t('.viewing', '1 hidden')`, 'experiment hidden');
+await waitFor(`!$t('.graph-scroll .msg-text', 'Experiment') && $t('.viewing', 'Viewing 3/4') && $t('.viewing .show-all', 'Show All')`, 'experiment hidden');
 await shot('07a-hidden-branch');
 await run(`$click('.viewing .show-all')`);
-await waitFor(`$t('.graph-scroll .msg-text', 'Experiment') && !$t('.viewing', 'hidden')`, 'experiment shown again');
+await waitFor(`$t('.graph-scroll .msg-text', 'Experiment') && !document.querySelector('.viewing .show-all')`, 'experiment shown again');
 ok('hide a branch from the graph from the left panel; Show all brings it back');
 
 // worktree from the branch menu, listed in the left panel, removed again
-await run(`$ctx($all('.side-item').find((e) => e.querySelector('.item-name')?.textContent === 'feature/login'))`);
+await run(`$ctx($all('.side-item').find((e) => e.title === 'feature/login'))`);
 await run(`$click('.context-menu .menu-item', 'Create worktree from feature/login')`);
 await waitFor(`$t('.modal h3', 'Create worktree from feature/login')`, 'worktree dialog');
 const wtPath = path.join(fixture, 'demo-feature-login');
@@ -1191,6 +1193,87 @@ ok('command palette: Switch Theme sub-list, History (Ctrl+Shift+H) opens a file\
   await key('Escape');
   gitc(demo, 'checkout', '--', 'latin.txt');
   ok('Encoding: a Windows 1252 file reads correctly after picking its encoding in the diff header; saved for the repository and shown in Preferences > Encoding');
+}
+
+// Pull Requests and GitHub Issues, from a mock GitHub API (GITOCTA_GITHUB_API)
+{
+  const assert = (cond, msg) => { if (!cond) throw new Error(msg); };
+  const loginSha = gitc(demo, 'rev-parse', 'feature/login');
+  const pr = (number, title, author, head, extra = {}) => ({
+    number, title, html_url: `https://github.com/ada/demo/pull/${number}`, user: { login: author }, assignees: [], requested_reviewers: [], labels: [], draft: false,
+    head: { ref: head.ref, sha: head.sha, repo: { full_name: head.repo, owner: { login: head.repo.split('/')[0] }, clone_url: `https://github.com/${head.repo}.git` } },
+    base: { ref: main, repo: { full_name: 'ada/demo' } }, ...extra,
+  });
+  const ghServer = http.createServer((req, res) => {
+    const json = (status, body) => { res.writeHead(status, { 'content-type': 'application/json' }); res.end(JSON.stringify(body)); };
+    if (req.url === '/user') return json(200, { login: 'ada' });
+    if (req.url.startsWith('/repos/ada/demo/pulls?')) {
+      return json(200, [
+        pr(1, 'Add login page', 'ada', { ref: 'feature/login', sha: loginSha, repo: 'ada/demo' }),
+        pr(2, 'Fix crash', 'bob', { ref: 'crash', sha: 'b'.repeat(40), repo: 'ada/demo' }, { requested_reviewers: [{ login: 'ada' }], labels: [{ name: 'bug' }] }),
+        pr(3, 'Faster startup', 'bob', { ref: 'fast', sha: 'c'.repeat(40), repo: 'bob/demo' }, { assignees: [{ login: 'ada' }], draft: true }),
+      ]);
+    }
+    if (req.url.startsWith('/repos/ada/demo/issues?')) {
+      return json(200, [
+        { number: 4, title: 'Login fails', html_url: 'https://github.com/ada/demo/issues/4', user: { login: 'bob' }, assignees: [{ login: 'ada' }], labels: [{ name: 'bug' }] },
+        { number: 5, title: 'Write docs', html_url: 'https://github.com/ada/demo/issues/5', user: { login: 'bob' }, assignees: [], labels: [] },
+      ]);
+    }
+    json(404, { message: 'Not Found' });
+  });
+  await new Promise((r) => ghServer.listen(9473, '127.0.0.1', r));
+  const startBranch = gitc(demo, 'branch', '--show-current');
+  gitc(demo, 'remote', 'add', 'origin', 'https://github.com/ada/demo.git');
+  const section = (title) => `$all('.side-section').find((s) => s.querySelector('.side-title')?.textContent === '${title}')`;
+  const groups = (title) => run(`return [...${section(title)}.querySelectorAll('.side-item.group')].filter((g) => !g.classList.contains('nested-group')).map((g) => g.querySelector('.item-name').textContent + ' ' + g.querySelector('.track').textContent)`);
+  await waitFor(`${section('Pull Requests')}?.querySelector('.side-head .count')?.textContent === '3'`, 'pull requests section');
+  assert(JSON.stringify(await groups('Pull Requests')) === JSON.stringify(['My Pull Requests 1', 'Assigned To Me 1', 'Awaiting My Review 1', 'All Pull Requests 3']), 'default pull request filters: ' + await groups('Pull Requests'));
+  await waitFor(`${section('GitHub Issues')}?.querySelector('.side-head .count')?.textContent === '2'`, 'issues section');
+  assert(JSON.stringify(await groups('GitHub Issues')) === JSON.stringify(['All Open Issues 2', 'My Open Issues 1']), 'default issue filters: ' + await groups('GitHub Issues'));
+  await shot('38-pull-requests');
+
+  // A pull request row selects its head commit; its menu checks out a fork's branch through a new remote.
+  await run(`$t('.side-item', '#1 Add login page').click()`);
+  await waitFor(`document.querySelector('.graph-row.selected .msg-text')?.textContent === 'Polish login'`, 'pull request head selected in the graph');
+  await run(`$ctx($t('.side-item', '#3 Faster startup'))`);
+  const prMenu = await run(`return $all('.context-menu .menu-item').map((b) => b.textContent)`);
+  assert(JSON.stringify(prMenu) === JSON.stringify(['View pull request #3 on GitHub', 'Copy link for pull request #3', 'Go to fast in graph', 'Add remote and checkout fast']), 'pull request menu: ' + prMenu);
+  await key('Escape');
+
+  // The section's own search, then a custom filter saved for the repository, then removed.
+  await run(`$type(${section('Pull Requests')}.querySelector('.side-search input'), '#2')`);
+  await waitFor(`${section('Pull Requests')}.querySelector('.side-head .count').textContent === '1'`, 'pull request search');
+  await run(`$type(${section('Pull Requests')}.querySelector('.side-search input'), '')`);
+  await run(`${section('Pull Requests')}.querySelector('.side-search button').click()`);
+  await waitFor(`$t('.modal h3', 'Create Pull Request Filter')`, 'filter dialog');
+  await run(`const [n, q] = $all('.modal .field input'); $type(n, 'Bugs'); $type(q, 'label:bug'); $click('.modal button[type=submit]')`);
+  await waitFor(`$all('.side-item.group').some((g) => g.textContent === 'Bugs1')`, 'custom filter row');
+  const repoSettings = JSON.parse(fs.readFileSync(path.join(path.dirname(shotsDir), 'userdata', 'settings.json'), 'utf8')).repos[demo];
+  assert(repoSettings.pullRequests.filters.map((f) => f.name).join() === 'My Pull Requests,Assigned To Me,Awaiting My Review,All Pull Requests,Bugs', 'filters saved for the repository');
+  await run(`$ctx($all('.side-item.group').find((g) => g.textContent === 'Bugs1'))`);
+  await run(`$click('.context-menu .menu-item', 'Remove this filter')`);
+  await run(`$click('.modal button', 'Remove')`);
+  await waitFor(`!$all('.side-item.group').some((g) => g.textContent === 'Bugs1')`, 'custom filter removed');
+
+  // An issue's menu creates a branch named after it.
+  await run(`$ctx($t('.side-item', '#4 Login fails'))`);
+  await run(`$click('.context-menu .menu-item', 'Create a Branch for This Issue')`);
+  await waitFor(`$all('.modal .field input')[0]?.value === '4-login-fails'`, 'issue branch name');
+  await run(`$click('.modal button[type=submit]')`);
+  await waitFor(`$t('.toast', 'Created branch 4-login-fails')`, 'issue branch created');
+  assert(gitc(demo, 'branch', '--show-current') === '4-login-fails', 'issue branch checked out');
+
+  await openPrefs('Integrations');
+  await waitFor(`$t('[data-test=github-status]', 'Connected as @ada through the GITHUB_TOKEN / GH_TOKEN environment variable')`, 'integrations status');
+  await shot('39-integrations');
+  await run(`$click('.pref-exit')`);
+
+  gitc(demo, 'switch', '-q', startBranch); gitc(demo, 'branch', '-q', '-D', '4-login-fails');
+  gitc(demo, 'remote', 'remove', 'origin');
+  await waitFor(`!${section('Pull Requests')}`, 'sections gone without a GitHub remote');
+  ghServer.close();
+  ok('Pull Requests and GitHub Issues: default filters with counts, head commit selected, fork checkout menu, section search, custom filter saved and removed, branch from an issue, Integrations status');
 }
 
 const real = errors.filter((e) => !/Electron Security Warning|DevTools/.test(e));

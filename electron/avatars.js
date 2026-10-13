@@ -3,17 +3,16 @@
 //   to an avatar URL, with no request.
 // - Other emails: when the repository has a github.com remote, ask the GitHub
 //   API for the newest commit by that email; GitHub returns the account it
-//   belongs to. Uses GITHUB_TOKEN / GH_TOKEN or `gh auth token` when present
+//   belongs to. Uses the GitHub token (see hosting.js) when there is one
 //   (private repositories, 5000 requests/hour instead of 60).
 // Found URLs are kept in userData/avatars.json; misses only for this session.
-const { execFile } = require('node:child_process');
 const fs = require('node:fs');
 const path = require('node:path');
 const { app } = require('electron');
 const git = require('./git');
+const hosting = require('./hosting');
 
 const NOREPLY = /^(?:(\d+)\+)?([a-z\d][a-z\d-]{0,38})@users\.noreply\.github\.com$/i;
-const GITHUB_REMOTE = /github\.com[:/]([\w.-]+)\/([\w.-]+?)(?:\.git)?\/?$/i;
 const SIZE = 80;
 const MAX_PARALLEL = 4;
 
@@ -22,7 +21,6 @@ let hits = null; // email -> url
 const misses = new Set(); // `${slug}\0${email}`
 const inflight = new Map();
 const slugs = new Map(); // repo -> 'owner/name' | null
-let tokenPromise = null;
 let blockedUntil = 0; // rate limited until (ms)
 let running = 0;
 const queue = [];
@@ -39,29 +37,11 @@ function saveHit(email, url) {
   try { fs.writeFileSync(cacheFile(), JSON.stringify(hits)); } catch { /* cache only */ }
 }
 
-function token() {
-  tokenPromise ??= new Promise((resolve) => {
-    const env = process.env.GITHUB_TOKEN || process.env.GH_TOKEN;
-    if (env) return resolve(env.trim());
-    // Apps started from the Dock don't get the shell's PATH.
-    const bins = ['gh', '/opt/homebrew/bin/gh', '/usr/local/bin/gh', '/usr/bin/gh'];
-    const next = (i) => {
-      if (i >= bins.length) return resolve('');
-      execFile(bins[i], ['auth', 'token', '--hostname', 'github.com'], { timeout: 5000 }, (err, out) => {
-        if (err) next(i + 1); else resolve(out.trim());
-      });
-    };
-    next(0);
-  });
-  return tokenPromise;
-}
-
 async function repoSlug(repo) {
   if (!slugs.has(repo)) {
     const remotes = await git.ops.remotes(repo).catch(() => []);
     const ordered = [...remotes.filter((r) => r.name === 'origin'), ...remotes.filter((r) => r.name !== 'origin')];
-    const m = ordered.map((r) => GITHUB_REMOTE.exec(r.url)).find(Boolean);
-    slugs.set(repo, m ? `${m[1]}/${m[2]}` : null);
+    slugs.set(repo, ordered.map((r) => hosting.slugOf(r.url)).find(Boolean) ?? null);
   }
   return slugs.get(repo);
 }
@@ -81,9 +61,9 @@ async function fromApi(repo, slug, email) {
   const sha = await git.authorCommit(repo, email);
   if (!sha) return { url: null, final: true };
   const headers = { Accept: 'application/vnd.github+json', 'User-Agent': 'git-octa' };
-  const tok = await token();
+  const { token: tok } = await hosting.token();
   if (tok) headers.Authorization = `Bearer ${tok}`;
-  const res = await fetch(`https://api.github.com/repos/${slug}/commits/${sha}`, { headers, signal: AbortSignal.timeout(10000) });
+  const res = await fetch(`${hosting.API}/repos/${slug}/commits/${sha}`, { headers, signal: AbortSignal.timeout(10000) });
   if (res.status === 403 || res.status === 429) {
     const reset = Number(res.headers.get('x-ratelimit-reset'));
     blockedUntil = reset ? reset * 1000 : Date.now() + 10 * 60 * 1000;

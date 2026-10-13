@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 const require = createRequire(import.meta.url);
 const APP = process.argv[2] ?? path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
 const { ops, init, clone, toplevel, setOptions, setSsh, setIdentity, setEncoding, keepSubmodulesUpdated, setGitPath, findGits, gitVersion, versionAtLeast } = require(APP + '/electron/git.js');
-const { layoutGraph } = await import(APP + '/src/graph.js');
+const { layoutGraph, withStashes } = await import(APP + '/src/graph.js');
 const { parseDiff, hunkPatch, linesPatch } = await import(APP + '/src/diff.js');
 const { parseDiff3, compose, conflictCount, emptyPicks } = await import(APP + '/src/merge.js');
 const { combinedRange, planRebase, planMove } = await import(APP + '/src/multi.js');
@@ -453,7 +453,8 @@ try {
     { sha: c4.sha, action: 'squash' },
     { sha: c2.sha, action: 'drop' },
   ]);
-  const after = await ops.log(a);
+  // the branch alone: in date order, other branches' commits made in the same second could come between
+  const after = await ops.log(a, 3000, { solo: [`refs/heads/${main}`] });
   assert.deepEqual(after.slice(0, 2).map((c) => c.subject), ['add one', "add three (it's reworded)"]);
   assert.equal(after[2].sha, ib);
   assert.equal((await ops.commitInfo(a, after[1].sha)).message, "add three (it's reworded)\n\nwith a body");
@@ -855,7 +856,8 @@ try {
     assert.ok(!(await ops.refs(t)).remote.some((r) => r.name === 'origin/gone'));
     // Show All Commits: limit 0 loads every commit
     assert.equal((await ops.log(t, 1)).length, 1);
-    assert.equal((await ops.log(t, 0)).length, Number((await run(t, 'rev-list', '--exclude=refs/stash', '--all', '--count')).trim()));
+    const stashIndexes = (await run(t, 'log', '-g', '--format=%P', 'refs/stash')).split('\n').map((l) => l.split(' ')[1]).filter(Boolean);
+    assert.equal((await ops.log(t, 0)).length, Number((await run(t, 'rev-list', '--exclude=refs/stash', '--all', ...stashIndexes, '--count')).trim()));
   }
   ok('conflict prevention: base branch from the reflog or %(is-base), rules include/exclude, merge-tree reports conflicting files without touching the working tree, ahead/behind; auto-prune on/off; log limit 0 loads all commits');
 
@@ -943,6 +945,118 @@ try {
     await assert.rejects(() => ops.recomposePlan(rc, root, root), /first commit/);
   }
   ok('recompose: hunks and whole files regrouped into new commits (any order), later commits replayed with the same tree, local changes kept; stale or incomplete plans refused');
+
+  {
+    // The graph layout: commit-date order, stashes walked
+    // through their index commits, columns kept until a parent is reached.
+    const gr = path.join(tmp, 'graph');
+    await init(gr);
+    const g = (...a) => new Promise((res, rej) => require('node:child_process').execFile('git', a, { cwd: gr }, (e, out) => (e ? rej(e) : res(out.trim()))));
+    let when = 1700000000;
+    const commitAt = async (m) => {
+      when += 60;
+      write(gr, 'f.txt', `${m}\n`);
+      await g('add', '-A');
+      await new Promise((res, rej) => require('node:child_process').execFile('git', ['commit', '-qm', m], {
+        cwd: gr, env: { ...process.env, GIT_AUTHOR_DATE: `@${when} +0000`, GIT_COMMITTER_DATE: `@${when} +0000` },
+      }, (e) => (e ? rej(e) : res())));
+    };
+    await commitAt('root');
+    const main = await g('symbolic-ref', '--short', 'HEAD');
+    await g('switch', '-qc', 'side'); await commitAt('side 1');
+    await g('switch', '-q', main); await commitAt('main 1');
+    await g('switch', '-q', 'side'); await commitAt('side 2');
+    // a stash on a commit that is then amended away
+    await commitAt('to amend'); write(gr, 'f.txt', 'stashed\n'); await g('stash', '-q');
+    const oldBase = await g('rev-parse', 'HEAD');
+    await g('commit', '-q', '--amend', '-m', 'amended');
+    const log = await ops.log(gr);
+    assert.deepEqual(log.map((c) => c.subject).slice(0, 3), [
+      'amended', `index on side: ${oldBase.slice(0, 7)} to amend`, 'to amend']);
+    const [stash] = await ops.stashes(gr);
+    assert.equal(stash.index, log[1].sha); assert.ok(log[1].stashIndex); assert.equal(log[2].sha, oldBase);
+    const rows = withStashes(log, [stash]);
+    assert.equal(rows[1].sha, stash.sha); assert.deepEqual(rows[1].parents, [oldBase]); assert.ok(!rows.some((c) => c.stashIndex));
+    const { rows: lay } = layoutGraph(rows);
+    const col = (m) => lay[rows.findIndex((c) => c.subject === m)].col;
+    // amended (0) and the stash (1) both lead to side 2: the stash's column
+    // runs to the old base, which then joins side 2's column
+    assert.deepEqual(['amended', stash.name, 'to amend', 'side 2', 'main 1', 'side 1', 'root'].map(col), [0, 1, 1, 0, 1, 0, 0]);
+    const at = (m) => lay[rows.findIndex((c) => c.subject === m)];
+    assert.ok(at(stash.name).edges.get(1).start.dashed && at('to amend').edges.get(1).end.dashed);
+    assert.ok(!at('to amend').edges.get(1).start.dashed && at('side 2').edges.get(1).end);
+    // main 1 is a second tip: its line stays in column 1 down to root and joins it there
+    assert.ok(at('side 1').edges.get(1).pass && at('root').edges.get(1).end && !at('root').edges.get(1).end.dashed);
+  }
+  ok('graph: commit-date order, a stash shows through its index commit even when its base was amended away; columns and edges');
+
+  {
+    // GitHub pull requests and issues against a mock API: GitHub remotes
+    // (one per repository), paging, a private repository's error, and
+    // The default filters.
+    const { slugOf, defaultPullRequestFilters, defaultIssueFilters, matches, parseQuery, issueBranchName } = await import(APP + '/src/hosting.js');
+    const pr = (number, author, extra = {}) => ({
+      number, title: `PR ${number}`, html_url: `https://github.com/ada/demo/pull/${number}`, user: { login: author }, assignees: [], requested_reviewers: [], labels: [], draft: false,
+      head: { ref: `branch-${number}`, sha: 'a'.repeat(40), repo: { full_name: 'ada/demo', owner: { login: 'ada' }, clone_url: 'https://github.com/ada/demo.git' } }, base: { ref: 'main', repo: { full_name: 'ada/demo' } }, ...extra,
+    });
+    const seen = [];
+    const server = (await import('node:http')).createServer((req, res) => {
+      seen.push(`${req.headers.authorization} ${req.url}`);
+      const json = (status, body, headers = {}) => { res.writeHead(status, { 'content-type': 'application/json', ...headers }); res.end(JSON.stringify(body)); };
+      if (req.url === '/user') return json(200, { login: 'ada' });
+      if (req.url === '/repos/ada/demo/pulls?state=open&per_page=100') {
+        return json(200, [pr(1, 'ada'), pr(2, 'bob', { requested_reviewers: [{ login: 'ada' }], labels: [{ name: 'bug' }], draft: true })], { link: `<http://${req.headers.host}/repos/ada/demo/pulls?state=open&per_page=100&page=2>; rel="next"` });
+      }
+      if (req.url === '/repos/ada/demo/pulls?state=open&per_page=100&page=2') {
+        return json(200, [pr(3, 'bob', { assignees: [{ login: 'ada' }], head: { ref: 'fix', sha: 'b'.repeat(40), repo: { full_name: 'bob/demo', owner: { login: 'bob' }, clone_url: 'https://github.com/bob/demo.git' } } })]);
+      }
+      if (req.url === '/repos/ada/demo/issues?state=open&per_page=100') {
+        return json(200, [
+          { number: 4, title: 'Login fails', html_url: 'https://github.com/ada/demo/issues/4', user: { login: 'bob' }, assignees: [{ login: 'ada' }], labels: [{ name: 'bug' }], comments: 2 },
+          { number: 5, title: 'Docs', html_url: 'https://github.com/ada/demo/issues/5', user: { login: 'bob' }, assignees: [], labels: [] },
+          { number: 1, title: 'PR 1', pull_request: {}, user: { login: 'ada' } },
+        ]);
+      }
+      json(404, { message: 'Not Found' });
+    });
+    await new Promise((r) => server.listen(0, '127.0.0.1', r));
+    process.env.GITOCTA_GITHUB_API = `http://127.0.0.1:${server.address().port}`;
+    process.env.GH_TOKEN = 'test-token';
+    delete process.env.GITHUB_TOKEN;
+    const hosting = require(APP + '/electron/hosting.js');
+    try {
+      const gh = path.join(tmp, 'gh');
+      await init(gh);
+      for (const [n, u] of [['origin', 'https://github.com/ada/demo.git'], ['mirror', 'git@github.com:ada/demo.git'], ['private', 'https://github.com/ada/private'], ['lab', 'https://gitlab.com/ada/demo.git']]) {
+        await ops.addRemote(gh, n, u);
+      }
+      const list = await hosting.list(gh);
+      assert.equal(list.user, 'ada');
+      assert.equal(list.connected, true);
+      assert.deepEqual(list.remotes.map((r) => [r.remote, r.slug]), [['origin', 'ada/demo'], ['private', 'ada/private']]);
+      const [origin, priv] = list.remotes;
+      assert.deepEqual(origin.pulls.map((p) => p.number), [1, 2, 3]);
+      assert.deepEqual(origin.issues.map((i) => i.number), [4, 5]);
+      assert.match(priv.error, /not found/i);
+      assert.deepEqual(origin.pulls[2].head, { ref: 'fix', sha: 'b'.repeat(40), repo: 'bob/demo', owner: 'bob', cloneUrl: 'https://github.com/bob/demo.git' });
+      assert.ok(seen.every((s) => s.startsWith('Bearer test-token ')));
+
+      const byFilter = (filters, items, kind) => Object.fromEntries(filters.map((f) => [f.name, items.filter((it) => matches(it, f.query, kind)).map((it) => it.number)]));
+      assert.deepEqual(byFilter(defaultPullRequestFilters('ada'), origin.pulls, 'pr'), { 'My Pull Requests': [1], 'Assigned To Me': [3], 'Awaiting My Review': [2], 'All Pull Requests': [1, 2, 3] });
+      assert.deepEqual(byFilter(defaultIssueFilters('ada'), origin.issues, 'issue'), { 'All Open Issues': [4, 5], 'My Open Issues': [4] });
+      assert.deepEqual(defaultPullRequestFilters(null).map((f) => f.name), ['All Pull Requests']);
+      assert.deepEqual(origin.pulls.filter((p) => matches(p, '-label:bug author:ada,bob', 'pr')).map((p) => p.number), [1, 3]);
+      assert.deepEqual(origin.pulls.filter((p) => matches(p, 'draft:true "PR 2"', 'pr')).map((p) => p.number), [2]);
+      assert.match(parseQuery('nope:1', 'pr')[1].message, /Invalid property name nope/);
+      assert.equal(slugOf('git@github.com:ada/demo.git'), 'ada/demo');
+      assert.equal(slugOf('https://gitlab.com/ada/demo.git'), null);
+      assert.equal(issueBranchName({ number: 12, title: 'Fix: the Login bug!' }), '12-fix-the-login-bug');
+    } finally {
+      server.close();
+      delete process.env.GH_TOKEN;
+    }
+  }
+  ok('github: pull requests and issues per repository, paging, errors per repository, default filters and query syntax');
 
   await assert.rejects(async () => ops.checkout(top, '--orphan'), /Invalid name/);
   await assert.rejects(async () => ops.readFile(top, '../../etc/passwd'), /outside/);

@@ -617,16 +617,25 @@ const ops = {
     };
     const solo = (view.solo ?? []).map(refname);
     const hide = (view.hide ?? []).map(refname);
-    const which = solo.length ? [...solo, 'HEAD'] : ['--exclude=refs/stash', ...hide.map((r) => `--exclude=${r}`), '--all'];
+    // A stash enters the graph as its index commit (the
+    // stash's second parent, whose only parent is the commit the stash was
+    // made on), so the walk reaches stash bases no branch points at any more.
+    const stashIndexes = solo.length ? [] : (await git(repo, ['log', '-g', '--format=%P', 'refs/stash'], { okCodes: [0, 128] }))
+      .split('\n').map((l) => l.split(' ')[1]).filter(Boolean);
+    const which = solo.length ? [...solo, 'HEAD'] : ['--exclude=refs/stash', ...hide.map((r) => `--exclude=${r}`), '--all', ...stashIndexes];
     const out = await git(repo, [
-      // limit 0 loads every commit (Preferences > General > Show All Commits)
-      'log', ...which, '--topo-order', ...(Number(limit) === 0 ? [] : [`--max-count=${Math.max(1, Number(limit) || 3000)}`]),
-      '--format=%H%x1f%P%x1f%an%x1f%ae%x1f%at%x1f%s%x1f%b%x1e', '--',
+      // limit 0 loads every commit (Preferences > General > Show All Commits).
+      // The graph is in commit-date order, children before parents.
+      'log', ...which, '--date-order', ...(Number(limit) === 0 ? [] : [`--max-count=${Math.max(1, Number(limit) || 3000)}`]),
+      '--format=%H%x1f%P%x1f%an%x1f%ae%x1f%ct%x1f%s%x1f%b%x1e', '--',
     ]);
+    const indexes = new Set(stashIndexes);
     return out.split('\x1e').map((s) => s.replace(/^\n/, '')).filter(Boolean).map((rec) => {
       const [hash, parents, author, email, time, subject, body = ''] = rec.split('\x1f');
       const description = body.split('\n').map((l) => l.trim()).find(Boolean) ?? '';
-      return { sha: hash, parents: parents ? parents.split(' ') : [], author, email, time: Number(time), subject, description };
+      const c = { sha: hash, parents: parents ? parents.split(' ') : [], author, email, time: Number(time), subject, description };
+      if (indexes.has(hash)) c.stashIndex = true;
+      return c;
     });
   },
 
@@ -952,7 +961,7 @@ const ops = {
       // The first parent is the commit the stash was made on. `name` drops
       // git's "On <branch>: " prefix.
       return {
-        ref, sha: hash, time: Number(time), base: parents.split(' ')[0], message,
+        ref, sha: hash, time: Number(time), base: parents.split(' ')[0], index: parents.split(' ')[1], message,
         name: /^On [^:]+: (.*)$/.exec(message)?.[1] ?? message, body: whole ? lines.slice(1).join('\n').trim() : '',
       };
     });

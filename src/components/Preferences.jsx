@@ -14,6 +14,7 @@ const APP_SECTIONS = [
   ['general', 'General', 'gear'],
   ['profile', 'Profiles', 'user'],
   ['ssh', 'SSH', 'shield'],
+  ['integrations', 'Integrations', 'cloud'],
   ['ai', 'AI', 'sparkles'],
   ['tools', 'External Tools', 'wrench'],
   ['notifications', 'Notifications', 'bell'],
@@ -233,6 +234,46 @@ function Instructions({ label, help, feature, ai, save }) {
         ))}
       </div>
     </Row>
+  );
+}
+
+// GitHub for the left panel's Pull Requests and GitHub Issues sections. The
+// token is stored like the AI keys; without one Git Octa uses
+// GITHUB_TOKEN / GH_TOKEN or the GitHub CLI's login.
+function Integrations({ toast }) {
+  const [status, setStatus] = useState(null);
+  const [tokenInput, setTokenInput] = useState('');
+  const [busy, setBusy] = useState(false);
+  useEffect(() => { api.hostingStatus().then(setStatus).catch((e) => setStatus({ source: null, error: e.message })); }, []);
+  const save = async (value) => {
+    setBusy(true);
+    try {
+      setStatus(await api.hostingSetToken(value));
+      setTokenInput('');
+      toast(value ? 'GitHub token saved' : 'GitHub token removed', 'success');
+    } catch (e) { toast(e.message, 'error'); } finally { setBusy(false); }
+  };
+  const from = { saved: 'the token saved here', env: 'the GITHUB_TOKEN / GH_TOKEN environment variable', gh: 'your GitHub CLI login' };
+  return (
+    <>
+      <p className="pref-intro">Connect GitHub to see your pull requests and issues in the left panel. Git Octa calls the GitHub API directly with your own token; nothing goes through a Git Octa server.</p>
+      <Row label="GitHub">
+        {!status ? <span className="muted">Checking…</span>
+          : status.login ? <div className="ok-text" data-test="github-status">Connected as @{status.login} through {from[status.source]}.</div>
+            : status.source ? <div className="error-text" data-test="github-status">{status.error ?? 'The token could not be checked.'}</div>
+              : <div className="muted" data-test="github-status">Not connected. Pull requests and issues of public repositories still show, without the &quot;my&quot; filters.</div>}
+      </Row>
+      <Row label="Personal access token" help="A classic token with the repo scope, or a fine-grained token that can read pull requests and issues.">
+        <div className="input-row">
+          <input type="password" value={tokenInput} data-test="github-token" spellCheck={false} disabled={busy}
+            placeholder={status?.source === 'saved' ? 'Saved. Enter a new token to replace it' : 'Paste a GitHub token'}
+            onChange={(e) => setTokenInput(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && tokenInput.trim() && save(tokenInput)} />
+          <button className="btn-outline green" disabled={busy || !tokenInput.trim()} onClick={() => save(tokenInput)}>Save</button>
+          {status?.source === 'saved' && <button className="btn-outline red" disabled={busy} onClick={() => save('')}>Remove</button>}
+        </div>
+        <div className="pref-help"><a href="https://github.com/settings/tokens/new?scopes=repo&amp;description=Git%20Octa" target="_blank" rel="noreferrer">Generate a token on GitHub.</a></div>
+      </Row>
+    </>
   );
 }
 
@@ -1048,6 +1089,7 @@ export default function Preferences({ section, setSection, onClose, repo, ui, ac
           {id === 'profile' && <Profiles toast={toast} onChange={() => setProfilesEpoch((n) => n + 1)} />}
           {id === 'ssh' && <Ssh toast={toast} />}
           {id === 'ai' && <AiSettings toast={toast} />}
+          {id === 'integrations' && <Integrations toast={toast} />}
           {id === 'tools' && <Tools toast={toast} />}
           {id === 'ui' && <Ui ui={ui} />}
           {id === 'notifications' && <Notifications ui={ui} toast={toast} />}

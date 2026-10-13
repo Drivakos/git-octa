@@ -26,6 +26,7 @@ import CommandPalette from './components/CommandPalette.jsx';
 import ConflictDetection from './components/ConflictDetection.jsx';
 import { AvatarContext } from './components/Avatar.jsx';
 import { WIP } from './graph.js';
+import { issueBranchName, parseQuery, slugOf } from './hosting.js';
 import { conflictCount, parseDiff3 } from './merge.js';
 import { planMove, planRebase } from './multi.js';
 import { setEol } from './eol.js';
@@ -263,7 +264,10 @@ export default function App() {
         api.git('lfsInfo').catch(() => null), api.git('signingConfig').catch(() => null),
         api.git('gitflowConfig').catch(() => null), api.git('sparseInfo').catch(() => null),
       ]);
-      if (repoRef.current === path && seq === refreshSeq.current) setData({ log, refs, status, stashes, submodules, worktrees, lfs, signing, gitflow, sparse });
+      if (repoRef.current === path && seq === refreshSeq.current) {
+        // The graph also gets the stashes' index commits, which stand for the stashes in it.
+        setData({ log: log.filter((c) => !c.stashIndex), graphLog: log, refs, status, stashes, submodules, worktrees, lfs, signing, gitflow, sparse });
+      }
     } catch (e) {
       if (repoRef.current === path) toast(e.message, 'error');
     }
@@ -330,15 +334,43 @@ export default function App() {
     };
   }, [repoPath, refresh, refreshStatus]);
 
+  // GitHub pull requests and issues for the left panel, with the repository's
+  // saved filters (null: the defaults). Reloaded when the GitHub
+  // remotes change, after fetches and every five minutes.
+  const [hosting, setHosting] = useState(null);
+  const hostingSeq = useRef(0);
+  const githubRemotes = data?.refs.remotes.filter((r) => /github\.com[:/]/i.test(r.url)).map((r) => `${r.name} ${r.url}`).join('\n') ?? '';
+  const loadHosting = useCallback(async () => {
+    const path = repoRef.current;
+    if (!path) return;
+    const seq = ++hostingSeq.current;
+    const [list, saved] = await Promise.all([
+      api.hostingList().catch((e) => ({ remotes: [], error: e.message })),
+      api.repoSettings(path).catch(() => ({})),
+    ]);
+    if (repoRef.current === path && seq === hostingSeq.current) {
+      setHosting({ ...list, prFilters: saved.pullRequests?.filters ?? null, issueFilters: saved.issues?.filters ?? null });
+    }
+  }, []);
+  useEffect(() => {
+    setHosting(null);
+    if (!githubRemotes) return undefined;
+    loadHosting();
+    const timer = setInterval(loadHosting, 5 * 60000);
+    return () => clearInterval(timer);
+  }, [repoPath, githubRemotes, loadHosting]);
+  // A token saved in Preferences > Integrations applies on leaving them.
+  useEffect(() => { if (prefsEpoch && githubRemotes) loadHosting(); }, [prefsEpoch]); // eslint-disable-line react-hooks/exhaustive-deps
+
   // Auto-fetch every `autoFetch` minutes. It never prompts for credentials
   // and stays silent on failure; the Fetch button reports errors.
   useEffect(() => {
     if (!repoPath || !autoFetch) return undefined;
     const timer = setInterval(() => {
-      if (repoRef.current === repoPath) api.git('fetch', true).then(refresh).catch(() => {});
+      if (repoRef.current === repoPath) api.git('fetch', true).then(() => { refresh(); if (githubRemotes) loadHosting(); }).catch(() => {});
     }, autoFetch * 60000);
     return () => clearInterval(timer);
-  }, [repoPath, autoFetch, refresh]);
+  }, [repoPath, autoFetch, refresh, githubRemotes, loadHosting]);
 
   // Credentials for private repos: git/ssh ask, we show a dialog.
   useEffect(() => window.octa.onAskpass(async (id, prompt) => {
@@ -547,7 +579,7 @@ export default function App() {
       }
     },
 
-    fetch: () => run('Fetching…', () => api.git('fetch'), 'Fetched all remotes'),
+    fetch: () => run('Fetching…', () => api.git('fetch'), 'Fetched all remotes').then((ok) => { if (ok && githubRemotes) loadHosting(); return ok; }),
     pull: async (mode = pullMode) => {
       // Offer to add a remote or pick an upstream first.
       if (status?.branch && !status.upstream) {
@@ -1139,6 +1171,83 @@ export default function App() {
       });
       if (r?.name.trim() && r.url.trim()) run('Adding remote…', () => api.git('addRemote', r.name.trim(), r.url.trim()), `Added remote ${r.name.trim()}`);
     },
+
+    // Pull Requests and GitHub Issues (left panel).
+    openUrl: (url) => window.open(url, '_blank'),
+    openIntegrations: () => setPrefs('integrations'),
+    // GitHub's compare page for a branch that's on a GitHub remote, opened
+    // against the first GitHub remote's repository (origin when there is one).
+    createPullRequest: (branch = status?.branch) => {
+      const base = hosting?.remotes[0];
+      if (!base) return;
+      const up = refs?.local.find((b) => b.name === branch)?.upstream;
+      const remote = up && refs.remotes.filter((r) => up.startsWith(`${r.name}/`)).sort((a, b) => b.name.length - a.name.length)[0];
+      const headSlug = remote && slugOf(remote.url);
+      if (!branch || !headSlug) { toast(branch ? `Push ${branch} to GitHub before creating a pull request` : 'Check out a branch to create a pull request from it', 'error'); return; }
+      const ref = up.slice(remote.name.length + 1);
+      const head = headSlug.toLowerCase() === base.slug.toLowerCase() ? ref : `${headSlug.split('/')[0]}:${ref}`;
+      act.openUrl(`${base.url}/compare/${head.split('/').map(encodeURIComponent).join('/')}?expand=1`);
+    },
+    refreshHosting: () => loadHosting(),
+    saveHostingFilters: async (kind, filters) => {
+      const [key, setting] = kind === 'pr' ? ['prFilters', 'pullRequests'] : ['issueFilters', 'issues'];
+      setHosting((h) => h && { ...h, [key]: filters });
+      try { await api.setRepoSettings({ [setting]: { filters } }); } catch (e) { toast(e.message, 'error'); }
+    },
+    // The filter form: a name and a query. `filter` null creates one.
+    editHostingFilter: async (kind, filters, filter = null) => {
+      const what = kind === 'pr' ? 'Pull Request' : 'Issue';
+      const r = await dialogs.prompt({
+        title: `${filter ? 'Edit' : 'Create'} ${what} Filter`,
+        submitLabel: filter ? 'Save' : 'Create Filter',
+        fields: [
+          { name: 'name', label: 'Filter name', value: filter?.name ?? '', placeholder: 'Enter a name for this filter' },
+          { name: 'query', label: 'Filter', value: filter?.query ?? '', placeholder: kind === 'pr' ? 'Enter a query to filter pull requests, e.g. author:octocat label:bug' : 'Enter a query to filter issues, e.g. assignee:octocat label:bug' },
+        ],
+      });
+      if (!r) return;
+      const name = r.name.trim();
+      const [, err] = parseQuery(r.query, kind);
+      if (!name) { toast('Enter a name for this filter', 'error'); return; }
+      if (filters.some((f) => f.name === name && f.id !== filter?.id)) { toast('Duplicate filter name', 'error'); return; }
+      if (err) { toast(err.message, 'error'); return; }
+      const next = { id: filter?.id ?? `custom-${Date.now()}`, name, query: r.query.trim() };
+      act.saveHostingFilters(kind, filter ? filters.map((f) => (f.id === filter.id ? next : f)) : [...filters, next]);
+    },
+    removeHostingFilter: async (kind, filters, filter) => {
+      if (await dialogs.confirm({ title: 'Remove filter', message: `Do you want to remove the "${filter.name}" filter?`, confirmLabel: 'Remove', danger: true })) {
+        act.saveHostingFilters(kind, filters.filter((f) => f.id !== filter.id));
+      }
+    },
+    moveHostingFilter: (kind, filters, filter, by) => {
+      const i = filters.findIndex((f) => f.id === filter.id);
+      const next = [...filters];
+      next.splice(i, 1);
+      next.splice(Math.max(0, Math.min(filters.length - 1, i + by)), 0, filter);
+      act.saveHostingFilters(kind, next);
+    },
+    // Check out a pull request's branch: from the remote it lives on, or, for
+    // a fork, after adding that fork as a remote.
+    checkoutPullRequest: async (pr, repo) => {
+      const headSlug = (pr.head.repo ?? repo.slug).toLowerCase();
+      let remote = refs?.remotes.find((r) => slugOf(r.url)?.toLowerCase() === headSlug)?.name;
+      if (!remote) {
+        if (!pr.head.cloneUrl) { toast("The pull request's repository is private or was deleted", 'error'); return; }
+        remote = refs?.remotes.some((r) => r.name === pr.head.owner) ? `${pr.head.owner}-PR${pr.number}` : pr.head.owner;
+        if (!(await run(`Adding remote ${remote}…`, () => api.git('addRemote', remote, pr.head.cloneUrl), `Added remote ${remote}`))) return;
+      }
+      const name = `${remote}/${pr.head.ref}`;
+      if (!refs?.remote.some((b) => b.name === name) && !(await run(`Fetching ${remote}…`, () => api.git('fetchRemote', remote)))) return;
+      await act.checkoutRemote({ name, remote, branch: pr.head.ref });
+    },
+    issueBranch: async (issue) => {
+      const r = await dialogs.prompt({
+        title: 'Create a Branch for This Issue',
+        submitLabel: 'Create branch',
+        fields: [{ name: 'name', label: 'Branch name', value: issueBranchName(issue), placeholder: 'Enter a branch name' }],
+      });
+      if (r?.name.trim()) act.doCreateBranch(r.name.trim(), undefined, true);
+    },
     // Hide / solo: the graph leaves branches out or shows only some.
     toggleHide: (ref) => setRefView((v) => ({
       hide: v.hide.includes(ref) ? v.hide.filter((r) => r !== ref) : [...v.hide, ref],
@@ -1466,7 +1575,7 @@ export default function App() {
   // Lazy loading: scrolling to the last loaded commit fetches the next batch.
   const loadMoreCommits = async () => {
     const c = commitLoadingRef.current;
-    if (!c.lazy || c.showAll || loadingMoreRef.current || !data || data.log.length < logLimitRef.current) return;
+    if (!c.lazy || c.showAll || loadingMoreRef.current || !data || data.graphLog.length < logLimitRef.current) return;
     loadingMoreRef.current = true;
     logLimitRef.current += c.initial;
     try { await refresh(); } finally { loadingMoreRef.current = false; }
@@ -1543,6 +1652,7 @@ export default function App() {
       { label: `Checkout ${name}`, onClick: () => (remote ? act.checkoutRemote(remote) : act.checkout(name)) },
     ]),
     ...(!remote && !current ? [{ label: `Create worktree from ${name}`, onClick: () => act.createWorktree(name) }] : []),
+    ...(!remote && hosting?.remotes.length ? [{ label: `Start a pull request from ${name}`, onClick: () => act.createPullRequest(name) }] : []),
     ...(!remote && refs?.remotes.length ? [{
       label: `Push ${name} to`,
       submenu: refs.remotes.map((r) => ({ label: r.name, onClick: () => act.pushTo(r.name, name) })),
@@ -1785,6 +1895,34 @@ export default function App() {
       { label: 'Copy path', onClick: () => act.copy(w.path) },
       ...(w.main ? [] : ['-', { label: 'Remove worktree', onClick: () => act.removeWorktree(w), danger: true }]),
     ]),
+    // The pull request and issue menus.
+    pullRequest: (e, pr, repo) => {
+      const headSlug = (pr.head.repo ?? repo.slug).toLowerCase();
+      const known = refs?.remotes.some((r) => slugOf(r.url)?.toLowerCase() === headSlug);
+      openMenu(e, [
+        { label: `View pull request #${pr.number} on GitHub`, onClick: () => act.openUrl(pr.url) },
+        { label: `Copy link for pull request #${pr.number}`, onClick: () => act.copy(pr.url) },
+        '-',
+        { label: `Go to ${pr.head.ref} in graph`, disabled: !data?.log.some((c) => c.sha === pr.head.sha), onClick: () => selectSha(pr.head.sha) },
+        { label: known ? `Checkout ${pr.head.ref}` : `Add remote and checkout ${pr.head.ref}`, onClick: () => act.checkoutPullRequest(pr, repo) },
+      ]);
+    },
+    issue: (e, issue) => openMenu(e, [
+      { label: `View issue #${issue.number} in browser`, onClick: () => act.openUrl(issue.url) },
+      { label: 'Copy issue link', onClick: () => act.copy(issue.url) },
+      '-',
+      { label: 'Create a Branch for This Issue', onClick: () => act.issueBranch(issue) },
+    ]),
+    hostingFilter: (e, kind, filters, f) => {
+      const i = filters.findIndex((x) => x.id === f.id);
+      openMenu(e, [
+        { label: 'Edit this filter', onClick: () => act.editHostingFilter(kind, filters, f) },
+        { label: 'Move this filter up', disabled: i === 0, onClick: () => act.moveHostingFilter(kind, filters, f, -1) },
+        { label: 'Move this filter down', disabled: i === filters.length - 1, onClick: () => act.moveHostingFilter(kind, filters, f, 1) },
+        '-',
+        { label: 'Remove this filter', danger: true, onClick: () => act.removeHostingFilter(kind, filters, f) },
+      ]);
+    },
     stash: (e, s) => openMenu(e, [
       { label: 'Apply stash', onClick: () => act.stashApply(s) },
       { label: 'Pop stash', onClick: () => act.stashPop(s) },
@@ -2057,6 +2195,7 @@ export default function App() {
               sparse={data?.sparse}
               repoPath={repoPath}
               stashes={data?.stashes}
+              hosting={hosting}
               selection={selection}
               act={act}
               menus={menus}
@@ -2090,7 +2229,7 @@ export default function App() {
                   view={diffView} setView={setDiffView} wrap={diffWrap} setWrap={setDiffWrap} onSelectSha={selectSha} />
               ) : data ? (
                 <Graph
-                  log={data.log}
+                  log={data.graphLog}
                   stashes={data.stashes}
                   onEndReached={loadMoreCommits}
                   refs={graphRefs}

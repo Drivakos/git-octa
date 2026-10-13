@@ -9,6 +9,7 @@ const recent = require('./recent');
 const settings = require('./settings');
 const ai = require('./ai');
 const avatars = require('./avatars');
+const hosting = require('./hosting');
 
 // Lets tests (or a second profile) keep app data apart from the default.
 if (process.env.GITOCTA_USER_DATA) app.setPath('userData', process.env.GITOCTA_USER_DATA);
@@ -355,6 +356,18 @@ app.whenReady().then(async () => {
   handle('app:home', () => os.homedir());
   handle('app:copy', (text) => clipboard.writeText(String(text)));
   handle('avatar:github', (repo, email) => avatars.lookup(openRepos.has(repo) ? repo : null, email));
+  // GitHub pull requests and issues for the left panel; the token for them
+  // under Preferences > Integrations (kept with the other secrets).
+  handle('hosting:list', (repo) => {
+    if (!openRepos.has(repo)) throw new Error('That repository is not open');
+    return hosting.list(repo);
+  });
+  handle('hosting:status', () => hosting.status());
+  handle('hosting:setToken', (value) => {
+    settings.setKey('github', value);
+    hosting.resetToken();
+    return hosting.status();
+  });
   ipcMain.on('askpass:reply', (_e, id, value) => askpass.reply(id, value));
   // A desktop notification was clicked: bring the window forward.
   ipcMain.on('window:focus', (e) => {

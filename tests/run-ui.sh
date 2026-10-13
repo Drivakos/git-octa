@@ -7,6 +7,9 @@ export GIT_CONFIG_GLOBAL=$S/gitconfig GIT_CONFIG_NOSYSTEM=1 GIT_AUTHOR_NAME="Ada
 export GNUPGHOME=$S/gnupg
 # Keys generated under Preferences > SSH go here, not ~/.ssh.
 export GITOCTA_SSH_DIR=$S/ssh
+# GitHub requests go to the test's mock server, with a fake token (never the
+# user's own GitHub CLI login).
+export GITOCTA_GITHUB_API=http://127.0.0.1:9473 GH_TOKEN=octa-test-token; unset GITHUB_TOKEN
 rm -rf $F $S/shots $S/userdata $GNUPGHOME $GITOCTA_SSH_DIR; mkdir -p $F $S/userdata; mkdir -m 700 $GNUPGHOME; : > $GIT_CONFIG_GLOBAL
 ( cd $F; git init -q -b main demo && cd demo
   for i in 1 2 3; do printf "line %s\n" $(seq 1 30) > app.txt; echo "v$i" >> app.txt; echo "# Demo $i" > README.md; git add -A; git commit -qm "Commit number $i"; done

@@ -10,13 +10,16 @@ const LANE = 22;
 const NODE_R = 10;
 const MAX_LANES = 20;
 const REFS_W = 190;
+const ELBOW = 8;
 
 const lx = (j) => j * LANE + LANE / 2 + 6;
 
-function curve(x1, y1, x2, y2) {
-  if (x1 === x2) return `M${x1} ${y1}L${x2} ${y2}`;
-  const my = (y1 + y2) / 2;
-  return `M${x1} ${y1}C${x1} ${my} ${x2} ${my} ${x2} ${y2}`;
+// A line from (x1, y1) along y to the node's row, then across to x2, with
+// a rounded corner, joining a column to a node in another one.
+function elbow(x1, y1, x2, y2) {
+  const dir = x2 > x1 ? 1 : -1;
+  const down = y2 > y1 ? 1 : -1;
+  return `M${x1} ${y1}V${y2 - down * ELBOW}Q${x1} ${y2} ${x1 + dir * ELBOW} ${y2}H${x2}`;
 }
 
 function GraphCell({ row, commit, width, isHead, hasRefs }) {
@@ -24,19 +27,14 @@ function GraphCell({ row, commit, width, isHead, hasRefs }) {
   const cx = lx(row.col);
   const color = laneColor(row.col);
   const paths = [];
-  row.before.forEach((s, j) => {
-    if (s == null) return;
-    const dashed = row.beforeDash[j] ? '4 4' : undefined;
-    if (s === commit.sha) {
-      paths.push(<path key={`t${j}`} d={curve(lx(j), 0, cx, mid)} stroke={laneColor(j)} strokeDasharray={dashed} />);
-    } else {
-      const to = row.after[j] === s ? j : row.after.indexOf(s);
-      paths.push(<path key={`p${j}`} d={curve(lx(j), 0, lx(to === -1 ? j : to), ROW)} stroke={laneColor(j)} strokeDasharray={dashed} />);
-    }
-  });
-  row.out.forEach((k, n) => (
-    paths.push(<path key={`o${n}`} d={curve(cx, mid, lx(k), ROW)} stroke={laneColor(k)} strokeDasharray={row.outDash ? '4 4' : undefined} />)
-  ));
+  for (const [k, e] of row.edges) {
+    const x = lx(k);
+    const stroke = laneColor(k);
+    const line = (key, d, dashed) => paths.push(<path key={key} d={d} stroke={stroke} strokeDasharray={dashed ? '4 4' : undefined} />);
+    if (e.pass) line(`p${k}`, `M${x} 0V${ROW}`, e.pass.dashed);
+    if (e.end) line(`e${k}`, k === row.col ? `M${x} 0V${mid}` : elbow(x, 0, cx, mid), e.end.dashed);
+    if (e.start) line(`s${k}`, k === row.col ? `M${x} ${mid}V${ROW}` : elbow(x, ROW, cx, mid), e.start.dashed);
+  }
 
   let node;
   if (commit.stash) {

@@ -1,90 +1,127 @@
-// Lays commits (in topological order) out into lanes for the commit graph.
-// Each row records the lanes entering from above (`before`), the lanes
-// leaving below (`after`), the column of its own node, and the lanes the
-// node continues into (`out`). When two lanes wait for the same parent,
-// the leftmost one keeps it so the main line stays straight.
+// Lays commits out into columns for the commit graph.
+// Commits come in date order (children before parents). Each row
+// records the column of its node and its edges by column:
+//   - `pass`: a line running straight through the row,
+//   - `end`: a line from above that ends at this row's node,
+//   - `start`: a line leaving this row's node for a parent below.
+// Lines never move between columns on the way down; an edge in another
+// column than the node joins it with an elbow at the node's row.
 //
 // A synthetic WIP commit (sha === WIP) may lead the list, and stashes
-// (`stash: true`) may be mixed in; their connectors are flagged so they can
-// be drawn dashed. A stash's dashed lane runs down to its base on its own,
-// so two lanes can wait for the same commit.
+// (`stash: true`) are mixed in; their edges are flagged so they can be drawn
+// dashed.
 export const LANE_COLORS = ['#15a0bf', '#0669f7', '#8e00c2', '#c517b6', '#d90171', '#cd0101', '#f25d2e', '#f2ca33', '#7bd938', '#2ece9d'];
 export const laneColor = (i) => LANE_COLORS[i % LANE_COLORS.length];
 export const WIP = '__wip__';
-const dashed = (c) => c.sha === WIP || Boolean(c.stash);
 
-// Slot each stash into the log above its base commit, roughly where its
-// time puts it. Stashes whose base isn't loaded are left out.
+const kindOf = (c) => (c.sha === WIP ? 'wip' : c.stash ? 'stash' : c.parents.length > 1 ? 'merge' : 'commit');
+const stashRow = (s, time) => ({ sha: s.sha, parents: [s.base], subject: s.name ?? s.message, author: '', email: '', time, stash: s });
+
+// Put the stashes in the log. Each stash's index commit is walked
+// along with the branches, so a stash sits where its index commit's date
+// puts it; those rows (`stashIndex`) become the stash. A stash whose index
+// commit wasn't walked (a soloed view) goes above its base, roughly where
+// its time puts it. Stashes whose base isn't loaded are left out.
 export function withStashes(log, stashes) {
-  if (!stashes?.length) return log;
-  const at = new Map(log.map((c, i) => [c.sha, i]));
+  const byIndex = new Map((stashes ?? []).filter((s) => s.index).map((s) => [s.index, s]));
+  const placed = new Set();
+  const rows = [];
+  for (const c of log) {
+    if (!c.stashIndex) { rows.push(c); continue; }
+    const s = byIndex.get(c.sha);
+    if (s && !placed.has(s.sha)) { placed.add(s.sha); rows.push(stashRow(s, c.time)); }
+  }
+  const rest = (stashes ?? []).filter((s) => !placed.has(s.sha));
+  if (!rest.length) return rows;
+  const at = new Map(rows.map((c, i) => [c.sha, i]));
   const slots = new Map();
-  for (const s of stashes) {
+  for (const s of rest) {
     const base = at.get(s.base);
     if (base == null) continue;
-    let i = log.findIndex((c) => c.time <= s.time);
+    let i = rows.findIndex((c) => c.time <= s.time);
     if (i === -1 || i > base) i = base;
     if (!slots.has(i)) slots.set(i, []);
-    slots.get(i).push({ sha: s.sha, parents: [s.base], subject: s.name ?? s.message, author: '', email: '', time: s.time, stash: s });
+    slots.get(i).push(stashRow(s, s.time));
   }
-  if (!slots.size) return log;
+  if (!slots.size) return rows;
   const out = [];
-  log.forEach((c, i) => { if (slots.has(i)) out.push(...slots.get(i)); out.push(c); });
+  rows.forEach((c, i) => { if (slots.has(i)) out.push(...slots.get(i)); out.push(c); });
   return out;
 }
 
+// Column assignment. A commit takes the column reserved for it
+// by a child, else the leftmost free one, and reserves its first parent in
+// its own column. When two children reserve the same parent, the parent
+// keeps the leftmost column (unless a merge leads to it); the other column
+// stays taken until the parent's row, so its line runs straight down to it.
+// A stash gives up its base's column to a branch with newer commits.
+function assignColumns(commits) {
+  const used = [];
+  const reserved = new Map(); // sha -> { kind, newest, column }
+  const freeAt = new Map(); // sha -> columns freed when that commit is reached
+  const mergeChild = new Set();
+  const lowest = () => {
+    let i = 0;
+    while (used[i]) i++;
+    used[i] = true;
+    return i;
+  };
+  return commits.map((c) => {
+    mergeChild.delete(c.sha);
+    for (const k of freeAt.get(c.sha) ?? []) used[k] = false;
+    const kind = kindOf(c);
+    const mine = reserved.get(c.sha);
+    let col;
+    if (mine) { col = mine.column; reserved.delete(c.sha); } else col = lowest();
+    c.parents.forEach((p, n) => {
+      if (kind === 'merge') mergeChild.add(p);
+      const r = reserved.get(p);
+      if (n === 0 && r && r.column !== col) {
+        const list = freeAt.get(p) ?? [];
+        const overtake = r.kind === 'stash' && kind !== 'stash' && mine?.newest > r.newest;
+        if ((r.column > col || overtake) && !mergeChild.has(p)) {
+          reserved.set(p, { kind, newest: mine?.newest, column: col });
+          list.push(r.column);
+        } else list.push(col);
+        freeAt.set(p, list);
+      } else if (!r) {
+        const newest = mine?.column === col ? mine.newest : c.time;
+        reserved.set(p, { kind, newest, column: n === 0 ? col : lowest() });
+      }
+    });
+    return col;
+  });
+}
+
 export function layoutGraph(commits) {
-  const index = new Set(commits.map((c) => c.sha));
-  const lanes = [];
-  const dash = [];
+  const cols = assignColumns(commits);
+  const colOf = new Map(commits.map((c, i) => [c.sha, cols[i]]));
   const rows = new Array(commits.length);
   let maxCols = 1;
-  const free = (from = 0) => {
-    for (let i = from; i < lanes.length; i++) if (lanes[i] == null) return i;
-    return Math.max(from, lanes.length);
-  };
-  // Lanes are found through solid ones only, so a stash's lane is never shared.
-  const solid = (sha) => lanes.findIndex((l, j) => l === sha && !dash[j]);
-
+  let prev = new Map();
   commits.forEach((c, i) => {
-    const before = lanes.slice();
-    const beforeDash = dash.slice();
-    const stash = Boolean(c.stash);
-    // A stash takes a lane of its own, right of the main line. A commit only
-    // dashed lanes lead to sits leftmost: in a free lane or one of those.
-    let col = solid(c.sha);
-    if (col === -1) {
-      col = free(stash ? 1 : 0);
-      const d = lanes.indexOf(c.sha);
-      if (d !== -1 && d < col) col = d;
+    const col = cols[i];
+    const edges = new Map();
+    // Lines from the row above carry on, or end here at their parent. When
+    // two share a column, a solid one wins over a dashed one.
+    for (const [k, e] of prev) {
+      const line = (e.pass && !e.pass.dashed && e.pass) || (e.start && !e.start.dashed && e.start) || e.pass || e.start;
+      if (line) edges.set(k, line.parent === c.sha ? { end: line } : { pass: line });
     }
-    for (let j = 0; j < lanes.length; j++) {
-      if (lanes[j] === c.sha) { lanes[j] = null; dash[j] = false; }
-    }
-
-    const out = [];
-    const dash0 = dashed(c);
+    const dashed = c.sha === WIP || Boolean(c.stash);
+    // The first parent's line leaves in the node's own column; other parents'
+    // lines go across to the parent's column.
     c.parents.forEach((p, n) => {
-      if (!index.has(p)) return;
-      let k = stash ? -1 : solid(p);
-      if (n === 0 && (k === -1 || k > col)) {
-        if (k !== -1) { lanes[k] = null; dash[k] = false; }
-        k = col;
-        lanes[k] = p;
-        dash[k] = dash0;
-      } else if (k === -1) {
-        k = free();
-        lanes[k] = p;
-        dash[k] = false;
-      }
-      out.push(k);
+      const k = n === 0 ? col : colOf.get(p);
+      if (k === undefined) return;
+      const e = edges.get(k) ?? {};
+      e.start = { parent: p, dashed };
+      edges.set(k, e);
     });
-    while (lanes.length && lanes[lanes.length - 1] == null) lanes.pop();
-    dash.length = lanes.length;
-
-    rows[i] = { col, before, beforeDash, after: lanes.slice(), out, outDash: dash0 };
-    maxCols = Math.max(maxCols, before.length, lanes.length, col + 1);
+    rows[i] = { col, edges };
+    for (const k of edges.keys()) maxCols = Math.max(maxCols, k + 1);
+    maxCols = Math.max(maxCols, col + 1);
+    prev = edges;
   });
-
   return { rows, maxCols };
 }
