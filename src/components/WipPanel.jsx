@@ -25,10 +25,9 @@ function Group({ title, open, setOpen, action, children, tone }) {
   );
 }
 
-// `summary` lives in App: it is also the "// WIP" message on the graph's WIP
-// row, which names a stash.
-export default function WipPanel({ status, act, activeDiff, onOpenDiff, onEditConflict, onConflictMenu, onFileMenu, authors = [], signing, fileView, setFileView, pushAfterCommit, setPushAfterCommit, repoPath, prefsEpoch, summary, setSummary }) {
-  const [body, setBody] = useState('');
+// `summary` and `body` live in App: the summary is also the "// WIP" message
+// on the graph's WIP row, and Stash uses both as the stash's message.
+export default function WipPanel({ status, act, activeDiff, onOpenDiff, onEditConflict, onConflictMenu, onFileMenu, authors = [], signing, fileView, setFileView, pushAfterCommit, setPushAfterCommit, repoPath, prefsEpoch, summary, setSummary, body, setBody }) {
   const [amend, setAmend] = useState(false);
   const [skipHooks, setSkipHooks] = useState(false);
   const [coauthors, setCoauthors] = useState('');

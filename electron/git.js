@@ -867,11 +867,21 @@ const ops = {
   },
 
   async stashes(repo) {
-    const out = await git(repo, ['stash', 'list', '--format=%gd%x1f%H%x1f%ct%x1f%P%x1f%gs']);
-    return out.split('\n').filter(Boolean).map((line) => {
-      const [ref, hash, time, parents, message] = line.split('\x1f');
-      // The first parent is the commit the stash was made on.
-      return { ref, sha: hash, time: Number(time), base: parents.split(' ')[0], message };
+    const out = await git(repo, ['stash', 'list', '--format=%gd%x1f%H%x1f%ct%x1f%P%x1f%gs%x1f%B%x1e']);
+    return out.split('\x1e').map((r) => r.replace(/^\n/, '')).filter(Boolean).map((rec) => {
+      const [ref, hash, time, parents, subject, full] = rec.split('\x1f');
+      // The stash list flattens a multi-line message onto one line; while it
+      // still matches the stash commit's message (it wasn't renamed), take
+      // the first line as the message and the rest as its description.
+      const lines = full.trimEnd().split('\n');
+      const whole = lines.map((l) => l.trim()).filter(Boolean).join(' ') === subject.trim();
+      const message = whole ? lines[0] : subject;
+      // The first parent is the commit the stash was made on. `name` drops
+      // git's "On <branch>: " prefix.
+      return {
+        ref, sha: hash, time: Number(time), base: parents.split(' ')[0], message,
+        name: /^On [^:]+: (.*)$/.exec(message)?.[1] ?? message, body: whole ? lines.slice(1).join('\n').trim() : '',
+      };
     });
   },
 

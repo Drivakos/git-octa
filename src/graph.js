@@ -25,7 +25,7 @@ export function withStashes(log, stashes) {
     let i = log.findIndex((c) => c.time <= s.time);
     if (i === -1 || i > base) i = base;
     if (!slots.has(i)) slots.set(i, []);
-    slots.get(i).push({ sha: s.sha, parents: [s.base], subject: s.message, author: '', email: '', time: s.time, stash: s });
+    slots.get(i).push({ sha: s.sha, parents: [s.base], subject: s.name ?? s.message, author: '', email: '', time: s.time, stash: s });
   }
   if (!slots.size) return log;
   const out = [];

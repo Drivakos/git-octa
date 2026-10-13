@@ -305,6 +305,15 @@ try {
   sl = await ops.stashes(a);
   // the reworded stash keeps its place and its commit
   assert.deepEqual(sl.map((x) => x.message), [`On ${main}: second`, `On ${main}: renamed m`]);
+  assert.deepEqual(sl.map((x) => x.name), ['second', 'renamed m']);
+  const hPath = path.join(a, 'h.txt');
+  const hBefore = fs.existsSync(hPath) ? read(a, 'h.txt') : null;
+  write(a, 'h.txt', 'described\n');
+  await ops.stashPush(a, 'with a body\n\nline one\nline two');
+  sl = await ops.stashes(a);
+  assert.deepEqual([sl[0].message, sl[0].name, sl[0].body], [`On ${main}: with a body`, 'with a body', 'line one\nline two']);
+  await ops.stashPop(a, 'stash@{0}');
+  if (hBefore === null) fs.rmSync(hPath); else write(a, 'h.txt', hBefore);
   await ops.stashApplyFile(a, 'stash@{1}', 'new.txt');
   await ops.stashApplyFile(a, 'stash@{1}', 'm.txt');
   assert.equal(read(a, 'new.txt'), 'untracked\n'); assert.equal(read(a, 'm.txt'), 'stash me\n');

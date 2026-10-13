@@ -85,7 +85,7 @@ export default function Sidebar({ refs, refView = { hide: [], solo: [] }, submod
   const local = refs.local.filter((b) => match(b.name));
   const remote = refs.remote.filter((b) => match(b.name));
   const tags = refs.tags.filter((t) => match(t.name));
-  const stashList = (stashes ?? []).filter((s) => match(s.message));
+  const stashList = (stashes ?? []).filter((s) => match(s.name));
   const viewing = local.length + remote.length + tags.length + stashList.length;
   const totalRefs = refs.local.length + refs.remote.length + refs.tags.length + (stashes?.length ?? 0);
   const ratio = (shown, all) => (q ? `${shown}/${all}` : all);
@@ -252,9 +252,9 @@ export default function Sidebar({ refs, refView = { hide: [], solo: [] }, submod
           {stashList.map((s) => (
             <div key={s.ref}
               className={`side-item ${selection.type === 'stash' && selection.ref === s.ref ? 'selected' : ''}`}
-              title={s.message} onClick={() => onSelectStash(s)} onContextMenu={(e) => menus.stash(e, s)}>
+              title={[s.name, s.body].filter(Boolean).join('\n\n')} onClick={() => onSelectStash(s)} onContextMenu={(e) => menus.stash(e, s)}>
               <span className="item-check" />
-              <span className="item-name">{s.message}</span>
+              <span className="item-name">{s.name}</span>
             </div>
           ))}
         </Section>

@@ -137,6 +137,7 @@ export default function App() {
   // The "// WIP" message per repository: typed in the graph's WIP row or the
   // commit summary (they are the same text), and used to name a stash.
   const [wipMessages, setWipMessages] = useState({});
+  const [wipBodies, setWipBodies] = useState({});
   const [inline, setInline] = useState(null);
   const [editRequest, setEditRequest] = useState(0);
   const [zoom, setZoomState] = useState(() => load('zoom', 1));
@@ -159,6 +160,12 @@ export default function App() {
   const repo = activeTab?.path ? { path: activeTab.path, name: activeTab.name } : null;
   const repoPath = repo?.path ?? null;
   const wipMessage = wipMessages[repoPath] ?? '';
+  // The commit description, kept here too so Stash can use it.
+  const wipBody = wipBodies[repoPath] ?? '';
+  const setWipBody = useCallback((v) => setWipBodies((m) => {
+    const next = typeof v === 'function' ? v(m[repoPath] ?? '') : v;
+    return next === (m[repoPath] ?? '') ? m : { ...m, [repoPath]: next };
+  }), [repoPath]);
   const setWipMessage = useCallback((v) => setWipMessages((m) => {
     const next = typeof v === 'function' ? v(m[repoPath] ?? '') : v;
     return next === (m[repoPath] ?? '') ? m : { ...m, [repoPath]: next };
@@ -603,20 +610,27 @@ export default function App() {
     },
     // A message typed on the "// WIP" row names the stash
     // straight away; with none, ask for one (AI can write it).
+    // One click: the commit summary and description are the
+    // stash's message; with no summary it is "WIP on <branch>".
     stash: async () => {
-      // A commit template's summary ("chore: ") is not a name.
-      const template = await api.repoSettings(repoPath).then((r) => (r.template?.apply ? r.template.summary?.trim() : '')).catch(() => '');
-      const named = wipMessage.trim() === template ? '' : wipMessage.trim();
-      if (named) {
-        if (await run('Stashing…', () => api.git('stashPush', named), `Stashed "${named}"`)) setWipMessage('');
-        return;
+      // A commit template ("chore: ") is not a name.
+      const template = await api.repoSettings(repoPath).then((r) => (r.template?.apply ? r.template : null)).catch(() => null);
+      const named = wipMessage.trim() === (template?.summary?.trim() ?? '') ? '' : wipMessage.trim();
+      const body = wipBody.trim() === (template?.body?.trim() ?? '') ? '' : wipBody.trim();
+      const name = named || (status?.branch ? `WIP on ${status.branch}` : '');
+      const message = [name, body].filter(Boolean).join('\n\n');
+      if (await run('Stashing…', () => api.git('stashPush', message), name ? `Stashed "${name}"` : 'Changes stashed')) {
+        if (named || body) { setWipMessage(''); setWipBody(''); }
       }
-      const r = await dialogs.prompt({ title: 'Stash changes', message: 'Tip: type a name on the // WIP row of the graph to stash in one click.', submitLabel: 'Stash', fields: [{ name: 'message', label: 'Message (optional)', generate: act.aiStashMessage, generateLabel: 'Generate a stash message with AI' }] });
-      if (r) run('Stashing…', () => api.git('stashPush', r.message.trim()), 'Changes stashed');
     },
-    // Applying a named stash brings its name back as the WIP message, unless
-    // one is already typed.
-    restoreWipName: (s) => { const n = stashName(s?.message); if (n && !wipMessage.trim()) setWipMessage(n); },
+    // Applying a named stash brings its name and description back to the
+    // commit message, unless one is already typed. "WIP on …" isn't a name.
+    restoreWipName: (s) => {
+      const n = stashName(s?.message);
+      if (!n || /^WIP on /.test(n) || wipMessage.trim()) return;
+      setWipMessage(n);
+      if (s.body && !wipBody.trim()) setWipBody(s.body);
+    },
     pop: async () => {
       const top = data?.stashes[0];
       if (await run('Popping stash…', () => api.git('stashPop', 'stash@{0}'), 'Stash popped')) act.restoreWipName(top);
@@ -2067,7 +2081,7 @@ export default function App() {
               {selection.type === 'wip' && (
                 <WipPanel status={status} act={act} activeDiff={diff} onOpenDiff={setDiff} onEditConflict={editConflict} onConflictMenu={menus.conflict} onFileMenu={menus.wipFile} authors={authors} signing={data?.signing}
                   fileView={fileView} setFileView={setFileView} pushAfterCommit={pushAfterCommit} setPushAfterCommit={setPushAfterCommit} repoPath={repoPath} prefsEpoch={prefsEpoch}
-                  summary={wipMessage} setSummary={setWipMessage} />
+                  summary={wipMessage} setSummary={setWipMessage} body={wipBody} setBody={setWipBody} />
               )}
               {selection.type === 'commit' && (
                 <CommitPanel key={selection.sha} sha={selection.sha} canReword={rewordable.has(selection.sha)}

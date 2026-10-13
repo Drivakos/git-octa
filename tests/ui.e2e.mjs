@@ -664,13 +664,7 @@ await run(`$click('.summary-row .ai-btn')`);
 await waitFor(`document.querySelector('.summary').value === 'docs(notes): add ai notes'`, 'anthropic summary');
 const antReq = aiRequests.find((r) => r.url === '/v1/messages');
 if (antReq.body.model !== 'claude-opus-5-5' || !antReq.body.max_tokens || antReq.headers['anthropic-beta']) throw new Error('anthropic request ' + JSON.stringify(antReq.body).slice(0, 200));
-// AI stash message from the Stash dialog (no WIP name typed, so Stash asks)
-await run(`$type('.summary', '')`);
-await run(`$tool('Stash').querySelector('.tool-btn').click()`);
-await waitFor(`$t('.modal h3', 'Stash changes')`, 'stash dialog');
-await run(`$click('.modal .ai-btn')`);
-await waitFor(`document.querySelector('.modal input').value === 'Adds AI notes'`, 'stash message generated');
-await run(`$click('.modal button', 'Cancel')`);
+await run(`$type('.summary', ''); $type('.message-box textarea', '')`);
 gitc(demo, 'reset', '-q', 'ai-notes.txt'); fs.rmSync(path.join(demo, 'ai-notes.txt'));
 // Recompose commit with AI: one commit touching two files becomes two commits; Undo brings it back
 {
@@ -701,7 +695,7 @@ gitc(demo, 'reset', '-q', 'ai-notes.txt'); fs.rmSync(path.join(demo, 'ai-notes.t
   fs.rmSync(path.join(demo, 'rc-one.txt')); fs.rmSync(path.join(demo, 'rc-two.txt'));
 }
 aiServer.close();
-ok('AI commit messages with your own key: custom OpenAI-compatible URL and Anthropic, key kept out of settings.json, one-time consent, prompt carries the diff, branch, recent messages and custom instructions; AI stash message; Recompose commit with AI (composer, create, undo)');
+ok('AI commit messages with your own key: custom OpenAI-compatible URL and Anthropic, key kept out of settings.json, one-time consent, prompt carries the diff, branch, recent messages and custom instructions; Recompose commit with AI (composer, create, undo)');
 
 // Preferences > Commit: a commit template fills the message box
 await openPrefs('Commit');
@@ -769,14 +763,25 @@ ok('command palette: Switch Theme sub-list, History (Ctrl+Shift+H) opens a file\
   await waitFor(`document.querySelector('.wip-input') && $t('.file-row', 'wip-name.txt')`, 'WIP row with an input');
   await run(`$type('.wip-input', 'Spike: new parser')`);
   await waitFor(`document.querySelector('.summary').value === 'Spike: new parser'`, 'WIP name is the commit summary');
+  await run(`$type('.message-box textarea', 'Parses the new format.')`);
   await shot('23-wip-name');
   await run(`$tool('Stash').querySelector('.tool-btn').click()`);
   await waitFor(`$t('.toast', 'Stashed "Spike: new parser"') && !document.querySelector('.graph-row.wip')`, 'stashed under the WIP name');
-  if (gitc(demo, 'stash', 'list', '-1', '--format=%gs') !== `On ${branchNow}: Spike: new parser`) throw new Error('stash name ' + gitc(demo, 'stash', 'list', '-1', '--format=%gs'));
+  if (gitc(demo, 'stash', 'list', '-1', '--format=%B') !== `On ${branchNow}: Spike: new parser\n\nParses the new format.`) throw new Error('stash message ' + gitc(demo, 'stash', 'list', '-1', '--format=%B'));
   if (await run(`return !!document.querySelector('.modal')`)) throw new Error('stash asked for a message');
+  await waitFor(`$t('.side-item', 'Spike: new parser') && !$t('.side-item', 'On ${branchNow}:') && $t('.graph-row.stash', 'Spike: new parser')`, 'stash shown by its name');
   await run(`$tool('Pop').querySelector('.tool-btn').click()`);
-  await waitFor(`document.querySelector('.wip-input')?.value === 'Spike: new parser' && $t('.file-row', 'wip-name.txt')`, 'pop brings the name back');
-  ok('typing on the // WIP row names the work (shared with the commit summary); Stash uses it without asking, and Pop puts it back');
+  await waitFor(`document.querySelector('.wip-input')?.value === 'Spike: new parser' && document.querySelector('.message-box textarea')?.value === 'Parses the new format.' && $t('.file-row', 'wip-name.txt')`, 'pop brings the name and description back');
+  // With no summary, Stash still doesn't ask: the stash is "WIP on <branch>"
+  await run(`$type('.wip-input', ''); $type('.message-box textarea', '')`);
+  await run(`$tool('Stash').querySelector('.tool-btn').click()`);
+  await waitFor(`$t('.toast', 'Stashed "WIP on ${branchNow}"') && $t('.side-item', 'WIP on ${branchNow}')`, 'unnamed stash');
+  if (await run(`return !!document.querySelector('.modal')`)) throw new Error('unnamed stash asked for a message');
+  if (gitc(demo, 'stash', 'list', '-1', '--format=%gs') !== `On ${branchNow}: WIP on ${branchNow}`) throw new Error('unnamed stash ' + gitc(demo, 'stash', 'list', '-1', '--format=%gs'));
+  await run(`$tool('Pop').querySelector('.tool-btn').click()`);
+  await waitFor(`$t('.toast', 'Stash popped') && $t('.file-row', 'wip-name.txt')`, 'unnamed stash popped');
+  if (await run(`return document.querySelector('.wip-input').value`)) throw new Error('"WIP on" came back as a name');
+  ok('Stash in one click: the commit summary and description are the stash message ("WIP on <branch>" without a summary), shown without git\'s "On <branch>:" prefix; Pop puts them back');
 
   // Click a stash's message to reword it; it keeps its place in the list
   await run(`$type('.wip-input', '')`);
