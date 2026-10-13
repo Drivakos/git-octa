@@ -60,6 +60,7 @@ export default function MultiCommitPanel({ commits, act, onRecompose, activeDiff
             {files && (
               <FileList files={files} mode={fileView}
                 isActive={(f) => activeDiff?.kind === 'range' && activeDiff.to === range.to && activeDiff.from === range.from && activeDiff.path === f.path}
+                onClose={() => onOpenDiff(null)}
                 onOpen={(f) => onOpenDiff({ kind: 'range', from: range.from, to: range.to, path: f.path, orig: f.orig, status: f.status, label })} />
             )}
           </div>

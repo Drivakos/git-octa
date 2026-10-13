@@ -207,6 +207,7 @@ export default function CommitPanel({ sha, stash, canReword, onRecompose, editRe
       <div className="file-scroll">
         <FileList files={files} mode={fileView} selected={selected} onSelect={setSelected}
           isActive={(f) => activeDiff?.kind === 'commit' && activeDiff.sha === sha && activeDiff.path === f.path}
+          onClose={() => onOpenDiff(null)}
           onOpen={(f) => onOpenDiff({ kind: 'commit', sha, path: f.path, orig: f.orig, status: f.status, label: stash ? stash.ref : short(sha) })}
           onContext={onFileMenu && ((e, f) => onFileMenu(e, f, { sha, stash, files: menuFiles(f) }))} />
       </div>

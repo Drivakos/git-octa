@@ -1006,7 +1006,8 @@ ok('command palette: Switch Theme sub-list, History (Ctrl+Shift+H) opens a file\
   await run(`document.querySelector('[data-test=desktop-notifications]').click()`);
   await waitFor(`localStorage.getItem('octa.desktopNotifications') === 'true' || JSON.parse(localStorage.getItem('octa.desktopNotifications') ?? 'false') === true`, 'notifications saved');
   await run(`$click('.pref-exit')`);
-  await run(`$click('.file-row', 'tool.txt')`);
+  // The tool.txt diff is still open behind Preferences; clicking it again would close it.
+  await run(`if (!$t('.file-row.active', 'tool.txt')) $click('.file-row', 'tool.txt')`);
   await waitFor(`$all('.diff-table').length && getComputedStyle(document.querySelector('.diff-table')).fontFamily.includes(${JSON.stringify(font)})`, 'diff uses the chosen font');
   await waitFor(`$all('.diff-table td.ln').length && getComputedStyle(document.querySelector('.diff-table td.ln')).display === 'none'`, 'diff without line numbers');
   // Results reach the desktop while the window is in the background.
@@ -1279,6 +1280,10 @@ ok('command palette: Switch Theme sub-list, History (Ctrl+Shift+H) opens a file\
   await run(`$click('[data-test=pr-panel] .file-row', 'login.txt')`);
   await waitFor(`$t('.diff-table', 'login')`, 'pull request file diff from the repository');
   await shot('40-pull-request-view');
+  await run(`$click('[data-test=pr-panel] .file-row', 'login.txt')`);
+  await waitFor(`!document.querySelector('.diff-table') && !$t('[data-test=pr-panel] .file-row.active', 'login.txt')`, 'second click on the file closes its diff');
+  await run(`$click('[data-test=pr-panel] .file-row', 'login.txt')`);
+  await waitFor(`$t('.diff-table', 'login')`, 'third click opens it again');
   await key('Escape');
   await waitFor(`!document.querySelector('.diff-table') && $t('.side-item', '#4 Login fails')`, 'diff closed, left panel back');
   await run(`$type(${prPanel}.querySelector('.gh-add-comment textarea'), 'Ship it')`);

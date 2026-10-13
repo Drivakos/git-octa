@@ -315,6 +315,7 @@ export function PullRequestPanel({ repo, number, act, inGraph, onSelectSha, onCl
         <div className="gh-files">
           <FileList files={files} mode={fileView}
             isActive={(f) => activeDiff?.kind === 'range' && activeDiff.to === pr.head.sha && activeDiff.path === f.path}
+            onClose={() => onOpenDiff(null)}
             onOpen={(f) => (base
               ? onOpenDiff({ kind: 'range', from: base, to: pr.head.sha, path: f.path, orig: f.orig, status: f.status, label: `#${pr.number}` })
               : act.openUrl(`${url}/files`))} />

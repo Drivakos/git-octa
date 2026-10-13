@@ -67,7 +67,7 @@ function buildTree(files) {
 // With `onSelect`, Ctrl/Cmd+click adds or removes a file from the selection
 // and Shift+click selects a range, in the order shown; a plain click selects
 // just that file and opens it.
-export default function FileList({ files, mode, isActive, onOpen, actionsFor, onContext, pinnedActions, selected, onSelect }) {
+export default function FileList({ files, mode, isActive, onOpen, onClose, actionsFor, onContext, pinnedActions, selected, onSelect }) {
   const [closed, setClosed] = useState({});
   const anchor = useRef(null);
   const order = [];
@@ -86,7 +86,8 @@ export default function FileList({ files, mode, isActive, onOpen, actionsFor, on
     }
     anchor.current = f.path;
     onSelect?.(new Set([f.path]));
-    onOpen(f);
+    // A second click on the file whose diff is open closes it.
+    if (onClose && isActive?.(f)) onClose(); else onOpen(f);
   };
   const picked = (f) => selected?.size > 1 && selected.has(f.path);
   if (mode === 'tree') {
