@@ -663,6 +663,34 @@ try {
   }
   ok('commit signing: generate a GPG key (4096-bit, passphrase via stdin); SSH and GPG signing by default or per commit, signed tags, signature status and details, keys, public key, global or repo config');
 
+  {
+    // AI commit message context: staged diff (or HEAD's change when amending), branch, recent messages
+    const r = path.join(tmp, 'ai'); await init(r); const t = await toplevel(r);
+    const g = (...a) => new Promise((res, rej) => require('node:child_process').execFile('git', a, { cwd: t }, (e, o) => (e ? rej(e) : res(o))));
+    await g('config', 'user.email', 'test@example.com');
+    write(t, 'one.txt', 'one\n'); await g('add', 'one.txt'); await g('commit', '-qm', 'feat: one');
+    write(t, 'two.txt', 'two\n'); await g('add', 'two.txt'); await g('commit', '-qm', 'fix: two', '--author', 'Other <other@example.com>');
+    write(t, 'three.txt', 'hello\n'); await g('add', 'three.txt');
+    const ctx = await ops.aiCommitContext(t);
+    assert.match(ctx.diff, /\+hello/); assert.doesNotMatch(ctx.diff, /two/);
+    assert.equal(ctx.branch, (await g('branch', '--show-current')).trim());
+    assert.deepEqual(ctx.repoMessages, ['fix: two', 'feat: one']);
+    assert.deepEqual(ctx.authorMessages, ['feat: one']);
+    const amendCtx = await ops.aiCommitContext(t, true);
+    assert.match(amendCtx.diff, /\+two/); assert.match(amendCtx.diff, /\+hello/);
+    write(t, 'four.txt', 'new\n');
+    assert.match((await ops.aiStashContext(t)).diff, /\+hello[\s\S]*Untracked files:\nfour\.txt/);
+
+    const ai = require(APP + '/electron/ai.js');
+    const { prompt, truncated } = ai.fill('A ${diff} B ${branch} C ${missing}', { diff: 'x'.repeat(50000), branch: 'main' }, 1000);
+    assert.ok(truncated && prompt.includes('diff truncated') && prompt.includes('B main C ') && prompt.length < 10000);
+    assert.equal(ai.fill('${diff}', { diff: 'has ${branch} inside', branch: 'b' }, 1000).prompt, 'has ${branch} inside');
+    assert.deepEqual(ai.parse('Sure!\n<summary> feat: x </summary>\n<body>\nWhy.\n</body>'), { summary: 'feat: x', body: 'Why.' });
+    assert.deepEqual(ai.parse('fix: y\n\nbecause'), { summary: 'fix: y', body: 'because' });
+    assert.deepEqual(ai.parse('<summary>Adds stash</summary>'), { summary: 'Adds stash', body: '' });
+  }
+  ok('AI context: staged diff (amend adds the commit being amended), branch, last main-branch messages overall and by the author; stash diff with untracked files; prompt filling cuts long diffs; <summary>/<body> parsing with a plain-text fallback');
+
   await assert.rejects(async () => ops.checkout(top, '--orphan'), /Invalid name/);
   await assert.rejects(async () => ops.readFile(top, '../../etc/passwd'), /outside/);
   await assert.rejects(() => ops.createBranch(top, 'bad..name', undefined, false), /not a valid branch name/);

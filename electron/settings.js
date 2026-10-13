@@ -1,0 +1,91 @@
+// Settings the main process needs (AI provider, external tools, per-repo
+// commit preferences), kept in userData/settings.json. API keys live apart in
+// secrets.json, encrypted with the OS keychain through safeStorage, and are
+// never sent back to the renderer.
+const { app, safeStorage } = require('electron');
+const fs = require('node:fs');
+const path = require('node:path');
+
+const DEFAULTS = {
+  ai: {
+    enabled: true,
+    provider: 'openai',
+    // Per provider: { baseUrl, model }. Empty values mean the provider's defaults.
+    providers: {},
+    instructions: { global: '', commitMessage: '', stashMessage: '' },
+    // Ask once before the first request sends code to a provider.
+    consent: false,
+  },
+  tools: { editor: '', terminal: '' },
+  // Keyed by repository path: { template: { summary, body, apply }, skipHooks }.
+  repos: {},
+};
+
+const file = (name) => path.join(app.getPath('userData'), name);
+
+function readJson(name, fallback) {
+  try {
+    return JSON.parse(fs.readFileSync(file(name), 'utf8'));
+  } catch {
+    return fallback;
+  }
+}
+
+function writeJson(name, value) {
+  fs.mkdirSync(app.getPath('userData'), { recursive: true });
+  fs.writeFileSync(file(name), JSON.stringify(value, null, 2), { mode: 0o600 });
+}
+
+const isObject = (v) => v && typeof v === 'object' && !Array.isArray(v);
+
+// Objects merge key by key; anything else replaces.
+function merge(base, patch) {
+  if (!isObject(base) || !isObject(patch)) return patch === undefined ? base : patch;
+  const out = { ...base };
+  for (const [k, v] of Object.entries(patch)) out[k] = merge(base[k], v);
+  return out;
+}
+
+const get = () => merge(DEFAULTS, readJson('settings.json', {}));
+
+function update(patch) {
+  const next = merge(get(), patch);
+  writeJson('settings.json', next);
+  return next;
+}
+
+// --- API keys --------------------------------------------------------------
+
+// On Linux without a keyring (no gnome-keyring / kwallet) Electron falls back
+// to a fixed password, which only obfuscates; the settings page says so.
+function keyStorage() {
+  const encrypted = safeStorage.isEncryptionAvailable();
+  const backend = process.platform === 'linux' && safeStorage.getSelectedStorageBackend
+    ? safeStorage.getSelectedStorageBackend()
+    : null;
+  return { encrypted: encrypted && backend !== 'basic_text', backend };
+}
+
+function getKey(provider) {
+  const stored = readJson('secrets.json', {})[provider];
+  if (!stored) return '';
+  try {
+    return stored.enc ? safeStorage.decryptString(Buffer.from(stored.enc, 'base64')) : stored.plain ?? '';
+  } catch {
+    return '';
+  }
+}
+
+function setKey(provider, key) {
+  const all = readJson('secrets.json', {});
+  const value = String(key ?? '').trim();
+  if (!value) delete all[provider];
+  else if (safeStorage.isEncryptionAvailable()) all[provider] = { enc: safeStorage.encryptString(value).toString('base64') };
+  else all[provider] = { plain: value };
+  writeJson('secrets.json', all);
+}
+
+// Which providers have a key saved (never the keys themselves).
+const keyStatus = () => Object.fromEntries(Object.keys(readJson('secrets.json', {})).map((p) => [p, true]));
+
+module.exports = { get, update, getKey, setKey, keyStatus, keyStorage };

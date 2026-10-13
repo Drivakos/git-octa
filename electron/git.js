@@ -886,6 +886,43 @@ const ops = {
     return (await git(repo, ['log', '-1', '--format=%B'])).trim();
   },
 
+  // What the AI gets for a commit message: the staged diff (or,
+  // when amending, HEAD's changes plus the staged ones), the branch name, and
+  // the last 5 messages on the main branch, overall and by the current user.
+  async aiCommitContext(repo, amend = false) {
+    const head = await hasHead(repo);
+    let base = [];
+    if (amend && head) {
+      const headSha = (await git(repo, ['rev-parse', 'HEAD'])).trim();
+      base = [(await parentsOf(repo, headSha))[0] ?? await emptyTree(repo)];
+    }
+    const diff = await git(repo, ['diff', '--cached', '--no-color', '--no-ext-diff', ...base]);
+    const branch = (await git(repo, ['branch', '--show-current']).catch(() => '')).trim();
+    if (!head) return { diff, branch, repoMessages: [], authorMessages: [] };
+    let main = 'HEAD';
+    const originHead = (await git(repo, ['symbolic-ref', '--quiet', '--short', 'refs/remotes/origin/HEAD'], { okCodes: [0, 1] })).trim();
+    if (originHead) main = originHead;
+    else if (await branchExists(repo, 'main')) main = 'main';
+    else if (await branchExists(repo, 'master')) main = 'master';
+    const messages = async (extra) => (await git(repo, ['log', '-5', '--no-merges', '--format=%B%x00', ...extra, main]))
+      .split('\0').map((m) => m.trim()).filter(Boolean);
+    const email = (await git(repo, ['config', 'user.email'], { okCodes: [0, 1] })).trim();
+    return {
+      diff,
+      branch,
+      repoMessages: await messages([]),
+      authorMessages: email ? await messages([`--author=<${email}>`]) : [],
+    };
+  },
+
+  // Everything a stash would take: tracked changes against HEAD plus the
+  // names of untracked files.
+  async aiStashContext(repo) {
+    const diff = (await hasHead(repo)) ? await git(repo, ['diff', 'HEAD', '--no-color', '--no-ext-diff']) : await git(repo, ['diff', '--cached', '--no-color']);
+    const untracked = (await git(repo, ['ls-files', '--others', '--exclude-standard'])).trim();
+    return { diff: untracked ? `${diff}\nUntracked files:\n${untracked}\n` : diff };
+  },
+
   async mergeMessage(repo) {
     const p = (await git(repo, ['rev-parse', '--git-path', 'MERGE_MSG'])).trim();
     try {
@@ -1257,4 +1294,24 @@ const ops = {
   },
 };
 
-module.exports = { ops, setEnv, toplevel, gitDir, init, clone };
+// Global settings shown in Preferences (General and Profile).
+const GLOBAL_KEYS = ['user.name', 'user.email', 'init.defaultBranch'];
+
+async function globalConfig() {
+  const out = {};
+  for (const key of GLOBAL_KEYS) {
+    out[key] = (await git(os.homedir(), ['config', '--global', '--get', key], { okCodes: [0, 1] })).trim();
+  }
+  return out;
+}
+
+async function setGlobalConfig(key, value) {
+  if (!GLOBAL_KEYS.includes(key)) throw new Error(`Can't change ${key} here`);
+  const v = String(value ?? '').trim();
+  if (/[\0\n\r]/.test(v)) throw new Error('Invalid value');
+  if (v) await git(os.homedir(), ['config', '--global', key, v]);
+  else await git(os.homedir(), ['config', '--global', '--unset', key], { okCodes: [0, 5] });
+  return globalConfig();
+}
+
+module.exports = { ops, setEnv, toplevel, gitDir, init, clone, globalConfig, setGlobalConfig };

@@ -1,0 +1,408 @@
+import { useEffect, useState } from 'react';
+import * as api from '../api.js';
+import Icon from '../icons.jsx';
+
+// Full-window preferences: "Exit Preferences",
+// app-wide sections, then a "Repo-Specific Preferences" group for the open
+// repository. Each page is a column of setting rows (label, control, help).
+
+const APP_SECTIONS = [
+  ['general', 'General', 'gear'],
+  ['profile', 'Profile', 'user'],
+  ['ai', 'AI', 'sparkles'],
+  ['tools', 'External Tools', 'wrench'],
+  ['ui', 'UI Customization', 'palette'],
+  ['editor', 'Editor', 'code'],
+  ['signing', 'Commit Signing', 'pen'],
+];
+const REPO_SECTIONS = [
+  ['commit', 'Commit', 'commit'],
+  ['gitflow', 'Gitflow', 'gitflow'],
+];
+
+// One-click custom instructions under each AI feature.
+const SNIPPETS = {
+  global: [
+    ['Respond in <language>', 'Respond in <language>.'],
+    ['Keep responses concise', 'Keep responses brief and to the point.'],
+    ['Technical tone', 'Use a technical, professional tone suitable for a development team.'],
+  ],
+  commitMessage: [
+    ['Conventional commits', 'Use the Conventional Commits format: type(scope): description, with types feat, fix, docs, style, refactor, perf, test, build, ci, chore.'],
+    ['50 character limit', 'Keep the summary under 50 characters.'],
+    ['No body', 'Write only the summary line, with no body.'],
+    ['Include issue numbers', 'Include the issue number when the branch name has one, e.g. "fix: handle empty input (#123)".'],
+    ['Imperative mood', 'Write the summary in the imperative mood ("Add", "Fix", "Update").'],
+  ],
+  stashMessage: [
+    ['Include branch name', 'Start with the branch name in brackets: "[branch] description".'],
+    ['Action verbs', 'Start with a verb such as "Adding", "Fixing" or "Refactoring".'],
+  ],
+};
+
+function Row({ label, help, warn, children, wide }) {
+  return (
+    <div className={`pref-row ${wide ? 'wide' : ''}`}>
+      {label && <div className="pref-label">{label}</div>}
+      <div className="pref-control">
+        {children}
+        {help && <div className="pref-help">{help}</div>}
+        {warn && <div className="pref-warn"><Icon name="warning" size={13} /> {warn}</div>}
+      </div>
+    </div>
+  );
+}
+
+const Check = ({ checked, onChange, children }) => (
+  <label className="check"><input type="checkbox" checked={!!checked} onChange={(e) => onChange(e.target.checked)} /> {children}</label>
+);
+
+// A text box that saves when it loses focus (or on Enter).
+function SavedInput({ value, onSave, multiline, ...rest }) {
+  const [v, setV] = useState(value ?? '');
+  useEffect(() => setV(value ?? ''), [value]);
+  const commit = () => { if ((value ?? '') !== v) onSave(v); };
+  return multiline
+    ? <textarea {...rest} value={v} onChange={(e) => setV(e.target.value)} onBlur={commit} />
+    : <input {...rest} value={v} onChange={(e) => setV(e.target.value)} onBlur={commit} onKeyDown={(e) => e.key === 'Enter' && commit()} />;
+}
+
+function General({ ui, toast }) {
+  const [cfg, setCfg] = useState(null);
+  useEffect(() => { api.gitConfigGet().then(setCfg).catch(() => setCfg({})); }, []);
+  const saveConfig = (key, value) => api.gitConfigSet(key, value).then((c) => { setCfg(c); toast('Saved to your global git config', 'success'); }).catch((e) => toast(e.message, 'error'));
+  return (
+    <>
+      <Row label="Auto-Fetch Interval" help="In minutes, between 0 and 60 (0 disables auto-fetch). Fetches all remotes and prunes deleted branches.">
+        <input type="number" min="0" max="60" className="num" value={ui.autoFetch}
+          onChange={(e) => ui.setAutoFetch(Math.max(0, Math.min(60, Number(e.target.value) || 0)))} />
+      </Row>
+      <Row label="Default Pull" help="What the Pull button does.">
+        <select value={ui.pullMode} onChange={(e) => ui.setPullMode(e.target.value)}>
+          <option value="ff">Fetch and merge (fast-forward if possible)</option>
+          <option value="ff-only">Fast-forward only</option>
+          <option value="rebase">Fetch and rebase</option>
+        </select>
+      </Row>
+      <Row label="Default Branch Name" help="Sets init.defaultBranch in your global git config, used when creating repositories.">
+        <SavedInput value={cfg?.['init.defaultBranch']} placeholder="master" spellCheck={false} onSave={(v) => saveConfig('init.defaultBranch', v)} />
+      </Row>
+      <Row label="Remember tabs" help="Reopen the repositories you had open when the app starts.">
+        <Check checked={ui.rememberTabs} onChange={ui.setRememberTabs}>Reopen tabs on startup</Check>
+      </Row>
+    </>
+  );
+}
+
+function Profile({ toast }) {
+  const [cfg, setCfg] = useState(null);
+  useEffect(() => { api.gitConfigGet().then(setCfg).catch(() => setCfg({})); }, []);
+  const saveConfig = (key, value) => api.gitConfigSet(key, value).then((c) => { setCfg(c); toast('Profile saved', 'success'); }).catch((e) => toast(e.message, 'error'));
+  return (
+    <>
+      <p className="pref-intro">Your commits are signed with this name and email (user.name and user.email in your global git config). A repository's own config overrides them.</p>
+      <Row label="Author Name">
+        <SavedInput value={cfg?.['user.name']} placeholder="Ada Lovelace" spellCheck={false} onSave={(v) => saveConfig('user.name', v)} />
+      </Row>
+      <Row label="Author Email">
+        <SavedInput value={cfg?.['user.email']} placeholder="ada@example.com" spellCheck={false} onSave={(v) => saveConfig('user.email', v)} />
+      </Row>
+    </>
+  );
+}
+
+function Instructions({ label, help, feature, ai, save }) {
+  const value = ai.instructions[feature] ?? '';
+  const add = (text) => save({ instructions: { [feature]: value.trim() ? `${value.trim()}\n${text}` : text } });
+  return (
+    <Row label={label} help={help} wide>
+      <SavedInput multiline rows={3} value={value} placeholder="Custom instructions (optional)" onSave={(v) => save({ instructions: { [feature]: v } })} />
+      <div className="snippets">
+        {SNIPPETS[feature].map(([name, text]) => (
+          <button key={name} className="snippet" title={text} onClick={() => add(text)}>+ {name}</button>
+        ))}
+      </div>
+    </Row>
+  );
+}
+
+function AiSettings({ toast }) {
+  const [info, setInfo] = useState(null);
+  const [keyInput, setKeyInput] = useState('');
+  const [testing, setTesting] = useState(false);
+  const [result, setResult] = useState(null);
+  const [models, setModels] = useState([]);
+  useEffect(() => { api.settingsGet().then(setInfo).catch((e) => toast(e.message, 'error')); }, [toast]);
+  if (!info) return <p className="muted">Loading…</p>;
+  const { ai, providers, keys, keyStorage } = info;
+  const id = ai.provider;
+  const p = providers[id];
+  const saved = ai.providers[id] ?? {};
+  const save = async (patch) => {
+    try { setInfo(await api.settingsUpdate({ ai: patch })); } catch (e) { toast(e.message, 'error'); }
+  };
+  const saveProvider = (patch) => save({ providers: { [id]: patch } });
+  const saveKey = async (value) => {
+    try {
+      const k = await api.aiSetKey(id, value);
+      setInfo((i) => ({ ...i, keys: k }));
+      setKeyInput('');
+      setResult(null);
+      toast(value ? `${p.label} API key saved` : `${p.label} API key removed`, 'success');
+    } catch (e) { toast(e.message, 'error'); }
+  };
+  const test = async () => {
+    setTesting(true);
+    setResult(null);
+    try {
+      const r = await api.aiTest(id);
+      setResult({ ok: true, text: r.message });
+      if (r.models?.length) setModels(r.models);
+    } catch (e) {
+      setResult({ ok: false, text: e.message });
+    } finally {
+      setTesting(false);
+    }
+  };
+  const loadModels = async () => {
+    try {
+      const list = await api.aiModels(id);
+      setModels(list);
+      toast(`${list.length} model${list.length === 1 ? '' : 's'} found`, 'success');
+    } catch (e) { toast(e.message, 'error'); }
+  };
+  const modelOptions = [...new Set([...(p.models ?? []), ...models])];
+  const hasKey = !!keys[id];
+  return (
+    <>
+      <p className="pref-intro">Git Octa uses your own API key and sends requests straight to the provider you choose; nothing goes through a Git Octa server.</p>
+      <Row label="AI features">
+        <Check checked={ai.enabled} onChange={(v) => save({ enabled: v })}>Enable AI</Check>
+        <div className="pref-help">{ai.enabled ? 'Commit message and stash message generation are available.' : 'AI features are turned off. You can turn them back on any time.'}</div>
+      </Row>
+      <Row label="Provider">
+        <select value={id} onChange={(e) => { setResult(null); setModels([]); save({ provider: e.target.value }); }} disabled={!ai.enabled}>
+          {Object.entries(providers).map(([key, v]) => <option key={key} value={key}>{v.label}</option>)}
+        </select>
+      </Row>
+      <Row label={`${p.label} URL${p.baseUrl ? ' (optional)' : ''}`}
+        help={p.urlHelp ?? 'Only change this for an alternative domain, e.g. EU data residency or a proxy.'}>
+        <SavedInput value={saved.baseUrl ?? ''} placeholder={p.baseUrl || 'https://…'} spellCheck={false} disabled={!ai.enabled}
+          onSave={(v) => saveProvider({ baseUrl: v.trim() })} />
+      </Row>
+      <Row label={p.optionalKey ? 'API Key (optional)' : 'API Key'}
+        help={p.optionalKey ? 'Only needed if the server is behind an authenticating proxy.' : null}
+        warn={!keyStorage.encrypted ? 'No system keyring was found, so keys are stored only obfuscated, not encrypted. Install gnome-keyring or KWallet for encrypted storage.' : null}>
+        <div className="input-row">
+          <input type="password" value={keyInput} placeholder={hasKey ? 'Saved. Enter a new key to replace it' : 'Paste your API key'} spellCheck={false}
+            disabled={!ai.enabled} onChange={(e) => setKeyInput(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && keyInput.trim() && saveKey(keyInput)} />
+          <button className="btn-outline green" disabled={!keyInput.trim()} onClick={() => saveKey(keyInput)}>Save</button>
+          {hasKey && <button className="btn-outline red" onClick={() => saveKey('')}>Remove</button>}
+        </div>
+        {p.keyUrl && <div className="pref-help"><a href={p.keyUrl} target="_blank" rel="noreferrer">Generate an API key for {p.label} here.</a></div>}
+      </Row>
+      <Row label="Model" help="The model used to write commit and stash messages. Pick one or type its ID.">
+        <div className="input-row">
+          <SavedInput value={saved.model ?? ''} placeholder={p.model || 'model id'} list="octa-ai-models" spellCheck={false} disabled={!ai.enabled}
+            onSave={(v) => saveProvider({ model: v.trim() })} />
+          <button className="btn-outline" disabled={!ai.enabled} onClick={loadModels}>Load models</button>
+        </div>
+        <datalist id="octa-ai-models">{modelOptions.map((m) => <option key={m} value={m} />)}</datalist>
+      </Row>
+      <Row label="">
+        <button className="btn-outline green" disabled={!ai.enabled || testing} onClick={test}>
+          {testing ? <span className="spinner" /> : null} Test Connection
+        </button>
+        {result && <div className={result.ok ? 'ok-text pref-result' : 'error-text pref-result'}>{result.text}</div>}
+      </Row>
+      <Row label="Sending code" help={`Generating a message sends the diff, the branch name and recent commit messages to ${p.label}.`}>
+        <Check checked={ai.consent} onChange={(v) => save({ consent: v })}>Allow sending code to the AI provider</Check>
+      </Row>
+      <h3 className="pref-sub">Custom instructions</h3>
+      <Instructions label="All AI features" help="Apply to every AI feature, before the instructions below." feature="global" ai={ai} save={save} />
+      <Instructions label="Commit messages" help="Help the AI write commit messages the way you like them." feature="commitMessage" ai={ai} save={save} />
+      <Instructions label="Stash messages" feature="stashMessage" ai={ai} save={save} />
+    </>
+  );
+}
+
+function Tools({ toast }) {
+  const [tools, setTools] = useState(null);
+  useEffect(() => { api.settingsGet().then((s) => setTools(s.tools)).catch(() => setTools({ editor: '', terminal: '' })); }, []);
+  if (!tools) return null;
+  const save = (patch) => api.settingsUpdate({ tools: patch }).then((s) => { setTools(s.tools); toast('Saved', 'success'); }).catch((e) => toast(e.message, 'error'));
+  return (
+    <>
+      <Row label="External Editor" help={'Used by "Open file". %f is the file and %d the repository; with no %f the file is added at the end. Leave empty to use the system default application.'}>
+        <SavedInput value={tools.editor} placeholder="e.g. code -g %f" spellCheck={false} onSave={(v) => save({ editor: v })} />
+      </Row>
+      <Row label="Terminal" help="Used by the Terminal button. %d is the repository folder. Leave empty to use the first terminal found ($TERMINAL, Konsole, GNOME Terminal, …).">
+        <SavedInput value={tools.terminal} placeholder="e.g. kitty --directory %d" spellCheck={false} onSave={(v) => save({ terminal: v })} />
+      </Row>
+      <Row label="Merge Tool" help="Conflicted files open in the merge tool set in your git config (merge.tool)." />
+    </>
+  );
+}
+
+function Ui({ ui }) {
+  return (
+    <>
+      <Row label="Theme">
+        <select value={ui.theme} onChange={(e) => ui.setTheme(e.target.value)}>
+          <option value="dark">Dark</option>
+          <option value="light">Light</option>
+          <option value="system">Follow system</option>
+        </select>
+      </Row>
+      <Row label="Graph columns">
+        {[['author', 'Show commit author'], ['date', 'Show commit date / time'], ['sha', 'Show commit SHA']].map(([key, label]) => (
+          <Check key={key} checked={ui.columns[key]} onChange={(v) => ui.setColumns((c) => ({ ...c, [key]: v }))}>{label}</Check>
+        ))}
+      </Row>
+      <Row label="Avatars" help="Sends a SHA-256 hash of each author's email to gravatar.com.">
+        <Check checked={ui.gravatar} onChange={ui.toggleGravatar}>Show Gravatar profile pictures</Check>
+      </Row>
+      <Row label="Left panel">
+        <Check checked={!ui.sidebarCollapsed} onChange={(v) => ui.setSidebarCollapsed(!v)}>Show the left panel</Check>
+      </Row>
+      <Row label="Zoom">
+        <select value={ui.zoom} onChange={(e) => ui.setZoom(Number(e.target.value))}>
+          {[0.8, 0.9, 1, 1.1, 1.2, 1.3, 1.5].map((z) => <option key={z} value={z}>{Math.round(z * 100)}%</option>)}
+        </select>
+      </Row>
+    </>
+  );
+}
+
+function Editor({ ui }) {
+  const set = (patch) => ui.setEditor((e) => ({ ...e, ...patch }));
+  return (
+    <>
+      <Row label="Default diff view">
+        <select value={ui.diffView} onChange={(e) => ui.setDiffView(e.target.value)}>
+          <option value="hunk">Hunk view</option>
+          <option value="inline">Inline view (whole file)</option>
+          <option value="split">Split view</option>
+        </select>
+      </Row>
+      <Row label="Word wrap">
+        <Check checked={ui.diffWrap} onChange={ui.setDiffWrap}>Wrap long lines in diffs</Check>
+      </Row>
+      <Row label="Font size">
+        <input type="number" className="num" min="9" max="24" value={ui.editor.fontSize} onChange={(e) => set({ fontSize: Math.max(9, Math.min(24, Number(e.target.value) || 12)) })} />
+      </Row>
+      <Row label="Tab size">
+        <input type="number" className="num" min="1" max="8" value={ui.editor.tabSize} onChange={(e) => set({ tabSize: Math.max(1, Math.min(8, Number(e.target.value) || 4)) })} />
+      </Row>
+    </>
+  );
+}
+
+function Signing({ signing, act, repo }) {
+  return (
+    <>
+      <p className="pref-intro">Sign commits and tags with a GPG or SSH key, globally or for one repository.</p>
+      {signing && (
+        <>
+          <Row label="Format">{signing.format === 'ssh' ? 'SSH' : 'OpenPGP (GPG)'}</Row>
+          <Row label="Signing key">{signing.key || <span className="muted">none</span>}</Row>
+          <Row label="Sign by default">{[signing.signCommits && 'commits', signing.signTags && 'tags'].filter(Boolean).join(' and ') || 'no'}</Row>
+        </>
+      )}
+      <Row label="">
+        <button className="btn-outline" disabled={!repo} onClick={act.signing}>Configure Commit Signing…</button>
+        {!repo && <div className="pref-help">Open a repository to change signing settings.</div>}
+      </Row>
+    </>
+  );
+}
+
+function Commit({ repo, toast }) {
+  const [s, setS] = useState(null);
+  useEffect(() => { api.repoSettings(repo.path).then(setS).catch(() => setS({})); }, [repo.path]);
+  if (!s) return null;
+  const tpl = s.template ?? { summary: '', body: '', apply: false };
+  const save = (patch) => api.setRepoSettings({ ...s, ...patch }, repo.path).then((v) => { setS(v); toast('Saved', 'success'); }).catch((e) => toast(e.message, 'error'));
+  return (
+    <>
+      <h3 className="pref-sub">Commit Template</h3>
+      <p className="pref-intro">A starting message for new commits in this repository, to keep summaries and descriptions consistent.</p>
+      <Row label="Summary"><SavedInput value={tpl.summary} spellCheck={false} onSave={(v) => save({ template: { ...tpl, summary: v } })} /></Row>
+      <Row label="Description"><SavedInput multiline rows={5} value={tpl.body} spellCheck={false} onSave={(v) => save({ template: { ...tpl, body: v } })} /></Row>
+      <Row label="">
+        <Check checked={tpl.apply} onChange={(v) => save({ template: { ...tpl, apply: v } })}>Apply this template to commit messages</Check>
+      </Row>
+      <h3 className="pref-sub">Defaults</h3>
+      <Row label="Git hooks">
+        <Check checked={s.skipHooks} onChange={(v) => save({ skipHooks: v })}>Skip git hooks by default when committing</Check>
+      </Row>
+    </>
+  );
+}
+
+function Gitflow({ gitflow, act }) {
+  return (
+    <>
+      <p className="pref-intro">Gitflow keeps finished work on main/master and ongoing work on develop, with feature, release and hotfix branches.</p>
+      {gitflow?.initialized ? (
+        <>
+          <Row label="Production branch">{gitflow.master}</Row>
+          <Row label="Development branch">{gitflow.develop}</Row>
+          <Row label="Prefixes">{['feature', 'release', 'hotfix', 'support'].map((k) => gitflow.prefix[k]).join('  ·  ')}</Row>
+          <Row label="Version tag prefix">{gitflow.versionTag || <span className="muted">none</span>}</Row>
+          <Row label=""><button className="btn-outline" onClick={act.gitflowInit}>Edit Gitflow settings…</button></Row>
+        </>
+      ) : (
+        <Row label=""><button className="btn-outline green" onClick={act.gitflowInit}>Initialize Gitflow</button></Row>
+      )}
+    </>
+  );
+}
+
+export default function Preferences({ section, setSection, onClose, repo, ui, act, toast, signing, gitflow }) {
+  useEffect(() => {
+    const onKey = (e) => e.key === 'Escape' && !document.querySelector('.modal') && onClose();
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [onClose]);
+  const all = [...APP_SECTIONS, ...(repo ? REPO_SECTIONS : [])];
+  const current = all.find(([id]) => id === section) ?? APP_SECTIONS[0];
+  const [id, title] = current;
+  const nav = ([key, label, icon]) => (
+    <button key={key} className={`pref-nav ${key === id ? 'on' : ''}`} data-section={key} onClick={() => setSection(key)}>
+      <Icon name={icon} size={15} /> {label}
+    </button>
+  );
+  return (
+    <div className="prefs">
+      <nav className="prefs-side">
+        <button className="pref-exit" onClick={onClose}><Icon name="logout" size={15} /> Exit Preferences</button>
+        <div className="pref-group">Preferences</div>
+        {APP_SECTIONS.map(nav)}
+        {repo && (
+          <>
+            <div className="pref-group repo">
+              <div>Repo-Specific Preferences</div>
+              <div className="pref-repo"><Icon name="folder" size={13} /> Repo: {repo.name}</div>
+            </div>
+            {REPO_SECTIONS.map(nav)}
+          </>
+        )}
+      </nav>
+      <main className="prefs-main">
+        <div className="prefs-page">
+          <h2>{title}</h2>
+          {id === 'general' && <General ui={ui} toast={toast} />}
+          {id === 'profile' && <Profile toast={toast} />}
+          {id === 'ai' && <AiSettings toast={toast} />}
+          {id === 'tools' && <Tools toast={toast} />}
+          {id === 'ui' && <Ui ui={ui} />}
+          {id === 'editor' && <Editor ui={ui} />}
+          {id === 'signing' && <Signing signing={signing} act={act} repo={repo} />}
+          {id === 'commit' && repo && <Commit repo={repo} toast={toast} />}
+          {id === 'gitflow' && repo && <Gitflow gitflow={gitflow} act={act} />}
+        </div>
+      </main>
+    </div>
+  );
+}

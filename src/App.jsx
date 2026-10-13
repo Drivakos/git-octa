@@ -19,6 +19,7 @@ import RebaseEditor from './components/RebaseEditor.jsx';
 import SigningDialog from './components/SigningDialog.jsx';
 import MultiCommitPanel from './components/MultiCommitPanel.jsx';
 import Toasts from './components/Toasts.jsx';
+import Preferences from './components/Preferences.jsx';
 import { GravatarContext } from './components/Avatar.jsx';
 import { WIP } from './graph.js';
 import { conflictCount, parseDiff3 } from './merge.js';
@@ -48,7 +49,7 @@ let tabSeq = 0;
 const newTab = (path = null) => ({ id: `t${++tabSeq}`, path, name: path ? path.split('/').pop() : null });
 
 function initialTabs() {
-  const saved = load('tabs', null);
+  const saved = load('rememberTabs', true) ? load('tabs', null) : null;
   const tabs = Array.isArray(saved?.paths) && saved.paths.length ? saved.paths.map((p) => newTab(p)) : [newTab()];
   const active = tabs[Math.min(Math.max(saved?.active ?? 0, 0), tabs.length - 1)].id;
   return { tabs, active };
@@ -73,6 +74,13 @@ export default function App() {
   const [columns, setColumns] = useState(() => ({ ...DEFAULT_COLUMNS, ...load('columns', {}) }));
   const [fileView, setFileView] = useState(() => load('fileView', 'path'));
   const [diffView, setDiffView] = useState(() => load('diffView', 'hunk'));
+  const [diffWrap, setDiffWrap] = useState(() => load('diffWrap', true));
+  // Editor preferences: code font size and tab width, applied as CSS variables.
+  const [editor, setEditor] = useState(() => ({ fontSize: 12, tabSize: 4, ...load('editor', {}) }));
+  const [rememberTabs, setRememberTabs] = useState(() => load('rememberTabs', true));
+  const [prefs, setPrefs] = useState(null);
+  // Bumped when Preferences closes, so panels re-read per-repository settings.
+  const [prefsEpoch, setPrefsEpoch] = useState(0);
   const [pullMode, setPullMode] = useState(() => load('pullMode', 'ff'));
   const [pushAfterCommit, setPushAfterCommit] = useState(() => load('pushAfterCommit', false));
   const [sidebarOpen, setSidebarOpen] = useState(false);
@@ -101,10 +109,19 @@ export default function App() {
   const repo = activeTab?.path ? { path: activeTab.path, name: activeTab.name } : null;
   const repoPath = repo?.path ?? null;
 
-  useEffect(() => save('tabs', { paths: tabs.filter((t) => t.path).map((t) => t.path), active: Math.max(0, tabs.filter((t) => t.path).findIndex((t) => t.id === activeId)) }), [tabs, activeId]);
+  useEffect(() => {
+    if (rememberTabs) save('tabs', { paths: tabs.filter((t) => t.path).map((t) => t.path), active: Math.max(0, tabs.filter((t) => t.path).findIndex((t) => t.id === activeId)) });
+  }, [tabs, activeId, rememberTabs]);
   useEffect(() => save('columns', columns), [columns]);
   useEffect(() => save('fileView', fileView), [fileView]);
   useEffect(() => save('diffView', diffView), [diffView]);
+  useEffect(() => save('diffWrap', diffWrap), [diffWrap]);
+  useEffect(() => save('rememberTabs', rememberTabs), [rememberTabs]);
+  useEffect(() => {
+    save('editor', editor);
+    document.documentElement.style.setProperty('--code-size', `${editor.fontSize}px`);
+    document.documentElement.style.setProperty('--tab-size', String(editor.tabSize));
+  }, [editor]);
   useEffect(() => save('pullMode', pullMode), [pullMode]);
   useEffect(() => save('pushAfterCommit', pushAfterCommit), [pushAfterCommit]);
   useEffect(() => save('sidebarCollapsed', sidebarCollapsed), [sidebarCollapsed]);
@@ -471,8 +488,53 @@ export default function App() {
       }
     },
     terminal: () => api.openTerminal().catch((e) => toast(e.message, 'error')),
+    // AI with the user's own key. Checks the setup first and
+    // asks once before any code is sent to the provider.
+    aiReady: async () => {
+      let info;
+      try { info = await api.settingsGet(); } catch (e) { toast(e.message, 'error'); return false; }
+      const { ai, providers, keys } = info;
+      const provider = providers[ai.provider];
+      const openAiPrefs = async (title, message) => {
+        if (await dialogs.confirm({ title, message, confirmLabel: 'Open Preferences' })) setPrefs('ai');
+        return false;
+      };
+      if (!ai.enabled) return openAiPrefs('AI is turned off', 'Turn on AI features in Preferences > AI.');
+      if (!keys[ai.provider] && !provider.optionalKey) return openAiPrefs('No API key set', `Add your ${provider.label} API key in Preferences > AI to use this feature.`);
+      if (!provider.baseUrl && !ai.providers[ai.provider]?.baseUrl) return openAiPrefs('No URL set', `Set the ${provider.label} URL in Preferences > AI.`);
+      if (!ai.consent) {
+        const ok = await dialogs.confirm({
+          title: 'Send code to an AI provider?',
+          message: `To write the message, Git Octa sends the diff, the branch name and recent commit messages to ${provider.label} using your API key.\n\nAllow this? You can change it later in Preferences > AI.`,
+          confirmLabel: 'Allow',
+        });
+        if (!ok) return false;
+        await api.settingsUpdate({ ai: { consent: true } });
+      }
+      return true;
+    },
+    aiCommitMessage: async (amend) => {
+      if (!(await act.aiReady())) return null;
+      try {
+        const r = await api.aiCommitMessage(amend);
+        if (r.truncated) toast('The diff was too large for the model, so only its start was sent.', 'info');
+        return r;
+      } catch (e) {
+        toast(`AI: ${e.message}`, 'error');
+        return null;
+      }
+    },
+    aiStashMessage: async () => {
+      if (!(await act.aiReady())) return undefined;
+      try {
+        return (await api.aiStashMessage()).message;
+      } catch (e) {
+        toast(`AI: ${e.message}`, 'error');
+        return undefined;
+      }
+    },
     stash: async () => {
-      const r = await dialogs.prompt({ title: 'Stash changes', submitLabel: 'Stash', fields: [{ name: 'message', label: 'Message (optional)' }] });
+      const r = await dialogs.prompt({ title: 'Stash changes', submitLabel: 'Stash', fields: [{ name: 'message', label: 'Message (optional)', generate: act.aiStashMessage, generateLabel: 'Generate a stash message with AI' }] });
       if (r) run('Stashing…', () => api.git('stashPush', r.message.trim()), 'Changes stashed');
     },
     pop: () => run('Popping stash…', () => api.git('stashPop', 'stash@{0}'), 'Stash popped'),
@@ -1294,6 +1356,21 @@ export default function App() {
     { label: 'Copy commit sha', onClick: () => act.copy(sha) },
   ];
 
+  const toggleGravatar = async (on) => {
+    if (!on) { setGravatar(false); return; }
+    const ok = await dialogs.confirm({
+      title: 'Show Gravatar profile pictures',
+      message: 'To show authors\' Gravatar pictures, Git Octa sends a SHA-256 hash of each commit author\'s email address to gravatar.com. Turn this on?',
+      confirmLabel: 'Turn on',
+    });
+    if (ok) setGravatar(true);
+  };
+  const ui = {
+    theme, setTheme, columns, setColumns, gravatar, toggleGravatar, sidebarCollapsed, setSidebarCollapsed,
+    autoFetch, setAutoFetch, pullMode, setPullMode, diffView, setDiffView, diffWrap, setDiffWrap,
+    editor, setEditor, rememberTabs, setRememberTabs, zoom, setZoom,
+  };
+
   const menus = {
     commit: (e, c) => (selection.type === 'commits' && selection.shas.includes(c.sha) ? menus.commits(e, selectedCommits) : openMenu(e, [
       ...commitItems(c),
@@ -1448,43 +1525,6 @@ export default function App() {
       { label: 'Open file', onClick: () => act.openFile(f.path), disabled: f.status === 'D' },
       { label: 'Copy file path', onClick: () => act.copy(f.path) },
     ]),
-    settings: (e) => menuBelow(e, [
-      {
-        label: `${gravatar ? '✓ ' : '\u2003'}Show Gravatar profile pictures`,
-        onClick: async () => {
-          if (gravatar) { setGravatar(false); return; }
-          const ok = await dialogs.confirm({
-            title: 'Show Gravatar profile pictures',
-            message: 'To show authors\' Gravatar pictures, Git Octa sends a SHA-256 hash of each commit author\'s email address to gravatar.com. Turn this on?',
-            confirmLabel: 'Turn on',
-          });
-          if (ok) setGravatar(true);
-        },
-      },
-      '-',
-      ...[['author', 'Author'], ['date', 'Date / Time'], ['sha', 'SHA']].map(([key, label]) => ({
-        label: `${columns[key] ? '✓ ' : '\u2003'}Graph column: ${label}`,
-        onClick: () => setColumns((c) => ({ ...c, [key]: !c[key] })),
-      })),
-      {
-        label: 'Auto-fetch',
-        submenu: [0, 1, 5, 15, 30].map((m) => ({
-          label: `${autoFetch === m ? '✓ ' : '\u2003'}${m ? `Every ${m} minute${m > 1 ? 's' : ''}` : 'Off'}`,
-          onClick: () => setAutoFetch(m),
-        })),
-      },
-      ...(repoPath ? [{ label: '\u2003Commit signing…', onClick: act.signing }] : []),
-      '-',
-      { label: `${sidebarCollapsed ? '\u2003' : '✓ '}Show left panel`, onClick: () => setSidebarCollapsed((v) => !v) },
-      {
-        label: 'Theme',
-        submenu: [['dark', 'Dark'], ['light', 'Light'], ['system', 'Follow system']].map(([v, label]) => ({
-          label: `${theme === v ? '✓ ' : '\u2003'}${label}`,
-          onClick: () => setTheme(v),
-        })),
-      },
-      { label: 'Reset zoom', onClick: () => setZoom(1) },
-    ]),
     repo: (e) => menuBelow(e, [
       ...recent.filter((p) => p !== repoPath).slice(0, 10).map((p) => ({ label: p.split('/').pop(), onClick: () => openPath(p) })),
       ...(recent.some((p) => p !== repoPath) ? ['-'] : []),
@@ -1611,7 +1651,7 @@ export default function App() {
   return (
     <GravatarContext.Provider value={gravatar}>
     <div className="app">
-      <TabBar tabs={tabs} activeId={activeTab.id} onActivate={activate} onClose={closeTab} onNew={addTab} onOpen={repoActions.open} onSettings={menus.settings} />
+      <TabBar tabs={tabs} activeId={activeTab.id} onActivate={activate} onClose={closeTab} onNew={addTab} onOpen={repoActions.open} onSettings={() => { if (prefs) { setPrefs(null); setPrefsEpoch((n) => n + 1); } else setPrefs('general'); }} />
       {repo ? (
         <>
           <Toolbar
@@ -1672,7 +1712,7 @@ export default function App() {
               )}
               {diff ? (
                 <DiffView spec={diff} refreshKey={diff.kind === 'wip' ? status : null} onClose={() => setDiff(null)} act={act}
-                  view={diffView} setView={setDiffView} onSelectSha={selectSha} />
+                  view={diffView} setView={setDiffView} wrap={diffWrap} setWrap={setDiffWrap} onSelectSha={selectSha} />
               ) : data ? (
                 <Graph
                   log={data.log}
@@ -1705,7 +1745,7 @@ export default function App() {
             <aside className="right">
               {selection.type === 'wip' && (
                 <WipPanel status={status} act={act} activeDiff={diff} onOpenDiff={setDiff} onEditConflict={editConflict} onConflictMenu={menus.conflict} onFileMenu={menus.wipFile} authors={authors} signing={data?.signing}
-                  fileView={fileView} setFileView={setFileView} pushAfterCommit={pushAfterCommit} setPushAfterCommit={setPushAfterCommit} />
+                  fileView={fileView} setFileView={setFileView} pushAfterCommit={pushAfterCommit} setPushAfterCommit={setPushAfterCommit} repoPath={repoPath} prefsEpoch={prefsEpoch} />
               )}
               {selection.type === 'commit' && (
                 <CommitPanel key={selection.sha} sha={selection.sha} headSha={status?.oid} editRequest={editRequest} act={act} activeDiff={diff} onOpenDiff={setDiff} onSelectSha={selectSha} onFileMenu={menus.commitFile}
@@ -1735,6 +1775,10 @@ export default function App() {
         />
       )}
       <StatusBar busy={busy} zoom={zoom} setZoom={setZoom} version={version} repo={repo} />
+      {prefs && (
+        <Preferences section={prefs} setSection={setPrefs} onClose={() => { setPrefs(null); setPrefsEpoch((n) => n + 1); }} repo={repo} ui={ui} act={act} toast={toast}
+          signing={data?.signing} gitflow={data?.gitflow} />
+      )}
       {overlays}
     </div>
     </GravatarContext.Provider>

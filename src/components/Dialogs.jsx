@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import Icon from '../icons.jsx';
 
 // Promise-based dialogs: `await dialogs.prompt({...})` resolves with the
 // field values (or null), `await dialogs.confirm({...})` with true/false,
@@ -84,6 +85,17 @@ function PromptForm({ d, close }) {
     Object.fromEntries(d.fields.map((f) => [f.name, f.value ?? (f.type === 'checkbox' ? false : '')])),
   );
   const set = (key, value) => setVals((v) => ({ ...v, [key]: value }));
+  // A field's `generate` (e.g. an AI stash message) resolves with its new value.
+  const [generating, setGenerating] = useState(null);
+  const generate = async (f) => {
+    setGenerating(f.name);
+    try {
+      const value = await f.generate();
+      if (typeof value === 'string') set(f.name, value);
+    } finally {
+      setGenerating(null);
+    }
+  };
   return (
     <Modal onClose={() => close(null)}>
       <form onSubmit={(e) => { e.preventDefault(); close(vals); }}>
@@ -105,14 +117,21 @@ function PromptForm({ d, close }) {
           ) : (
             <label className="field" key={f.name}>
               {f.label && <span>{f.label}</span>}
-              <input
-                type={f.type || 'text'}
-                autoFocus={i === 0}
-                value={vals[f.name]}
-                placeholder={f.placeholder}
-                spellCheck={false}
-                onChange={(e) => set(f.name, e.target.value)}
-              />
+              <span className={f.generate ? 'input-row' : 'contents'}>
+                <input
+                  type={f.type || 'text'}
+                  autoFocus={i === 0}
+                  value={vals[f.name]}
+                  placeholder={f.placeholder}
+                  spellCheck={false}
+                  onChange={(e) => set(f.name, e.target.value)}
+                />
+                {f.generate && (
+                  <button type="button" className="ai-btn" title={f.generateLabel ?? 'Generate with AI'} disabled={!!generating} onClick={() => generate(f)}>
+                    {generating === f.name ? <span className="spinner" /> : <Icon name="sparkles" size={15} />}
+                  </button>
+                )}
+              </span>
             </label>
           ),
         )}

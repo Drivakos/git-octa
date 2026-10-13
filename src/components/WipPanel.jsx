@@ -25,7 +25,7 @@ function Group({ title, open, setOpen, action, children, tone }) {
   );
 }
 
-export default function WipPanel({ status, act, activeDiff, onOpenDiff, onEditConflict, onConflictMenu, onFileMenu, authors = [], signing, fileView, setFileView, pushAfterCommit, setPushAfterCommit }) {
+export default function WipPanel({ status, act, activeDiff, onOpenDiff, onEditConflict, onConflictMenu, onFileMenu, authors = [], signing, fileView, setFileView, pushAfterCommit, setPushAfterCommit, repoPath, prefsEpoch }) {
   const [summary, setSummary] = useState('');
   const [body, setBody] = useState('');
   const [amend, setAmend] = useState(false);
@@ -39,6 +39,27 @@ export default function WipPanel({ status, act, activeDiff, onOpenDiff, onEditCo
   // Selected files (Ctrl/Shift+click), in one group at a time.
   const [sel, setSel] = useState({ group: null, paths: new Set() });
   const op = status?.operation;
+  const [generating, setGenerating] = useState(false);
+  // Preferences > Commit for this repository: a message template and defaults.
+  const [repoPrefs, setRepoPrefs] = useState({});
+  const template = repoPrefs.template?.apply ? repoPrefs.template : null;
+  const fillTemplate = (t) => {
+    setSummary(t?.summary ?? '');
+    setBody(t?.body ?? '');
+  };
+  useEffect(() => {
+    let live = true;
+    api.repoSettings(repoPath).then((r) => {
+      if (!live) return;
+      setRepoPrefs(r);
+      setSkipHooks(!!r.skipHooks);
+      if (r.template?.apply) {
+        setSummary((cur) => cur || r.template.summary || '');
+        setBody((cur) => cur || r.template.body || '');
+      }
+    }).catch(() => {});
+    return () => { live = false; };
+  }, [repoPath, prefsEpoch]);
 
   useEffect(() => {
     if (!op) return;
@@ -108,11 +129,27 @@ export default function WipPanel({ status, act, activeDiff, onOpenDiff, onEditCo
     const trailers = coauthors.split(',').map((c) => c.trim()).filter(Boolean).map((c) => `Co-authored-by: ${c}`);
     const message = [summary.trim(), body.trim(), trailers.join('\n')].filter(Boolean).join('\n\n');
     if (await act.commit(message, amend, pushAfterCommit, skipHooks, sign)) {
-      setSummary('');
-      setBody('');
+      fillTemplate(template);
       setAmend(false);
-      setSkipHooks(false);
+      setSkipHooks(!!repoPrefs.skipHooks);
       setCoauthors('');
+    }
+  };
+
+  // "Generate commit message with AI": staged changes (or, when
+  // amending, the commit being amended) go to the configured provider.
+  const canGenerate = !!(staged.length || (amend && status.oid));
+  const generate = async () => {
+    if (!canGenerate || generating) return;
+    setGenerating(true);
+    try {
+      const r = await act.aiCommitMessage(amend);
+      if (r) {
+        setSummary(r.summary);
+        setBody(r.body);
+      }
+    } finally {
+      setGenerating(false);
     }
   };
 
@@ -198,6 +235,10 @@ export default function WipPanel({ status, act, activeDiff, onOpenDiff, onEditCo
             <input className="summary" placeholder="Commit summary" value={summary}
               onChange={(e) => setSummary(e.target.value)}
               onKeyDown={(e) => e.key === 'Enter' && (e.ctrlKey || e.metaKey) && commit()} />
+            <button className="ai-btn" disabled={!canGenerate || generating} onClick={generate}
+              title={generating ? 'Generating message…' : canGenerate ? 'Generate a commit message with AI' : 'No staged changes to describe'}>
+              {generating ? <span className="spinner" /> : <Icon name="sparkles" size={15} />}
+            </button>
             <span className={`summary-count ${summary.length > SUMMARY_LIMIT ? 'over' : ''}`}>{SUMMARY_LIMIT - summary.length}</span>
           </div>
           <textarea placeholder="Description" value={body} onChange={(e) => setBody(e.target.value)}

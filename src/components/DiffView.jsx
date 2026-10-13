@@ -379,9 +379,8 @@ function HistoryContent({ spec, view, act }) {
 
 const VIEWS = [['hunk', 'viewHunk', 'Hunk View'], ['inline', 'viewInline', 'Inline View'], ['split', 'viewSplit', 'Split View']];
 
-export default function DiffView({ spec, refreshKey, onClose, act, view, setView, onSelectSha }) {
+export default function DiffView({ spec, refreshKey, onClose, act, view, setView, wrap, setWrap, onSelectSha }) {
   const [mode, setMode] = useState('diff');
-  const [wrap, setWrap] = useState(true);
   const [hunkIndex, setHunkIndex] = useState(-1);
   const hunkRefs = useRef([]);
   useEffect(() => { setMode('diff'); setHunkIndex(-1); }, [spec]);

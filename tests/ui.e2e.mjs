@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import zlib from 'node:zlib';
+import http from 'node:http';
 const [port, fixture, shotsDir, gitPort] = process.argv.slice(2);
 fs.mkdirSync(shotsDir, { recursive: true });
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -61,9 +62,18 @@ await run(`
   window.$click = (sel, text) => { const e = text ? $t(sel, text) : document.querySelector(sel); if (!e) throw new Error('not found: ' + sel + ' ' + (text ?? '')); e.click(); return true; };
   window.$tool = (label) => { const t = $all('.tool').find((e) => e.querySelector('.tool-label')?.textContent === label); if (!t) throw new Error('no tool ' + label); return t; };
   window.$type = (el, value) => { if (typeof el === 'string') el = document.querySelector(el); const proto = el.tagName === 'TEXTAREA' ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype; Object.getOwnPropertyDescriptor(proto, 'value').set.call(el, value); el.dispatchEvent(new Event('input', { bubbles: true })); };
+  window.$prefs = (section) => { if (!document.querySelector('.prefs')) $all('.tab-icon-btn').find((b) => b.title === 'Preferences').click(); return true; };
+  window.$select = (el, value) => { if (typeof el === 'string') el = document.querySelector(el); Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set.call(el, value); el.dispatchEvent(new Event('change', { bubbles: true })); };
+  window.$enter = (el) => el.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
   window.$ctx = (el) => { const r = el.getBoundingClientRect(); el.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, clientX: r.left + 300, clientY: r.top + 10 })); };
 `);
 
+const openPrefs = async (section) => {
+  await run(`$prefs()`);
+  const nav = `$all('.pref-nav').find((b) => b.textContent.trim() === ${JSON.stringify(section)})`;
+  await waitFor(nav, `preferences: ${section}`);
+  await run(`${nav}.click()`);
+};
 const demo = path.join(fixture, 'demo');
 const main = gitc(demo, 'symbolic-ref', '--short', 'HEAD');
 await waitFor(`$t('.recent-open', 'demo')`, 'new tab with recent repo');
@@ -303,13 +313,13 @@ await waitFor(`$t('.toast', 'Committed') && !document.querySelector('.op-line')`
 if (gitc(demo, 'log', '-1', '--format=%P').split(' ').length !== 2) throw new Error('not a merge commit');
 ok(`merge conflict: orange WIP banner, "Merge conflicts detected", "Merging clash into ${main}", Take incoming, merge commit`);
 
-await run(`$all('.tab-icon-btn').find((b) => b.title === 'Preferences').click()`);
-await run(`$click('.context-menu .menu-item', 'Show Gravatar profile pictures')`);
+await openPrefs('UI Customization');
+await run(`$t('.pref-control .check', 'Show Gravatar profile pictures').querySelector('input').click()`);
 await waitFor(`$t('.modal .dialog-msg', 'gravatar.com')`, 'gravatar consent dialog');
 await run(`$click('.modal button', 'Turn on')`);
-await run(`$all('.tab-icon-btn').find((b) => b.title === 'Preferences').click()`);
-await waitFor(`$t('.context-menu .menu-item', '✓ Show Gravatar profile pictures')`, 'gravatar enabled');
+await waitFor(`$t('.pref-control .check', 'Show Gravatar profile pictures').querySelector('input').checked`, 'gravatar enabled');
 await key('Escape');
+await waitFor(`!document.querySelector('.prefs')`, 'preferences closed');
 ok('Preferences gear: Gravatar pictures are opt-in behind a consent prompt');
 await run(`$click('.graph-scroll .graph-row', 'Merge branch')`);
 await waitFor(`$t('.commit-subject', 'Merge branch') && document.querySelector('.change-counts')`, 'commit panel');
@@ -375,8 +385,8 @@ ok(`image diff shows the old and new image (${dims.join(' / ')}) and a differenc
 // commit signing: set up SSH signing for this repository, commit signed by default
 const sshKey = path.join(fixture, 'signing-key');
 execFileSync('ssh-keygen', ['-q', '-t', 'ed25519', '-N', '', '-C', 'ada@example.com', '-f', sshKey]);
-await run(`$all('.tab-icon-btn').find((b) => b.title === 'Preferences').click()`);
-await run(`$click('.context-menu .menu-item', 'Commit signing')`);
+await openPrefs('Commit Signing');
+await run(`$click('.pref-control button', 'Configure Commit Signing')`);
 await waitFor(`$t('.modal h3', 'Commit Signing')`, 'signing dialog');
 await run(`$click('.modal .seg button', 'SSH')`);
 await waitFor(`$t('.modal .warn-text', 'A key is required for SSH signing')`, 'key required');
@@ -384,6 +394,8 @@ await run(`$type($t('.modal .field', 'Signing key').querySelector('input'), ${JS
 await shot('13-signing-dialog');
 await run(`$click('.modal button[type=submit]')`);
 await waitFor(`$t('.toast', 'Saved commit signing settings for this repository')`, 'signing saved');
+await waitFor(`$t('.pref-row', 'Signing key')?.textContent.includes('signing-key.pub')`, 'signing summary in preferences');
+await run(`$click('.pref-exit')`);
 if (gitc(demo, 'config', 'gpg.format') !== 'ssh' || gitc(demo, 'config', 'commit.gpgsign') !== 'true') throw new Error('signing config not written');
 await waitFor(`$t('.commit-options .check', 'Sign commit (SSH)')?.querySelector('input').checked`, 'sign commit on by default');
 fs.writeFileSync(path.join(demo, 'signed.txt'), 'signed\n'); gitc(demo, 'add', 'signed.txt');
@@ -411,8 +423,8 @@ for (const k of ['gpg.format', 'user.signingkey', 'commit.gpgsign', 'tag.gpgSign
 ok('Commit Signing preferences (SSH key, sign by default, this repository) → signed commit; badge goes from Signed to Verified with signature details');
 
 // Generate new GPG Key (in the test's private GNUPGHOME)
-await run(`$all('.tab-icon-btn').find((b) => b.title === 'Preferences').click()`);
-await run(`$click('.context-menu .menu-item', 'Commit signing')`);
+await openPrefs('Commit Signing');
+await run(`$click('.pref-control button', 'Configure Commit Signing')`);
 await waitFor(`$t('.modal h3', 'Commit Signing')`, 'signing dialog again');
 await run(`$click('.modal .seg button', 'OpenPGP')`);
 await waitFor(`$t('.modal button', 'Generate new GPG Key')`, 'generate button');
@@ -424,6 +436,7 @@ const genKey = await run(`return $t('.modal .field', 'Signing key').querySelecto
 if (!/^[0-9A-F]{16}$/.test(genKey) || !execFileSync('gpg', ['--list-secret-keys', '--with-colons', genKey], { encoding: 'utf8' }).includes(':4096:')) throw new Error('generated key ' + genKey);
 await shot('14b-gpg-generated');
 await run(`$click('.modal button', 'Cancel')`);
+await run(`$click('.pref-exit')`);
 ok(`Generate new GPG Key: a 4096-bit key for the commit identity, filled in as the signing key (${genKey})`);
 
 // multi-select files: Ctrl+click two, stage them; Shift+click a range, unstage it from the context menu
@@ -552,6 +565,98 @@ await waitFor(`$t('.toast', 'Sparse checkout: 2 patterns') && $t('.side-title', 
 if (fs.existsSync(path.join(demo, 'sub', 'x.txt')) || !fs.existsSync(path.join(demo, 'other', 'y.txt')) || !fs.existsSync(path.join(demo, 'README.md'))) throw new Error('sparse pattern files');
 gitc(demo, 'sparse-checkout', 'disable');
 ok('sparse checkout: enable for one folder (other folders leave the working copy, root files stay), shown in the left panel, disable restores everything; file patterns (non-cone)');
+
+// AI with your own key, against a local mock provider (OpenAI-compatible and Anthropic shapes)
+const aiRequests = [];
+const aiServer = http.createServer((req, res) => {
+  let body = '';
+  req.on('data', (d) => { body += d; });
+  req.on('end', () => {
+    aiRequests.push({ method: req.method, url: req.url, headers: req.headers, body: body ? JSON.parse(body) : null });
+    const send = (code, obj) => { res.writeHead(code, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(obj)); };
+    const anthropic = !!req.headers['x-api-key'];
+    if (anthropic ? req.headers['x-api-key'] !== 'sk-ant-test' || req.headers['anthropic-version'] !== '2023-06-01' : req.headers.authorization !== 'Bearer test-key') return send(401, { error: { message: 'Invalid API key' } });
+    if (req.method === 'GET' && req.url === '/v1/models') return send(200, { data: [{ id: anthropic ? 'claude-mock' : 'mock-model' }] });
+    const prompt = anthropic ? body && JSON.parse(body).messages[0].content : body && JSON.parse(body).messages[0].content;
+    const text = /stash message/.test(prompt) ? '<summary>Adds AI notes</summary>' : '<summary>feat(notes): add ai notes</summary>\n<body>Keeps notes for the AI test.</body>';
+    if (anthropic && req.url === '/v1/messages') return send(200, { content: [{ type: 'text', text: text.replace('feat(notes)', 'docs(notes)') }], stop_reason: 'end_turn' });
+    if (!anthropic && req.url === '/v1/chat/completions') return send(200, { choices: [{ message: { role: 'assistant', content: text } }] });
+    send(404, { error: { message: 'not found' } });
+  });
+});
+await new Promise((r) => aiServer.listen(0, '127.0.0.1', r));
+const aiUrl = `http://127.0.0.1:${aiServer.address().port}/v1`;
+await openPrefs('AI');
+await waitFor(`$t('.pref-row', 'Provider')?.querySelector('select')`, 'ai preferences');
+await shot('19-ai-preferences');
+await run(`$select($t('.pref-row', 'Provider').querySelector('select'), 'custom')`);
+await waitFor(`$t('.pref-label', 'Custom (OpenAI-compatible URL) URL')`, 'custom provider');
+await run(`const i = $t('.pref-row', 'Custom (OpenAI-compatible URL) URL').querySelector('input'); $type(i, ${JSON.stringify(aiUrl)}); $enter(i)`);
+await run(`$type($t('.pref-row', 'API Key').querySelector('input'), 'test-key'); $click('.pref-row button', 'Save')`);
+await waitFor(`$t('.toast', 'API key saved')`, 'key saved');
+await run(`const i = $t('.pref-row', 'Model').querySelector('input'); $type(i, 'mock-model'); $enter(i)`);
+await run(`$click('.pref-row button', 'Test Connection')`);
+await waitFor(`$t('.pref-result', 'Connected: 1 model available')`, 'test connection');
+await run(`$all('.pref-row').find((r) => r.textContent.startsWith('Commit messages')).querySelector('.snippet').click()`);
+await waitFor(`$all('.pref-row').find((r) => r.textContent.startsWith('Commit messages')).querySelector('textarea').value.includes('Conventional Commits')`, 'snippet added');
+await shot('20-ai-configured');
+const savedSettings = fs.readFileSync(path.join(path.dirname(shotsDir), 'userdata', 'settings.json'), 'utf8');
+if (savedSettings.includes('test-key')) throw new Error('API key written to settings.json');
+await run(`$click('.pref-exit')`);
+fs.writeFileSync(path.join(demo, 'ai-notes.txt'), 'notes for the ai\n'); gitc(demo, 'add', 'ai-notes.txt');
+await run(`$click('.graph-row.wip')`).catch(() => {});
+await waitFor(`$t('.file-row', 'ai-notes.txt') && !document.querySelector('.summary-row .ai-btn').disabled`, 'ai button enabled');
+await run(`$click('.summary-row .ai-btn')`);
+await waitFor(`$t('.modal h3', 'Send code to an AI provider')`, 'consent prompt');
+await run(`$click('.modal button', 'Allow')`);
+await waitFor(`document.querySelector('.summary').value === 'feat(notes): add ai notes'`, 'summary generated');
+const aiBody = await run(`return document.querySelector('.message-box textarea').value`);
+if (aiBody !== 'Keeps notes for the AI test.') throw new Error('ai body ' + aiBody);
+const sent = aiRequests.find((r) => r.url === '/v1/chat/completions').body;
+const prompt = sent.messages[0].content;
+const curBranch = gitc(demo, 'branch', '--show-current');
+const lastMain = gitc(demo, 'log', '-1', '--no-merges', '--format=%s', main);
+if (sent.model !== 'mock-model' || !prompt.includes('+notes for the ai') || !prompt.includes(`<branch>\n${curBranch}\n</branch>`) || !prompt.includes('Conventional Commits') || !prompt.includes(lastMain)) throw new Error('prompt:\n' + prompt);
+await shot('21-ai-commit-message');
+// The same through the Anthropic Messages API shape
+await openPrefs('AI');
+await waitFor(`$t('.pref-row', 'Provider')?.querySelector('select')`, 'ai preferences again');
+await run(`$select($t('.pref-row', 'Provider').querySelector('select'), 'anthropic')`);
+await waitFor(`$t('.pref-label', 'Anthropic URL (optional)')`, 'anthropic provider');
+await run(`const i = $t('.pref-row', 'Anthropic URL').querySelector('input'); $type(i, ${JSON.stringify(aiUrl)}); $enter(i)`);
+await run(`$type($t('.pref-row', 'API Key').querySelector('input'), 'sk-ant-test'); $click('.pref-row button', 'Save')`);
+await waitFor(`$t('.toast', 'Anthropic API key saved')`, 'anthropic key saved');
+await run(`$click('.pref-row button', 'Test Connection')`);
+await waitFor(`$t('.pref-result', 'API key is valid')`, 'anthropic key valid');
+await run(`$click('.pref-exit')`);
+await run(`$click('.summary-row .ai-btn')`);
+await waitFor(`document.querySelector('.summary').value === 'docs(notes): add ai notes'`, 'anthropic summary');
+const antReq = aiRequests.find((r) => r.url === '/v1/messages');
+if (antReq.body.model !== 'claude-opus-5-5' || !antReq.body.max_tokens || antReq.headers['anthropic-beta']) throw new Error('anthropic request ' + JSON.stringify(antReq.body).slice(0, 200));
+// AI stash message from the Stash dialog
+await run(`$tool('Stash').querySelector('.tool-btn').click()`);
+await waitFor(`$t('.modal h3', 'Stash changes')`, 'stash dialog');
+await run(`$click('.modal .ai-btn')`);
+await waitFor(`document.querySelector('.modal input').value === 'Adds AI notes'`, 'stash message generated');
+await run(`$click('.modal button', 'Cancel')`);
+gitc(demo, 'reset', '-q', 'ai-notes.txt'); fs.rmSync(path.join(demo, 'ai-notes.txt'));
+aiServer.close();
+ok('AI commit messages with your own key: custom OpenAI-compatible URL and Anthropic, key kept out of settings.json, one-time consent, prompt carries the diff, branch, recent messages and custom instructions; AI stash message');
+
+// Preferences > Commit: a commit template fills the message box
+await openPrefs('Commit');
+await waitFor(`$t('.pref-sub', 'Commit Template')`, 'commit preferences');
+await run(`const i = $t('.pref-row', 'Summary').querySelector('input'); $type(i, 'chore: '); $enter(i)`);
+await waitFor(`$t('.toast', 'Saved')`, 'template summary saved');
+await run(`$t('.pref-control .check', 'Apply this template').querySelector('input').click()`);
+await sleep(400);
+await run(`$click('.pref-exit')`);
+await run(`$type('.summary', '')`);
+await run(`$prefs()`);
+await waitFor(`document.querySelector('.pref-exit')`, 'preferences open');
+await run(`$click('.pref-exit')`);
+await waitFor(`document.querySelector('.summary').value === 'chore: '`, 'template applied');
+ok('Preferences: full-window view with app-wide and repo-specific sections; commit template applied to the message box');
 
 const real = errors.filter((e) => !/Electron Security Warning|DevTools/.test(e));
 if (real.length) { console.log('renderer errors:\n' + real.join('\n')); process.exit(1); }

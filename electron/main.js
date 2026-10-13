@@ -6,6 +6,8 @@ const path = require('node:path');
 const git = require('./git');
 const askpass = require('./askpass-server');
 const recent = require('./recent');
+const settings = require('./settings');
+const ai = require('./ai');
 
 // Lets tests (or a second profile) keep app data apart from the default.
 if (process.env.GITOCTA_USER_DATA) app.setPath('userData', process.env.GITOCTA_USER_DATA);
@@ -23,7 +25,7 @@ function createWindow() {
     minHeight: 600,
     title: 'Git Octa',
     icon: path.join(__dirname, '..', 'assets', 'icon.png'),
-    backgroundColor: '#1a1d23',
+    backgroundColor: '#1c1e23',
     autoHideMenuBar: true,
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'),
@@ -96,7 +98,28 @@ const TERMINALS = [
   ['xterm', () => []],
 ];
 
+// A command from Preferences > External Tools, split like a shell would
+// (quotes group words); "%d" / "%f" become the directory / file.
+function splitCommand(cmd) {
+  return (cmd.match(/"[^"]*"|'[^']*'|\S+/g) ?? []).map((w) => w.replace(/^(["'])(.*)\1$/, '$2'));
+}
+
+function runTool(cmd, vars, cwd) {
+  const [bin, ...args] = splitCommand(cmd);
+  if (!bin || (!path.isAbsolute(bin) && spawnSync('which', [bin]).status !== 0) || (path.isAbsolute(bin) && !fs.existsSync(bin))) {
+    throw new Error(`Command not found: ${bin || cmd}. Check Preferences > External Tools.`);
+  }
+  const filled = args.map((a) => a.replace(/%([df])/g, (_, k) => vars[k] ?? ''));
+  if (!args.some((a) => /%[df]/.test(a)) && vars.f) filled.push(vars.f);
+  const child = spawn(bin, filled, { cwd, detached: true, stdio: 'ignore' });
+  child.on('error', () => {});
+  child.unref();
+  return bin;
+}
+
 function openTerminal(dir) {
+  const custom = settings.get().tools.terminal.trim();
+  if (custom) return runTool(custom, { d: dir }, dir);
   const preferred = process.env.TERMINAL ? [[process.env.TERMINAL, () => []]] : [];
   for (const [bin, args] of [...preferred, ...TERMINALS]) {
     if (spawnSync('which', [bin]).status !== 0) continue;
@@ -165,6 +188,11 @@ app.whenReady().then(async () => {
     if (!openRepos.has(repo)) throw new Error('That repository is not open');
     const full = path.resolve(repo, String(file));
     if (!full.startsWith(repo + path.sep)) throw new Error('Path is outside the repository');
+    const editor = settings.get().tools.editor.trim();
+    if (editor) {
+      runTool(editor, { d: repo, f: full }, repo);
+      return;
+    }
     const err = await shell.openPath(full);
     if (err) throw new Error(err);
   });
@@ -173,6 +201,40 @@ app.whenReady().then(async () => {
   handle('app:home', () => os.homedir());
   handle('app:copy', (text) => clipboard.writeText(String(text)));
   ipcMain.on('askpass:reply', (_e, id, value) => askpass.reply(id, value));
+
+  // Preferences. Only these sections can be written from the page.
+  handle('settings:get', () => ({ ...ai.describe(), tools: settings.get().tools }));
+  handle('settings:update', (patch) => {
+    const allowed = {};
+    for (const k of ['ai', 'tools']) if (patch && typeof patch[k] === 'object') allowed[k] = patch[k];
+    settings.update(allowed);
+    return { ...ai.describe(), tools: settings.get().tools };
+  });
+  handle('settings:repo', (repo) => settings.get().repos[repo] ?? {});
+  handle('settings:setRepo', (repo, value) => {
+    if (!openRepos.has(repo)) throw new Error('That repository is not open');
+    settings.update({ repos: { [repo]: value } });
+    return settings.get().repos[repo];
+  });
+  handle('gitconfig:get', () => git.globalConfig());
+  handle('gitconfig:set', (key, value) => git.setGlobalConfig(key, value));
+
+  // AI (bring your own key).
+  handle('ai:setKey', (provider, key) => {
+    if (!Object.hasOwn(ai.PROVIDERS, provider)) throw new Error(`Unknown AI provider: ${provider}`);
+    settings.setKey(provider, key);
+    return settings.keyStatus();
+  });
+  handle('ai:test', (provider) => ai.test(provider));
+  handle('ai:models', (provider) => ai.listModels(provider));
+  handle('ai:commitMessage', async (repo, amend) => {
+    if (!openRepos.has(repo)) throw new Error('That repository is not open');
+    return ai.commitMessage(await git.ops.aiCommitContext(repo, !!amend));
+  });
+  handle('ai:stashMessage', async (repo) => {
+    if (!openRepos.has(repo)) throw new Error('That repository is not open');
+    return ai.stashMessage(await git.ops.aiStashContext(repo));
+  });
 
   createWindow();
 });
