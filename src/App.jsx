@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import * as api from './api.js';
-import { ignorePattern, short } from './util.js';
+import { ignorePattern, short, stashName } from './util.js';
 import { useDialogs } from './components/Dialogs.jsx';
 import Dashboard from './components/Dashboard.jsx';
 import TabBar from './components/TabBar.jsx';
@@ -21,6 +21,7 @@ import MultiCommitPanel from './components/MultiCommitPanel.jsx';
 import Toasts from './components/Toasts.jsx';
 import Preferences from './components/Preferences.jsx';
 import CommandPalette from './components/CommandPalette.jsx';
+import ConflictDetection from './components/ConflictDetection.jsx';
 import { AvatarContext } from './components/Avatar.jsx';
 import { WIP } from './graph.js';
 import { conflictCount, parseDiff3 } from './merge.js';
@@ -115,6 +116,11 @@ export default function App() {
   const [gravatar, setGravatar] = useState(() => load('gravatar', false));
   const [githubAvatars, setGithubAvatars] = useState(() => load('githubAvatars', true));
   const [autoFetch, setAutoFetch] = useState(() => load('autoFetch', 0));
+  // Conflict Prevention for all repositories (each can also turn it off).
+  const [conflictDetection, setConflictDetection] = useState(() => load('conflictDetection', true));
+  // The "// WIP" message per repository: typed in the graph's WIP row or the
+  // commit summary (they are the same text), and used to name a stash.
+  const [wipMessages, setWipMessages] = useState({});
   const [inline, setInline] = useState(null);
   const [editRequest, setEditRequest] = useState(0);
   const [zoom, setZoomState] = useState(() => load('zoom', 1));
@@ -136,6 +142,11 @@ export default function App() {
   const activeTab = tabs.find((t) => t.id === activeId) ?? tabs[0];
   const repo = activeTab?.path ? { path: activeTab.path, name: activeTab.name } : null;
   const repoPath = repo?.path ?? null;
+  const wipMessage = wipMessages[repoPath] ?? '';
+  const setWipMessage = useCallback((v) => setWipMessages((m) => {
+    const next = typeof v === 'function' ? v(m[repoPath] ?? '') : v;
+    return next === (m[repoPath] ?? '') ? m : { ...m, [repoPath]: next };
+  }), [repoPath]);
 
   useEffect(() => {
     if (rememberTabs) save('tabs', { paths: tabs.filter((t) => t.path).map((t) => t.path), active: Math.max(0, tabs.filter((t) => t.path).findIndex((t) => t.id === activeId)) });
@@ -156,6 +167,7 @@ export default function App() {
   useEffect(() => save('gravatar', gravatar), [gravatar]);
   useEffect(() => save('githubAvatars', githubAvatars), [githubAvatars]);
   useEffect(() => save('autoFetch', autoFetch), [autoFetch]);
+  useEffect(() => save('conflictDetection', conflictDetection), [conflictDetection]);
   useEffect(() => { if (!diff) setSidebarOpen(false); }, [diff]);
   useEffect(() => { window.octa.setZoom(zoom); save('zoom', zoom); }, [zoom]);
   useEffect(() => {
@@ -564,14 +576,34 @@ export default function App() {
         return undefined;
       }
     },
+    // A message typed on the "// WIP" row names the stash
+    // straight away; with none, ask for one (AI can write it).
     stash: async () => {
-      const r = await dialogs.prompt({ title: 'Stash changes', submitLabel: 'Stash', fields: [{ name: 'message', label: 'Message (optional)', generate: act.aiStashMessage, generateLabel: 'Generate a stash message with AI' }] });
+      // A commit template's summary ("chore: ") is not a name.
+      const template = await api.repoSettings(repoPath).then((r) => (r.template?.apply ? r.template.summary?.trim() : '')).catch(() => '');
+      const named = wipMessage.trim() === template ? '' : wipMessage.trim();
+      if (named) {
+        if (await run('Stashing…', () => api.git('stashPush', named), `Stashed "${named}"`)) setWipMessage('');
+        return;
+      }
+      const r = await dialogs.prompt({ title: 'Stash changes', message: 'Tip: type a name on the // WIP row of the graph to stash in one click.', submitLabel: 'Stash', fields: [{ name: 'message', label: 'Message (optional)', generate: act.aiStashMessage, generateLabel: 'Generate a stash message with AI' }] });
       if (r) run('Stashing…', () => api.git('stashPush', r.message.trim()), 'Changes stashed');
     },
-    pop: () => run('Popping stash…', () => api.git('stashPop', 'stash@{0}'), 'Stash popped'),
-    stashApply: (s) => run('Applying stash…', () => api.git('stashApply', s.ref), 'Stash applied'),
+    // Applying a named stash brings its name back as the WIP message, unless
+    // one is already typed.
+    restoreWipName: (s) => { const n = stashName(s?.message); if (n && !wipMessage.trim()) setWipMessage(n); },
+    pop: async () => {
+      const top = data?.stashes[0];
+      if (await run('Popping stash…', () => api.git('stashPop', 'stash@{0}'), 'Stash popped')) act.restoreWipName(top);
+    },
+    stashApply: async (s) => {
+      if (await run('Applying stash…', () => api.git('stashApply', s.ref), 'Stash applied')) act.restoreWipName(s);
+    },
     stashPop: async (s) => {
-      if (await run('Popping stash…', () => api.git('stashPop', s.ref), 'Stash popped')) setSelection({ type: 'wip' });
+      if (await run('Popping stash…', () => api.git('stashPop', s.ref), 'Stash popped')) {
+        act.restoreWipName(s);
+        setSelection({ type: 'wip' });
+      }
     },
     stashFiles: async (paths) => {
       const r = await dialogs.prompt({ title: `Stash ${paths.length > 1 ? `${paths.length} files` : paths[0]}`, submitLabel: 'Stash', fields: [{ name: 'message', label: 'Message (optional)' }] });
@@ -580,13 +612,20 @@ export default function App() {
     stashRename: async (s) => {
       const r = await dialogs.prompt({
         title: 'Edit stash message',
-        message: 'The stash keeps its changes and moves to the top of the list.',
         submitLabel: 'Save',
         fields: [{ name: 'message', label: 'Message', value: s.message.replace(/^(?:WIP on|On) [^:]+: /, '') }],
       });
-      if (r?.message.trim() && (await run('Updating stash…', () => api.git('stashRename', s.ref, r.message.trim()), 'Stash message updated'))) {
-        setSelection({ type: 'stash', ref: 'stash@{0}' });
-      }
+      if (r?.message.trim()) act.stashRenameTo(s, r.message);
+    },
+    // The stash keeps its place (stash@{n}), so the selection stays on it.
+    stashRenameTo: (s, message) => run('Updating stash…', () => api.git('stashRename', s.ref, message.trim()), 'Stash message updated'),
+    // From the conflict prevention popover: deal with the conflicts now.
+    resolveTarget: async (method, target) => {
+      const cur = status?.branch ?? 'HEAD';
+      setSelection({ type: 'wip' });
+      setDiff(null);
+      if (method === 'merge') await run(`Merging ${target} into ${cur}…`, () => api.git('merge', target), `Merged ${target} into ${cur}`);
+      else await run(`Rebasing ${cur} onto ${target}…`, () => api.git('rebase', target), `Rebased ${cur} onto ${target}`);
     },
     stashApplyFile: (s, path) => run('Applying file…', () => api.git('stashApplyFile', s.ref, path), `Applied ${path} from ${s.ref}`),
     ignore: async (f, pattern) => {
@@ -1539,7 +1578,7 @@ export default function App() {
   };
   const ui = {
     theme, setTheme, columns, setColumns, gravatar, toggleGravatar, githubAvatars, setGithubAvatars, sidebarCollapsed, setSidebarCollapsed,
-    autoFetch, setAutoFetch, pullMode, setPullMode, diffView, setDiffView, diffWrap, setDiffWrap,
+    autoFetch, setAutoFetch, conflictDetection, setConflictDetection, pullMode, setPullMode, diffView, setDiffView, diffWrap, setDiffWrap,
     editor, setEditor, rememberTabs, setRememberTabs, zoom, setZoom,
   };
 
@@ -1843,7 +1882,10 @@ export default function App() {
               setSearch('');
               setTimeout(() => searchRef.current?.focus(), 0);
             }}
-          />
+          >
+            <ConflictDetection repoPath={repoPath} status={status} refs={refs} enabled={conflictDetection} busy={busy} prefsEpoch={prefsEpoch}
+              onResolve={act.resolveTarget} onSelectSha={selectSha} onOpenPrefs={setPrefs} toast={toast} />
+          </Toolbar>
           <div className={`main ${(diff && !sidebarOpen) || sidebarCollapsed ? 'compact' : ''}`}>
             <Sidebar
               refs={refs}
@@ -1897,10 +1939,19 @@ export default function App() {
                   columns={columns}
                   onColumnsMenu={menus.columns}
                   wipCounts={wipCounts}
+                  wipMessage={wipMessage}
+                  onWipMessage={setWipMessage}
                   onSelect={selectFromGraph}
                   onCommitMenu={menus.commit}
                   onLabelMenu={menus.label}
                   onLabelCheckout={labelCheckout}
+                  onLabelTrack={(l, t) => {
+                    // The checked-out branch pulls (when behind) or pushes; another
+                    // branch can only be pushed, and only to its same-named upstream.
+                    if (l.current) (t.behind ? act.pull() : act.push());
+                    else if (t.ahead && !t.behind && l.local.upstream.endsWith(`/${l.name}`)) act.pushTo(l.local.upstream.slice(0, -(l.name.length + 1)), l.name);
+                    else toast(`Check out ${l.name} to pull its changes`);
+                  }}
                   inline={inline && {
                     ...inline,
                     onCancel: () => setInline(null),
@@ -1918,7 +1969,8 @@ export default function App() {
             <aside className="right">
               {selection.type === 'wip' && (
                 <WipPanel status={status} act={act} activeDiff={diff} onOpenDiff={setDiff} onEditConflict={editConflict} onConflictMenu={menus.conflict} onFileMenu={menus.wipFile} authors={authors} signing={data?.signing}
-                  fileView={fileView} setFileView={setFileView} pushAfterCommit={pushAfterCommit} setPushAfterCommit={setPushAfterCommit} repoPath={repoPath} prefsEpoch={prefsEpoch} />
+                  fileView={fileView} setFileView={setFileView} pushAfterCommit={pushAfterCommit} setPushAfterCommit={setPushAfterCommit} repoPath={repoPath} prefsEpoch={prefsEpoch}
+                  summary={wipMessage} setSummary={setWipMessage} />
               )}
               {selection.type === 'commit' && (
                 <CommitPanel key={selection.sha} sha={selection.sha} headSha={status?.oid} editRequest={editRequest} act={act} activeDiff={diff} onOpenDiff={setDiff} onSelectSha={selectSha} onFileMenu={menus.commitFile}

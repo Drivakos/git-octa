@@ -930,3 +930,39 @@ select option { background: var(--bg-panel); color: var(--text); }
 .shortcuts table { width: 100%; border-collapse: collapse; }
 .shortcuts td { padding: 5px 8px; border-bottom: 1px solid var(--border-soft); color: var(--text-dim); }
 .shortcuts td:first-child { width: 220px; }
+
+/* --- conflict prevention (toolbar button and its popover) --------------- */
+.tool.cd { position: relative; }
+.tool.cd.conflict .tool-btn, .tool.cd.conflict .tool-label { color: var(--warn); }
+.tool.cd.clean .tool-btn { color: var(--add); }
+.badge.warn { background: var(--warn); color: var(--bg); }
+.cd-pop {
+  position: absolute; top: calc(100% + 6px); right: 0; z-index: 60; width: 500px; max-width: calc(100vw - 24px);
+  background: var(--bg-menu); border: 1px solid var(--border-menu); border-radius: 6px; box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+  padding: 10px 0 6px; font-size: 13px; color: var(--text); text-align: left;
+}
+.cd-title { display: flex; align-items: center; gap: 8px; padding: 0 14px 8px; font-weight: 600; color: var(--text-strong); }
+.cd-title.warn .icon { color: var(--warn); }
+.cd-title.ok .icon { color: var(--add); }
+.cd-branches { display: flex; flex-direction: column; gap: 4px; padding: 0 14px 6px; align-items: flex-start; }
+.cd-branch { background: none; border: none; padding: 2px 4px; margin-left: -4px; color: var(--text-dim); border-radius: 3px; }
+.cd-branch:hover { background: var(--bg-hover); color: var(--text); }
+.cd-files-toggle { display: inline-flex; align-items: center; gap: 4px; margin: 2px 14px 4px; }
+.cd-files { list-style: none; margin: 0 14px 6px; padding: 6px 8px; max-height: 150px; overflow: auto; background: var(--bg-input); border-radius: 4px; }
+.cd-files li { display: flex; align-items: center; gap: 6px; padding: 1px 0; font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cd-explain { margin: 4px 14px 8px; color: var(--text-dim); line-height: 1.45; font-size: 12px; }
+.cd-head { margin: 6px 0 2px; padding: 6px 14px 2px; border-top: 1px solid var(--border-menu); font-size: 11px; text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted); }
+.cd-option { display: flex; align-items: center; gap: 8px; width: 100%; padding: 5px 14px; background: none; border: none; border-radius: 0; text-align: left; color: var(--text); }
+.cd-option .icon { color: var(--muted); flex: none; }
+.cd-option:hover:not(:disabled) { background: var(--menu-hover); color: #fff; }
+.cd-option:hover:not(:disabled) .icon { color: #fff; }
+.cd-option .branch-pill { margin: 0 2px; }
+.rule-examples { margin: 6px 0 0; padding-left: 18px; color: var(--text-dim); font-size: 12px; line-height: 1.6; }
+.rule-examples code { color: var(--text); }
+
+/* --- the "// WIP" message box on the graph's WIP row --------------------- */
+.wip-input { field-sizing: content; min-width: 150px; max-width: 360px; height: 20px; font: inherit; font-size: 12px; color: var(--text); outline: none; }
+.wip-input::placeholder { color: var(--muted); font-style: italic; }
+.wip-input:focus { border-color: var(--accent); }
+.ref-track { display: inline-flex; align-items: center; gap: 3px; margin-left: 2px; padding: 0 3px; border-radius: 3px; background: var(--bg-input); font-size: 10px; font-weight: 700; cursor: default; }
+.ref-track > span { display: inline-flex; align-items: center; }

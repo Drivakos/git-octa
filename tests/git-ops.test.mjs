@@ -717,6 +717,10 @@ try {
     assert.equal((await ops.conflictCheck(t, ['!origin/**'])).base, null);
     assert.equal((await ops.conflictCheck(t, ['origin/ma*'])).base.name, 'origin/main');
     await assert.rejects(() => ops.conflictCheck(t, ['bad\nrule']), /Invalid base branch rule/);
+    // local branches only through an explicit rule (a repository without remotes has no target by default)
+    await run(t, 'branch', 'develop', 'origin/main');
+    assert.equal((await ops.conflictCheck(t, ['refs/heads/develop'])).base.name, 'develop');
+    assert.equal((await ops.conflictCheck(o, [])).base, null);
     await run(t, 'switch', '-q', '--detach');
     assert.equal((await ops.conflictCheck(t, [])).branch, null);
   }

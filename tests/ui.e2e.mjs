@@ -638,7 +638,8 @@ await run(`$click('.summary-row .ai-btn')`);
 await waitFor(`document.querySelector('.summary').value === 'docs(notes): add ai notes'`, 'anthropic summary');
 const antReq = aiRequests.find((r) => r.url === '/v1/messages');
 if (antReq.body.model !== 'claude-opus-5-5' || !antReq.body.max_tokens || antReq.headers['anthropic-beta']) throw new Error('anthropic request ' + JSON.stringify(antReq.body).slice(0, 200));
-// AI stash message from the Stash dialog
+// AI stash message from the Stash dialog (no WIP name typed, so Stash asks)
+await run(`$type('.summary', '')`);
 await run(`$tool('Stash').querySelector('.tool-btn').click()`);
 await waitFor(`$t('.modal h3', 'Stash changes')`, 'stash dialog');
 await run(`$click('.modal .ai-btn')`);
@@ -705,6 +706,88 @@ await waitFor(`$all('.tab').length === ${tabsBefore - 1}`, 'tab closed');
 await key('T', { ctrl: true, shift: true });
 await waitFor(`$all('.tab').length === ${tabsBefore} && document.querySelector('.tab.active .tab-name')?.textContent === 'demo'`, 'closed tab reopened');
 ok('command palette: Switch Theme sub-list, History (Ctrl+Shift+H) opens a file\'s history, Checkout lists branches (Esc steps back); Ctrl+/ shortcut sheet, ↓ moves through the graph, Ctrl+W / Ctrl+Shift+T close and reopen a tab');
+
+// Name the WIP on the graph's "// WIP" row, then stash it in one click
+{
+  const branchNow = gitc(demo, 'branch', '--show-current');
+  fs.writeFileSync(path.join(demo, 'wip-name.txt'), 'named work\n');
+  await run(`$click('.graph-row.wip')`).catch(() => {});
+  await waitFor(`document.querySelector('.wip-input') && $t('.file-row', 'wip-name.txt')`, 'WIP row with an input');
+  await run(`$type('.wip-input', 'Spike: new parser')`);
+  await waitFor(`document.querySelector('.summary').value === 'Spike: new parser'`, 'WIP name is the commit summary');
+  await shot('23-wip-name');
+  await run(`$tool('Stash').querySelector('.tool-btn').click()`);
+  await waitFor(`$t('.toast', 'Stashed "Spike: new parser"') && !document.querySelector('.graph-row.wip')`, 'stashed under the WIP name');
+  if (gitc(demo, 'stash', 'list', '-1', '--format=%gs') !== `On ${branchNow}: Spike: new parser`) throw new Error('stash name ' + gitc(demo, 'stash', 'list', '-1', '--format=%gs'));
+  if (await run(`return !!document.querySelector('.modal')`)) throw new Error('stash asked for a message');
+  await run(`$tool('Pop').querySelector('.tool-btn').click()`);
+  await waitFor(`document.querySelector('.wip-input')?.value === 'Spike: new parser' && $t('.file-row', 'wip-name.txt')`, 'pop brings the name back');
+  ok('typing on the // WIP row names the work (shared with the commit summary); Stash uses it without asking, and Pop puts it back');
+
+  // Click a stash's message to reword it; it keeps its place in the list
+  await run(`$type('.wip-input', '')`);
+  gitc(demo, 'stash', 'push', '-q', '-u', '-m', 'first');
+  fs.writeFileSync(path.join(demo, 'second.txt'), 'second\n');
+  gitc(demo, 'stash', 'push', '-q', '-u', '-m', 'second');
+  await waitFor(`$t('.side-item', 'first')`, 'stashes in the left panel');
+  await run(`$click('.side-item', 'first')`);
+  await waitFor(`document.querySelector('.message-box.view.editable')?.title === 'Click to amend your stash message'`, 'editable stash message');
+  await run(`document.querySelector('.message-box.view.editable').click()`);
+  await waitFor(`document.querySelector('.message-box.editing textarea')`, 'stash message editor');
+  await run(`$type('.message-box.editing textarea', 'first, renamed'); $click('.reword-actions button', 'Update Message')`);
+  await waitFor(`$t('.toast', 'Stash message updated') && $t('.side-item.selected', 'first, renamed')`, 'stash renamed in place');
+  const list = gitc(demo, 'stash', 'list', '--format=%gs').split('\n');
+  if (list[0] !== `On ${branchNow}: second` || list[1] !== `On ${branchNow}: first, renamed`) throw new Error('stash list ' + list);
+  gitc(demo, 'stash', 'pop', '-q'); fs.rmSync(path.join(demo, 'second.txt'));
+  gitc(demo, 'stash', 'pop', '-q'); fs.rmSync(path.join(demo, 'wip-name.txt'));
+  ok('clicking a stash\'s message rewords it, and it stays at stash@{1}');
+}
+
+// Conflict prevention: the toolbar warns before a merge would conflict
+{
+  const startBranch = gitc(demo, 'branch', '--show-current');
+  const cpo = path.join(fixture, 'cp-origin.git'); const cpw = path.join(fixture, 'cp-work');
+  gitc(fixture, 'clone', '-q', '--bare', demo, cpo);
+  gitc(demo, 'stash', 'push', '-q', '-u', '-m', 'before conflict test');
+  gitc(demo, 'remote', 'add', 'cp', cpo); gitc(demo, 'fetch', '-q', 'cp');
+  gitc(demo, 'switch', '-q', '-c', 'topic', `cp/${main}`);
+  fs.writeFileSync(path.join(demo, 'README.md'), '# Topic readme\n'); gitc(demo, 'commit', '-qam', 'Topic readme');
+  await waitFor(`$all('.tb-big')[1]?.textContent === 'topic' && $all('.tool.cd.clean').length`, 'clean target check');
+  if (!(await run(`return $tool('No conflicts').querySelector('.tool-btn').title`)).includes(`cp/${main}`)) throw new Error('clean tooltip');
+  gitc(fixture, 'clone', '-q', '-b', main, cpo, cpw);
+  fs.writeFileSync(path.join(cpw, 'README.md'), '# Upstream readme\n'); gitc(cpw, 'commit', '-qam', 'Upstream readme'); gitc(cpw, 'push', '-q', 'origin', `HEAD:${main}`);
+  gitc(demo, 'fetch', '-q', 'cp');
+  await waitFor(`$all('.tool.cd.conflict').length && $tool('Conflicts').querySelector('.badge')?.textContent === '1'`, 'conflict detected');
+  await run(`$tool('Conflicts').querySelector('.tool-btn').click()`);
+  await waitFor(`$t('.cd-title', 'Conflict detected with target branch') && $t('.cd-branch', 'Merge target') && $t('.cd-head', 'View and Resolve')`, 'conflict popover');
+  await run(`$click('.cd-files-toggle')`);
+  await waitFor(`$t('.cd-files li', 'README.md')`, 'conflicting files');
+  await shot('24-conflict-prevention');
+  const options = await run(`return $all('.cd-option').map((b) => b.textContent.trim())`);
+  if (!options.includes(`Rebase topic onto cp/${main}`) || !options.includes(`Merge cp/${main} into topic`) || !options.some((o) => o.includes('Stop detecting conflicts with remote cp'))) throw new Error('options ' + options);
+  if (gitc(demo, 'status', '--porcelain')) throw new Error('the check touched the working tree');
+  await run(`$click('.cd-option', 'Merge cp/')`);
+  await waitFor(`$t('.wip-title', 'Merge conflicts detected') && $t('.file-row', 'README.md') && !$all('.tool.cd').length`, 'merge stops on the predicted conflict');
+  await run(`$click('.abort-btn', 'Abort Merge')`);
+  await waitFor(`$t('.modal h3', 'Abort merge')`, 'abort confirm');
+  await run(`$click('.modal button', 'Abort')`);
+  await waitFor(`$all('.tool.cd.conflict').length`, 'warning back after abort');
+  await run(`$tool('Conflicts').querySelector('.tool-btn').click()`);
+  await waitFor(`$t('.cd-option', 'Stop detecting conflicts with remote')`, 'popover again');
+  await run(`$click('.cd-option', 'Stop detecting conflicts with remote')`);
+  await waitFor(`$t('.toast', 'Stopped detecting conflicts with cp') && !$all('.tool.cd').length`, 'remote excluded');
+  await openPrefs('Conflict Prevention');
+  await waitFor(`$t('.pref-row', 'Target branches')?.querySelector('textarea')?.value === '!cp/**' && $t('.pref-row', 'No branch matches these rules')`, 'rules in preferences');
+  await shot('25-conflict-prefs');
+  await run(`const t = $t('.pref-row', 'Target branches').querySelector('textarea'); $type(t, ''); t.dispatchEvent(new FocusEvent('focusout', { bubbles: true }))`);
+  await waitFor(`$t('.pref-row', 'Current target')?.textContent.includes('cp/${main}') && $t('.pref-row', '1 conflicting file')`, 'target found again');
+  await run(`$click('.pref-exit')`);
+  await waitFor(`$all('.tool.cd.conflict').length`, 'warning back after clearing the rules');
+  gitc(demo, 'switch', '-q', startBranch); gitc(demo, 'branch', '-q', '-D', 'topic'); gitc(demo, 'remote', 'remove', 'cp');
+  gitc(demo, 'stash', 'pop', '-q');
+  await waitFor(`!$all('.tool.cd').length`, 'no target without the remote');
+  ok('conflict prevention: target found from the reflog, warning with the conflicting file once the target moves, Merge from the popover hits that conflict, "Stop detecting conflicts with remote" writes a !cp/** rule shown in Preferences');
+}
 
 const real = errors.filter((e) => !/Electron Security Warning|DevTools/.test(e));
 if (real.length) { console.log('renderer errors:\n' + real.join('\n')); process.exit(1); }

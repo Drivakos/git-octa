@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { laneColor, layoutGraph, WIP } from '../graph.js';
-import { relTime, short } from '../util.js';
+import { relTime, short, trackCounts } from '../util.js';
 import Icon from '../icons.jsx';
 import Avatar, { SvgAvatar } from './Avatar.jsx';
 
@@ -102,7 +102,24 @@ function InlineInput({ initial, placeholder, color, onSubmit, onCancel }) {
   );
 }
 
-function RefLabels({ labels, color, onContext, onCheckout, renaming, inline }) {
+// Upstream indicator: how far a local branch is ahead of /
+// behind its upstream. Double-click pulls or pushes.
+function TrackIndicator({ label, onTrack }) {
+  const t = trackCounts(label.local?.track);
+  if (!t.ahead && !t.behind) return null;
+  const up = label.local.upstream;
+  const tip = t.ahead && t.behind ? `${t.behind} commit(s) behind and ${t.ahead} commit(s) ahead of ${up}\nDouble-click to pull changes`
+    : t.behind ? `${t.behind} commit(s) behind ${up}\nDouble-click to pull changes`
+      : `${t.ahead} commit(s) ahead of ${up}\nDouble-click to push changes`;
+  return (
+    <span className="ref-track" title={tip} onDoubleClick={(e) => { e.stopPropagation(); onTrack?.(label, t); }}>
+      {t.behind > 0 && <span><Icon name="down" size={10} />{t.behind}</span>}
+      {t.ahead > 0 && <span><Icon name="up" size={10} />{t.ahead}</span>}
+    </span>
+  );
+}
+
+function RefLabels({ labels, color, onContext, onCheckout, onTrack, renaming, inline }) {
   if (!labels?.length) return null;
   const [first, ...rest] = labels;
   const style = { background: `${color}38`, borderColor: `${color}aa` };
@@ -119,6 +136,7 @@ function RefLabels({ labels, color, onContext, onCheckout, renaming, inline }) {
     >
       {l.current && <Icon name="check" size={12} />}
       <span className="ref-name">{l.name}</span>
+      <TrackIndicator label={l} onTrack={onTrack} />
       {l.local && <Icon name="laptop" size={12} />}
       {l.remotes.length > 0 && <Icon name="cloud" size={12} />}
       {l.tag && <Icon name="tag" size={12} />}
@@ -134,11 +152,33 @@ function RefLabels({ labels, color, onContext, onCheckout, renaming, inline }) {
   );
 }
 
+// The "// WIP" box on the WIP row: the work-in-progress message. It
+// is the commit summary too, and Stash uses it as the stash's name.
+function WipInput({ value, onChange }) {
+  return (
+    <input
+      className="wip-box wip-input"
+      data-test="wip-input"
+      placeholder="// WIP"
+      title="Name your work in progress: it becomes the commit summary, and Stash uses it as the stash name"
+      spellCheck={false}
+      value={value}
+      onChange={(e) => onChange(e.target.value)}
+      onKeyDown={(e) => {
+        // Keep graph shortcuts (arrows, j/k, …) out of the text box.
+        e.stopPropagation();
+        if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) window.dispatchEvent(new Event('octa:commit'));
+        else if (e.key === 'Enter' || e.key === 'Escape') e.currentTarget.blur();
+      }}
+    />
+  );
+}
+
 export const DEFAULT_COLUMNS = { author: false, date: false, sha: false };
 
 export default function Graph({
   log, refs, status, selection, focus, search, columns, onColumnsMenu,
-  onSelect, onCommitMenu, onLabelMenu, onLabelCheckout, wipCounts, inline,
+  onSelect, onCommitMenu, onLabelMenu, onLabelCheckout, onLabelTrack, wipCounts, inline, wipMessage = '', onWipMessage,
 }) {
   const headSha = status?.oid;
   const showWip = Boolean(wipCounts);
@@ -216,7 +256,7 @@ export default function Graph({
                   {inline?.kind === 'create' && inline.sha === (isWip ? WIP : c.sha) ? (
                     <InlineInput placeholder="Enter branch name" color={color} onSubmit={inline.onSubmit} onCancel={inline.onCancel} />
                   ) : (
-                    <RefLabels labels={rowLabels} color={color} onContext={onLabelMenu} onCheckout={onLabelCheckout}
+                    <RefLabels labels={rowLabels} color={color} onContext={onLabelMenu} onCheckout={onLabelCheckout} onTrack={onLabelTrack}
                       renaming={inline?.kind === 'rename' ? inline.name : null} inline={inline} />
                   )}
                   {(rowLabels?.length > 0 || (inline?.kind === 'create' && inline.sha === (isWip ? WIP : c.sha))) && <span className="ref-line" style={{ background: color }} />}
@@ -230,7 +270,7 @@ export default function Graph({
                     <span className="conflict-banner"><Icon name="warning" size={13} /> {wipCounts.conflict}</span>
                   ) : isWip ? (
                     <span className="wip-msg">
-                      <em className="wip-box">// WIP</em>
+                      <WipInput value={wipMessage} onChange={onWipMessage} />
                       <span className="wip-counts">
                         {wipCounts.modified > 0 && <span className="wc mod"><Icon name="edit" size={12} />{wipCounts.modified}</span>}
                         {wipCounts.added > 0 && <span className="wc add"><Icon name="plus" size={12} />{wipCounts.added}</span>}

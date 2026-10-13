@@ -11,8 +11,9 @@ const when = (sec) => {
   return `${date} @ ${d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}`;
 };
 
-// Click-to-edit message box; only the HEAD commit can be reworded.
-function MessageBox({ message, editable, onSave, editRequest }) {
+// Click-to-edit message box; only the HEAD commit can be reworded, and a
+// stash's message can always be changed.
+function MessageBox({ message, editable, onSave, editRequest, tip = 'Click to amend your commit message' }) {
   const [editing, setEditing] = useState(false);
   useEffect(() => { if (editRequest && editable) setEditing(true); }, [editRequest, editable]);
   const [draft, setDraft] = useState(message);
@@ -37,7 +38,7 @@ function MessageBox({ message, editable, onSave, editRequest }) {
     );
   }
   return (
-    <div className={`message-box view ${editable ? 'editable' : ''}`} title={editable ? 'Click to amend your commit message' : undefined}
+    <div className={`message-box view ${editable ? 'editable' : ''}`} title={editable ? tip : undefined}
       onClick={() => editable && setEditing(true)}>
       <div className="commit-subject">{subject}</div>
       {description && <pre className="commit-body">{description}</pre>}
@@ -114,7 +115,12 @@ export default function CommitPanel({ sha, stash, headSha, editRequest, activeDi
             <button className="btn-outline red" onClick={() => act.stashDrop(stash)}>Delete Stash</button>
           </div>
         )}
-        <MessageBox message={info.message} editable={!stash && sha === headSha} onSave={act.reword} editRequest={editRequest} />
+        {stash ? (
+          <MessageBox message={stash.message.replace(/^(?:WIP on|On) [^:]+: /, '')} editable tip="Click to amend your stash message"
+            onSave={(text) => act.stashRenameTo(stash, text.replace(/\s*\n\s*/g, ' '))} />
+        ) : (
+          <MessageBox message={info.message} editable={sha === headSha} onSave={act.reword} editRequest={editRequest} />
+        )}
         <div className="author-line">
           <Avatar email={info.email} name={info.author} big />
           <div className="author-text">

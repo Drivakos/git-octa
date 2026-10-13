@@ -25,8 +25,9 @@ function Group({ title, open, setOpen, action, children, tone }) {
   );
 }
 
-export default function WipPanel({ status, act, activeDiff, onOpenDiff, onEditConflict, onConflictMenu, onFileMenu, authors = [], signing, fileView, setFileView, pushAfterCommit, setPushAfterCommit, repoPath, prefsEpoch }) {
-  const [summary, setSummary] = useState('');
+// `summary` lives in App: it is also the "// WIP" message on the graph's WIP
+// row, which names a stash.
+export default function WipPanel({ status, act, activeDiff, onOpenDiff, onEditConflict, onConflictMenu, onFileMenu, authors = [], signing, fileView, setFileView, pushAfterCommit, setPushAfterCommit, repoPath, prefsEpoch, summary, setSummary }) {
   const [body, setBody] = useState('');
   const [amend, setAmend] = useState(false);
   const [skipHooks, setSkipHooks] = useState(false);
@@ -42,13 +43,21 @@ export default function WipPanel({ status, act, activeDiff, onOpenDiff, onEditCo
   const [generating, setGenerating] = useState(false);
   const summaryRef = useRef(null);
   const generateRef = useRef(null);
-  // The command palette and Ctrl+Shift+M reach the message box through events.
+  const commitRef = useRef(null);
+  // The command palette, Ctrl+Shift+M and the graph's WIP row (Ctrl+Enter)
+  // reach the message box through events.
   useEffect(() => {
     const focus = () => summaryRef.current?.focus();
     const ai = () => generateRef.current?.();
+    const commitNow = () => commitRef.current?.();
     window.addEventListener('octa:focus-commit', focus);
     window.addEventListener('octa:ai-commit', ai);
-    return () => { window.removeEventListener('octa:focus-commit', focus); window.removeEventListener('octa:ai-commit', ai); };
+    window.addEventListener('octa:commit', commitNow);
+    return () => {
+      window.removeEventListener('octa:focus-commit', focus);
+      window.removeEventListener('octa:ai-commit', ai);
+      window.removeEventListener('octa:commit', commitNow);
+    };
   }, []);
   // Preferences > Commit for this repository: a message template and defaults.
   const [repoPrefs, setRepoPrefs] = useState({});
@@ -145,6 +154,8 @@ export default function WipPanel({ status, act, activeDiff, onOpenDiff, onEditCo
       setCoauthors('');
     }
   };
+
+  commitRef.current = commit;
 
   // "Generate commit message with AI": staged changes (or, when
   // amending, the commit being amended) go to the configured provider.

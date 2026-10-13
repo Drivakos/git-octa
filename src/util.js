@@ -39,3 +39,10 @@ export function trackCounts(track = '') {
   const behind = /behind (\d+)/.exec(track);
   return { ahead: ahead ? Number(ahead[1]) : 0, behind: behind ? Number(behind[1]) : 0, gone: track === 'gone' };
 }
+
+// The name the user gave a stash ("On main: fix login" → "fix login"); null
+// for git's default "WIP on main: <sha> <subject>".
+export function stashName(message = '') {
+  const m = /^On [^:]+: (.*)$/s.exec(message);
+  return m ? m[1].trim() : null;
+}

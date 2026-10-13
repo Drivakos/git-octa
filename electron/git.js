@@ -333,9 +333,9 @@ function checkRules(rules) {
   return rules;
 }
 
-// The refs that may be a base branch: by default every remote branch (or,
-// in a repository without remotes, every local branch), never the current
-// branch, its copy on a remote or a symbolic ref like origin/HEAD.
+// The refs that may be a base branch: by default every remote branch
+// (local ones only through a refs/heads/... rule), never the
+// current branch, its copy on a remote or a symbolic ref like origin/HEAD.
 async function baseCandidates(repo, branch, rules) {
   const out = await git(repo, ['for-each-ref', '--format=%(refname)%1f%(objectname)%1f%(symref)%1f%(upstream)', 'refs/heads', 'refs/remotes']);
   const refs = out.split('\n').filter(Boolean).map((l) => {
@@ -349,10 +349,7 @@ async function baseCandidates(repo, branch, rules) {
   const skip = new Set([`refs/heads/${branch}`, sameBranch ? own : null].filter(Boolean));
   const usable = refs.filter((r) => !r.symref && !skip.has(r.ref));
   const { include, exclude } = ruleMatcher(rules);
-  const hasRemotes = refs.some((r) => r.ref.startsWith('refs/remotes/'));
-  const included = (r) => (include.length
-    ? include.some((re) => re.test(r.ref))
-    : r.ref.startsWith(hasRemotes ? 'refs/remotes/' : 'refs/heads/'));
+  const included = (r) => (include.length ? include.some((re) => re.test(r.ref)) : r.ref.startsWith('refs/remotes/'));
   return { all: refs, list: usable.filter((r) => included(r) && !exclude.some((re) => re.test(r.ref))) };
 }
 
