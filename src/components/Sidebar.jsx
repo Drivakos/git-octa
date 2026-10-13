@@ -226,13 +226,13 @@ export default function Sidebar({ refs, refView = { hide: [], solo: [] }, submod
           </Section>
         )}
         {sparse?.enabled && (
-          <Section id="sparse" icon="folder" title="Sparse Checkout" count={sparse.paths.length} collapsed={collapsed.sparse} toggle={toggle}
+          <Section id="sparse" icon="folder" title={sparse.cone ? 'Sparse Checkout' : 'Sparse Checkout (patterns)'} count={sparse.paths.length} collapsed={collapsed.sparse} toggle={toggle}
             action={{ title: 'Edit sparse checkout paths', onClick: act.sparseEdit }}>
             {sparse.paths.length === 0 && <div className="side-empty" onContextMenu={(e) => menus.sparse(e)}>Top-level files only</div>}
             {sparse.paths.map((p) => (
-              <div key={p} className="side-item" title={`${p}/ is checked out`} onContextMenu={(e) => menus.sparse(e)} onDoubleClick={act.sparseEdit}>
-                <span className="item-check"><Icon name="folder" size={12} /></span>
-                <span className="item-name mono">{p}/</span>
+              <div key={p} className="side-item" title={sparse.cone ? `${p}/ is checked out` : `Pattern: ${p}`} onContextMenu={(e) => menus.sparse(e)} onDoubleClick={act.sparseEdit}>
+                <span className="item-check"><Icon name={sparse.cone ? 'folder' : 'file'} size={12} /></span>
+                <span className="item-name mono">{sparse.cone ? `${p}/` : p}</span>
               </div>
             ))}
           </Section>

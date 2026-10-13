@@ -134,7 +134,8 @@ app.whenReady().then(async () => {
   });
   handle('repo:clone', async (url, dest, opts) => {
     await git.clone(url, dest, {
-      depth: opts?.depth, submodules: !!opts?.submodules, sparse: Array.isArray(opts?.sparse) ? opts.sparse : null, blobless: !!opts?.blobless,
+      depth: opts?.depth, submodules: !!opts?.submodules, sparse: Array.isArray(opts?.sparse) ? opts.sparse : null,
+      sparseCone: opts?.sparseCone !== false, blobless: !!opts?.blobless,
     });
     return openRepo(dest);
   });

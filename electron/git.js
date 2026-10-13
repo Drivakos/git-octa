@@ -213,19 +213,22 @@ async function init(dir) {
   await git(dir, ['init']);
 }
 
-// Folders for a sparse checkout (cone mode: these folders plus root files).
-function sparsePaths(list) {
+// Folders for a sparse checkout (cone mode: these folders plus root files),
+// or, with `cone` false, .gitignore-style patterns (files, globs, !negations).
+function sparsePaths(list, cone = true) {
   if (!Array.isArray(list)) throw new Error('Invalid sparse checkout paths');
-  return list.map((p) => String(p).trim().replace(/^\/+|\/+$/g, '')).filter(Boolean).map((p) => {
+  return list.map((p) => (cone ? String(p).trim().replace(/^\/+|\/+$/g, '') : String(p).trim())).filter(Boolean).map((p) => {
     if (p.startsWith('-') || /[\0\n\r]/.test(p) || p.split('/').includes('..')) throw new Error(`Invalid path: ${p}`);
     return p;
   });
 }
 
+const coneFlag = (cone) => (cone === false ? '--no-cone' : '--cone');
+
 // `depth` makes a shallow clone; `submodules` also clones submodules.
 // `sparse` (a list of folders) checks out only those folders and the root
 // files; `blobless` downloads file contents only when they're needed.
-async function clone(url, dest, { depth, submodules, sparse, blobless } = {}) {
+async function clone(url, dest, { depth, submodules, sparse, sparseCone = true, blobless } = {}) {
   if (typeof url !== 'string' || !url.trim() || url.startsWith('-')) throw new Error('Enter a repository URL');
   if (typeof dest !== 'string' || !path.isAbsolute(dest)) throw new Error('Choose a destination folder');
   try {
@@ -239,10 +242,10 @@ async function clone(url, dest, { depth, submodules, sparse, blobless } = {}) {
   if (depth) opts.push(`--depth=${Math.max(1, Math.floor(Number(depth)) || 1)}`);
   if (submodules) opts.push('--recurse-submodules');
   if (blobless) opts.push('--filter=blob:none');
-  const folders = sparse ? sparsePaths(sparse) : null;
+  const folders = sparse ? sparsePaths(sparse, sparseCone) : null;
   if (folders) opts.push('--sparse');
   await git(parent, ['clone', ...opts, '--', url.trim(), dest]);
-  if (folders?.length) await git(dest, ['sparse-checkout', 'set', '--cone', '--', ...folders]);
+  if (folders && (folders.length || sparseCone === false)) await git(dest, ['sparse-checkout', 'set', coneFlag(sparseCone), '--', ...folders]);
 }
 
 // --- parsers -------------------------------------------------------------
@@ -588,17 +591,21 @@ const ops = {
     }
   },
 
-  // { enabled, paths }: the folders a sparse checkout includes.
+  // { enabled, cone, paths }: the folders (cone mode) or patterns a sparse
+  // checkout includes.
   async sparseInfo(repo) {
-    const enabled = (await git(repo, ['config', '--type=bool', '--get', 'core.sparseCheckout'], { okCodes: [0, 1] })).trim() === 'true';
-    if (!enabled) return { enabled, paths: [] };
+    const bool = async (key) => (await git(repo, ['config', '--type=bool', '--get', key], { okCodes: [0, 1] })).trim();
+    const enabled = (await bool('core.sparseCheckout')) === 'true';
+    if (!enabled) return { enabled, cone: true, paths: [] };
+    const cone = (await bool('core.sparseCheckoutCone')) !== 'false';
     const out = await git(repo, ['sparse-checkout', 'list'], { okCodes: [0, 128] }).catch(() => '');
-    return { enabled, paths: out.split('\n').filter(Boolean) };
+    return { enabled, cone, paths: out.split('\n').filter(Boolean) };
   },
 
-  // Enable or update a sparse checkout; no folders leaves only root files.
-  sparseSet(repo, list) {
-    return git(repo, ['sparse-checkout', 'set', '--cone', '--', ...sparsePaths(list)]);
+  // Enable or update a sparse checkout. In cone mode no folders leaves only
+  // the root files; with `cone` false the entries are patterns.
+  sparseSet(repo, list, cone = true) {
+    return git(repo, ['sparse-checkout', 'set', coneFlag(cone), '--', ...sparsePaths(list, cone)]);
   },
 
   sparseReapply(repo) {

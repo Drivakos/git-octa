@@ -544,7 +544,14 @@ await run(`$click('.context-menu .menu-item', 'Disable sparse checkout')`);
 await run(`$click('.modal button', 'Disable')`);
 await waitFor(`$t('.toast', 'Sparse checkout disabled') && !$t('.side-title', 'Sparse Checkout')`, 'sparse disabled');
 if (!fs.existsSync(path.join(demo, 'other', 'y.txt'))) throw new Error('files not restored');
-ok('sparse checkout: enable for one folder (other folders leave the working copy, root files stay), shown in the left panel, disable restores everything');
+await run(`$all('.tb-picker')[0].click()`);
+await run(`$click('.context-menu button', 'Enable sparse checkout')`);
+await waitFor(`document.querySelector('.modal textarea')`, 'sparse dialog again');
+await run(`$type('.modal textarea', '/*.md\\nother/y.txt'); $t('.modal .check', 'Use patterns').querySelector('input').click(); $click('.modal button[type=submit]')`);
+await waitFor(`$t('.toast', 'Sparse checkout: 2 patterns') && $t('.side-title', 'Sparse Checkout (patterns)')`, 'sparse patterns');
+if (fs.existsSync(path.join(demo, 'sub', 'x.txt')) || !fs.existsSync(path.join(demo, 'other', 'y.txt')) || !fs.existsSync(path.join(demo, 'README.md'))) throw new Error('sparse pattern files');
+gitc(demo, 'sparse-checkout', 'disable');
+ok('sparse checkout: enable for one folder (other folders leave the working copy, root files stay), shown in the left panel, disable restores everything; file patterns (non-cone)');
 
 const real = errors.filter((e) => !/Electron Security Warning|DevTools/.test(e));
 if (real.length) { console.log('renderer errors:\n' + real.join('\n')); process.exit(1); }

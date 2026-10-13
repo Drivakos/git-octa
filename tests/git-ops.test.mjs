@@ -444,20 +444,26 @@ try {
   await clone(`file://${sps}`, spd, { sparse: ['src/'], blobless: true });
   assert.deepEqual(listFiles(spd), ['README.md', 'src/a.txt']);
   assert.equal((await sh('git', ['-C', spd, 'config', 'remote.origin.promisor'])).trim(), 'true');
-  assert.deepEqual(await ops.sparseInfo(spd), { enabled: true, paths: ['src'] });
+  assert.deepEqual(await ops.sparseInfo(spd), { enabled: true, cone: true, paths: ['src'] });
   await ops.sparseSet(spd, ['src', 'docs/']);
   assert.deepEqual(listFiles(spd), ['README.md', 'docs/b.txt', 'src/a.txt']);
   await ops.sparseSet(spd, []);
   assert.deepEqual(listFiles(spd), ['README.md']);
+  await ops.sparseSet(spd, ['/*.md', 'src/a.txt', 'other/'], false);
+  assert.deepEqual(listFiles(spd), ['README.md', 'other/c.txt', 'src/a.txt']);
+  assert.deepEqual(await ops.sparseInfo(spd), { enabled: true, cone: false, paths: ['/*.md', 'src/a.txt', 'other/'] });
   await ops.sparseReapply(spd);
   await ops.sparseDisable(spd);
   assert.deepEqual(listFiles(spd), ['README.md', 'docs/b.txt', 'other/c.txt', 'src/a.txt']);
-  assert.deepEqual(await ops.sparseInfo(spd), { enabled: false, paths: [] });
+  assert.deepEqual(await ops.sparseInfo(spd), { enabled: false, cone: true, paths: [] });
+  const spp = path.join(tmp, 'sparse-patterns');
+  await clone(`file://${sps}`, spp, { sparse: ['docs/b.txt'], sparseCone: false });
+  assert.deepEqual(listFiles(spp), ['docs/b.txt']);
   const spr = path.join(tmp, 'sparse-root');
   await clone(`file://${sps}`, spr, { sparse: [] });
   assert.deepEqual(listFiles(spr), ['README.md']);
   await assert.rejects(async () => ops.sparseSet(spd, ['../outside']), /Invalid path/);
-  ok('sparse checkout: blobless clone of chosen folders (root files always), change folders, root files only, reapply, disable');
+  ok('sparse checkout: blobless clone of chosen folders (root files always), change folders, root files only, file patterns (non-cone, also when cloning), reapply, disable');
 
   // Gitflow: init, feature, release (tagged), hotfix finished after resolving a conflict
   const gf = path.join(tmp, 'gitflow');

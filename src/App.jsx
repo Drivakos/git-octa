@@ -833,11 +833,15 @@ export default function App() {
         title: cur?.enabled ? 'Update sparse checkout paths' : 'Enable sparse checkout',
         message: 'Only these folders and the files at the top of the repository are checked out. Other files stay in the repository but leave your working folder.',
         submitLabel: cur?.enabled ? 'Update' : 'Enable',
-        fields: [{ name: 'paths', type: 'textarea', label: 'Folders to include', value: (cur?.paths ?? []).join('\n'), placeholder: 'e.g.\nsrc/\ndocs/', help: 'One folder per line. Leave empty for only the top-level files.' }],
+        fields: [
+          { name: 'paths', type: 'textarea', label: 'Folders to include', value: (cur?.paths ?? []).join('\n'), placeholder: 'e.g.\nsrc/\ndocs/', help: 'One per line. In folder mode, leave empty for only the top-level files.' },
+          { name: 'patterns', type: 'checkbox', label: 'Use patterns instead of folders (files and globs like /*.md, .gitignore syntax)', value: cur?.enabled ? !cur.cone : false },
+        ],
       });
       if (r) {
         const paths = r.paths.split('\n').map((p) => p.trim()).filter(Boolean);
-        run('Updating sparse checkout…', () => api.git('sparseSet', paths), paths.length ? `Sparse checkout: ${paths.length} folder${paths.length > 1 ? 's' : ''}` : 'Sparse checkout: top-level files only');
+        const what = r.patterns ? 'pattern' : 'folder';
+        run('Updating sparse checkout…', () => api.git('sparseSet', paths, !r.patterns), paths.length ? `Sparse checkout: ${paths.length} ${what}${paths.length > 1 ? 's' : ''}` : 'Sparse checkout: top-level files only');
       }
     },
     sparseReapply: () => run('Reapplying sparse checkout…', () => api.git('sparseReapply'), 'Sparse checkout reapplied'),

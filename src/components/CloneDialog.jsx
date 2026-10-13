@@ -14,6 +14,7 @@ export default function CloneDialog({ close }) {
   const [sparse, setSparse] = useState(false);
   const [paths, setPaths] = useState('');
   const [blobless, setBlobless] = useState(true);
+  const [patterns, setPatterns] = useState(false);
 
   useEffect(() => {
     api.homeDir().then((h) => setParent((p) => p || h)).catch(() => {});
@@ -39,6 +40,7 @@ export default function CloneDialog({ close }) {
         depth: shallow ? Math.max(1, Number(depth) || 1) : undefined,
         submodules,
         sparse: sparse ? paths.split('\n').map((p) => p.trim()).filter(Boolean) : undefined,
+        sparseCone: !patterns,
         blobless: sparse && blobless,
       },
     });
@@ -90,6 +92,10 @@ export default function CloneDialog({ close }) {
             <span>Folders to include</span>
             <textarea rows={4} spellCheck={false} value={paths} onChange={(e) => setPaths(e.target.value)} placeholder={'e.g.\nsrc/\ndocs/'} />
             <span className="muted small">One folder per line. Only these folders and the files at the top of the repository are checked out. If no folders are given, only the top-level files are.</span>
+          </label>
+          <label className="check">
+            <input type="checkbox" checked={patterns} onChange={(e) => setPatterns(e.target.checked)} />
+            Use patterns instead of folders (files and globs, .gitignore syntax)
           </label>
           <label className="check" title="Fetches trees and commits without file contents initially, reducing clone size. Contents are fetched on demand when needed.">
             <input type="checkbox" checked={blobless} onChange={(e) => setBlobless(e.target.checked)} />
