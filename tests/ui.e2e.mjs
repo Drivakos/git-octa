@@ -663,6 +663,49 @@ await run(`$click('.pref-exit')`);
 await waitFor(`document.querySelector('.summary').value === 'chore: '`, 'template applied');
 ok('Preferences: full-window view with app-wide and repo-specific sections; commit template applied to the message box');
 
+// Command palette (Ctrl+Shift+P) and keyboard shortcuts
+const palette = async (text) => {
+  await waitFor(`document.querySelector('.palette-input input')`, 'palette open');
+  await run(`$type('.palette-input input', ${JSON.stringify(text)})`);
+  await waitFor(`document.querySelector('.palette-item.on')`, `palette match for ${text}`);
+  await run(`$enter(document.querySelector('.palette-input input'))`);
+};
+await key('P', { ctrl: true, shift: true });
+await palette('switch theme');
+await waitFor(`$t('.palette-prefix', 'Theme')`, 'theme sub-list');
+await shot('22-palette');
+await palette('light');
+await waitFor(`document.documentElement.dataset.theme === 'light' && !document.querySelector('.palette')`, 'light theme from palette');
+await key('P', { ctrl: true, shift: true });
+await palette('theme');
+await palette('dark');
+await waitFor(`document.documentElement.dataset.theme === 'dark'`, 'dark theme again');
+await key('H', { ctrl: true, shift: true });
+await palette('README');
+await waitFor(`$t('.seg button.on', 'History') && document.querySelector('.history-item')`, 'file history from palette');
+await key('Escape');
+await key('P', { ctrl: true, shift: true });
+await palette('checkout');
+await waitFor(`$t('.palette-prefix', 'Checkout')`, 'checkout sub-list');
+await waitFor(`$t('.palette-item', ${JSON.stringify(main)})`, 'branches listed');
+await run(`document.querySelector('.palette-input input').dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`);
+await waitFor(`!document.querySelector('.palette-prefix') && document.querySelector('.palette')`, 'back to the command list');
+await run(`document.querySelector('.palette-input input').dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`);
+await waitFor(`!document.querySelector('.palette')`, 'palette closed');
+await key('/', { ctrl: true });
+await waitFor(`$t('.modal h3', 'Keyboard shortcuts') && $t('.modal td', 'Command palette')`, 'shortcuts sheet');
+await run(`$click('.modal button', 'Close')`);
+await run(`$click('.graph-row.wip')`).catch(() => {});
+await run(`document.activeElement?.blur()`);
+await key('ArrowDown');
+await waitFor(`document.querySelector('.commit-head')`, 'arrow down selects a commit');
+const tabsBefore = await run(`return $all('.tab').length`);
+await key('w', { ctrl: true });
+await waitFor(`$all('.tab').length === ${tabsBefore - 1}`, 'tab closed');
+await key('T', { ctrl: true, shift: true });
+await waitFor(`$all('.tab').length === ${tabsBefore} && document.querySelector('.tab.active .tab-name')?.textContent === 'demo'`, 'closed tab reopened');
+ok('command palette: Switch Theme sub-list, History (Ctrl+Shift+H) opens a file\'s history, Checkout lists branches (Esc steps back); Ctrl+/ shortcut sheet, ↓ moves through the graph, Ctrl+W / Ctrl+Shift+T close and reopen a tab');
+
 const real = errors.filter((e) => !/Electron Security Warning|DevTools/.test(e));
 if (real.length) { console.log('renderer errors:\n' + real.join('\n')); process.exit(1); }
 ok('no renderer errors or warnings');

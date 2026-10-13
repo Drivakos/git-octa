@@ -882,6 +882,10 @@ const ops = {
     return { lines, commits: Object.fromEntries(commits) };
   },
 
+  async trackedFiles(repo) {
+    return (await git(repo, ['ls-files', '-z'])).split('\0').filter(Boolean);
+  },
+
   async lastMessage(repo) {
     return (await git(repo, ['log', '-1', '--format=%B'])).trim();
   },

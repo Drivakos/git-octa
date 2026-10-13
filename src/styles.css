@@ -909,3 +909,24 @@ select option { background: var(--bg-panel); color: var(--text); }
 .summary-row .ai-btn { position: absolute; right: 34px; top: 5px; padding: 3px 5px; border: none; }
 .message-box .summary { padding-right: 70px; }
 .ai-note { font-size: 11.5px; color: var(--muted); padding: 0 10px 6px; }
+
+/* ---------- command palette (fuzzy finder) ---------- */
+
+.palette-backdrop { position: fixed; inset: 0; z-index: 45; background: rgba(0, 0, 0, 0.25); display: flex; justify-content: center; align-items: flex-start; padding-top: 70px; }
+.palette { width: min(640px, 92vw); background: var(--bg-menu); border: 1px solid var(--border-menu); border-radius: 8px; box-shadow: 0 18px 50px rgba(0, 0, 0, 0.5); overflow: hidden; display: flex; flex-direction: column; }
+.palette-input { display: flex; align-items: center; gap: 8px; padding: 10px 12px; border-bottom: 1px solid var(--border); }
+.palette-input input { flex: 1; border: none; background: transparent; font-size: 15px; padding: 4px 2px; }
+.palette-prefix { flex: none; padding: 1px 8px; border-radius: 4px; background: var(--bg-sel-strong); color: var(--text-strong); font-size: 12px; font-weight: 600; }
+.palette-list { max-height: 420px; overflow-y: auto; padding: 4px 0; }
+.palette-item { width: 100%; display: flex; align-items: center; gap: 10px; background: none; border: none; border-radius: 0; text-align: left; padding: 7px 14px; }
+.palette-item.on { background: var(--menu-hover); color: #fff; }
+.palette-item.on .palette-detail { color: rgba(255, 255, 255, 0.75); }
+.palette-label { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.palette-detail { flex: 1; min-width: 0; color: var(--muted); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.palette-item kbd { margin-left: auto; }
+.palette-item .palette-detail + kbd { margin-left: 0; }
+.palette-more { margin-left: auto; color: var(--muted); font-size: 16px; }
+.palette-empty { padding: 10px 14px; color: var(--muted); }
+.shortcuts table { width: 100%; border-collapse: collapse; }
+.shortcuts td { padding: 5px 8px; border-bottom: 1px solid var(--border-soft); color: var(--text-dim); }
+.shortcuts td:first-child { width: 220px; }

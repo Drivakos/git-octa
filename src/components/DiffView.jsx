@@ -380,10 +380,11 @@ function HistoryContent({ spec, view, act }) {
 const VIEWS = [['hunk', 'viewHunk', 'Hunk View'], ['inline', 'viewInline', 'Inline View'], ['split', 'viewSplit', 'Split View']];
 
 export default function DiffView({ spec, refreshKey, onClose, act, view, setView, wrap, setWrap, onSelectSha }) {
-  const [mode, setMode] = useState('diff');
+  // A spec may open straight into Blame or History (the command palette does).
+  const [mode, setMode] = useState(spec.initialMode ?? 'diff');
   const [hunkIndex, setHunkIndex] = useState(-1);
   const hunkRefs = useRef([]);
-  useEffect(() => { setMode('diff'); setHunkIndex(-1); }, [spec]);
+  useEffect(() => { setMode(spec.initialMode ?? 'diff'); setHunkIndex(-1); }, [spec]);
 
   const wip = spec.kind === 'wip';
   const [dir, base] = splitPath(spec.path);

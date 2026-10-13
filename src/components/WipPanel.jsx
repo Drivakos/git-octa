@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import * as api from '../api.js';
 import Icon from '../icons.jsx';
 import FileList, { ViewToggle } from './FileList.jsx';
@@ -40,6 +40,16 @@ export default function WipPanel({ status, act, activeDiff, onOpenDiff, onEditCo
   const [sel, setSel] = useState({ group: null, paths: new Set() });
   const op = status?.operation;
   const [generating, setGenerating] = useState(false);
+  const summaryRef = useRef(null);
+  const generateRef = useRef(null);
+  // The command palette and Ctrl+Shift+M reach the message box through events.
+  useEffect(() => {
+    const focus = () => summaryRef.current?.focus();
+    const ai = () => generateRef.current?.();
+    window.addEventListener('octa:focus-commit', focus);
+    window.addEventListener('octa:ai-commit', ai);
+    return () => { window.removeEventListener('octa:focus-commit', focus); window.removeEventListener('octa:ai-commit', ai); };
+  }, []);
   // Preferences > Commit for this repository: a message template and defaults.
   const [repoPrefs, setRepoPrefs] = useState({});
   const template = repoPrefs.template?.apply ? repoPrefs.template : null;
@@ -140,7 +150,8 @@ export default function WipPanel({ status, act, activeDiff, onOpenDiff, onEditCo
   // amending, the commit being amended) go to the configured provider.
   const canGenerate = !!(staged.length || (amend && status.oid));
   const generate = async () => {
-    if (!canGenerate || generating) return;
+    if (!canGenerate) { act.notify?.('There are no staged changes to describe. Stage some changes first.'); return; }
+    if (generating) return;
     setGenerating(true);
     try {
       const r = await act.aiCommitMessage(amend);
@@ -152,6 +163,7 @@ export default function WipPanel({ status, act, activeDiff, onOpenDiff, onEditCo
       setGenerating(false);
     }
   };
+  generateRef.current = generate;
 
   const total = new Set([...unstaged, ...staged, ...conflicted].map((f) => f.path)).size;
   const n = staged.length;
@@ -232,7 +244,7 @@ export default function WipPanel({ status, act, activeDiff, onOpenDiff, onEditCo
         </label>
         <div className="message-box">
           <div className="summary-row">
-            <input className="summary" placeholder="Commit summary" value={summary}
+            <input ref={summaryRef} className="summary" placeholder="Commit summary" value={summary}
               onChange={(e) => setSummary(e.target.value)}
               onKeyDown={(e) => e.key === 'Enter' && (e.ctrlKey || e.metaKey) && commit()} />
             <button className="ai-btn" disabled={!canGenerate || generating} onClick={generate}

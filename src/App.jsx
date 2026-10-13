@@ -20,10 +20,34 @@ import SigningDialog from './components/SigningDialog.jsx';
 import MultiCommitPanel from './components/MultiCommitPanel.jsx';
 import Toasts from './components/Toasts.jsx';
 import Preferences from './components/Preferences.jsx';
+import CommandPalette from './components/CommandPalette.jsx';
 import { GravatarContext } from './components/Avatar.jsx';
 import { WIP } from './graph.js';
 import { conflictCount, parseDiff3 } from './merge.js';
 import { planMove, planRebase } from './multi.js';
+
+// The default key bindings.
+const SHORTCUTS = [
+  ['Ctrl+Shift+P', 'Command palette'],
+  ['Ctrl+Shift+O', 'Open a repository'],
+  ['Ctrl+Shift+H', 'File history'],
+  ['Ctrl+T / Ctrl+W', 'New tab / close tab'],
+  ['Ctrl+Shift+T', 'Reopen closed tab'],
+  ['Ctrl+,', 'Preferences'],
+  ['Ctrl+F', 'Search commits'],
+  ['Ctrl+L', 'Fetch'],
+  ['Ctrl+B', 'Create branch'],
+  ['Ctrl+Shift+S', 'Stage all changes'],
+  ['Ctrl+Shift+U', 'Unstage all changes'],
+  ['Ctrl+Shift+M', 'Focus the commit message'],
+  ['Ctrl+Enter', 'Commit (in the message box)'],
+  ['Ctrl+Z / Ctrl+Y', 'Undo / redo'],
+  ['Ctrl+J', 'Toggle the left panel'],
+  ['↑ ↓ / K J', 'Previous / next commit in the graph'],
+  ['Ctrl+= / Ctrl+- / Ctrl+0', 'Zoom in / out / reset'],
+  ['Ctrl+/', 'This list'],
+  ['Esc', 'Close the open view'],
+];
 
 const REJECTED = /\[rejected\]|non-fast-forward|fetch first|stale info/i;
 const PULL_MODES = {
@@ -79,6 +103,9 @@ export default function App() {
   const [editor, setEditor] = useState(() => ({ fontSize: 12, tabSize: 4, ...load('editor', {}) }));
   const [rememberTabs, setRememberTabs] = useState(() => load('rememberTabs', true));
   const [prefs, setPrefs] = useState(null);
+  const [palette, setPalette] = useState(null);
+  // Paths of closed tabs, most recent last (Ctrl+Shift+T reopens).
+  const closedTabs = useRef([]);
   // Bumped when Preferences closes, so panels re-read per-repository settings.
   const [prefsEpoch, setPrefsEpoch] = useState(0);
   const [pullMode, setPullMode] = useState(() => load('pullMode', 'ff'));
@@ -267,6 +294,7 @@ export default function App() {
   };
   const closeTab = (id) => {
     const tab = tabs.find((t) => t.id === id);
+    if (tab?.path) closedTabs.current = [...closedTabs.current.filter((p) => p !== tab.path), tab.path].slice(-20);
     if (tab?.path && !tabs.some((t) => t.id !== id && t.path === tab.path)) api.closeRepo(tab.path).catch(() => {});
     setTabState((s) => {
       const idx = s.tabs.findIndex((t) => t.id === id);
@@ -513,6 +541,7 @@ export default function App() {
       }
       return true;
     },
+    notify: (text) => toast(text),
     aiCommitMessage: async (amend) => {
       if (!(await act.aiReady())) return null;
       try {
@@ -1208,18 +1237,27 @@ export default function App() {
   actRef.current = act;
   useEffect(() => {
     const onKey = (e) => {
-      const typing = /^(INPUT|TEXTAREA)$/.test(e.target.tagName);
-      const blocked = document.querySelector('.modal, .context-menu, .picker');
+      const typing = /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName);
+      const blocked = document.querySelector('.modal, .context-menu, .picker, .palette-backdrop');
+      const overlay = blocked || document.querySelector('.prefs');
       const mod = e.ctrlKey || e.metaKey;
-      if (e.key === 'Escape' && !blocked) {
+      const k = e.key.toLowerCase();
+      const keys = keysRef.current;
+      const take = (fn) => { e.preventDefault(); fn(); };
+      if (e.key === 'Escape' && !overlay) {
         if (searchOpen) { setSearchOpen(false); setSearch(''); } else setDiff(null);
-      } else if (mod && e.key.toLowerCase() === 'f' && !e.altKey && repoRef.current) {
+      } else if (mod && e.shiftKey && k === 'p' && !blocked) take(() => paletteRef.current());
+      else if (mod && e.shiftKey && k === 'o' && !blocked) take(() => paletteRef.current('repo'));
+      else if (mod && e.shiftKey && k === 'h' && !blocked && repoRef.current) take(() => paletteRef.current('history'));
+      else if (mod && e.key === ',' && !blocked) take(keys.prefs);
+      else if (mod && e.key === '/' && !blocked) take(keys.shortcutsSheet);
+      else if (mod && e.shiftKey && k === 't') take(keys.reopenTab);
+      else if (mod && k === 't' && !e.shiftKey) take(addTab);
+      else if (mod && k === 'w' && !e.shiftKey && !blocked) take(keys.closeTab);
+      else if (mod && k === 'f' && !e.altKey && repoRef.current && !overlay) {
         e.preventDefault();
         setSearchOpen(true);
         setTimeout(() => searchRef.current?.focus(), 0);
-      } else if (mod && e.key.toLowerCase() === 't') {
-        e.preventDefault();
-        addTab();
       } else if (mod && (e.key === '=' || e.key === '+')) {
         e.preventDefault();
         setZoomState((z) => Math.min(2, Math.round((z + 0.1) * 10) / 10));
@@ -1229,13 +1267,20 @@ export default function App() {
       } else if (mod && e.key === '0') {
         e.preventDefault();
         setZoomState(1);
-      } else if (mod && e.key.toLowerCase() === 'z' && !typing && !blocked && repoRef.current) {
+      } else if (!repoRef.current || overlay) {
+        // The rest act on the open repository.
+      } else if (mod && k === 'j' && !e.shiftKey) take(keys.toggleLeft);
+      else if (mod && k === 'l' && !e.shiftKey) take(actRef.current.fetch);
+      else if (mod && e.shiftKey && k === 's') take(() => actRef.current.stageAll());
+      else if (mod && e.shiftKey && k === 'u') take(() => actRef.current.unstageAll());
+      else if (mod && e.shiftKey && k === 'm') take(() => keys.wipEvent('octa:focus-commit'));
+      else if (mod && k === 'b' && !e.shiftKey && !typing) take(() => actRef.current.createBranch());
+      else if (mod && k === 'z' && !typing) {
         e.preventDefault();
         if (e.shiftKey) actRef.current.redo(); else actRef.current.undo();
-      } else if (mod && e.key.toLowerCase() === 'y' && !typing && !blocked && repoRef.current) {
-        e.preventDefault();
-        actRef.current.redo();
-      }
+      } else if (mod && k === 'y' && !typing) take(actRef.current.redo);
+      else if (!mod && !e.altKey && !typing && (e.key === 'ArrowDown' || e.key === 'j')) take(() => keys.stepGraph(1));
+      else if (!mod && !e.altKey && !typing && (e.key === 'ArrowUp' || e.key === 'k')) take(() => keys.stepGraph(-1));
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
@@ -1355,6 +1400,131 @@ export default function App() {
     { label: 'Copy branch name', onClick: () => act.copy(name) },
     { label: 'Copy commit sha', onClick: () => act.copy(sha) },
   ];
+
+  // --- command palette (fuzzy finder) -----------------------
+
+  const showWip = () => { setSelection({ type: 'wip' }); setDiff(null); };
+  // The WIP panel owns the message box, so it's driven through events.
+  const wipEvent = (name) => { showWip(); setTimeout(() => window.dispatchEvent(new Event(name)), 50); };
+  const reopenTab = () => {
+    const p = closedTabs.current.pop();
+    if (p) openPath(p);
+  };
+  const shortcutsSheet = () => dialogs.custom(({ close }) => (
+    <div className="modal-body shortcuts">
+      <h3>Keyboard shortcuts</h3>
+      <table>
+        <tbody>
+          {SHORTCUTS.map(([k, label]) => <tr key={k}><td><kbd>{k}</kbd></td><td>{label}</td></tr>)}
+        </tbody>
+      </table>
+      <div className="dialog-actions"><button onClick={() => close(null)}>Close</button></div>
+    </div>
+  ), { wide: true });
+
+  const fileList = async (prefix, placeholder, open) => {
+    const files = await api.git('trackedFiles');
+    return {
+      prefix, placeholder,
+      items: files.map((f) => ({ id: f, label: f.split('/').pop(), detail: f.includes('/') ? f.slice(0, f.lastIndexOf('/')) : '', keywords: f, run: () => open(f) })),
+    };
+  };
+  const openFileMode = (path, initialMode) => {
+    if (!status?.oid) return;
+    setSelection({ type: 'commit', sha: status.oid });
+    setDiff({ kind: 'commit', sha: status.oid, path, status: 'M', initialMode });
+  };
+
+  const paletteRoot = (start) => {
+    const C = (label, run, extra = {}) => ({ label, run, ...extra });
+    const repoOpen = {
+      prefix: 'Open Repo', placeholder: 'Search for a repository to open',
+      items: [
+        ...recent.map((p) => ({ id: p, label: p.split('/').pop(), detail: p, keywords: p, run: () => openPath(p) })),
+        C('Browse for a repository…', repoActions.open),
+      ],
+    };
+    const themes = {
+      prefix: 'Theme', placeholder: 'Search for a theme to switch to',
+      items: [['dark', 'Dark'], ['light', 'Light'], ['system', 'Follow system']].map(([v, label]) => ({ label: `${theme === v ? '✓ ' : ''}${label}`, keywords: label, run: () => setTheme(v) })),
+    };
+    const items = [
+      C('Open Repo', null, { list: async () => repoOpen, keys: 'Ctrl+Shift+O' }),
+      C('Clone Repository', repoActions.clone),
+      C('Create Repository', repoActions.init),
+      C('New Tab', addTab, { keys: 'Ctrl+T' }),
+      C('Close Tab', () => closeTab(activeTab.id), { keys: 'Ctrl+W' }),
+      ...(closedTabs.current.length ? [C('Reopen Closed Tab', reopenTab, { keys: 'Ctrl+Shift+T' })] : []),
+      C('Preferences', () => setPrefs('general'), { keys: 'Ctrl+,', keywords: 'settings options' }),
+      C('AI Preferences', () => setPrefs('ai'), { keywords: 'api key openai anthropic claude gemini ollama' }),
+      C('Switch Theme', null, { list: async () => themes, keywords: 'dark light' }),
+      C('Keyboard Shortcuts', shortcutsSheet, { keys: 'Ctrl+/' }),
+      C('Toggle Left Panel', () => setSidebarCollapsed((v) => !v), { keys: 'Ctrl+J' }),
+      C('Zoom In', () => setZoom(zoom + 0.1), { keys: 'Ctrl+=' }),
+      C('Zoom Out', () => setZoom(zoom - 0.1), { keys: 'Ctrl+-' }),
+      C('Reset Zoom', () => setZoom(1), { keys: 'Ctrl+0' }),
+    ];
+    if (repoPath && data) {
+      const branches = (title, prefix, run) => ({
+        prefix, placeholder: title,
+        items: [
+          ...refs.local.filter((b) => !b.current).map((b) => ({ id: `l:${b.name}`, label: b.name, detail: 'local', run: () => run(b.name, b) })),
+          ...refs.remote.filter((b) => !b.name.endsWith('/HEAD')).map((b) => ({ id: `r:${b.name}`, label: b.name, detail: 'remote', run: () => run(b.name, b, true) })),
+        ],
+      });
+      items.push(
+        C('Fetch', act.fetch, { keys: 'Ctrl+L' }),
+        C('Pull', () => act.pull()),
+        C('Push', act.push),
+        C('Create Branch', () => act.createBranch(), { keys: 'Ctrl+B' }),
+        C('Checkout', null, { list: async () => branches('Search for a branch to check out', 'Checkout', (n, b, remote) => (remote ? act.checkoutRemote({ name: n, branch: n.slice(n.indexOf('/') + 1) }) : act.checkout(n))), keywords: 'switch branch' }),
+        C('Merge into current branch', null, { list: async () => branches('Search for a branch to merge', 'Merge', (n) => act.merge(n)) }),
+        C('Stash Changes', act.stash),
+        C('Pop Stash', act.pop),
+        C('Stage All Changes', () => act.stageAll(), { keys: 'Ctrl+Shift+S' }),
+        C('Unstage All Changes', () => act.unstageAll(), { keys: 'Ctrl+Shift+U' }),
+        C('Discard All Changes', act.discardAll),
+        C('View Working Directory Changes', showWip, { keywords: 'wip' }),
+        C('Focus Commit Message', () => wipEvent('octa:focus-commit'), { keys: 'Ctrl+Shift+M' }),
+        C('Generate Commit Message with AI', () => wipEvent('octa:ai-commit'), { keywords: 'chatgpt openai claude anthropic ai' }),
+        C('Search Commits', () => { setSearchOpen(true); setTimeout(() => searchRef.current?.focus(), 0); }, { keys: 'Ctrl+F' }),
+        C('Undo', act.undo, { keys: 'Ctrl+Z' }),
+        C('Redo', act.redo, { keys: 'Ctrl+Y' }),
+        C('History', null, { list: () => fileList('History', 'Search for a file to view its history', (f) => openFileMode(f, 'history')), keys: 'Ctrl+Shift+H', keywords: 'file log' }),
+        C('Blame', null, { list: () => fileList('Blame', 'Search for a file to view who changed each line', (f) => openFileMode(f, 'blame')) }),
+        C('Open File', null, { list: () => fileList('Open File', 'Search for a file to open', (f) => act.openFile(f)) }),
+        C('Open in Terminal', act.terminal),
+        C('Add Remote', act.addRemote),
+        C('Configure Commit Signing', act.signing, { keywords: 'gpg ssh' }),
+        C(data.gitflow?.initialized ? 'Gitflow Settings' : 'Initialize Gitflow', act.gitflowInit),
+      );
+    }
+    const root = { placeholder: 'Search for commands and actions (e.g., Open Repo)', items };
+    if (start === 'repo') return { ...repoOpen, items: repoOpen.items };
+    return root;
+  };
+  const openPalette = async (start) => {
+    if (start === 'history') {
+      if (!repoPath || !data) return;
+      try { setPalette(await fileList('History', 'Search for a file to view its history', (f) => openFileMode(f, 'history'))); } catch (e) { toast(e.message, 'error'); }
+      return;
+    }
+    setPalette(paletteRoot(start));
+  };
+  const paletteRef = useRef(openPalette);
+  paletteRef.current = openPalette;
+
+  // Up/Down (or J/K) in the graph.
+  const stepGraph = (delta) => {
+    if (!data || diff) return;
+    const rows = [...(wipCounts ? ['wip'] : []), ...data.log.map((c) => c.sha)];
+    const cur = selection.type === 'wip' ? 'wip' : selection.type === 'commit' ? selection.sha : null;
+    const next = rows[Math.max(0, Math.min(rows.length - 1, (cur ? rows.indexOf(cur) : -1) + delta))];
+    if (!next || next === cur) return;
+    if (next === 'wip') showWip(); else selectSha(next);
+  };
+  const keysRef = useRef({});
+  keysRef.current = { stepGraph, reopenTab, shortcutsSheet, closeTab: () => closeTab(activeTab.id), wipEvent, toggleLeft: () => setSidebarCollapsed((v) => !v), prefs: () => setPrefs((p) => p ?? 'general') };
 
   const toggleGravatar = async (on) => {
     if (!on) { setGravatar(false); return; }
@@ -1782,6 +1952,7 @@ export default function App() {
         <Preferences section={prefs} setSection={setPrefs} onClose={() => { setPrefs(null); setPrefsEpoch((n) => n + 1); }} repo={repo} ui={ui} act={act} toast={toast}
           signing={data?.signing} gitflow={data?.gitflow} />
       )}
+      {palette && <CommandPalette root={palette} onClose={() => setPalette(null)} />}
       {overlays}
     </div>
     </GravatarContext.Provider>
