@@ -1391,6 +1391,7 @@ ok('command palette: Switch Theme sub-list, History (Ctrl+Shift+H) opens a file\
   gitc(demo, 'remote', 'remove', 'gh');
 
   await openPrefs('Integrations');
+  await waitFor(`document.querySelector('[data-test=github-disconnect]')`, 'connected account shown');
   await run(`$click('[data-test=github-disconnect]')`);
   await waitFor(`$t('[data-test=github-status]', 'through the GITHUB_TOKEN / GH_TOKEN environment variable') && document.querySelector('[data-test=github-connect]')`, 'disconnected, back to the environment token');
   await run(`$click('.pref-exit')`);
