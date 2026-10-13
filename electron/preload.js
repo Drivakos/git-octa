@@ -21,6 +21,7 @@ contextBridge.exposeInMainWorld('octa', {
   recentRemove: (p) => ipcRenderer.invoke('recent:remove', p),
   homeDir: () => ipcRenderer.invoke('app:home'),
   copy: (text) => ipcRenderer.invoke('app:copy', text),
+  githubAvatar: (repo, email) => ipcRenderer.invoke('avatar:github', repo, email),
   favorites: () => ipcRenderer.invoke('dash:favorites'),
   toggleFavorite: (dir) => ipcRenderer.invoke('dash:toggleFavorite', dir),
   repoSummary: (dir) => ipcRenderer.invoke('dash:summary', dir),

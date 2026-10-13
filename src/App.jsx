@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import * as api from './api.js';
 import { ignorePattern, short } from './util.js';
 import { useDialogs } from './components/Dialogs.jsx';
@@ -21,7 +21,7 @@ import MultiCommitPanel from './components/MultiCommitPanel.jsx';
 import Toasts from './components/Toasts.jsx';
 import Preferences from './components/Preferences.jsx';
 import CommandPalette from './components/CommandPalette.jsx';
-import { GravatarContext } from './components/Avatar.jsx';
+import { AvatarContext } from './components/Avatar.jsx';
 import { WIP } from './graph.js';
 import { conflictCount, parseDiff3 } from './merge.js';
 import { planMove, planRebase } from './multi.js';
@@ -113,6 +113,7 @@ export default function App() {
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(() => load('sidebarCollapsed', false));
   const [gravatar, setGravatar] = useState(() => load('gravatar', false));
+  const [githubAvatars, setGithubAvatars] = useState(() => load('githubAvatars', true));
   const [autoFetch, setAutoFetch] = useState(() => load('autoFetch', 0));
   const [inline, setInline] = useState(null);
   const [editRequest, setEditRequest] = useState(0);
@@ -153,6 +154,7 @@ export default function App() {
   useEffect(() => save('pushAfterCommit', pushAfterCommit), [pushAfterCommit]);
   useEffect(() => save('sidebarCollapsed', sidebarCollapsed), [sidebarCollapsed]);
   useEffect(() => save('gravatar', gravatar), [gravatar]);
+  useEffect(() => save('githubAvatars', githubAvatars), [githubAvatars]);
   useEffect(() => save('autoFetch', autoFetch), [autoFetch]);
   useEffect(() => { if (!diff) setSidebarOpen(false); }, [diff]);
   useEffect(() => { window.octa.setZoom(zoom); save('zoom', zoom); }, [zoom]);
@@ -1536,7 +1538,7 @@ export default function App() {
     if (ok) setGravatar(true);
   };
   const ui = {
-    theme, setTheme, columns, setColumns, gravatar, toggleGravatar, sidebarCollapsed, setSidebarCollapsed,
+    theme, setTheme, columns, setColumns, gravatar, toggleGravatar, githubAvatars, setGithubAvatars, sidebarCollapsed, setSidebarCollapsed,
     autoFetch, setAutoFetch, pullMode, setPullMode, diffView, setDiffView, diffWrap, setDiffWrap,
     editor, setEditor, rememberTabs, setRememberTabs, zoom, setZoom,
   };
@@ -1815,11 +1817,12 @@ export default function App() {
     local: refs.local.filter((b) => shown(`refs/heads/${b.name}`, b.current)),
     remote: refs.remote.filter((b) => shown(`refs/remotes/${b.name}`, false)),
   } : refs;
+  const avatarSources = useMemo(() => ({ github: githubAvatars, gravatar, repo: repoPath }), [githubAvatars, gravatar, repoPath]);
   // Co-author suggestions: everyone who has committed here.
   const authors = [...new Set((data?.log ?? []).map((c) => `${c.author} <${c.email}>`))];
 
   return (
-    <GravatarContext.Provider value={gravatar}>
+    <AvatarContext.Provider value={avatarSources}>
     <div className="app">
       <TabBar tabs={tabs} activeId={activeTab.id} onActivate={activate} onClose={closeTab} onNew={addTab} onOpen={repoActions.open} onSettings={() => { if (prefs) { setPrefs(null); setPrefsEpoch((n) => n + 1); } else setPrefs('general'); }} />
       {repo ? (
@@ -1955,6 +1958,6 @@ export default function App() {
       {palette && <CommandPalette root={palette} onClose={() => setPalette(null)} />}
       {overlays}
     </div>
-    </GravatarContext.Provider>
+    </AvatarContext.Provider>
   );
 }

@@ -1,41 +1,56 @@
 import { createContext, useContext, useEffect, useState } from 'react';
+import { githubAvatar } from '../api.js';
 import { hue, initials } from '../util.js';
 
-// Gravatar photos are opt-in (Settings): fetching them sends a hash of each
-// author's email to gravatar.com. Otherwise authors get coloured initials.
-export const GravatarContext = createContext(false);
+// Author photos, tried in order:
+// - GitHub (on by default): noreply emails need no request; other emails are
+//   looked up through the repository's github.com remote (main process).
+// - Gravatar (opt-in): sends a hash of each author's email to gravatar.com.
+// Otherwise authors get coloured initials.
+export const AvatarContext = createContext({ github: false, gravatar: false, repo: null });
 
-const cache = new Map(); // email -> Promise<string | null>
+const cache = new Map(); // `${source}\0${repo}\0${email}` -> Promise<string | null>
 
 async function sha256(text) {
   const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text));
   return [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, '0')).join('');
 }
 
-function lookup(email) {
+const loads = (url) => new Promise((resolve) => {
+  const img = new Image();
+  img.onload = () => resolve(url);
+  img.onerror = () => resolve(null);
+  img.src = url;
+});
+
+const sources = {
+  github: (key, repo) => githubAvatar(repo, key).then((url) => url && loads(url)),
+  gravatar: (key) => sha256(key).then((hash) => loads(`https://www.gravatar.com/avatar/${hash}?s=80&d=404`)),
+};
+
+function lookup(source, email, repo) {
   const key = (email ?? '').trim().toLowerCase();
   if (!key) return Promise.resolve(null);
-  if (!cache.has(key)) {
-    cache.set(key, sha256(key).then((hash) => new Promise((resolve) => {
-      const url = `https://www.gravatar.com/avatar/${hash}?s=80&d=404`;
-      const img = new Image();
-      img.onload = () => resolve(url);
-      img.onerror = () => resolve(null);
-      img.src = url;
-    })).catch(() => null));
-  }
-  return cache.get(key);
+  const id = `${source}\0${source === 'github' ? repo ?? '' : ''}\0${key}`;
+  if (!cache.has(id)) cache.set(id, sources[source](key, repo).catch(() => null));
+  return cache.get(id);
 }
 
 export function useAvatarUrl(email) {
-  const enabled = useContext(GravatarContext);
+  const { github, gravatar, repo } = useContext(AvatarContext);
   const [url, setUrl] = useState(null);
   useEffect(() => {
-    if (!enabled) { setUrl(null); return undefined; }
     let live = true;
-    lookup(email).then((u) => live && setUrl(u));
+    setUrl(null);
+    (async () => {
+      for (const source of [github && 'github', gravatar && 'gravatar'].filter(Boolean)) {
+        const u = await lookup(source, email, repo);
+        if (!live) return;
+        if (u) { setUrl(u); return; }
+      }
+    })();
     return () => { live = false; };
-  }, [email, enabled]);
+  }, [email, github, gravatar, repo]);
   return url;
 }
 

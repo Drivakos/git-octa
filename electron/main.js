@@ -8,6 +8,7 @@ const askpass = require('./askpass-server');
 const recent = require('./recent');
 const settings = require('./settings');
 const ai = require('./ai');
+const avatars = require('./avatars');
 
 // Lets tests (or a second profile) keep app data apart from the default.
 if (process.env.GITOCTA_USER_DATA) app.setPath('userData', process.env.GITOCTA_USER_DATA);
@@ -200,6 +201,7 @@ app.whenReady().then(async () => {
   handle('recent:remove', (p) => recent.remove(p));
   handle('app:home', () => os.homedir());
   handle('app:copy', (text) => clipboard.writeText(String(text)));
+  handle('avatar:github', (repo, email) => avatars.lookup(openRepos.has(repo) ? repo : null, email));
   ipcMain.on('askpass:reply', (_e, id, value) => askpass.reply(id, value));
 
   // Preferences. Only these sections can be written from the page.

@@ -52,8 +52,12 @@ panel on the right.
 - Branches are created and renamed inline in the graph's branch column
 - Conflicts: "Merging X into Y" view, Take current / Take incoming, Mark
   resolved / Mark all resolved, in-app merge editor, abort; rebase continue
-- Optional Gravatar profile pictures (Preferences ▸ UI Customization; off by
-  default because it sends hashed author emails to gravatar.com)
+- GitHub profile pictures for commit authors: noreply emails map directly,
+  other emails are looked up through the repository's github.com remote
+  (uses `GITHUB_TOKEN` or your `gh` login when present, for private repos and
+  higher rate limits). Optional Gravatar fallback (Preferences ▸ UI
+  Customization; off by default because it sends hashed author emails to
+  gravatar.com)
 - Undo / Redo (Ctrl+Z / Ctrl+Shift+Z) for commit, amend, checkout, branch
   create / rename / delete and reset
 - Branches: create anywhere, checkout (local, remote, detached) with

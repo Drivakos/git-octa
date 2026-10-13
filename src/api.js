@@ -23,6 +23,7 @@ export const recentList = () => unwrap(window.octa.recentList());
 export const recentRemove = (p) => unwrap(window.octa.recentRemove(p));
 export const homeDir = () => unwrap(window.octa.homeDir());
 export const copy = (text) => unwrap(window.octa.copy(text));
+export const githubAvatar = (repo, email) => unwrap(window.octa.githubAvatar(repo, email));
 export const settingsGet = () => unwrap(window.octa.settingsGet());
 export const settingsUpdate = (patch) => unwrap(window.octa.settingsUpdate(patch));
 export const repoSettings = (p = repoPath) => unwrap(window.octa.repoSettings(p));
