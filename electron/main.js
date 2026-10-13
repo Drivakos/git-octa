@@ -13,7 +13,7 @@ if (process.env.GITOCTA_USER_DATA) app.setPath('userData', process.env.GITOCTA_U
 let win = null;
 // Repositories open in tabs. The renderer may only run git in one of these.
 const openRepos = new Set();
-let watcher = null;
+let watchers = [];
 
 function createWindow() {
   win = new BrowserWindow({
@@ -57,22 +57,29 @@ function handle(channel, fn) {
 }
 
 function closeWatcher() {
-  watcher?.close();
-  watcher = null;
+  for (const w of watchers) w.close();
+  watchers = [];
 }
 
 function watchGitDir(dir) {
   closeWatcher();
   let timer = null;
-  try {
-    watcher = fs.watch(dir, { recursive: true }, (_evt, file) => {
-      if (file && (file.startsWith('objects') || file.endsWith('.lock'))) return;
-      clearTimeout(timer);
-      timer = setTimeout(() => win?.webContents.send('repo:changed'), 250);
-    });
-    watcher.on('error', () => {});
-  } catch {
-    // Watching is a convenience; the UI also refreshes on focus.
+  const changed = (_evt, file) => {
+    if (file && (file.startsWith('objects') || file.endsWith('.lock'))) return;
+    clearTimeout(timer);
+    timer = setTimeout(() => win?.webContents.send('repo:changed'), 250);
+  };
+  // The recursive watcher can miss files that git renames into place (it
+  // may report only "config.lock"), so the top level (config, HEAD, index,
+  // packed-refs) is also watched directly.
+  for (const recursive of [true, false]) {
+    try {
+      const w = fs.watch(dir, { recursive }, changed);
+      w.on('error', () => {});
+      watchers.push(w);
+    } catch {
+      // Watching is a convenience; the UI also refreshes on focus.
+    }
   }
 }
 
