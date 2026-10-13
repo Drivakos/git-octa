@@ -431,6 +431,25 @@ try {
   fs.rmSync(path.join(a, '.gitattributes'));
   ok(`Git LFS: track / untrack patterns in .gitattributes (git sees filter=lfs); pull ${hasLfs ? 'available' : 'explains that git-lfs is missing'}`);
 
+  // image / binary diffs read each version of the file
+  const img = path.join(tmp, 'img');
+  await init(img);
+  const png = (n) => Buffer.concat([Buffer.from('89504e470d0a1a0a', 'hex'), Buffer.alloc(n, 7), Buffer.from([0])]);
+  fs.writeFileSync(path.join(img, 'logo.png'), png(10));
+  await ops.stageAll(img); await ops.commit(img, 'Add logo', false);
+  const first = (await ops.log(img))[0].sha;
+  fs.writeFileSync(path.join(img, 'logo.png'), png(20));
+  await ops.stage(img, ['logo.png']);
+  fs.writeFileSync(path.join(img, 'logo.png'), png(30));
+  const size = async (where) => (await ops.fileBlob(img, where, 'logo.png'))?.size;
+  assert.deepEqual([await size('HEAD'), await size('index'), await size('worktree')], [19, 29, 39]);
+  assert.equal(await size(`${first}^`), undefined);
+  assert.equal(Buffer.from((await ops.fileBlob(img, first, 'logo.png')).data, 'base64').compare(png(10)), 0);
+  assert.equal(await ops.fileBlob(img, 'HEAD', 'missing.png'), null);
+  assert.match(parseDiff(await ops.fileDiff(img, 'logo.png', 'unstaged'))[0].binary ? 'binary' : 'text', /binary/);
+  await assert.rejects(async () => ops.fileBlob(img, '--output=x', 'logo.png'), /Invalid revision/);
+  ok('image / binary diffs: file versions from HEAD, index, working copy and a commit (missing side is null)');
+
   await assert.rejects(async () => ops.checkout(top, '--orphan'), /Invalid name/);
   await assert.rejects(async () => ops.readFile(top, '../../etc/passwd'), /outside/);
   await assert.rejects(() => ops.createBranch(top, 'bad..name', undefined, false), /not a valid branch name/);

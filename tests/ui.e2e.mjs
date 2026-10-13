@@ -2,6 +2,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
+import zlib from 'node:zlib';
 const [port, fixture, shotsDir, gitPort] = process.argv.slice(2);
 fs.mkdirSync(shotsDir, { recursive: true });
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -40,6 +41,18 @@ const waitFor = async (cond, what, timeout = 15000) => {
 };
 const key = (k, mods = {}) => run(`window.dispatchEvent(new KeyboardEvent('keydown', { key: ${JSON.stringify(k)}, ctrlKey: ${!!mods.ctrl}, shiftKey: ${!!mods.shift}, bubbles: true }))`);
 let step = 0; const ok = (m) => console.log(`ok ${++step} - ${m}`);
+// A w×h PNG of one colour.
+const png = (w, h, rgb) => {
+  const chunk = (type, data) => {
+    const td = Buffer.concat([Buffer.from(type), data]);
+    const len = Buffer.alloc(4); len.writeUInt32BE(data.length);
+    const crc = Buffer.alloc(4); crc.writeUInt32BE(zlib.crc32(td));
+    return Buffer.concat([len, td, crc]);
+  };
+  const ihdr = Buffer.alloc(13); ihdr.writeUInt32BE(w, 0); ihdr.writeUInt32BE(h, 4); ihdr[8] = 8; ihdr[9] = 2;
+  const row = Buffer.concat([Buffer.from([0]), ...Array.from({ length: w }, () => Buffer.from(rgb))]);
+  return Buffer.concat([Buffer.from('89504e470d0a1a0a', 'hex'), chunk('IHDR', ihdr), chunk('IDAT', zlib.deflateSync(Buffer.concat(Array(h).fill(row)))), chunk('IEND', Buffer.alloc(0))]);
+};
 
 await send('Runtime.enable'); await send('Page.enable');
 await run(`
@@ -342,6 +355,22 @@ ok('"Commit Changes to 1 File and Push" committed and pushed (with login) to the
 await run(`$click('.tab', 'demo')`);
 await waitFor(`$all('.tb-big')[0]?.textContent === 'demo' && $all('.graph-scroll .msg-text')[0]?.textContent.startsWith("Merge branch 'clash'")`, 'switch back to demo tab');
 ok('switching tabs reloads the other repository');
+
+// image diff: old and new side by side, then the difference overlay
+fs.writeFileSync(path.join(demo, 'logo.png'), png(4, 4, [200, 30, 30]));
+gitc(demo, 'add', 'logo.png'); gitc(demo, 'commit', '-qm', 'Add logo');
+fs.writeFileSync(path.join(demo, 'logo.png'), png(6, 3, [30, 30, 200]));
+await waitFor(`$t('.file-row', 'logo.png')`, 'changed image listed', 10000);
+await run(`$click('.file-row', 'logo.png')`);
+await waitFor(`$all('.image-pane img').length === 2 && $all('.image-pane img').every((i) => i.naturalWidth > 0)`, 'old and new images');
+const dims = await run(`return $all('.image-pane .small').map((e) => e.textContent)`);
+if (!/^4 × 4 px/.test(dims[0]) || !/^6 × 3 px/.test(dims[1])) throw new Error('image sizes: ' + dims);
+await shot('12-image-diff');
+await run(`$t('.image-diff label', 'Diff overlay').querySelector('input').click()`);
+await waitFor(`document.querySelector('.image-frame.overlay img.blend')`, 'overlay');
+await key('Escape');
+gitc(demo, 'checkout', '--', 'logo.png');
+ok(`image diff shows the old and new image (${dims.join(' / ')}) and a difference overlay`);
 
 const real = errors.filter((e) => !/Electron Security Warning|DevTools/.test(e));
 if (real.length) { console.log('renderer errors:\n' + real.join('\n')); process.exit(1); }

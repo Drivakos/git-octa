@@ -13,7 +13,8 @@ const setEnv = (env) => { extraEnv = env; };
 // as "remote: ..."); drop it so git's real message shows.
 const stripLoaderNoise = (text) => text.split('\n').filter((l) => !/^(remote: )?ERROR: ld\.so: object .* LD_PRELOAD/.test(l)).join('\n');
 
-function git(cwd, args, { input, okCodes = [0], env } = {}) {
+// `raw` resolves with stdout as a Buffer (file contents), not a string.
+function git(cwd, args, { input, okCodes = [0], env, raw } = {}) {
   return new Promise((resolve, reject) => {
     const child = spawn('git', args, {
       cwd,
@@ -35,7 +36,7 @@ function git(cwd, args, { input, okCodes = [0], env } = {}) {
     child.on('close', (code) => {
       const stdout = Buffer.concat(out).toString('utf8');
       const stderr = stripLoaderNoise(Buffer.concat(err).toString('utf8'));
-      if (okCodes.includes(code)) resolve(stdout);
+      if (okCodes.includes(code)) resolve(raw ? Buffer.concat(out) : stdout);
       // Merge/rebase report conflicts on stdout, so keep both streams.
       else reject(new Error([stderr.trim(), stdout.trim()].filter(Boolean).join('\n') || `git ${args[0]} exited with code ${code}`));
     });
@@ -58,6 +59,12 @@ function sha(value) {
   return value;
 }
 
+// A commit, optionally its first parent (`<sha>^`), or HEAD.
+function rev(value) {
+  if (typeof value !== 'string' || !/^([0-9a-f]{4,64}|HEAD)\^?$/i.test(value)) throw new Error(`Invalid revision: ${value}`);
+  return value;
+}
+
 function stashRef(value) {
   if (typeof value !== 'string' || !/^stash@\{\d+\}$/.test(value)) throw new Error(`Invalid stash: ${value}`);
   return value;
@@ -74,6 +81,9 @@ function inside(repo, file) {
   if (!full.startsWith(repo + path.sep)) throw new Error(`Path is outside the repository: ${file}`);
   return full;
 }
+
+// Image previews larger than this are not sent to the renderer.
+const BLOB_PREVIEW = 25 * 1024 * 1024;
 
 // --- local changes in the way ---------------------------------------------
 
@@ -433,6 +443,21 @@ const ops = {
       return git(repo, ['diff', '--no-color', '--no-ext-diff', unified, '--no-index', '--', '/dev/null', file], { okCodes: [0, 1] });
     }
     return git(repo, ['diff', '--no-color', '--no-ext-diff', unified, ...(mode === 'staged' ? ['--cached'] : []), '--', file]);
+  },
+
+  // One version of a file, for image and binary diffs: `where` is
+  // 'worktree', 'index' or a revision. Null when that version doesn't exist.
+  async fileBlob(repo, where, file) {
+    files([file]);
+    let buf;
+    try {
+      if (where === 'worktree') buf = await fs.readFile(inside(repo, file));
+      else buf = await git(repo, ['cat-file', 'blob', `${where === 'index' ? '' : rev(where)}:${file}`], { raw: true });
+    } catch (e) {
+      if (/Invalid revision/.test(e.message)) throw e;
+      return null;
+    }
+    return { size: buf.length, data: buf.length <= BLOB_PREVIEW ? buf.toString('base64') : null };
   },
 
   async commitInfo(repo, commit) {

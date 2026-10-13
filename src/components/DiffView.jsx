@@ -7,6 +7,7 @@ import Avatar from './Avatar.jsx';
 import { StatusIcon } from './FileList.jsx';
 
 const MODE_LABEL = { unstaged: 'Unstaged', staged: 'Staged', untracked: 'Untracked' };
+const IMAGE_TYPES = { png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif', webp: 'image/webp', bmp: 'image/bmp', ico: 'image/x-icon', avif: 'image/avif' };
 const LARGE = 1_500_000;
 const FULL_FILE = 1_000_000;
 
@@ -101,6 +102,87 @@ function SplitLines({ lines }) {
   );
 }
 
+const bytes = (n) => (n < 1024 ? `${n} B` : n < 1024 ** 2 ? `${(n / 1024).toFixed(1)} KB` : `${(n / 1024 ** 2).toFixed(1)} MB`);
+
+// Where the old and new versions of the file in a diff come from:
+// 'worktree', 'index' or a revision (null: that side has no file).
+function versions(spec) {
+  if (spec.kind === 'wip') {
+    if (spec.mode === 'untracked') return [null, 'worktree'];
+    return spec.mode === 'staged' ? [spec.status === 'A' ? null : 'HEAD', spec.status === 'D' ? null : 'index'] : ['index', spec.status === 'D' ? null : 'worktree'];
+  }
+  if (spec.kind === 'compare') return [spec.sha, spec.status === 'D' ? null : 'worktree'];
+  return [spec.status === 'A' ? null : `${spec.sha}^`, spec.status === 'D' ? null : spec.sha];
+}
+
+function ImagePane({ title, blob, type }) {
+  const [dims, setDims] = useState(null);
+  return (
+    <div className="image-pane">
+      <div className="image-title">{title}</div>
+      {blob?.data ? (
+        <div className="image-frame checker">
+          <img src={`data:${type};base64,${blob.data}`} alt={title} onLoad={(e) => setDims([e.target.naturalWidth, e.target.naturalHeight])} />
+        </div>
+      ) : (
+        <div className="image-frame empty muted">{blob ? 'Too large to preview' : 'No image'}</div>
+      )}
+      <div className="muted small">{blob && `${dims ? `${dims[0]} × ${dims[1]} px · ` : ''}${bytes(blob.size)}`}</div>
+    </div>
+  );
+}
+
+// Image diff: old and new side by side, or the new image laid
+// over the old one in "difference" mode, where unchanged pixels turn black.
+function ImageDiff({ old, next, type }) {
+  const [overlay, setOverlay] = useState(false);
+  const both = old?.data && next?.data;
+  return (
+    <div className="image-diff">
+      {both && (
+        <label className="check">
+          <input type="checkbox" checked={overlay} onChange={(e) => setOverlay(e.target.checked)} /> Diff overlay old image
+        </label>
+      )}
+      {overlay && both ? (
+        <div className="image-pane">
+          <div className="image-title">Difference (unchanged pixels are black)</div>
+          <div className="image-frame overlay">
+            <img src={`data:${type};base64,${old.data}`} alt="Old image" />
+            <img className="blend" src={`data:${type};base64,${next.data}`} alt="New image" />
+          </div>
+        </div>
+      ) : (
+        <div className="image-panes">
+          <ImagePane title="Old image" blob={old} type={type} />
+          <ImagePane title="New image" blob={next} type={type} />
+        </div>
+      )}
+    </div>
+  );
+}
+
+function BinaryContent({ spec, refreshKey }) {
+  const [blobs, setBlobs] = useState(null);
+  useEffect(() => {
+    let live = true;
+    setBlobs(null);
+    const [from, to] = versions(spec);
+    const get = (where, file) => (where ? api.git('fileBlob', where, file).catch(() => null) : null);
+    Promise.all([get(from, spec.orig ?? spec.path), get(to, spec.path)]).then(([old, next]) => live && setBlobs({ old, next }));
+    return () => { live = false; };
+  }, [spec, refreshKey]);
+  const type = IMAGE_TYPES[/\.([^./]+)$/.exec(spec.path)?.[1].toLowerCase()];
+  if (!blobs) return <p className="muted pad">Loading…</p>;
+  if (type) return <ImageDiff old={blobs.old} next={blobs.next} type={type} />;
+  const { old, next } = blobs;
+  return (
+    <p className="muted pad binary-note">
+      Binary file. {old && next ? `${bytes(old.size)} → ${bytes(next.size)}` : next ? `Added, ${bytes(next.size)}` : old ? `Deleted, was ${bytes(old.size)}` : ''}
+    </p>
+  );
+}
+
 function useDiffText(spec, context, refreshKey) {
   const [text, setText] = useState(null);
   const [error, setError] = useState(null);
@@ -183,7 +265,7 @@ function DiffContent({ spec, view, refreshKey, act, hunkRefs }) {
       )}
       {files.map((file, fi) => (
         <div key={fi}>
-          {file.binary && <p className="muted pad">Binary file. No text diff to show.</p>}
+          {file.binary && <BinaryContent spec={spec} refreshKey={refreshKey} />}
           {file.hunks.length === 0 && !file.binary && file.header.some((l) => /mode/.test(l)) && (
             <p className="muted pad">{file.header.filter((l) => /mode/.test(l)).join(', ')}</p>
           )}
