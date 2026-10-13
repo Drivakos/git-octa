@@ -327,6 +327,24 @@ app.whenReady().then(async () => {
     const r = await dialog.showOpenDialog(win, { title: 'Choose a git executable', properties: ['openFile', 'showHiddenFiles'] });
     return r.canceled ? null : setGitExecutable(r.filePaths[0]);
   });
+  // Preferences > Commit Signing: the global git config.
+  const home = os.homedir();
+  handle('signing:get', () => git.ops.signingConfig(home, true));
+  handle('signing:set', async (values) => {
+    await git.ops.setSigningConfig(home, values, true);
+    return git.ops.signingConfig(home, true);
+  });
+  handle('signing:keys', (format) => git.ops.signingKeys(home, format));
+  handle('signing:generate', (passphrase) => git.ops.gpgGenerateKey(home, passphrase));
+  handle('signing:publicKey', () => git.ops.publicKey(home));
+  handle('signing:browse', async (kind) => {
+    const r = await dialog.showOpenDialog(win, {
+      title: kind === 'key' ? 'Choose an SSH public key' : 'Choose the signing program',
+      defaultPath: kind === 'key' ? path.join(home, '.ssh') : undefined,
+      properties: ['openFile', 'showHiddenFiles'],
+    });
+    return r.canceled ? null : r.filePaths[0];
+  });
   handle('settings:repo', (repo) => settings.get().repos[repo] ?? {});
   handle('settings:setRepo', (repo, value) => {
     if (!openRepos.has(repo)) throw new Error('That repository is not open');

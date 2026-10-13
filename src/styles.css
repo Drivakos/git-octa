@@ -954,6 +954,8 @@ tr.del .word, td.del .word { background: var(--del-word); }
 .pref-control > input:not([type='checkbox']), .pref-control > select, .pref-control .input-row input { width: 300px; max-width: 100%; height: 34px; }
 .pref-control > select { padding: 6px 10px; }
 .pref-control .input-row { max-width: 460px; }
+.pref-control .input-row select { flex: 1; min-width: 0; height: 34px; }
+.btn-outline.icon-only { padding: 0 10px; display: inline-flex; align-items: center; }
 .pref-control > .check { padding-top: 7px; }
 .pref-control > .check.small { padding-top: 6px; font-size: 12px; }
 .pref-control > button { align-self: flex-start; display: inline-flex; align-items: center; gap: 6px; }

@@ -1042,9 +1042,10 @@ const ops = {
     return git(repo, ['commit', '-F', '-', ...(amend ? ['--amend'] : []), ...(noVerify ? ['--no-verify'] : []), ...signing], { input: message }).catch(signHint);
   },
 
-  // The signing settings in effect here (repository config wins over global).
-  async signingConfig(repo) {
-    const get = async (key, bool) => (await git(repo, ['config', ...(bool ? ['--type=bool'] : []), '--get', key], { okCodes: [0, 1] })).trim();
+  // The signing settings in effect here (repository config wins over global),
+  // or with `global` only the global ones.
+  async signingConfig(repo, global) {
+    const get = async (key, bool) => (await git(repo, ['config', ...(global ? ['--global'] : []), ...(bool ? ['--type=bool'] : []), '--get', key], { okCodes: [0, 1] })).trim();
     const v = Object.fromEntries(await Promise.all(Object.entries(SIGNING).map(async ([k, key]) => [k, await get(key, k.startsWith('sign'))])));
     return { ...v, format: v.format || 'openpgp', signCommits: v.signCommits === 'true', signTags: v.signTags === 'true' };
   },

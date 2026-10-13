@@ -412,7 +412,8 @@ ok(`image diff shows the old and new image (${dims.join(' / ')}) and a differenc
 const sshKey = path.join(fixture, 'signing-key');
 execFileSync('ssh-keygen', ['-q', '-t', 'ed25519', '-N', '', '-C', 'ada@example.com', '-f', sshKey]);
 await openPrefs('Commit Signing');
-await run(`$click('.pref-control button', 'Configure Commit Signing')`);
+await waitFor(`$t('.pref-control button', 'Settings for demo')`, 'signing page');
+await run(`$click('.pref-control button', 'Settings for demo')`);
 await waitFor(`$t('.modal h3', 'Commit Signing')`, 'signing dialog');
 await run(`$click('.modal .seg button', 'SSH')`);
 await waitFor(`$t('.modal .warn-text', 'A key is required for SSH signing')`, 'key required');
@@ -420,7 +421,6 @@ await run(`$type($t('.modal .field', 'Signing key').querySelector('input'), ${JS
 await shot('13-signing-dialog');
 await run(`$click('.modal button[type=submit]')`);
 await waitFor(`$t('.toast', 'Saved commit signing settings for this repository')`, 'signing saved');
-await waitFor(`$t('.pref-row', 'Signing key')?.textContent.includes('signing-key.pub')`, 'signing summary in preferences');
 await run(`$click('.pref-exit')`);
 if (gitc(demo, 'config', 'gpg.format') !== 'ssh' || gitc(demo, 'config', 'commit.gpgsign') !== 'true') throw new Error('signing config not written');
 await waitFor(`$t('.commit-options .check', 'Sign commit (SSH)')?.querySelector('input').checked`, 'sign commit on by default');
@@ -448,22 +448,33 @@ for (const k of ['gpg.format', 'user.signingkey', 'commit.gpgsign', 'tag.gpgSign
 }
 ok('Commit Signing preferences (SSH key, sign by default, this repository) → signed commit; badge goes from Signed to Verified with signature details');
 
-// Generate new GPG Key (in the test's private GNUPGHOME)
+// The Commit Signing page edits the global git config:
+// Generate new GPG Key (in the test's private GNUPGHOME) becomes the key.
 await openPrefs('Commit Signing');
-await run(`$click('.pref-control button', 'Configure Commit Signing')`);
-await waitFor(`$t('.modal h3', 'Commit Signing')`, 'signing dialog again');
-await run(`$click('.modal .seg button', 'OpenPGP')`);
-await waitFor(`$t('.modal button', 'Generate new GPG Key')`, 'generate button');
-await run(`$click('.modal button', 'Generate new GPG Key')`);
-await waitFor(`$t('.modal .ok-text', 'Created Ada Lovelace <ada@example.com>') || document.querySelector('.modal .error-text')`, 'gpg key generated', 60000);
-const genError = await run(`return document.querySelector('.modal .error-text')?.textContent`);
+await waitFor(`document.querySelector('[data-test=signing-format]')?.value === 'openpgp' && document.querySelector('[data-test=gpg-generate]')`, 'signing page');
+await run(`document.querySelector('[data-test=gpg-generate]').click()`);
+await waitFor(`$t('.toast', 'Created Ada Lovelace <ada@example.com>') || document.querySelector('.toast.error')`, 'gpg key generated', 60000);
+const genError = await run(`return document.querySelector('.toast.error')?.textContent`);
 if (genError) throw new Error('key generation: ' + genError);
-const genKey = await run(`return $t('.modal .field', 'Signing key').querySelector('input').value`);
-if (!/^[0-9A-F]{16}$/.test(genKey) || !execFileSync('gpg', ['--list-secret-keys', '--with-colons', genKey], { encoding: 'utf8' }).includes(':4096:')) throw new Error('generated key ' + genKey);
+await waitFor(`/^[0-9A-F]{16}$/.test(document.querySelector('[data-test=signing-key]').value)`, 'generated key selected');
+const genKey = await run(`return document.querySelector('[data-test=signing-key]').value`);
+if (!execFileSync('gpg', ['--list-secret-keys', '--with-colons', genKey], { encoding: 'utf8' }).includes(':4096:')) throw new Error('generated key ' + genKey);
+const globalGit = (k) => { try { return execFileSync('git', ['config', '--global', '--get', k], { encoding: 'utf8' }).trim(); } catch { return ''; } };
+if (globalGit('user.signingkey') !== genKey) throw new Error('key not in the global config');
+await run(`document.querySelector('[data-test=sign-tags]').click()`);
+for (let i = 0; i < 30 && globalGit('tag.gpgSign') !== 'true'; i++) await sleep(100);
+if (globalGit('tag.gpgSign') !== 'true') throw new Error('sign tags not saved');
+await run(`$select('[data-test=signing-format]', 'ssh')`);
+await waitFor(`document.querySelector('[data-test=signing-key]').value === '' && $t('[data-test=signing-key] option', 'Browse for a key')`, 'ssh keys');
+for (let i = 0; i < 30 && globalGit('gpg.format') !== 'ssh'; i++) await sleep(100);
+if (globalGit('gpg.format') !== 'ssh' || globalGit('user.signingkey')) throw new Error('format change not saved');
+await run(`$select('[data-test=signing-format]', 'openpgp')`);
+await waitFor(`$t('[data-test=signing-key] option', ${JSON.stringify(genKey)})`, 'gpg keys again');
 await shot('14b-gpg-generated');
-await run(`$click('.modal button', 'Cancel')`);
+await run(`document.querySelector('[data-test=sign-tags]').click()`);
+for (let i = 0; i < 30 && globalGit('tag.gpgSign') !== 'false'; i++) await sleep(100);
 await run(`$click('.pref-exit')`);
-ok(`Generate new GPG Key: a 4096-bit key for the commit identity, filled in as the signing key (${genKey})`);
+ok(`Commit Signing page (global): GPG format, program, key list, Generate new GPG Key sets the new 4096-bit key (${genKey}), sign tags by default`);
 
 // multi-select files: Ctrl+click two, stage them; Shift+click a range, unstage it from the context menu
 for (const n of ['m1', 'm2', 'm3']) fs.writeFileSync(path.join(demo, `${n}.txt`), `${n}\n`);
