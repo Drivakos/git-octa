@@ -112,6 +112,7 @@ function versions(spec) {
     return spec.mode === 'staged' ? [spec.status === 'A' ? null : 'HEAD', spec.status === 'D' ? null : 'index'] : ['index', spec.status === 'D' ? null : 'worktree'];
   }
   if (spec.kind === 'compare') return [spec.sha, spec.status === 'D' ? null : 'worktree'];
+  if (spec.kind === 'range') return [spec.status === 'A' ? null : spec.from, spec.status === 'D' ? null : spec.to];
   return [spec.status === 'A' ? null : `${spec.sha}^`, spec.status === 'D' ? null : spec.sha];
 }
 
@@ -193,7 +194,8 @@ function useDiffText(spec, context, refreshKey) {
     let live = true;
     const load = spec.kind === 'wip' ? api.git('fileDiff', spec.path, spec.mode, context)
       : spec.kind === 'compare' ? api.git('compareFileDiff', spec.sha, spec.path, context)
-        : api.git('commitFileDiff', spec.sha, spec.path, spec.orig, context);
+        : spec.kind === 'range' ? api.git('rangeFileDiff', spec.from, spec.to, spec.path, spec.orig, context)
+          : api.git('commitFileDiff', spec.sha, spec.path, spec.orig, context);
     load.then((t) => { if (live) { setText(t); setError(null); } }).catch((e) => live && setError(e.message));
     return () => { live = false; };
   }, [spec, refreshKey, context]);
@@ -300,7 +302,7 @@ function BlameContent({ spec, refreshKey, onSelectSha }) {
     let live = true;
     setData(null);
     setError(null);
-    const rev = spec.kind === 'commit' ? spec.sha : undefined;
+    const rev = spec.kind === 'commit' ? spec.sha : spec.kind === 'range' ? spec.to : undefined;
     api.git('blame', spec.path, rev).then((d) => live && setData(d)).catch((e) => live && setError(e.message));
     return () => { live = false; };
   }, [spec, refreshKey]);

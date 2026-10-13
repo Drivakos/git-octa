@@ -9,6 +9,7 @@ const { ops, init, clone, toplevel } = require(APP + '/electron/git.js');
 const { layoutGraph } = await import(APP + '/src/graph.js');
 const { parseDiff, hunkPatch, linesPatch } = await import(APP + '/src/diff.js');
 const { parseDiff3, compose, conflictCount, emptyPicks } = await import(APP + '/src/merge.js');
+const { combinedRange, planRebase } = await import(APP + '/src/multi.js');
 
 process.env.GIT_AUTHOR_NAME = process.env.GIT_COMMITTER_NAME = 'Test User';
 process.env.GIT_AUTHOR_EMAIL = process.env.GIT_COMMITTER_EMAIL = 'test@example.com';
@@ -439,6 +440,45 @@ try {
   assert.equal(fs.readFileSync(path.join(ign, '.gitignore'), 'utf8'), 'node_modules/\n/a.log\n/b.log\n');
   await assert.rejects(ops.ignore(ign, ['ok', 'two\nlines']), /Invalid pattern/);
   ok('ignore several files at once (one .gitignore entry each, no duplicates)');
+
+  // several selected commits: combined diff, cherry-pick, revert, patch, squash, drop
+  const mc = path.join(tmp, 'multi');
+  await init(mc);
+  for (const n of [1, 2, 3, 4, 5]) { write(mc, `f${n}.txt`, `${n}\n`); await ops.stageAll(mc); await ops.commit(mc, `C${n}\n\nbody ${n}`, false); }
+  const mlog = await ops.log(mc); // newest first: C5..C1
+  const bySubject = (n) => mlog.find((c) => c.subject === `C${n}`);
+  assert.deepEqual(combinedRange([bySubject(4), bySubject(3), bySubject(2)]), { from: bySubject(1).sha, to: bySubject(4).sha });
+  assert.deepEqual(combinedRange([bySubject(2), bySubject(1)]), { from: null, to: bySubject(2).sha });
+  assert.deepEqual(combinedRange([bySubject(5), bySubject(2)]), { from: bySubject(2).sha, to: bySubject(5).sha });
+  assert.equal(combinedRange([bySubject(5), bySubject(3), bySubject(1)]), null);
+  assert.deepEqual((await ops.rangeFiles(mc, bySubject(1).sha, bySubject(4).sha)).map((f) => f.path), ['f2.txt', 'f3.txt', 'f4.txt']);
+  assert.deepEqual((await ops.rangeFiles(mc, null, bySubject(2).sha)).map((f) => f.path), ['f1.txt', 'f2.txt']);
+  assert.match(await ops.rangeFileDiff(mc, bySubject(1).sha, bySubject(4).sha, 'f3.txt'), /^\+3$/m);
+  const mpatch = await ops.formatPatches(mc, [bySubject(2).sha, bySubject(4).sha]);
+  assert.equal((mpatch.match(/^Subject: /gm) ?? []).length, 2);
+  // cherry-pick C2 and C4 onto a branch from C1, then revert both
+  await ops.createBranch(mc, 'side', bySubject(1).sha, true);
+  await ops.cherryPickMany(mc, [bySubject(2).sha, bySubject(4).sha]);
+  assert.deepEqual((await ops.log(mc, 10, { solo: ['refs/heads/side'] })).map((c) => c.subject), ['C4', 'C2', 'C1']);
+  const picked2 = (await ops.log(mc, 2, { solo: ['refs/heads/side'] })).map((c) => c.sha);
+  await ops.revertMany(mc, picked2);
+  assert.deepEqual(fs.readdirSync(mc).filter((f) => f.endsWith('.txt')).sort(), ['f1.txt']);
+  const mainName = (await ops.refs(mc)).local.find((b) => b.name !== 'side').name;
+  await ops.checkout(mc, mainName);
+  const mainOnly = { solo: [`refs/heads/${mainName}`] };
+  // squash C2..C4 into one commit, then drop C5
+  let branch = await ops.rebaseCommits(mc, bySubject(1).sha);
+  assert.throws(() => planRebase(branch, new Set([bySubject(2).sha, bySubject(4).sha]), 'squash'), /contiguous/);
+  assert.throws(() => planRebase(branch, new Set([bySubject(1).sha]), 'drop'), /current branch/);
+  await ops.rebaseInteractive(mc, bySubject(1).sha, planRebase(branch, new Set([2, 3, 4].map((n) => bySubject(n).sha)), 'squash'));
+  let squashed = await ops.log(mc, 10, mainOnly);
+  assert.deepEqual(squashed.map((c) => c.subject), ['C5', 'C2', 'C1']);
+  assert.match((await ops.commitInfo(mc, squashed[1].sha)).message, /^C2\n\nbody 2\n\nC3\n\nbody 3\n\nC4\n\nbody 4$/);
+  branch = await ops.rebaseCommits(mc, squashed[2].sha);
+  await ops.rebaseInteractive(mc, squashed[2].sha, planRebase(branch, new Set([squashed[0].sha]), 'drop'));
+  assert.deepEqual((await ops.log(mc, 10, mainOnly)).map((c) => c.subject), ['C2', 'C1']);
+  assert.deepEqual(fs.readdirSync(mc).filter((f) => f.endsWith('.txt')).sort(), ['f1.txt', 'f2.txt', 'f3.txt', 'f4.txt']);
+  ok('several commits: combined diff for a contiguous range or two commits, cherry-pick N, revert N, one patch, squash N (messages combined), drop N');
 
   // image / binary diffs read each version of the file
   const img = path.join(tmp, 'img');

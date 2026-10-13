@@ -166,6 +166,10 @@ const VERIFICATION = {
   E: 'Verification failed because the public key used to sign the commit was not found',
 };
 
+async function emptyTree(repo) {
+  return (await git(repo, ['hash-object', '-t', 'tree', '/dev/null'])).trim();
+}
+
 async function hasHead(repo) {
   return Boolean((await git(repo, ['rev-parse', '-q', '--verify', 'HEAD'], { okCodes: [0, 1] })).trim());
 }
@@ -527,6 +531,20 @@ const ops = {
     return git(repo, ['diff', '--no-color', '--no-ext-diff', unified, '-M', `${commit}^1`, commit, '--', ...pathspec]);
   },
 
+  // Several selected commits shown as one change: `from` (null: before the
+  // first commit) to `to`.
+  async rangeFiles(repo, from, to) {
+    const base = from ? rev(from) : await emptyTree(repo);
+    return parseNameStatus(await git(repo, ['diff', '--name-status', '-z', '-M', base, rev(to)]));
+  },
+
+  async rangeFileDiff(repo, from, to, file, orig, context = 3) {
+    const pathspec = orig ? files([orig, file]) : files([file]);
+    const unified = `-U${Math.max(0, Math.min(Number(context) || 3, 1e6))}`;
+    const base = from ? rev(from) : await emptyTree(repo);
+    return git(repo, ['diff', '--no-color', '--no-ext-diff', unified, '-M', base, rev(to), '--', ...pathspec]);
+  },
+
   stage(repo, list) {
     return git(repo, ['add', '--', ...files(list)]);
   },
@@ -814,6 +832,14 @@ const ops = {
     return git(repo, ['format-patch', '-1', '--stdout', sha(commit)]);
   },
 
+  // One patch file (mbox) for several commits, applied oldest first.
+  async formatPatches(repo, commits) {
+    if (!Array.isArray(commits) || !commits.length) throw new Error('No commits given');
+    const parts = [];
+    for (const c of commits) parts.push(await git(repo, ['format-patch', '-1', '--stdout', sha(c)]));
+    return parts.join('');
+  },
+
   // `quiet` (auto-fetch) never asks for credentials; it just fails.
   fetch(repo, quiet) {
     const env = quiet ? { GIT_ASKPASS: 'false', SSH_ASKPASS: 'false', SSH_ASKPASS_REQUIRE: 'force' } : undefined;
@@ -997,6 +1023,22 @@ const ops = {
   cherryPick(repo, commit, isMerge, noCommit) {
     return withAutoStash(repo, `Auto stash before cherry pick of ${sha(commit).slice(0, 7)}`,
       () => git(repo, ['cherry-pick', ...(isMerge ? ['-m', '1'] : []), ...(noCommit ? ['--no-commit'] : []), commit]));
+  },
+
+  // "Cherry pick {0} commits": oldest first, as one sequence.
+  cherryPickMany(repo, commits, noCommit) {
+    if (!Array.isArray(commits) || !commits.length) throw new Error('No commits given');
+    commits.forEach(sha);
+    return withAutoStash(repo, `Auto stash before cherry pick of ${commits.length} commits`,
+      () => git(repo, ['cherry-pick', ...(noCommit ? ['--no-commit'] : []), ...commits]));
+  },
+
+  // Reverting several commits undoes the newest first.
+  revertMany(repo, commits, noCommit) {
+    if (!Array.isArray(commits) || !commits.length) throw new Error('No commits given');
+    commits.forEach(sha);
+    return withAutoStash(repo, `Auto stash before revert of ${commits.length} commits`,
+      () => git(repo, ['revert', '--no-edit', ...(noCommit ? ['--no-commit'] : []), ...commits]));
   },
 
   revert(repo, commit, isMerge, noCommit) {

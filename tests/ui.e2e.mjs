@@ -435,6 +435,44 @@ await key('Escape');
 for (const n of ['m1', 'm2', 'm3']) fs.rmSync(path.join(demo, `${n}.txt`));
 ok('multi-select files: Ctrl+click two and Stage Selected (only those staged); Shift+click a range and "Unstage 2 files" from the context menu');
 
+// multi-select commits: Shift+click a range, combined diff, squash; Ctrl+click two and drop them
+for (const n of ['A', 'B', 'C']) { fs.writeFileSync(path.join(demo, `multi-${n}.txt`), `${n}\n`); gitc(demo, 'add', `multi-${n}.txt`); gitc(demo, 'commit', '-qm', `Multi ${n}`); }
+await waitFor(`$all('.graph-scroll .msg-text')[0]?.textContent === 'Multi C'`, 'new commits in graph', 10000);
+const rowClick = (subject, mods = '') => run(`$all('.graph-scroll .graph-row').find((r) => r.querySelector('.msg-text')?.textContent === '${subject}').dispatchEvent(new MouseEvent('click', { bubbles: true, ${mods} }))`);
+await rowClick('Multi C'); await rowClick('Multi A', 'shiftKey: true');
+await waitFor(`$t('.commit-head', '3 commits selected') && $all('.graph-row.selected').length === 3`, 'three commits selected');
+await waitFor(`$t('.change-counts', '3 files changed') && $all('.multi-commit .file-row').length === 3`, 'combined diff files');
+await shot('16-commits-selected');
+await run(`$click('.multi-commit .file-row', 'multi-B.txt')`);
+await waitFor(`$t('.diff-table', 'B') && $t('.diff-head .pill', '→')`, 'range diff');
+await key('Escape');
+await waitFor(`$all('.graph-scroll .graph-row').length > 0`, 'graph back');
+await rowClick('Multi B', 'ctrlKey: true');
+await waitFor(`$t('.commit-head', '2 commits selected')`, 'ctrl removes one');
+await rowClick('Multi B', 'ctrlKey: true');
+await waitFor(`$t('.commit-head', '3 commits selected')`, 'ctrl adds it back');
+await run(`$click('.multi-actions button', 'Squash 3 commits')`);
+await waitFor(`$t('.modal h3', 'Squash 3 commits')`, 'squash confirm');
+await run(`$click('.modal button', 'Squash')`);
+await waitFor(`$t('.toast', 'Squashed 3 commits')`, 'squashed', 20000);
+const squashedMsg = gitc(demo, 'log', '-1', '--format=%B');
+if (!/^Multi A\n\nMulti B\n\nMulti C$/.test(squashedMsg) || gitc(demo, 'log', '-1', '--format=%s', 'HEAD~1') === 'Multi B') throw new Error('squash result:\n' + squashedMsg);
+for (const n of ['D', 'E']) { fs.writeFileSync(path.join(demo, `multi-${n}.txt`), `${n}\n`); gitc(demo, 'add', `multi-${n}.txt`); gitc(demo, 'commit', '-qm', `Multi ${n}`); }
+await waitFor(`$all('.graph-scroll .msg-text')[0]?.textContent === 'Multi E'`, 'D and E in graph', 10000);
+await rowClick('Multi D'); await rowClick('Multi E', 'ctrlKey: true');
+await waitFor(`$t('.commit-head', '2 commits selected')`, 'two selected');
+await run(`$ctx($all('.graph-scroll .graph-row').find((r) => r.querySelector('.msg-text')?.textContent === 'Multi E'))`);
+const commitsMenu = await run(`return $all('.context-menu .menu-item').map((b) => b.textContent)`);
+for (const want of ['2 selected commits', 'Cherry pick 2 commits', 'Revert 2 commits', 'Squash 2 commits', 'Drop 2 commits', 'Create patch from commits']) if (!commitsMenu.includes(want)) throw new Error('commits menu: ' + commitsMenu);
+await run(`$click('.context-menu .menu-item', 'Drop 2 commits')`);
+await waitFor(`$t('.modal h3', 'Drop 2 commits') || document.querySelector('.toast.error')`, 'drop confirm');
+const dropError = await run(`return document.querySelector('.toast.error')?.textContent`);
+if (dropError) throw new Error('drop refused: ' + dropError);
+await run(`$click('.modal button', 'Drop')`);
+await waitFor(`$t('.toast', 'Dropped 2 commits')`, 'dropped', 20000);
+if (gitc(demo, 'log', '-1', '--format=%s') !== 'Multi A' || fs.existsSync(path.join(demo, 'multi-D.txt'))) throw new Error('drop failed');
+ok('multi-select commits: Shift+click range with combined diff, Ctrl+click toggles, Squash 3 commits (messages kept), "Drop 2 commits" from the context menu');
+
 const real = errors.filter((e) => !/Electron Security Warning|DevTools/.test(e));
 if (real.length) { console.log('renderer errors:\n' + real.join('\n')); process.exit(1); }
 ok('no renderer errors or warnings');

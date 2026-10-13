@@ -179,6 +179,7 @@ export default function Graph({
   const start = Math.max(0, Math.floor(scroll / ROW) - 15);
   const end = Math.min(commits.length, Math.ceil((scroll + height) / ROW) + 15);
   const selSha = selection.type === 'commit' ? selection.sha : selection.type === 'wip' ? WIP : null;
+  const picked = selection.type === 'commits' ? new Set(selection.shas) : null;
 
   return (
     <div className="graph">
@@ -202,13 +203,13 @@ export default function Graph({
             const isHead = c.sha === headSha;
             const rowLabels = isWip ? null : labels.get(c.sha);
             const dim = matches && !isWip && !matches.has(c.sha);
-            const selected = selSha === c.sha;
+            const selected = picked ? picked.has(c.sha) : selSha === c.sha;
             return (
               <div
                 key={c.sha}
                 className={`graph-row ${selected ? 'selected' : ''} ${dim ? 'dim' : ''} ${c.parents.length > 1 ? 'merge' : ''} ${isWip ? 'wip' : ''}`}
                 style={{ top: idx * ROW, '--lane': color, ...(selected ? { background: `${color}30` } : null) }}
-                onClick={() => onSelect(isWip ? { type: 'wip' } : { type: 'commit', sha: c.sha })}
+                onClick={(e) => onSelect(isWip ? { type: 'wip' } : { type: 'commit', sha: c.sha }, e)}
                 onContextMenu={(e) => !isWip && onCommitMenu(e, c)}
               >
                 <span className="c-refs" style={{ width: REFS_W }}>

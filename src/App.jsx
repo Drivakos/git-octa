@@ -17,10 +17,12 @@ import CloneDialog from './components/CloneDialog.jsx';
 import ConflictEditor from './components/ConflictEditor.jsx';
 import RebaseEditor from './components/RebaseEditor.jsx';
 import SigningDialog from './components/SigningDialog.jsx';
+import MultiCommitPanel from './components/MultiCommitPanel.jsx';
 import Toasts from './components/Toasts.jsx';
 import { GravatarContext } from './components/Avatar.jsx';
 import { WIP } from './graph.js';
 import { conflictCount, parseDiff3 } from './merge.js';
+import { planRebase } from './multi.js';
 
 const REJECTED = /\[rejected\]|non-fast-forward|fetch first|stale info/i;
 const PULL_MODES = {
@@ -91,6 +93,8 @@ export default function App() {
   // or one that started before a change can overwrite fresher data.
   const refreshSeq = useRef(0);
   const searchRef = useRef(null);
+  // Where a Shift+click range in the graph starts.
+  const anchorRef = useRef(null);
 
   const activeTab = tabs.find((t) => t.id === activeId) ?? tabs[0];
   const repo = activeTab?.path ? { path: activeTab.path, name: activeTab.name } : null;
@@ -753,6 +757,59 @@ export default function App() {
       });
       if (how) run('Reverting…', () => api.git('revert', c.sha, c.parents.length > 1, how === 'stage'), how === 'stage' ? `Staged the revert of ${short(c.sha)}` : `Reverted ${short(c.sha)}`);
     },
+    // Several selected commits (newest first, as in the graph).
+    cherryPickMany: async (commits) => {
+      if (commits.some((c) => c.parents.length > 1)) { toast('The selection contains merge commits; cherry pick those one at a time.', 'error'); return; }
+      const how = await dialogs.choose({
+        title: `Cherry pick ${commits.length} commits`,
+        message: `Apply ${commits.length} commits onto ${status?.branch ?? 'HEAD'}, oldest first. Do you want to immediately commit the cherry picked changes?`,
+        choices: [{ label: 'No, stage them', value: 'stage' }, { label: 'Yes, commit', value: 'commit', primary: true }],
+      });
+      if (how) run('Cherry-picking…', () => api.git('cherryPickMany', [...commits].reverse().map((c) => c.sha), how === 'stage'), how === 'stage' ? `Staged the changes from ${commits.length} commits` : `Cherry-picked ${commits.length} commits`);
+    },
+    revertMany: async (commits) => {
+      if (commits.some((c) => c.parents.length > 1)) { toast('The selection contains merge commits; revert those one at a time.', 'error'); return; }
+      const how = await dialogs.choose({
+        title: `Revert ${commits.length} commits`,
+        message: `Undo the changes made by ${commits.length} commits, newest first. Do you want to immediately commit the reverted changes?`,
+        choices: [{ label: 'No, stage them', value: 'stage' }, { label: 'Yes, commit', value: 'commit', primary: true }],
+      });
+      if (how) run('Reverting…', () => api.git('revertMany', commits.map((c) => c.sha), how === 'stage'), how === 'stage' ? `Staged the revert of ${commits.length} commits` : `Reverted ${commits.length} commits`);
+    },
+    // Squash or drop the selected commits with an interactive rebase.
+    rebaseSelection: async (commits, action) => {
+      const oldest = commits[commits.length - 1];
+      if (!oldest.parents.length) { toast("The repository's first commit can't be squashed or dropped.", 'error'); return; }
+      const base = oldest.parents[0];
+      let steps;
+      try {
+        steps = planRebase(await api.git('rebaseCommits', base), new Set(commits.map((c) => c.sha)), action);
+      } catch (e) {
+        toast(e.message, 'error');
+        return;
+      }
+      const n = commits.length;
+      const ok = await dialogs.confirm({
+        title: action === 'squash' ? `Squash ${n} commits` : `Drop ${n} commits`,
+        message: action === 'squash'
+          ? `Combine ${n} commits into one, keeping all their messages? This rewrites the history of ${cur}.`
+          : `Remove ${n} commits and their changes from ${cur}? This rewrites its history.`,
+        confirmLabel: action === 'squash' ? 'Squash' : 'Drop',
+        danger: action === 'drop',
+      });
+      if (ok && (await run(action === 'squash' ? 'Squashing…' : 'Dropping…', () => api.git('rebaseInteractive', base, steps), action === 'squash' ? `Squashed ${n} commits` : `Dropped ${n} commits`))) {
+        setSelection({ type: 'wip' });
+      }
+    },
+    createPatches: async (commits) => {
+      try {
+        const text = await api.git('formatPatches', [...commits].reverse().map((c) => c.sha));
+        const where = await api.savePatch(text, `${commits.length}-commits.patch`);
+        if (where) toast(`Saved patch to ${where}`, 'success');
+      } catch (e) {
+        toast(e.message, 'error');
+      }
+    },
     reset: async (sha, mode) => {
       const messages = {
         soft: 'Keep all changes staged.',
@@ -1017,6 +1074,29 @@ export default function App() {
 
   // --- selection, menus, pickers ----------------------------------------
 
+  // Graph clicks: Ctrl/Cmd+click adds or removes a commit, Shift+click
+  // selects a range, a plain click selects one commit (or the WIP row).
+  const selectFromGraph = (s, e) => {
+    setDiff(null);
+    if (s.type !== 'commit' || !data || !(e?.ctrlKey || e?.metaKey || e?.shiftKey)) {
+      anchorRef.current = s.sha ?? null;
+      setSelection(s);
+      return;
+    }
+    const order = new Map(data.log.map((c, i) => [c.sha, i]));
+    const current = selection.type === 'commit' ? [selection.sha] : selection.type === 'commits' ? selection.shas : [];
+    let shas;
+    if (e.shiftKey && order.has(anchorRef.current)) {
+      const [a, b] = [order.get(anchorRef.current), order.get(s.sha)].sort((x, y) => x - y);
+      shas = data.log.slice(a, b + 1).map((c) => c.sha);
+    } else {
+      shas = current.includes(s.sha) ? current.filter((x) => x !== s.sha) : [...current, s.sha];
+      anchorRef.current = s.sha;
+    }
+    shas = shas.filter((x) => order.has(x)).sort((x, y) => order.get(x) - order.get(y));
+    setSelection(shas.length > 1 ? { type: 'commits', shas } : shas.length ? { type: 'commit', sha: shas[0] } : { type: 'wip' });
+  };
+
   const selectSha = (sha) => {
     setSelection({ type: 'commit', sha });
     setFocus({ sha, n: Date.now() });
@@ -1100,11 +1180,22 @@ export default function App() {
   ];
 
   const menus = {
-    commit: (e, c) => openMenu(e, [
+    commit: (e, c) => (selection.type === 'commits' && selection.shas.includes(c.sha) ? menus.commits(e, selectedCommits) : openMenu(e, [
       ...commitItems(c),
       '-',
       { label: 'Copy commit sha', onClick: () => act.copy(c.sha) },
       { label: 'Create patch from commit', onClick: () => act.createPatch(c) },
+    ])),
+    commits: (e, list) => openMenu(e, [
+      { label: `${list.length} selected commits`, disabled: true },
+      '-',
+      { label: `Cherry pick ${list.length} commits`, onClick: () => act.cherryPickMany(list) },
+      { label: `Revert ${list.length} commits`, onClick: () => act.revertMany(list) },
+      { label: `Squash ${list.length} commits`, onClick: () => act.rebaseSelection(list, 'squash') },
+      { label: `Drop ${list.length} commits`, onClick: () => act.rebaseSelection(list, 'drop'), danger: true },
+      '-',
+      { label: 'Create patch from commits', onClick: () => act.createPatches(list) },
+      { label: 'Copy commit shas', onClick: () => act.copy(list.map((c) => c.sha).join('\n')) },
     ]),
     local: (e, b) => openMenu(e, branchItems(b.name, b.sha, { current: b.current })),
     remoteBranch: (e, b) => openMenu(e, branchItems(b.name, b.sha, { remote: b })),
@@ -1365,6 +1456,7 @@ export default function App() {
     return c;
   })();
   const stash = selection.type === 'stash' ? data?.stashes.find((s) => s.ref === selection.ref) : null;
+  const selectedCommits = selection.type === 'commits' ? (data?.log ?? []).filter((c) => selection.shas.includes(c.sha)) : [];
   // The graph only labels branches that are shown (the current one always is).
   const shown = (ref, current) => current || (refView.solo.length ? refView.solo.includes(ref) : !refView.hide.includes(ref));
   const graphRefs = refs && (refView.hide.length || refView.solo.length) ? {
@@ -1449,7 +1541,7 @@ export default function App() {
                   columns={columns}
                   onColumnsMenu={menus.columns}
                   wipCounts={wipCounts}
-                  onSelect={(s) => { setSelection(s); setDiff(null); }}
+                  onSelect={selectFromGraph}
                   onCommitMenu={menus.commit}
                   onLabelMenu={menus.label}
                   onLabelCheckout={labelCheckout}
@@ -1474,6 +1566,10 @@ export default function App() {
               )}
               {selection.type === 'commit' && (
                 <CommitPanel key={selection.sha} sha={selection.sha} headSha={status?.oid} editRequest={editRequest} act={act} activeDiff={diff} onOpenDiff={setDiff} onSelectSha={selectSha} onFileMenu={menus.commitFile}
+                  fileView={fileView} setFileView={setFileView} />
+              )}
+              {selection.type === 'commits' && selectedCommits.length > 1 && (
+                <MultiCommitPanel commits={selectedCommits} act={act} activeDiff={diff} onOpenDiff={setDiff} onSelectSha={selectSha}
                   fileView={fileView} setFileView={setFileView} />
               )}
               {selection.type === 'stash' && stash && (
