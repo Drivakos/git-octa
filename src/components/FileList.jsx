@@ -129,8 +129,8 @@ export default function FileList({ files, mode, isActive, onOpen, onClose, actio
 export function ViewToggle({ mode, setMode }) {
   return (
     <span className="seg">
-      <button className={mode === 'path' ? 'on' : ''} onClick={() => setMode('path')} title="Path view"><Icon name="list" size={13} /> Path</button>
-      <button className={mode === 'tree' ? 'on' : ''} onClick={() => setMode('tree')} title="Tree view"><Icon name="tree" size={13} /> Tree</button>
+      <button className={mode === 'path' ? 'on' : ''} onClick={() => setMode('path')} title="Path view"><Icon name="list" size={13} /><span className="seg-label">Path</span></button>
+      <button className={mode === 'tree' ? 'on' : ''} onClick={() => setMode('tree')} title="Tree view"><Icon name="tree" size={13} /><span className="seg-label">Tree</span></button>
     </span>
   );
 }

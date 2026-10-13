@@ -481,7 +481,7 @@ code, .mono { font-family: var(--mono); font-size: 12px; }
 .author-name { font-weight: 600; }
 .parents { display: flex; flex-direction: column; align-items: flex-end; gap: 1px; }
 .change-counts { display: flex; gap: 14px; padding: 8px 12px; border-bottom: 1px solid var(--border-soft); font-size: 12px; background: var(--bg-subhead); }
-.cc { display: inline-flex; align-items: center; gap: 4px; }
+.cc { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
 .cc.mod { color: var(--mod); }
 .cc.add { color: var(--add); }
 .cc.del { color: var(--del); }
@@ -753,9 +753,19 @@ kbd { font-family: var(--mono); font-size: 11px; padding: 1px 6px; border: 1px s
 .reword-grip { align-self: center; width: 100px; height: 4px; margin: 10px 0 4px; border-radius: 2px; background: var(--border-strong); cursor: ns-resize; }
 .reword-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 .reword-actions button { display: flex; justify-content: center; padding: 8px 0; font-size: 13px; }
-.change-counts { justify-content: space-between; align-items: center; }
-.cc-list { display: inline-flex; gap: 14px; }
-.cc-tools { display: inline-flex; align-items: center; gap: 8px; }
+.change-counts { justify-content: space-between; align-items: center; container-type: inline-size; }
+.cc-list { display: inline-flex; gap: 14px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cc-tools { display: inline-flex; align-items: center; gap: 8px; flex: none; }
+/* A narrow panel keeps the counts on one line: first the words go ("4
+   modified" becomes the icon and 4, named in its tooltip), then the Path /
+   Tree labels. */
+@container (max-width: 420px) {
+  .cc-word { display: none; }
+  .cc-list { gap: 10px; }
+}
+@container (max-width: 240px) {
+  .change-counts .seg-label { display: none; }
+}
 
 /* diff view */
 .diff-head strong { color: var(--text-strong); font-weight: 600; }

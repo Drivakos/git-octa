@@ -209,10 +209,10 @@ export default function CommitPanel({ sha, stash, canReword, onRecompose, editRe
       </div>
       <div className="change-counts">
         <span className="cc-list">
-          {counts.modified > 0 && <span className="cc mod"><Icon name="edit" size={12} /> {counts.modified} modified</span>}
-          {counts.added > 0 && <span className="cc add"><Icon name="plus" size={12} /> {counts.added} added</span>}
-          {counts.deleted > 0 && <span className="cc del"><Icon name="minus" size={12} /> {counts.deleted} deleted</span>}
-          {counts.renamed > 0 && <span className="cc ren"><Icon name="arrowRight" size={12} /> {counts.renamed} renamed</span>}
+          {counts.modified > 0 && <span className="cc mod" title={`${counts.modified} modified`}><Icon name="edit" size={12} /> {counts.modified}<span className="cc-word"> modified</span></span>}
+          {counts.added > 0 && <span className="cc add" title={`${counts.added} added`}><Icon name="plus" size={12} /> {counts.added}<span className="cc-word"> added</span></span>}
+          {counts.deleted > 0 && <span className="cc del" title={`${counts.deleted} deleted`}><Icon name="minus" size={12} /> {counts.deleted}<span className="cc-word"> deleted</span></span>}
+          {counts.renamed > 0 && <span className="cc ren" title={`${counts.renamed} renamed`}><Icon name="arrowRight" size={12} /> {counts.renamed}<span className="cc-word"> renamed</span></span>}
           {!files.length && <span className="muted">No file changes</span>}
         </span>
         <span className="cc-tools">
