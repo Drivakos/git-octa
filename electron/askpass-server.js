@@ -1,7 +1,8 @@
 // Lets git and ssh ask for credentials (private HTTPS repos, SSH key
 // passphrases, host-key confirmation) through a dialog in the app.
 // git/ssh run GIT_ASKPASS/SSH_ASKPASS -> askpass.sh -> askpass.js, which
-// relays the prompt over a private unix socket to this server.
+// relays the prompt over a private unix socket (a named pipe on Windows) to
+// this server. Git for Windows runs the .sh script with its own sh.
 const net = require('node:net');
 const fs = require('node:fs');
 const os = require('node:os');
@@ -23,7 +24,11 @@ function reply(id, value) {
 // `answer(prompt)` can reply without asking (a connected GitHub account).
 async function start(getWindow, answer = async () => null) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'git-octa-'));
-  const sock = path.join(dir, 'askpass.sock');
+  const sock = process.platform === 'win32'
+    ? `\\\\.\\pipe\\${path.basename(dir)}-askpass`
+    : path.join(dir, 'askpass.sock');
+  // Packaged builds keep askpass.js outside app.asar, where node can run it.
+  const helper = path.join(__dirname, 'askpass.js').replace(`app.asar${path.sep}`, `app.asar.unpacked${path.sep}`);
 
   const server = net.createServer((conn) => {
     let buf = '';
@@ -53,7 +58,7 @@ async function start(getWindow, answer = async () => null) {
   const script = path.join(dir, 'askpass.sh');
   fs.writeFileSync(
     script,
-    `#!/bin/sh\nELECTRON_RUN_AS_NODE=1 exec ${shellQuote(process.execPath)} ${shellQuote(path.join(__dirname, 'askpass.js'))} "$@"\n`,
+    `#!/bin/sh\nELECTRON_RUN_AS_NODE=1 exec ${shellQuote(process.execPath)} ${shellQuote(helper)} "$@"\n`,
     { mode: 0o700 },
   );
 

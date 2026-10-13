@@ -28,6 +28,49 @@ bin/install-desktop.sh --uninstall  # removes it
 The menu entry runs `bin/git-octa`, which rebuilds the interface first if
 anything in `src/` changed since the last build.
 
+## Build installers
+
+[electron-builder](https://www.electron.build) packages the app for Linux,
+macOS and Windows. The installers land in `release/`.
+
+```bash
+npm run dist:linux   # AppImage, .deb, .rpm, .tar.gz (x64)
+npm run dist:mac     # .dmg and .zip, Intel and Apple Silicon
+npm run dist:win     # NSIS installer (x64, arm64) and portable .zip
+```
+
+Each OS builds its own installers. macOS ones need a Mac, Windows ones need
+Windows (or Wine), and `.deb` / `.rpm` need `rpmbuild` and the `libcrypt.so.1`
+that electron-builder's bundled `fpm` links against (Arch: `libxcrypt-compat`).
+`npx electron-builder --linux AppImage` skips those.
+
+[`.github/workflows/build.yml`](.github/workflows/build.yml) builds all three on
+GitHub Actions for every push and pull request; the files are on the run's
+page under Artifacts. Push a tag to publish them in a draft release:
+
+```bash
+git tag v0.1.0 && git push origin v0.1.0
+```
+
+The installed app runs your system `git` like the development build does, so
+git must be installed. Builds are not code-signed:
+
+- **macOS**: the app is ad-hoc signed only. After downloading, right-click ▸
+  Open the first time, or run `xattr -dr com.apple.quarantine "/Applications/Git Octa.app"`.
+  To sign and notarize, set `build.mac.identity` in `package.json` to your
+  Developer ID and turn `hardenedRuntime` back on.
+- **Windows**: SmartScreen warns about an unknown publisher; choose More info ▸
+  Run anyway.
+
+Set the GitHub client ID (see [GitHub](#github)) in `electron/hosting.js` before
+building, because an installed app doesn't see `GITOCTA_GITHUB_CLIENT_ID`.
+
+To run the UI suite against a packaged build instead of the dev Electron:
+
+```bash
+GITOCTA_APP_BIN=release/linux-unpacked/git-octa npm run test:ui
+```
+
 ## Features
 
 The layout: repo tabs, a toolbar with `repository › branch`

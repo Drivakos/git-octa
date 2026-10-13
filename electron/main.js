@@ -14,6 +14,13 @@ const hosting = require('./hosting');
 // Lets tests (or a second profile) keep app data apart from the default.
 if (process.env.GITOCTA_USER_DATA) app.setPath('userData', process.env.GITOCTA_USER_DATA);
 
+// Apps started from the Dock or Finder get launchd's short PATH; add the
+// Homebrew and MacPorts folders so git, gh and editors installed there run.
+if (process.platform === 'darwin') {
+  const dirs = (process.env.PATH ?? '').split(':').filter(Boolean);
+  process.env.PATH = [...new Set([...dirs, '/opt/homebrew/bin', '/usr/local/bin', '/opt/local/bin'])].join(':');
+}
+
 let win = null;
 // Repositories open in tabs. The renderer may only run git in one of these.
 const openRepos = new Set();
@@ -87,18 +94,73 @@ function watchGitDir(dir) {
   }
 }
 
-// Terminal emulators tried in order, each with how it takes a start directory.
-const TERMINALS = [
-  ['konsole', (d) => ['--workdir', d]],
-  ['gnome-terminal', (d) => [`--working-directory=${d}`]],
-  ['kgx', (d) => [`--working-directory=${d}`]],
-  ['xfce4-terminal', (d) => [`--working-directory=${d}`]],
-  ['alacritty', (d) => ['--working-directory', d]],
-  ['kitty', (d) => ['--directory', d]],
-  ['wezterm', (d) => ['start', '--cwd', d]],
-  ['foot', (d) => [`--working-directory=${d}`]],
-  ['xterm', () => []],
-];
+// Where a program runs from: an absolute path that exists, or the first match
+// on PATH (on Windows with PATHEXT's .exe / .cmd / ... added). Null if none.
+function which(bin) {
+  if (path.isAbsolute(bin)) return fs.existsSync(bin) ? bin : null;
+  const win32 = process.platform === 'win32';
+  const exts = win32 && !path.extname(bin) ? (process.env.PATHEXT || '.COM;.EXE;.BAT;.CMD').split(';') : [''];
+  for (const dir of (process.env.PATH ?? '').split(path.delimiter)) {
+    if (!dir) continue;
+    for (const ext of exts) {
+      const file = path.join(dir, bin + ext);
+      try {
+        if (!fs.statSync(file).isFile()) continue;
+        if (!win32) fs.accessSync(file, fs.constants.X_OK);
+        return file;
+      } catch {
+        // Not here; keep looking.
+      }
+    }
+  }
+  return null;
+}
+const installed = (bin) => which(bin) !== null;
+
+// Starts a program that outlives the app. Windows can only run .cmd / .bat
+// files (VS Code's `code`, for one) through cmd.exe; paths there can't
+// contain quotes, so quoting every word is enough.
+function spawnDetached(file, args, cwd) {
+  const child = process.platform === 'win32' && /\.(cmd|bat)$/i.test(file)
+    ? spawn(process.env.ComSpec || 'cmd.exe', ['/d', '/s', '/c', `"${[file, ...args].map((a) => `"${String(a).replace(/"/g, '')}"`).join(' ')}"`],
+      { cwd, detached: true, stdio: 'ignore', windowsVerbatimArguments: true, windowsHide: true })
+    : spawn(file, args, { cwd, detached: true, stdio: 'ignore' });
+  child.on('error', () => {});
+  child.unref();
+}
+
+// Terminals tried in order on this platform: id, name, the command that opens
+// one in a directory and, when that command is always there, how to tell
+// whether the terminal itself is installed.
+const macApp = (name) => () => fs.existsSync(`/Applications/${name}.app`);
+const gitBash = path.join(process.env.ProgramFiles || 'C:\\Program Files', 'Git', 'git-bash.exe');
+const TERMINALS = {
+  linux: [
+    ['konsole', 'Konsole', (d) => ['konsole', '--workdir', d]],
+    ['gnome-terminal', 'GNOME Terminal', (d) => ['gnome-terminal', `--working-directory=${d}`]],
+    ['kgx', 'Console', (d) => ['kgx', `--working-directory=${d}`]],
+    ['xfce4-terminal', 'Xfce Terminal', (d) => ['xfce4-terminal', `--working-directory=${d}`]],
+    ['alacritty', 'Alacritty', (d) => ['alacritty', '--working-directory', d]],
+    ['kitty', 'kitty', (d) => ['kitty', '--directory', d]],
+    ['wezterm', 'WezTerm', (d) => ['wezterm', 'start', '--cwd', d]],
+    ['foot', 'foot', (d) => ['foot', `--working-directory=${d}`]],
+    ['xterm', 'xterm', () => ['xterm']],
+  ],
+  darwin: [
+    ['iterm', 'iTerm', (d) => ['open', '-a', 'iTerm', d], macApp('iTerm')],
+    ['warp', 'Warp', (d) => ['open', '-a', 'Warp', d], macApp('Warp')],
+    ['ghostty', 'Ghostty', (d) => ['open', '-a', 'Ghostty', d], macApp('Ghostty')],
+    ['terminal', 'Terminal', (d) => ['open', '-a', 'Terminal', d], () => true],
+  ],
+  win32: [
+    ['wt', 'Windows Terminal', (d) => ['wt', '-d', d]],
+    ['git-bash', 'Git Bash', (d) => [gitBash, `--cd=${d}`]],
+    ['pwsh', 'PowerShell', () => ['pwsh', '-NoExit']],
+    ['powershell', 'Windows PowerShell', () => ['powershell', '-NoExit']],
+    ['cmd', 'Command Prompt', () => ['cmd']],
+  ],
+}[process.platform] ?? [];
+const terminalInstalled = ([, , argv, available]) => (available ? available() : installed(argv('')[0]));
 
 // Editors offered in Preferences > External Tools when installed: id, name,
 // open-file command, open-folder command.
@@ -119,8 +181,6 @@ const EDITORS = [
   ['emacs', 'Emacs', 'emacs %f', 'emacs %d'],
   ['gvim', 'gVim', 'gvim %f', 'gvim %d'],
 ];
-const TERMINAL_NAMES = { konsole: 'Konsole', 'gnome-terminal': 'GNOME Terminal', kgx: 'Console', 'xfce4-terminal': 'Xfce Terminal', alacritty: 'Alacritty', kitty: 'kitty', wezterm: 'WezTerm', foot: 'foot', xterm: 'xterm' };
-const installed = (bin) => spawnSync('which', [bin]).status === 0;
 
 // Font families for Preferences > Editor, each marked monospace or not
 // (fontconfig's spacing: 100 mono, 90 dual-width). Null without fontconfig;
@@ -145,8 +205,8 @@ async function detectTools() {
   return {
     mergeTools, diffTools,
     editors: EDITORS.filter(([bin]) => installed(bin)).map(([id, label, file, repo]) => ({ id, label, file, repo })),
-    terminals: TERMINALS.filter(([bin]) => installed(bin)).map(([id, args]) => ({
-      id, label: TERMINAL_NAMES[id] ?? id, command: [id, ...args('%d')].map((a) => (/\s/.test(a) ? `"${a}"` : a)).join(' '),
+    terminals: TERMINALS.filter(terminalInstalled).map(([id, label, argv]) => ({
+      id, label, command: argv('%d').map((a) => (/\s/.test(a) ? `"${a}"` : a)).join(' '),
     })),
   };
 }
@@ -159,25 +219,23 @@ function splitCommand(cmd) {
 
 function runTool(cmd, vars, cwd) {
   const [bin, ...args] = splitCommand(cmd);
-  if (!bin || (!path.isAbsolute(bin) && spawnSync('which', [bin]).status !== 0) || (path.isAbsolute(bin) && !fs.existsSync(bin))) {
-    throw new Error(`Command not found: ${bin || cmd}. Check Preferences > External Tools.`);
-  }
+  const file = bin && which(bin);
+  if (!file) throw new Error(`Command not found: ${bin || cmd}. Check Preferences > External Tools.`);
   const filled = args.map((a) => a.replace(/%([df])/g, (_, k) => vars[k] ?? ''));
   if (!args.some((a) => /%[df]/.test(a)) && vars.f) filled.push(vars.f);
-  const child = spawn(bin, filled, { cwd, detached: true, stdio: 'ignore' });
-  child.on('error', () => {});
-  child.unref();
+  spawnDetached(file, filled, cwd);
   return bin;
 }
 
 function openTerminal(dir) {
   const custom = settings.get().tools.terminal.trim();
   if (custom) return runTool(custom, { d: dir }, dir);
-  const preferred = process.env.TERMINAL ? [[process.env.TERMINAL, () => []]] : [];
-  for (const [bin, args] of [...preferred, ...TERMINALS]) {
-    if (spawnSync('which', [bin]).status !== 0) continue;
-    spawn(bin, args(dir), { cwd: dir, detached: true, stdio: 'ignore' }).unref();
-    return bin;
+  const preferred = process.env.TERMINAL ? [[process.env.TERMINAL, process.env.TERMINAL, () => [process.env.TERMINAL]]] : [];
+  for (const terminal of [...preferred, ...TERMINALS]) {
+    if (!terminalInstalled(terminal)) continue;
+    const [bin, ...args] = terminal[2](dir);
+    spawnDetached(which(bin), args, dir);
+    return terminal[0];
   }
   throw new Error('No terminal emulator found. Set the TERMINAL environment variable.');
 }

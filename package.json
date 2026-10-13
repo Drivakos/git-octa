@@ -1,8 +1,12 @@
 {
   "name": "git-octa",
+  "productName": "Git Octa",
   "version": "0.1.0",
   "description": "A small local Git GUI with the basics: commit graph, staging, branches, remotes, stashes.",
   "private": true,
+  "author": "Drivakos <92158561+Drivakos@users.noreply.github.com>",
+  "homepage": "https://github.com/Drivakos/git-octa",
+  "repository": "github:Drivakos/git-octa",
   "main": "electron/main.js",
   "scripts": {
     "build": "vite build",
@@ -10,16 +14,99 @@
     "dev": "vite build && electron .",
     "test": "npm run test:git && npm run test:ui",
     "test:git": "node tests/git-ops.test.mjs",
-    "test:ui": "vite build && bash tests/run-ui.sh"
-  },
-  "dependencies": {
-    "react": "^19.3.0",
-    "react-dom": "^19.3.0"
+    "test:ui": "vite build && bash tests/run-ui.sh",
+    "dist": "vite build && electron-builder --publish never",
+    "dist:linux": "vite build && electron-builder --linux --publish never",
+    "dist:win": "vite build && electron-builder --win --publish never",
+    "dist:mac": "vite build && electron-builder --mac --publish never"
   },
   "devDependencies": {
     "@vitejs/plugin-react": "^6.1.2",
     "electron": "^44.7.0",
+    "electron-builder": "^26.15.3",
+    "react": "^19.3.0",
+    "react-dom": "^19.3.0",
     "vite": "^8.3.4"
   },
-  "desktopName": "git-octa.desktop"
+  "desktopName": "git-octa.desktop",
+  "build": {
+    "appId": "io.github.drivakos.gitocta",
+    "productName": "Git Octa",
+    "directories": {
+      "output": "release",
+      "buildResources": "assets"
+    },
+    "files": [
+      "electron/**",
+      "dist/**",
+      "assets/icon.png",
+      "package.json"
+    ],
+    "asarUnpack": [
+      "electron/askpass.js"
+    ],
+    "icon": "assets/icon.png",
+    "artifactName": "${name}-${version}-${os}-${arch}.${ext}",
+    "mac": {
+      "category": "public.app-category.developer-tools",
+      "identity": "-",
+      "hardenedRuntime": false,
+      "target": [
+        {
+          "target": "dmg",
+          "arch": [
+            "x64",
+            "arm64"
+          ]
+        },
+        {
+          "target": "zip",
+          "arch": [
+            "x64",
+            "arm64"
+          ]
+        }
+      ]
+    },
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64",
+            "arm64"
+          ]
+        },
+        {
+          "target": "zip",
+          "arch": [
+            "x64"
+          ]
+        }
+      ]
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true
+    },
+    "linux": {
+      "target": [
+        "AppImage",
+        "deb",
+        "rpm",
+        "tar.gz"
+      ],
+      "executableName": "git-octa",
+      "category": "Development",
+      "synopsis": "Git client with a commit graph",
+      "desktop": {
+        "entry": {
+          "Name": "Git Octa",
+          "GenericName": "Git Client",
+          "StartupWMClass": "git-octa",
+          "Keywords": "git;version control;graph;"
+        }
+      }
+    }
+  }
 }
