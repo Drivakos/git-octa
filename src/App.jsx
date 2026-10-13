@@ -847,10 +847,10 @@ export default function App() {
       return undoable(`rename ${name}`, 'Renaming…', () => api.git('renameBranch', name, n), `Renamed to ${n}`,
         () => ({ undo: () => api.git('renameBranch', n, name), redo: () => api.git('renameBranch', name, n) }));
     },
-    rebase: async (onto) => {
-      const cur = status?.branch ?? 'HEAD';
-      if (await dialogs.confirm({ title: 'Rebase', message: `Rebase ${cur} onto ${onto}? Your commits on ${cur} will be replayed on top of ${onto}.`, confirmLabel: 'Rebase' })) {
-        run(`Rebasing ${cur} onto ${onto}…`, () => api.git('rebase', onto), `Rebased ${cur} onto ${onto}`);
+    rebase: async (onto, branch = status?.branch, label = onto) => {
+      const cur = branch ?? 'HEAD';
+      if (await dialogs.confirm({ title: 'Rebase', message: `Rebase ${cur} onto ${label}? Your commits on ${cur} will be replayed on top of ${label}.`, confirmLabel: 'Rebase' })) {
+        run(`Rebasing ${cur} onto ${label}…`, () => api.git('rebase', onto), `Rebased ${cur} onto ${label}`);
       }
     },
     interactiveRebase: async (base, onto) => {
@@ -1621,11 +1621,12 @@ export default function App() {
       ...(withCheckout ? [{ label: 'Checkout this commit', onClick: () => act.checkoutCommit(c.sha), disabled: isHead }, '-'] : []),
       { label: 'Create branch here', onClick: () => act.createBranch(c.sha) },
       { label: 'Cherry pick commit', onClick: () => act.cherryPick(c), disabled: isHead },
-      { label: `Interactive Rebase ${cur} onto this commit`, onClick: () => act.interactiveRebase(c.sha, short(c.sha)), disabled: isHead || !status?.oid },
+      ...(status?.branch && !status.operation && !isHead ? [{ label: `Rebase ${cur} onto this commit`, onClick: () => act.rebase(c.sha, status.branch, short(c.sha)) }] : []),
       resetItem(c.sha),
       ...(rewordable.has(c.sha) ? [{ label: 'Edit commit message', onClick: () => act.editMessage(c.sha) }] : []),
       ...(recomposable([c]) ? [{ label: 'Recompose commit with AI', onClick: () => act.recompose([c]) }] : []),
       { label: 'Revert commit', onClick: () => act.revert(c) },
+      ...(rebaseChildren(c.sha) ? [{ label: `Interactive Rebase ${rebaseChildren(c.sha)} children of ${short(c.sha)}`, onClick: () => act.interactiveRebase(c.sha, short(c.sha)) }] : []),
     ];
   };
   const commitOf = (sha) => data?.log.find((c) => c.sha === sha) ?? { sha, parents: [], subject: short(sha) };
@@ -1654,7 +1655,7 @@ export default function App() {
       { label: 'Set Upstream', onClick: () => act.setUpstream(name) },
     ] : [
       { label: `Rebase ${cur} onto ${name}`, onClick: () => act.rebase(name), disabled: !status?.branch },
-      { label: `Interactive Rebase ${cur} onto ${name}`, onClick: () => act.interactiveRebase(sha, name), disabled: !status?.branch },
+      ...(status?.branch && rebasable(status.oid, sha) ? [{ label: `Interactive Rebase ${cur} onto ${name}`, onClick: () => act.interactiveRebase(sha, name) }] : []),
       { label: `Fast-forward ${cur} to ${name}`, onClick: () => act.fastForward(name), disabled: !status?.branch },
       { label: `Merge ${name} into ${cur}`, onClick: () => act.merge(name) },
       '-',
@@ -2129,6 +2130,43 @@ export default function App() {
     return chain;
   })();
   const rewordable = new Set(rewordChain);
+  // "Interactive Rebase N children of X": X is on that chain or
+  // the commit just below it (the first merge), and N commits sit above it.
+  // Past a merge there is no interactive rebase at all.
+  const rebaseChildren = (sha) => {
+    if (status?.operation) return 0;
+    const i = rewordChain.indexOf(sha);
+    if (i > 0) return i;
+    const last = rewordChain[rewordChain.length - 1];
+    return last && commitOf(last).parents[0] === sha ? rewordChain.length : 0;
+  };
+  // Whether rebasing `from` onto `onto` replays at least one commit and no
+  // merge commits, as required before offering an interactive
+  // rebase. Judged from the loaded graph; past it, the editor checks.
+  const rebasable = (from, onto) => {
+    if (status?.operation || !from || !onto) return false;
+    const bySha = new Map((data?.log ?? []).map((c) => [c.sha, c]));
+    const below = new Set();
+    for (const stack = [onto]; stack.length;) {
+      const sha = stack.pop();
+      if (below.has(sha)) continue;
+      below.add(sha);
+      stack.push(...(bySha.get(sha)?.parents ?? []));
+    }
+    let count = 0;
+    const seen = new Set();
+    for (const stack = [from]; stack.length;) {
+      const sha = stack.pop();
+      if (below.has(sha) || seen.has(sha)) continue;
+      seen.add(sha);
+      const c = bySha.get(sha);
+      if (!c) return count > 0;
+      if (c.parents.length > 1) return false;
+      count++;
+      stack.push(...c.parents);
+    }
+    return count > 0;
+  };
   // Commits (newest first) that can be recomposed with AI: one after another
   // on that chain, and not the root. Matches ops.recomposePlan.
   const recomposable = (list) => {
