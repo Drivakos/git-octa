@@ -66,6 +66,15 @@ panel on the right.
   rebase), push (sets upstream on first push, offers force-with-lease when
   rejected), add / remove remotes, delete remote branches
 - Stashes: stash (incl. untracked), apply, pop, delete, view contents
+- Name your work on the graph's `// WIP` row (it is also the commit summary):
+  Stash uses that name in one click and Pop / Apply put it back. Click a
+  stash's message to reword it in place
+- Conflict prevention: an indicator next to the branch picker checks, in
+  memory (`git merge-tree`), whether the branch would conflict with its
+  target. The target is where the branch was created from, git's
+  `%(is-base)` guess, or the upstream for main. Its popover offers Rebase /
+  Merge now, target branch rules and per-repository opt-out
+- Branch labels show ahead / behind their upstream; double-click pulls or pushes
 - Tags: create (lightweight or annotated), push, delete
 - Commit actions: cherry-pick, revert, reset soft / mixed / hard, copy SHA
 - Conflicts: take current / take incoming, edit in place, abort
