@@ -87,6 +87,9 @@ export default function App() {
   const [refView, setRefViewState] = useState({ hide: [], solo: [] });
   const refViewRef = useRef(refView);
   const repoRef = useRef(null);
+  // Refreshes overlap (watcher, focus, actions); only the newest may land,
+  // or one that started before a change can overwrite fresher data.
+  const refreshSeq = useRef(0);
   const searchRef = useRef(null);
 
   const activeTab = tabs.find((t) => t.id === activeId) ?? tabs[0];
@@ -124,6 +127,7 @@ export default function App() {
   const refresh = useCallback(async () => {
     const path = repoRef.current;
     if (!path) return;
+    const seq = ++refreshSeq.current;
     try {
       const refs = await api.git('refs');
       // Forget hidden / soloed branches that no longer exist.
@@ -134,7 +138,7 @@ export default function App() {
         api.git('submodules').catch(() => []), api.git('worktrees').catch(() => []),
         api.git('lfsInfo').catch(() => null), api.git('signingConfig').catch(() => null),
       ]);
-      if (repoRef.current === path) setData({ log, refs, status, stashes, submodules, worktrees, lfs, signing });
+      if (repoRef.current === path && seq === refreshSeq.current) setData({ log, refs, status, stashes, submodules, worktrees, lfs, signing });
     } catch (e) {
       if (repoRef.current === path) toast(e.message, 'error');
     }
