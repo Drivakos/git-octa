@@ -440,7 +440,7 @@ await shot('08-commit-panel'); await run(`$click('.seg button', 'Path')`);
 ok('commit context menu, commit panel with change counts and Path/Tree toggle');
 await run(`$click('.graph-scroll .graph-row', 'Main README')`);
 await waitFor(`$t('.commit-subject', 'Main README') && $t('.coauthors', 'Co-authors:') && $all('.coauthors .avatar').length === 1
-  && $all('.coauthors .avatar')[0].title === 'Ann Lee' && $t('.author-people .person', 'committed')`, 'co-author and committer rows');
+  && $t('.coauthors .coauthor-name', 'Ann Lee') && $t('.author-people .person', 'committed')`, 'co-author and committer rows');
 await shot('08b-commit-coauthors');
 ok('commit panel: co-author avatars and a committer row');
 

@@ -186,7 +186,12 @@ export default function CommitPanel({ sha, stash, canReword, onRecompose, editRe
             {coauthorList.length > 0 && (
               <div className="coauthors">
                 <span className="muted small">Co-authors:</span>
-                {coauthorList.map((c, i) => <Avatar key={i} email={c.email} name={c.name} size={20} title={c.name || c.email} />)}
+                {coauthorList.map((c, i) => (
+                  <span key={i} className="coauthor" title={c.email}>
+                    <Avatar email={c.email} name={c.name} size={20} />
+                    <span className="coauthor-name">{c.name || c.email}</span>
+                  </span>
+                ))}
               </div>
             )}
             {(info.committer !== info.author || info.committerEmail !== info.email) && (
