@@ -327,7 +327,6 @@ ok('branch label menu (Rebase / Fast-forward / Merge / Checkout / Rename / Delet
   await run(`$drag($all('.side-item').find((e) => e.title === '${main}'), ${label('dnd-into')})`);
   await waitFor(`$t('.context-menu .menu-item', 'Fast-forward dnd-into to ${main}') && $t('.context-menu .menu-item', 'Merge ${main} into dnd-into')`, 'fast-forward and merge offered');
   await run(`$click('.context-menu .menu-item', 'Merge ${main} into dnd-into')`);
-  await run(`$click('.modal button', 'Merge')`);
   await waitFor(`$t('.toast', 'Merged ${main} into dnd-into')`, 'merged into a branch that is not checked out', 15000);
   if (gitc(demo, 'branch', '--show-current') !== main) throw new Error('merge did not come back to ' + main);
   if (gitc(demo, 'rev-list', '--parents', '-n', '1', 'dnd-into').split(' ').length !== 3) throw new Error('merge fast-forwarded instead of making a merge commit');
@@ -394,7 +393,6 @@ await run(`$click('.tb-right .icon-btn, .icon-btn[title="Refresh"]')`).catch(() 
 await waitFor(`$t('.ref-label', 'clash')`, 'clash branch visible', 15000);
 await run(`$ctx($t('.ref-label', 'clash'))`);
 await run(`$click('.context-menu .menu-item', 'Merge clash into ${main}')`);
-await run(`$click('.modal button', 'Merge')`);
 await waitFor(`document.querySelector('.conflict-banner')?.textContent.includes('merge clash into ${main}')`, 'conflict banner', 15000);
 await run(`$click('.graph-row.wip')`);
 await waitFor(`$t('.wip-title', 'Merge conflicts detected') && document.querySelector('.op-line').textContent.replace(/\\s+/g, ' ').includes('Merging clash into ${main}') && $t('.btn-outline', 'Mark all resolved')`, 'conflict panel');
@@ -1201,7 +1199,6 @@ ok('command palette: Switch Theme sub-list, History (Ctrl+Shift+H) opens a file\
   await waitFor(`$t('.ref-label', 'squashme')`, 'squashme branch visible', 15000);
   await run(`$ctx($t('.ref-label', 'squashme'))`);
   await run(`$click('.context-menu .menu-item', 'Merge squashme into ${cur}')`);
-  await run(`$click('.modal button', 'Merge')`);
   await waitFor(`$t('.toast', 'Staged the changes from squashme')`, 'squash merge staged', 15000);
   if (gitc(demo, 'rev-parse', 'HEAD') !== before || !gitc(demo, 'diff', '--cached', '--name-only').split('\n').includes('sq.txt')) throw new Error('squash merge did not just stage');
   await run(`$click('.graph-row.wip')`).catch(() => {});

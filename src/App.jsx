@@ -821,12 +821,11 @@ export default function App() {
       }
     },
     // "Merge X into Y" always makes a merge commit (its
-    // "Fast-forward" item is the other choice). For `into` other than the
-    // checked-out branch it merges there and comes back (git.mergeInto).
+    // "Fast-forward" item is the other choice), and starts right away, with
+    // no confirmation. For `into` other than the checked-out branch it merges
+    // there and comes back (git.mergeInto).
     merge: async (name, into = status?.branch) => {
       const other = into && into !== status?.branch;
-      const ok = await dialogs.confirm({ title: 'Merge', message: `Merge ${name} into ${into ?? 'HEAD'}?`, confirmLabel: 'Merge' });
-      if (!ok) return;
       // Preferences > Commit > Merge Behavior > Squash.
       const squash = await api.repoSettings(repoPath).then((r) => !!r.squashMerge).catch(() => false);
       if (other) {
