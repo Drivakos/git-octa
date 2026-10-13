@@ -46,3 +46,10 @@ export function stashName(message = '') {
   const m = /^On [^:]+: (.*)$/s.exec(message);
   return m ? m[1].trim() : null;
 }
+
+// "Co-authored-by: Name <email>" trailers, read for the
+// commit panel's "Co-authors:" row.
+export function coauthors(message = '') {
+  return [...message.matchAll(/^co-authored-by:\s*([^\s<>]+(?:\s+[^\s<>]+)*)\s*<([^<>]+)>/gim)]
+    .map(([, name, email]) => ({ name, email }));
+}

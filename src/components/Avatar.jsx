@@ -57,11 +57,12 @@ export function useAvatarUrl(email) {
   return url;
 }
 
-export default function Avatar({ email, name, big }) {
+export default function Avatar({ email, name, big, size, title }) {
   const url = useAvatarUrl(email);
-  if (url) return <img className={`avatar ${big ? 'big' : ''}`} src={url} alt="" />;
+  const cls = `avatar ${big ? 'big' : ''} ${size ? `s${size}` : ''}`;
+  if (url) return <img className={cls} src={url} alt="" title={title} />;
   return (
-    <span className={`avatar ${big ? 'big' : ''}`} style={{ background: `hsl(${hue(email)} 40% 32%)` }}>{initials(name)}</span>
+    <span className={cls} title={title} style={{ background: `hsl(${hue(email)} 40% 32%)` }}>{initials(name)}</span>
   );
 }
 

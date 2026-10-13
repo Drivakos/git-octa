@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import * as api from '../api.js';
 import Icon from '../icons.jsx';
-import { short } from '../util.js';
+import { coauthors, short } from '../util.js';
 import { formatDate } from '../datefmt.js';
 import Avatar from './Avatar.jsx';
 import FileList, { ViewToggle, countByKind } from './FileList.jsx';
@@ -119,6 +119,7 @@ export default function CommitPanel({ sha, stash, canReword, onRecompose, editRe
   const [files, setFiles] = useState(null);
   const [error, setError] = useState(null);
   const [selected, setSelected] = useState(new Set());
+  const [sortAZ, setSortAZ] = useState(false);
 
   useEffect(() => {
     let live = true;
@@ -135,6 +136,8 @@ export default function CommitPanel({ sha, stash, canReword, onRecompose, editRe
   if (!info) return <div className="panel"><p className="muted pad">Loading…</p></div>;
 
   const counts = countByKind(files);
+  const coauthorList = stash ? [] : coauthors(info.message);
+  const shown = sortAZ ? [...files].sort((a, b) => a.path.localeCompare(b.path)) : files;
   const picked = files.filter((f) => selected.has(f.path));
   // The context menu acts on the whole selection when the file is part of it.
   const menuFiles = (f) => (picked.length > 1 && selected.has(f.path) ? picked : [f]);
@@ -172,11 +175,29 @@ export default function CommitPanel({ sha, stash, canReword, onRecompose, editRe
           <MessageBox message={info.message} editable={canReword} onSave={(text) => act.reword(sha, text)} onGenerate={() => act.aiCommitMessage(sha)} editRequest={editRequest} />
         )}
         <div className="author-line">
-          <Avatar email={info.email} name={info.author} big />
-          <div className="author-text">
-            <div className="author-name">{info.author}</div>
-            <div className="muted small">authored {when(info.time)}</div>
-            {info.committer !== info.author && <div className="muted small">committed by {info.committer} {when(info.commitTime)}</div>}
+          <div className="author-people">
+            <div className="person">
+              <Avatar email={info.email} name={info.author} big />
+              <div className="author-text">
+                <div className="author-name" title={info.email}>{info.author}</div>
+                <div className="muted small">authored {when(info.time)}</div>
+              </div>
+            </div>
+            {coauthorList.length > 0 && (
+              <div className="coauthors">
+                <span className="muted small">Co-authors:</span>
+                {coauthorList.map((c, i) => <Avatar key={i} email={c.email} name={c.name} size={20} title={c.name || c.email} />)}
+              </div>
+            )}
+            {(info.committer !== info.author || info.committerEmail !== info.email) && (
+              <div className="person">
+                <Avatar email={info.committerEmail} name={info.committer} big />
+                <div className="author-text">
+                  <div className="author-name" title={info.committerEmail}>{info.committer}</div>
+                  <div className="muted small">committed {when(info.commitTime)}</div>
+                </div>
+              </div>
+            )}
           </div>
           {!stash && info.parents.length > 0 && (
             <div className="parents small">
@@ -194,7 +215,10 @@ export default function CommitPanel({ sha, stash, canReword, onRecompose, editRe
           {counts.renamed > 0 && <span className="cc ren"><Icon name="arrowRight" size={12} /> {counts.renamed} renamed</span>}
           {!files.length && <span className="muted">No file changes</span>}
         </span>
-        <ViewToggle mode={fileView} setMode={setFileView} />
+        <span className="cc-tools">
+          <button className={`icon-btn tiny ${sortAZ ? 'on' : ''}`} title="Sort by filename" onClick={() => setSortAZ((v) => !v)}><Icon name="sort" size={14} /></button>
+          <ViewToggle mode={fileView} setMode={setFileView} />
+        </span>
       </div>
       {picked.length > 1 && (
         <div className="selection-bar">
@@ -205,7 +229,7 @@ export default function CommitPanel({ sha, stash, canReword, onRecompose, editRe
         </div>
       )}
       <div className="file-scroll">
-        <FileList files={files} mode={fileView} selected={selected} onSelect={setSelected}
+        <FileList files={shown} mode={fileView} selected={selected} onSelect={setSelected}
           isActive={(f) => activeDiff?.kind === 'commit' && activeDiff.sha === sha && activeDiff.path === f.path}
           onClose={() => onOpenDiff(null)}
           onOpen={(f) => onOpenDiff({ kind: 'commit', sha, path: f.path, orig: f.orig, status: f.status, label: stash ? stash.ref : short(sha) })}

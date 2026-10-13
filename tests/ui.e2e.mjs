@@ -388,7 +388,7 @@ fs.writeFileSync(path.join(demo, 'README.md'), 'clash version\n');
 gitc(demo, 'commit', '-q', '-m', 'Clash README', '--', 'README.md');
 gitc(demo, 'switch', '-q', `${main}`);
 fs.writeFileSync(path.join(demo, 'README.md'), 'main version\n');
-gitc(demo, 'commit', '-q', '-m', 'Main README', '--', 'README.md');
+gitc(demo, 'commit', '-q', '-m', 'Main README', '-m', 'Co-authored-by: Ann Lee <ann@example.com>', '--author', 'Rae Author <rae@example.com>', '--', 'README.md');
 await run(`$click('.tb-right .icon-btn, .icon-btn[title="Refresh"]')`).catch(() => {});
 await waitFor(`$t('.ref-label', 'clash')`, 'clash branch visible', 15000);
 await run(`$ctx($t('.ref-label', 'clash'))`);
@@ -435,6 +435,11 @@ await waitFor(`$t('.commit-subject', 'Merge branch') && document.querySelector('
 await run(`$click('.seg button', 'Tree')`);
 await shot('08-commit-panel'); await run(`$click('.seg button', 'Path')`);
 ok('commit context menu, commit panel with change counts and Path/Tree toggle');
+await run(`$click('.graph-scroll .graph-row', 'Main README')`);
+await waitFor(`$t('.commit-subject', 'Main README') && $t('.coauthors', 'Co-authors:') && $all('.coauthors .avatar').length === 1
+  && $all('.coauthors .avatar')[0].title === 'Ann Lee' && $t('.author-people .person', 'committed')`, 'co-author and committer rows');
+await shot('08b-commit-coauthors');
+ok('commit panel: co-author avatars and a committer row');
 
 // --- private clone opens in a new tab ---
 await run(`$all('.tb-picker')[0].click()`);

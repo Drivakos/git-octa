@@ -365,7 +365,9 @@ try {
   ok('encoding: a windows-1252 file reads correctly in diffs, blame and file views once the repository encoding is set, and staging a hunk keeps its bytes');
 
   // ignore, restore from commit, compare with working copy
-  const { ignorePattern } = await import(APP + '/src/util.js');
+  const { ignorePattern, coauthors } = await import(APP + '/src/util.js');
+  assert.deepEqual(coauthors('fix it\n\nbody\n\nCo-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>\nco-authored-by:Ann Lee <ann@x.io>\nCo-authored-by: no email'),
+    [{ name: 'Claude Opus 5.5', email: 'noreply@anthropic.com' }, { name: 'Ann Lee', email: 'ann@x.io' }]);
   write(a, 'build.log', 'x\n'); write(a, 'odd [1].txt', 'y\n');
   await ops.ignore(a, ignorePattern('build.log'));
   await ops.ignore(a, ignorePattern('odd [1].txt'));
