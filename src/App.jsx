@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import * as api from './api.js';
 import { ignorePattern, short } from './util.js';
 import { useDialogs } from './components/Dialogs.jsx';
-import Welcome from './components/Welcome.jsx';
+import Dashboard from './components/Dashboard.jsx';
 import TabBar from './components/TabBar.jsx';
 import Toolbar from './components/Toolbar.jsx';
 import Sidebar from './components/Sidebar.jsx';
@@ -1764,7 +1764,7 @@ export default function App() {
           </div>
         </>
       ) : (
-        <Welcome
+        <Dashboard
           recent={recent}
           busy={busy}
           onOpen={repoActions.open}
@@ -1772,6 +1772,9 @@ export default function App() {
           onClone={repoActions.clone}
           onInit={repoActions.init}
           onRemoveRecent={(p) => api.recentRemove(p).then(loadRecent)}
+          onOpenPrefs={setPrefs}
+          toast={toast}
+          prefsEpoch={prefsEpoch}
         />
       )}
       <StatusBar busy={busy} zoom={zoom} setZoom={setZoom} version={version} repo={repo} />

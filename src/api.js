@@ -34,3 +34,8 @@ export const aiTest = (provider) => unwrap(window.octa.aiTest(provider));
 export const aiModels = (provider) => unwrap(window.octa.aiModels(provider));
 export const aiCommitMessage = (amend) => unwrap(window.octa.aiCommitMessage(repoPath, amend));
 export const aiStashMessage = () => unwrap(window.octa.aiStashMessage(repoPath));
+export const favorites = () => unwrap(window.octa.favorites());
+export const toggleFavorite = (dir) => unwrap(window.octa.toggleFavorite(dir));
+export const repoSummary = (dir) => unwrap(window.octa.repoSummary(dir));
+export const fetchRepo = (dir) => unwrap(window.octa.fetchRepo(dir));
+export const pullRepo = (dir) => unwrap(window.octa.pullRepo(dir));

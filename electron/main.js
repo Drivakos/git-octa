@@ -216,6 +216,21 @@ app.whenReady().then(async () => {
     settings.update({ repos: { [repo]: value } });
     return settings.get().repos[repo];
   });
+  // Dashboard. These only touch repositories the user has opened before.
+  const known = (dir) => {
+    if (!recent.list().includes(dir) && !settings.get().favorites.includes(dir)) throw new Error('Unknown repository');
+    return dir;
+  };
+  handle('dash:favorites', () => settings.get().favorites.filter((p) => fs.existsSync(p)));
+  handle('dash:toggleFavorite', (dir) => {
+    const favs = settings.get().favorites;
+    const next = favs.includes(dir) ? favs.filter((p) => p !== dir) : [...favs, known(dir)];
+    settings.update({ favorites: next });
+    return next;
+  });
+  handle('dash:summary', (dir) => git.repoSummary(known(dir)));
+  handle('dash:fetch', (dir) => git.fetchQuiet(known(dir)));
+  handle('dash:pull', (dir) => git.pullQuiet(known(dir)));
   handle('gitconfig:get', () => git.globalConfig());
   handle('gitconfig:set', (key, value) => git.setGlobalConfig(key, value));
 

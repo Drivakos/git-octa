@@ -1314,4 +1314,37 @@ async function setGlobalConfig(key, value) {
   return globalConfig();
 }
 
-module.exports = { ops, setEnv, toplevel, gitDir, init, clone, globalConfig, setGlobalConfig };
+// --- dashboard (called from main for repositories in the recent list) ------
+
+// Never asks for credentials: a repository that needs a login just fails.
+const QUIET = { GIT_ASKPASS: 'false', SSH_ASKPASS: 'false', SSH_ASKPASS_REQUIRE: 'force' };
+
+// What the dashboard shows per repository: branch, ahead/behind its
+// upstream, how many files have uncommitted changes, and the last commit.
+async function repoSummary(dir) {
+  const out = await git(dir, ['status', '--porcelain=v2', '--branch', '--untracked-files=normal']);
+  const s = { branch: null, detached: false, upstream: null, ahead: 0, behind: 0, changes: 0, conflicts: 0 };
+  for (const line of out.split('\n')) {
+    if (line.startsWith('# branch.head ')) {
+      const head = line.slice(14);
+      s.detached = head === '(detached)';
+      s.branch = s.detached ? null : head;
+    } else if (line.startsWith('# branch.upstream ')) s.upstream = line.slice(18);
+    else if (line.startsWith('# branch.ab ')) {
+      const m = /\+(\d+) -(\d+)/.exec(line);
+      if (m) { s.ahead = Number(m[1]); s.behind = Number(m[2]); }
+    } else if (line.startsWith('u ')) { s.conflicts++; s.changes++; }
+    else if (line && !line.startsWith('#')) s.changes++;
+  }
+  const last = (await git(dir, ['log', '-1', '--format=%ct%x00%s'], { okCodes: [0, 128] })).trim();
+  if (last) {
+    const [time, subject] = last.split('\0');
+    s.lastCommit = { time: Number(time), subject };
+  }
+  return s;
+}
+
+const fetchQuiet = (dir) => git(dir, ['fetch', '--all', '--prune'], { env: QUIET });
+const pullQuiet = (dir) => git(dir, ['pull', '--ff-only'], { env: QUIET });
+
+module.exports = { ops, setEnv, toplevel, gitDir, init, clone, globalConfig, setGlobalConfig, repoSummary, fetchQuiet, pullQuiet };

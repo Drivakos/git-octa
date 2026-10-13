@@ -77,7 +77,12 @@ const openPrefs = async (section) => {
 const demo = path.join(fixture, 'demo');
 const main = gitc(demo, 'symbolic-ref', '--short', 'HEAD');
 await waitFor(`$t('.recent-open', 'demo')`, 'new tab with recent repo');
-await shot('01-new-tab'); ok('starts on a new tab listing recent repos');
+await waitFor(`$t('.dash-repo', 'demo')?.querySelector('.dash-chip')?.textContent.includes(${JSON.stringify(main)}) && $t('.dash-repo', 'demo').querySelector('.dash-chip.wip')`, 'repository summary on the dashboard');
+await run(`$t('.dash-repo', 'demo').querySelector('.star').click()`);
+await waitFor(`$t('.dash-group h3', 'Favorite') && !$t('.dash-group h3', 'Recent')`, 'starred into Favorite');
+await run(`$click('.dash-actions button', 'Fetch all')`);
+await waitFor(`$t('.toast', 'Fetched 1 repository')`, 'fetch all');
+await shot('01-new-tab'); ok('starts on the dashboard: recent repos with branch and WIP summary, star to favorite, Fetch all');
 
 await run(`$click('.recent-open', 'demo')`);
 await waitFor(`$all('.graph-scroll .graph-row').length >= 9`, 'graph rows');
