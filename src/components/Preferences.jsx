@@ -611,7 +611,7 @@ function Ui({ ui }) {
       <Row label="Show toolbar icon labels">{box(ui.toolbarLabels, ui.setToolbarLabels, 'toolbar-labels')}</Row>
       <Row label="Enable spell checking">{box(ui.spellcheck, ui.setSpellcheck)}</Row>
       <Row label="Display author initials instead of avatars">{box(ui.initialsOnly, ui.setInitialsOnly, 'initials-only')}</Row>
-      <Row label="Avatars" help="GitHub: looks up commit authors through the repository's github.com remote (uses your gh login if present). Gravatar: sends a SHA-256 hash of each author's email to gravatar.com.">
+      <Row label="Avatars" help="GitHub: in repositories with a github.com remote, loads each author's picture from GitHub by email. Gravatar: sends a SHA-256 hash of each author's email to gravatar.com.">
         <Check checked={ui.githubAvatars} onChange={ui.setGithubAvatars}>Show GitHub profile pictures</Check>
         <Check checked={ui.gravatar} onChange={ui.toggleGravatar}>Show Gravatar profile pictures</Check>
       </Row>

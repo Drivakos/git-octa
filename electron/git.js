@@ -1975,10 +1975,4 @@ async function credentialHelpers() {
 }
 const pullQuiet = (dir) => git(dir, ['pull', '--ff-only'], { env: QUIET });
 
-// Newest commit by this author email in any ref, or '' (for avatar lookups).
-async function authorCommit(repo, email) {
-  const out = await git(repo, ['log', '-1', '--all', '-F', '-i', `--author=<${email}>`, '--format=%H'], { okCodes: [0, 128] });
-  return out.trim();
-}
-
-module.exports = { ops, setEnv, setEncoding, setSsh, setIdentity, setOptions, availableTools, keepSubmodulesUpdated, credentialHelpers, setGitPath, gitVersion, findGits, sshVersion, versionAtLeast, GIT_MINIMUM, toplevel, gitDir, init, clone, globalConfig, setGlobalConfig, repoSummary, fetchQuiet, pullQuiet, authorCommit };
+module.exports = { ops, setEnv, setEncoding, setSsh, setIdentity, setOptions, availableTools, keepSubmodulesUpdated, credentialHelpers, setGitPath, gitVersion, findGits, sshVersion, versionAtLeast, GIT_MINIMUM, toplevel, gitDir, init, clone, globalConfig, setGlobalConfig, repoSummary, fetchQuiet, pullQuiet };
