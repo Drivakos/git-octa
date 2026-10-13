@@ -83,9 +83,17 @@ panel on the right.
 - Dashboard on a new tab: Open / Clone / Create, Favorite and Recent
   repositories with each one's branch, ahead / behind and uncommitted changes,
   Fetch all and Pull all
-- Preferences (gear or Ctrl+,): General, Profile (git name / email), AI,
-  External Tools (editor and terminal commands), UI Customization, Editor,
-  Commit Signing, and per repository a commit template and Gitflow
+- Preferences (gear or Ctrl+,):
+  - General: auto-prune, submodules, `.orig` files, how many commits to load
+  - Profiles: author identities to switch between, kept in `~/.gitconfig` or not
+  - SSH: the local agent or a chosen / generated key pair
+  - AI, External Tools (merge, diff, editor, terminal), Notifications
+  - UI Customization: dates, toolbar labels, columns, notifications position
+  - Commit Signing, Editor (font, line numbers, line endings) and
+    Experimental (which git executable to run)
+  - Per repository: Encoding, Gitflow, Git Hooks, Commit (template, squash
+    merges), Conflict Prevention, LFS and Sparse Checkout
+- External diff tool for any change: file menus or Ctrl+D
 - AI commit and stash messages with your own API key: OpenAI, Anthropic,
   Google Gemini, Azure OpenAI, Ollama or any OpenAI-compatible URL. Requests
   go straight from the app to the provider; the key is encrypted with the OS
@@ -119,5 +127,6 @@ npm run test:ui   # builds, launches the app and drives it over DevTools
 ```
 
 The UI suite builds a demo repo and a password-protected local git server under
-`tests/.out/`. It runs the app with its own data folder and with your global git
-config turned off, so your settings and saved credentials are never touched.
+`tests/.out/`. It runs the app with its own data folder, global git config, GPG
+home and SSH key folder there, so your settings, keys and saved credentials are
+never touched.
