@@ -679,10 +679,11 @@ kbd { font-family: var(--mono); font-size: 11px; padding: 1px 6px; border: 1px s
 .msg-desc { color: var(--muted); margin-left: 10px; }
 
 /* WIP panel header */
-.wip-head { position: relative; display: flex; align-items: center; justify-content: center; padding: 9px 12px; border-bottom: 1px solid var(--border-soft); background: var(--bg-bar); }
+.wip-head { position: relative; display: flex; align-items: center; justify-content: center; padding: 9px 40px; border-bottom: 1px solid var(--border-soft); background: var(--bg-bar); }
 .discard-all { position: absolute; left: 10px; color: var(--red); }
 .discard-all:hover:not(:disabled) { color: #fff; background: var(--red-dark); }
-.wip-title { color: var(--text-dim); }
+.wip-title { display: flex; align-items: center; gap: 5px; min-width: 0; color: var(--text-dim); white-space: nowrap; }
+.wip-title .branch-pill { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .branch-pill { display: inline-block; padding: 0 7px; border-radius: 3px; background: var(--pill-branch-bg); color: var(--pill-branch-text); font-weight: 600; }
 .wip-tools { display: flex; align-items: center; justify-content: space-between; padding: 6px 10px; border-bottom: 1px solid var(--border-soft); }
 .wip-tools-spacer { width: 24px; }
