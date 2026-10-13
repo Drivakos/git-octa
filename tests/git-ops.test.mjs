@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 const require = createRequire(import.meta.url);
 const APP = process.argv[2] ?? path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
 const { ops, init, clone, toplevel, setOptions, setSsh, setIdentity, setEncoding, keepSubmodulesUpdated, setGitPath, findGits, gitVersion, versionAtLeast } = require(APP + '/electron/git.js');
-const { layoutGraph, withStashes } = await import(APP + '/src/graph.js');
+const { layoutGraph, withStashes, pinnedChain } = await import(APP + '/src/graph.js');
 const { parseDiff, hunkPatch, linesPatch } = await import(APP + '/src/diff.js');
 const { parseDiff3, compose, conflictCount, emptyPicks } = await import(APP + '/src/merge.js');
 const { combinedRange, planRebase, planMove } = await import(APP + '/src/multi.js');
@@ -1240,6 +1240,98 @@ try {
     assert.equal(g('log', '--format=%s', '-1', 'sel2'), 't2');
   }
   ok('drag and drop: fast-forward a branch that is not checked out (non-fast-forwards refused), rebase or list commits of another branch, push to a differently named remote branch; merge into another branch (stash, merge commit, back; conflict stops there, cancel restores); rebase only the selected commits, also interactively');
+
+  {
+    // Everyday basics: tags, remotes, files, folders, search.
+    const d = path.join(tmp, 'basics');
+    const origin = path.join(tmp, 'basics-origin.git');
+    const g = (...args) => require('node:child_process').execFileSync('git', ['-C', d, ...args], { encoding: 'utf8' }).trim();
+    require('node:child_process').execFileSync('git', ['init', '-q', '--bare', '-b', 'main', origin]);
+    await init(d);
+    write(d, 'a.txt', 'one\n  two\nthree\n');
+    await ops.stageAll(d); await ops.commit(d, 'First\n\nThe body mentions a needle', false);
+    write(d, 'b.txt', 'b\n'); await ops.stageAll(d); await ops.commit(d, 'Second', false);
+    const [second, first] = (await ops.log(d)).map((c) => c.sha);
+    g('remote', 'add', 'origin', origin);
+
+    // Tags: lightweight, then annotated in place; pushed and deleted remotely.
+    await ops.createTag(d, 'light', first, '', undefined);
+    let tags = (await ops.refs(d)).tags;
+    assert.deepEqual(tags.map((t) => [t.name, t.sha, t.annotated]), [['light', first, false]]);
+    await ops.annotateTag(d, 'light', 'Now annotated', false);
+    tags = (await ops.refs(d)).tags;
+    assert.deepEqual(tags.map((t) => [t.sha, t.annotated]), [[first, true]]);
+    assert.equal(g('cat-file', '-t', 'refs/tags/light'), 'tag');
+    await assert.rejects(() => ops.annotateTag(d, 'light', '  '), /needs a message/);
+    await ops.pushTag(d, 'origin', 'light');
+    assert.match(g('ls-remote', '--tags', 'origin'), /refs\/tags\/light/);
+    await ops.deleteRemoteTag(d, 'origin', 'light');
+    assert.doesNotMatch(g('ls-remote', '--tags', 'origin'), /refs\/tags\/light/);
+
+    // A separate push URL, and back.
+    await ops.setRemotePushUrl(d, 'origin', '/elsewhere.git');
+    assert.deepEqual((await ops.remotes(d))[0], { name: 'origin', url: origin, pushUrl: '/elsewhere.git' });
+    await ops.setRemotePushUrl(d, 'origin', '');
+    assert.equal((await ops.remotes(d))[0].pushUrl, undefined);
+
+    // File View text, editing (CRLF kept), creating and deleting files.
+    assert.equal((await ops.fileText(d, first, 'a.txt')).text, 'one\n  two\nthree\n');
+    assert.equal(await ops.fileText(d, first, 'b.txt'), null);
+    write(d, 'bin.dat', Buffer.from([1, 0, 2]));
+    assert.equal((await ops.fileText(d, 'worktree', 'bin.dat')).binary, true);
+    write(d, 'crlf.txt', 'x\r\ny\r\n');
+    await ops.saveFile(d, 'crlf.txt', 'x\nchanged\n');
+    assert.equal(fs.readFileSync(path.join(d, 'crlf.txt'), 'utf8'), 'x\r\nchanged\r\n');
+    await ops.createFile(d, 'new/dir/file.md');
+    assert.equal(fs.readFileSync(path.join(d, 'new/dir/file.md'), 'utf8'), '');
+    await assert.rejects(() => ops.createFile(d, 'new/dir/file.md'), /already exists/);
+    await assert.rejects(() => ops.createFile(d, '../escape.txt'), /outside/);
+    await ops.deleteFile(d, 'new/dir/file.md');
+    assert.equal(fs.existsSync(path.join(d, 'new/dir/file.md')), false);
+    await assert.rejects(() => ops.deleteFile(d, 'new'), /is a folder/);
+
+    // Whitespace-only changes can be left out of a diff.
+    write(d, 'a.txt', 'one\n    two\nthree  \n');
+    assert.match(await ops.fileDiff(d, 'a.txt', 'unstaged'), /^\+    two$/m);
+    assert.equal((await ops.fileDiff(d, 'a.txt', 'unstaged', 3, true)).trim(), '');
+    g('checkout', '--', 'a.txt');
+
+    // A folder's changes as one patch, new files included.
+    fs.mkdirSync(path.join(d, 'pkg')); write(d, 'pkg/x.txt', 'x\n'); write(d, 'b.txt', 'b2\n');
+    const patch = await ops.wipPatch(d, ['pkg/x.txt', 'b.txt'], false);
+    assert.match(patch, /\+\+\+ b\/pkg\/x\.txt/); assert.match(patch, /\+b2/);
+    g('checkout', '--', 'b.txt'); fs.rmSync(path.join(d, 'pkg'), { recursive: true }); fs.rmSync(path.join(d, 'bin.dat')); fs.rmSync(path.join(d, 'crlf.txt'));
+
+    // Commit search over the whole history: bodies, authors, sha prefixes.
+    assert.deepEqual(await ops.searchCommits(d, 'NEEDLE'), [{ sha: first, index: 1 }]);
+    assert.deepEqual((await ops.searchCommits(d, 'test user')).map((c) => c.sha), [second, first]);
+    assert.deepEqual(await ops.searchCommits(d, second.slice(0, 8)), [{ sha: second, index: 0 }]);
+    assert.deepEqual(await ops.searchCommits(d, 'no such text'), []);
+
+    // A submodule from a local repository.
+    Object.assign(process.env, { GIT_CONFIG_COUNT: '1', GIT_CONFIG_KEY_0: 'protocol.file.allow', GIT_CONFIG_VALUE_0: 'always' });
+    try {
+      g('push', '-q', 'origin', 'HEAD:refs/heads/main');
+      await ops.submoduleAdd(d, origin, 'libs/sub');
+    } finally {
+      for (const k of ['GIT_CONFIG_COUNT', 'GIT_CONFIG_KEY_0', 'GIT_CONFIG_VALUE_0']) delete process.env[k];
+    }
+    assert.deepEqual((await ops.submodules(d)).map((m) => m.path), ['libs/sub']);
+    assert.match(fs.readFileSync(path.join(d, '.gitmodules'), 'utf8'), /path = libs\/sub/);
+  }
+  ok('tags (create, annotate, push, delete from remote), push URLs, File View text, editing with CRLF kept, create/delete files, ignore whitespace, folder patches, whole-history commit search, add a submodule');
+
+  {
+    // "Pin to Left": the pinned branch's line keeps column 0.
+    const c = (sha, ...parents) => ({ sha, parents, time: 0 });
+    const log = [c('m2', 'm1'), c('f2', 'f1'), c('f1', 'm1'), c('m1', 'm0'), c('m0')];
+    const plain = layoutGraph(log).rows.map((r) => r.col);
+    assert.equal(plain[1], 1);
+    const pinned = layoutGraph(log, pinnedChain(log, 'f2')).rows.map((r) => r.col);
+    assert.deepEqual([pinned[1], pinned[2], pinned[3], pinned[4]], [0, 0, 0, 0]);
+    assert.notEqual(pinned[0], 0);
+  }
+  ok('pinning a branch to the left puts its first-parent line in the first column');
 
   await assert.rejects(async () => ops.checkout(top, '--orphan'), /Invalid name/);
   await assert.rejects(async () => ops.readFile(top, '../../etc/passwd'), /outside/);

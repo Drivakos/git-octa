@@ -67,3 +67,7 @@ export const toggleFavorite = (dir) => unwrap(window.octa.toggleFavorite(dir));
 export const repoSummary = (dir) => unwrap(window.octa.repoSummary(dir));
 export const fetchRepo = (dir) => unwrap(window.octa.fetchRepo(dir));
 export const pullRepo = (dir) => unwrap(window.octa.pullRepo(dir));
+export const openRepoFolder = (dir) => unwrap(window.octa.openRepoFolder(dir));
+export const repoTerminal = (dir) => unwrap(window.octa.repoTerminal(dir));
+export const repoEditor = (dir) => unwrap(window.octa.repoEditor(dir));
+export const showInFolder = (file) => unwrap(window.octa.showInFolder(repoPath, file));

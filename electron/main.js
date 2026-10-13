@@ -409,6 +409,16 @@ app.whenReady().then(async () => {
     const err = await shell.openPath(full);
     if (err) throw new Error(err);
   });
+  // "Show in folder": the file manager, with the file selected.
+  handle('app:showInFolder', (repo, file) => {
+    if (!openRepos.has(repo)) throw new Error('That repository is not open');
+    const full = path.resolve(repo, String(file ?? ''));
+    if (full !== repo && !full.startsWith(repo + path.sep)) throw new Error('Path is outside the repository');
+    if (full === repo || (fs.existsSync(full) && fs.statSync(full).isDirectory())) return shell.openPath(full).then((err) => { if (err) throw new Error(err); });
+    if (!fs.existsSync(full)) throw new Error(`${file} is not in the working copy`);
+    shell.showItemInFolder(full);
+    return null;
+  });
   handle('recent:list', () => recent.list());
   handle('recent:remove', (p) => recent.remove(p));
   handle('app:home', () => os.homedir());
@@ -542,6 +552,19 @@ app.whenReady().then(async () => {
     return next;
   });
   handle('dash:summary', (dir) => git.repoSummary(known(dir)));
+  // A repository's row menu: open it elsewhere without opening it here.
+  handle('dash:openFolder', async (dir) => {
+    const err = await shell.openPath(known(dir));
+    if (err) throw new Error(err);
+  });
+  handle('dash:terminal', (dir) => openTerminal(known(dir)));
+  handle('dash:editor', async (dir) => {
+    const cmd = settings.get().tools.editorRepo.trim();
+    if (cmd) return runTool(cmd, { d: known(dir) }, dir);
+    const err = await shell.openPath(known(dir));
+    if (err) throw new Error(err);
+    return null;
+  });
   handle('dash:fetch', (dir) => git.fetchQuiet(known(dir)));
   handle('dash:pull', (dir) => git.pullQuiet(known(dir)));
   handle('gitconfig:get', () => git.globalConfig());

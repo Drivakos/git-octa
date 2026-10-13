@@ -55,13 +55,16 @@ export function withStashes(log, stashes) {
 // keeps the leftmost column (unless a merge leads to it); the other column
 // stays taken until the parent's row, so its line runs straight down to it.
 // A stash gives up its base's column to a branch with newer commits.
-function assignColumns(commits) {
+// `pinned` ("Pin to Left") is the first-parent chain of one
+// branch: it keeps the leftmost column to itself.
+function assignColumns(commits, pinned) {
   const used = [];
   const reserved = new Map(); // sha -> { kind, newest, column }
   const freeAt = new Map(); // sha -> columns freed when that commit is reached
   const mergeChild = new Set();
+  const first = pinned?.size ? 1 : 0;
   const lowest = () => {
-    let i = 0;
+    let i = first;
     while (used[i]) i++;
     used[i] = true;
     return i;
@@ -72,7 +75,12 @@ function assignColumns(commits) {
     const kind = kindOf(c);
     const mine = reserved.get(c.sha);
     let col;
-    if (mine) { col = mine.column; reserved.delete(c.sha); } else col = lowest();
+    if (pinned?.has(c.sha)) {
+      // A line reserved elsewhere for it ends here, at the pinned column.
+      if (mine && mine.column !== 0) used[mine.column] = false;
+      reserved.delete(c.sha);
+      col = 0;
+    } else if (mine) { col = mine.column; reserved.delete(c.sha); } else col = lowest();
     c.parents.forEach((p, n) => {
       if (kind === 'merge') mergeChild.add(p);
       const r = reserved.get(p);
@@ -86,15 +94,23 @@ function assignColumns(commits) {
         freeAt.set(p, list);
       } else if (!r) {
         const newest = mine?.column === col ? mine.newest : c.time;
-        reserved.set(p, { kind, newest, column: n === 0 ? col : lowest() });
+        reserved.set(p, { kind, newest, column: n === 0 ? col : pinned?.has(p) ? 0 : lowest() });
       }
     });
     return col;
   });
 }
 
-export function layoutGraph(commits) {
-  const cols = assignColumns(commits);
+// The commits a pinned branch's column holds: its tip and first parents.
+export function pinnedChain(commits, tip) {
+  const bySha = new Map(commits.map((c) => [c.sha, c]));
+  const chain = new Set();
+  for (let c = bySha.get(tip); c && !chain.has(c.sha); c = bySha.get(c.parents[0])) chain.add(c.sha);
+  return chain;
+}
+
+export function layoutGraph(commits, pinned) {
+  const cols = assignColumns(commits, pinned);
   const colOf = new Map(commits.map((c, i) => [c.sha, cols[i]]));
   const rows = new Array(commits.length);
   let maxCols = 1;

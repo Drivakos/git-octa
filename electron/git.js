@@ -46,6 +46,19 @@ function encodePatch(patch, enc) {
   });
   return Buffer.concat(parts);
 }
+// Text edited in the app, written back in the file's encoding.
+function encodeText(text, enc) {
+  if (!enc) return Buffer.from(text, 'utf8');
+  const map = byteMap(enc);
+  if (!map) throw new Error(`Saving files isn't possible in ${enc}. Set the encoding to UTF-8 to edit this file.`);
+  const bytes = [];
+  for (const c of text) {
+    const b = map.get(c);
+    if (b === undefined) throw new Error(`"${c}" can't be written in ${enc}`);
+    bytes.push(b);
+  }
+  return Buffer.from(bytes);
+}
 // Preferences > SSH: with the local agent off, connect with the chosen key
 // file only.
 let sshEnv = {};
@@ -607,22 +620,35 @@ const shortRef = (ref) => ref.replace(/^refs\/(heads|remotes)\//, '');
 
 // --- operations exposed to the renderer ---------------------------------
 
+// The commits the graph walks. `view.hide` leaves branches out; `view.solo`
+// shows only those branches (and HEAD). Both take full ref names.
+async function graphRevs(repo, view = {}) {
+  const refname = (r) => {
+    if (typeof r !== 'string' || !/^refs\/(heads|remotes)\/[^\0\n\r]+$/.test(r)) throw new Error(`Invalid ref: ${r}`);
+    return r;
+  };
+  const solo = (view.solo ?? []).map(refname);
+  const hide = (view.hide ?? []).map(refname);
+  // A stash enters the graph as its index commit (the
+  // stash's second parent, whose only parent is the commit the stash was
+  // made on), so the walk reaches stash bases no branch points at any more.
+  const stashIndexes = solo.length ? [] : (await git(repo, ['log', '-g', '--format=%P', 'refs/stash'], { okCodes: [0, 128] }))
+    .split('\n').map((l) => l.split(' ')[1]).filter(Boolean);
+  const which = solo.length ? [...solo, 'HEAD'] : ['--exclude=refs/stash', ...hide.map((r) => `--exclude=${r}`), '--all', ...stashIndexes];
+  return { which, stashIndexes };
+}
+
+// Leading/trailing whitespace changes left out of a diff (as in
+// "Ignore Leading/Trailing Whitespace").
+const wsArgs = (ignoreWs) => (ignoreWs ? ['--ignore-space-change'] : []);
+const unifiedArg = (context) => `-U${Math.max(0, Math.min(Number(context) || 3, 1e6))}`;
+// Files shown whole in the File View and edited in the app.
+const FILE_TEXT_LIMIT = 2 * 1024 * 1024;
+
 const ops = {
-  // `view.hide` leaves branches out of the graph; `view.solo` shows only
-  // those branches (and HEAD). Both take full ref names.
+  // The graph's commits (see graphRevs for `view`).
   async log(repo, limit = 3000, view = {}) {
-    const refname = (r) => {
-      if (typeof r !== 'string' || !/^refs\/(heads|remotes)\/[^\0\n\r]+$/.test(r)) throw new Error(`Invalid ref: ${r}`);
-      return r;
-    };
-    const solo = (view.solo ?? []).map(refname);
-    const hide = (view.hide ?? []).map(refname);
-    // A stash enters the graph as its index commit (the
-    // stash's second parent, whose only parent is the commit the stash was
-    // made on), so the walk reaches stash bases no branch points at any more.
-    const stashIndexes = solo.length ? [] : (await git(repo, ['log', '-g', '--format=%P', 'refs/stash'], { okCodes: [0, 128] }))
-      .split('\n').map((l) => l.split(' ')[1]).filter(Boolean);
-    const which = solo.length ? [...solo, 'HEAD'] : ['--exclude=refs/stash', ...hide.map((r) => `--exclude=${r}`), '--all', ...stashIndexes];
+    const { which, stashIndexes } = await graphRevs(repo, view);
     const out = await git(repo, [
       // limit 0 loads every commit (Preferences > General > Show All Commits).
       // The graph is in commit-date order, children before parents.
@@ -644,7 +670,10 @@ const ops = {
     const map = new Map();
     for (const line of out.split('\n')) {
       const m = /^(\S+)\t(\S+) \((fetch|push)\)$/.exec(line);
-      if (m && !map.has(m[1])) map.set(m[1], { name: m[1], url: m[2] });
+      if (!m) continue;
+      if (!map.has(m[1])) map.set(m[1], { name: m[1], url: m[2] });
+      // The push URL: set only when it differs from the fetch URL.
+      if (m[3] === 'push' && m[2] !== map.get(m[1]).url) map.get(m[1]).pushUrl = m[2];
     }
     return [...map.values()];
   },
@@ -664,7 +693,7 @@ const ops = {
       if (refname.startsWith('refs/heads/')) {
         res.local.push({ name: refname.slice(11), sha: oid, upstream, track, current: head === '*' });
       } else if (refname.startsWith('refs/tags/')) {
-        res.tags.push({ name: refname.slice(10), sha: peeled || oid });
+        res.tags.push({ name: refname.slice(10), sha: peeled || oid, annotated: !!peeled });
       } else {
         const short = refname.slice(13);
         if (short.endsWith('/HEAD')) continue;
@@ -994,13 +1023,66 @@ const ops = {
   },
 
   // `context` > 3 is used by the inline view to show the whole file.
-  fileDiff(repo, file, mode, context = 3) {
+  fileDiff(repo, file, mode, context = 3, ignoreWs = false) {
     files([file]);
-    const unified = `-U${Math.max(0, Math.min(Number(context) || 3, 1e6))}`;
+    const unified = unifiedArg(context);
     if (mode === 'untracked') {
       return git(repo, ['diff', '--no-color', '--no-ext-diff', unified, '--no-index', '--', '/dev/null', file], { okCodes: [0, 1], ...textOf(repo) });
     }
-    return git(repo, ['diff', '--no-color', '--no-ext-diff', unified, ...(mode === 'staged' ? ['--cached'] : []), '--', file], textOf(repo));
+    return git(repo, ['diff', '--no-color', '--no-ext-diff', unified, ...wsArgs(ignoreWs), ...(mode === 'staged' ? ['--cached'] : []), '--', file], textOf(repo));
+  },
+
+  // A whole version of a text file for the File View: `where` is 'worktree',
+  // 'index' or a revision. Null when that version doesn't exist.
+  async fileText(repo, where, file) {
+    files([file]);
+    let buf;
+    try {
+      if (where === 'worktree') buf = await fs.readFile(inside(repo, file));
+      else buf = await git(repo, ['cat-file', 'blob', `${where === 'index' ? '' : rev(where)}:${file}`], { raw: true });
+    } catch (e) {
+      if (/Invalid revision|outside the repository/.test(e.message)) throw e;
+      return null;
+    }
+    if (buf.length > FILE_TEXT_LIMIT) return { size: buf.length, tooLarge: true };
+    if (buf.subarray(0, 8000).includes(0)) return { size: buf.length, binary: true };
+    const enc = encodings.get(repo);
+    return { size: buf.length, text: enc ? decodeText(buf, enc) : buf.toString('utf8') };
+  },
+
+  // Save a working-copy file edited in the app, keeping its line endings
+  // (CRLF stays CRLF) and the repository's encoding.
+  async saveFile(repo, file, text) {
+    files([file]);
+    const full = inside(repo, file);
+    const before = await fs.readFile(full).catch(() => null);
+    let out = String(text).replace(/\r\n/g, '\n');
+    if (before?.includes('\r\n')) out = out.replace(/\n/g, '\r\n');
+    await fs.writeFile(full, encodeText(out, encodings.get(repo)));
+  },
+
+  // "Create File": an empty file, with any missing folders.
+  async createFile(repo, file) {
+    files([file]);
+    const full = inside(repo, file);
+    if (file.endsWith('/') || file.endsWith(path.sep)) throw new Error('Enter a file name, not a folder');
+    await fs.mkdir(path.dirname(full), { recursive: true });
+    try {
+      await fs.writeFile(full, '', { flag: 'wx' });
+    } catch (e) {
+      if (e.code === 'EEXIST') throw new Error(`${file} already exists`);
+      throw e;
+    }
+  },
+
+  // "Delete File": removes it from the working copy (a tracked
+  // file then shows as deleted, to be committed).
+  async deleteFile(repo, file) {
+    files([file]);
+    const full = inside(repo, file);
+    const st = await fs.lstat(full);
+    if (st.isDirectory()) throw new Error(`${file} is a folder`);
+    await fs.unlink(full);
   },
 
   // One version of a file, for image and binary diffs: `where` is
@@ -1048,12 +1130,12 @@ const ops = {
     return parseNameStatus(out);
   },
 
-  async commitFileDiff(repo, commit, file, orig, context = 3) {
+  async commitFileDiff(repo, commit, file, orig, context = 3, ignoreWs = false) {
     const pathspec = orig ? files([orig, file]) : files([file]);
-    const unified = `-U${Math.max(0, Math.min(Number(context) || 3, 1e6))}`;
+    const unified = unifiedArg(context);
     const parents = await parentsOf(repo, commit);
-    if (!parents.length) return git(repo, ['show', '--no-color', '--no-ext-diff', unified, '--format=', commit, '--', ...pathspec], textOf(repo));
-    return git(repo, ['diff', '--no-color', '--no-ext-diff', unified, '-M', `${commit}^1`, commit, '--', ...pathspec], textOf(repo));
+    if (!parents.length) return git(repo, ['show', '--no-color', '--no-ext-diff', unified, ...wsArgs(ignoreWs), '--format=', commit, '--', ...pathspec], textOf(repo));
+    return git(repo, ['diff', '--no-color', '--no-ext-diff', unified, ...wsArgs(ignoreWs), '-M', `${commit}^1`, commit, '--', ...pathspec], textOf(repo));
   },
 
   // Several selected commits shown as one change: `from` (null: before the
@@ -1063,11 +1145,11 @@ const ops = {
     return parseNameStatus(await git(repo, ['diff', '--name-status', '-z', '-M', base, rev(to)]));
   },
 
-  async rangeFileDiff(repo, from, to, file, orig, context = 3) {
+  async rangeFileDiff(repo, from, to, file, orig, context = 3, ignoreWs = false) {
     const pathspec = orig ? files([orig, file]) : files([file]);
-    const unified = `-U${Math.max(0, Math.min(Number(context) || 3, 1e6))}`;
+    const unified = unifiedArg(context);
     const base = from ? rev(from) : await emptyTree(repo);
-    return git(repo, ['diff', '--no-color', '--no-ext-diff', unified, '-M', base, rev(to), '--', ...pathspec], textOf(repo));
+    return git(repo, ['diff', '--no-color', '--no-ext-diff', unified, ...wsArgs(ignoreWs), '-M', base, rev(to), '--', ...pathspec], textOf(repo));
   },
 
   // Where a pull request's head left its base (its changes are this to the
@@ -1618,6 +1700,20 @@ const ops = {
     return git(repo, ['branch', `--set-upstream-to=${name(upstream)}`, name(branch)]);
   },
 
+  // "Create Patch from changes in directory": the staged or
+  // unstaged changes to these files, new (untracked) files included.
+  async wipPatch(repo, list, staged) {
+    files(list);
+    if (staged) return git(repo, ['diff', '--cached', '--binary', '--no-color', '--no-ext-diff', '--', ...list]);
+    const tracked = await git(repo, ['diff', '--binary', '--no-color', '--no-ext-diff', '--', ...list]);
+    const untracked = (await git(repo, ['ls-files', '-z', '--others', '--exclude-standard', '--', ...list])).split('\0').filter(Boolean);
+    const added = [];
+    for (const f of untracked) {
+      added.push(await git(repo, ['diff', '--binary', '--no-color', '--no-ext-diff', '--no-index', '--', '/dev/null', f], { okCodes: [0, 1] }));
+    }
+    return [tracked, ...added].filter(Boolean).join('');
+  },
+
   formatPatch(repo, commit) {
     return git(repo, ['format-patch', '-1', '--stdout', sha(commit)]);
   },
@@ -1824,9 +1920,8 @@ const ops = {
   },
 
   // A commit's version of a file against the working copy.
-  compareFileDiff(repo, commit, file, context = 3) {
-    const unified = `-U${Math.max(0, Math.min(Number(context) || 3, 1e6))}`;
-    return git(repo, ['diff', '--no-color', '--no-ext-diff', unified, sha(commit), '--', ...files([file])], textOf(repo));
+  compareFileDiff(repo, commit, file, context = 3, ignoreWs = false) {
+    return git(repo, ['diff', '--no-color', '--no-ext-diff', unifiedArg(context), ...wsArgs(ignoreWs), sha(commit), '--', ...files([file])], textOf(repo));
   },
 
   async readFile(repo, file) {
@@ -1886,6 +1981,20 @@ const ops = {
     return git(repo, ['tag', '-d', name(tag)]);
   },
 
+  // "Annotate {0}": a lightweight tag becomes an annotated one
+  // on the same commit.
+  async annotateTag(repo, tag, message, sign) {
+    name(tag);
+    if (!String(message ?? '').trim()) throw new Error('An annotated tag needs a message');
+    const commit = (await git(repo, ['rev-parse', '--verify', `refs/tags/${tag}^{commit}`])).trim();
+    const signing = sign === true ? ['-s'] : sign === false ? ['--no-sign'] : [];
+    return git(repo, ['tag', '-a', '-f', ...signing, tag, '-m', String(message), commit]).catch(signHint);
+  },
+
+  deleteRemoteTag(repo, remote, tag) {
+    return git(repo, ['push', name(remote), '--delete', `refs/tags/${name(tag)}`]);
+  },
+
   pushTag(repo, remote, tag) {
     return git(repo, ['push', name(remote), `refs/tags/${name(tag)}`]);
   },
@@ -1896,6 +2005,38 @@ const ops = {
 
   setRemoteUrl(repo, remote, url) {
     return git(repo, ['remote', 'set-url', name(remote), name(url)]);
+  },
+
+  // A separate URL to push to; empty pushes to the fetch URL again.
+  setRemotePushUrl(repo, remote, url) {
+    if (!url) return git(repo, ['config', '--unset-all', `remote.${name(remote)}.pushurl`], { okCodes: [0, 5] });
+    return git(repo, ['remote', 'set-url', '--push', name(remote), name(url)]);
+  },
+
+  // "Add a new submodule": clone `url` into `dir` and record it.
+  submoduleAdd(repo, url, dir) {
+    name(url);
+    return git(repo, ['submodule', 'add', '--', url, ...(dir ? [name(dir)] : [])]);
+  },
+
+  // Commit search over the whole history the graph walks, not only the
+  // loaded commits: full messages (subject and body), authors, and a sha
+  // prefix. Each match comes with its row in the graph's order, so the
+  // graph can load that far.
+  async searchCommits(repo, query, view = {}) {
+    const q = String(query ?? '').trim();
+    if (!q || /[\0\n\r]/.test(q)) return [];
+    const { which } = await graphRevs(repo, view);
+    const base = ['log', ...which, '--date-order', '--format=%H'];
+    const [all, byMessage, byAuthor] = await Promise.all([
+      git(repo, base),
+      git(repo, [...base, '-i', '--fixed-strings', `--grep=${q}`]),
+      git(repo, [...base, '-i', '--fixed-strings', `--author=${q}`]),
+    ]);
+    const hit = new Set([...byMessage.split('\n'), ...byAuthor.split('\n')].filter(Boolean));
+    const prefix = /^[0-9a-f]{4,64}$/i.test(q) ? q.toLowerCase() : null;
+    return all.split('\n').filter(Boolean).map((h, index) => ({ sha: h, index }))
+      .filter((c) => hit.has(c.sha) || (prefix && c.sha.startsWith(prefix)));
   },
 
   removeRemote(repo, remote) {
