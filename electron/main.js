@@ -191,6 +191,51 @@ function applyGeneral() {
   git.setSsh(settings.get().ssh);
 }
 
+// Preferences > Profiles: author identities to switch between. The first
+// one is made from the global git config. With syncGitconfig the active
+// profile is written to ~/.gitconfig; without it the
+// app's own git commands use it and ~/.gitconfig is left alone.
+const clean = (v) => String(v ?? '').trim().replace(/[\0\r\n]/g, '');
+async function profilesGet() {
+  let p = settings.get().profiles;
+  if (!p.list.length) {
+    const cfg = await git.globalConfig().catch(() => ({}));
+    const first = { id: 'default', name: 'Default Profile', authorName: cfg['user.name'] || '', authorEmail: cfg['user.email'] || '' };
+    settings.update({ profiles: { list: [first], active: first.id } });
+    p = settings.get().profiles;
+  }
+  return p;
+}
+async function applyProfile(write) {
+  const p = await profilesGet();
+  const active = p.list.find((x) => x.id === p.active) ?? p.list[0];
+  if (p.syncGitconfig !== false) {
+    git.setIdentity(null);
+    if (!write) return;
+    if (active.authorName) await git.setGlobalConfig('user.name', active.authorName);
+    if (active.authorEmail) await git.setGlobalConfig('user.email', active.authorEmail);
+  } else {
+    git.setIdentity({ name: active.authorName, email: active.authorEmail });
+  }
+}
+async function profilesSave(next) {
+  if (!next || !Array.isArray(next.list) || !next.list.length) throw new Error('Keep at least one profile');
+  const ids = new Set();
+  const list = next.list.map((x) => {
+    const id = clean(x.id) || `p${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
+    if (ids.has(id)) throw new Error('Duplicate profile');
+    ids.add(id);
+    const name = clean(x.name);
+    if (!name) throw new Error('A profile needs a name');
+    return { id, name, authorName: clean(x.authorName), authorEmail: clean(x.authorEmail) };
+  });
+  const active = ids.has(next.active) ? next.active : list[0].id;
+  // Arrays replace in settings.update, so the list is saved whole.
+  settings.update({ profiles: { list, active, syncGitconfig: next.syncGitconfig !== false } });
+  await applyProfile(true);
+  return profilesGet();
+}
+
 // Preferences > SSH > Generate new Private/Public key: an ed25519 pair in
 // ~/.ssh (GITOCTA_SSH_DIR in tests), used from then on instead of the agent.
 const sshDir = () => process.env.GITOCTA_SSH_DIR || path.join(os.homedir(), '.ssh');
@@ -245,6 +290,7 @@ app.whenReady().then(async () => {
   // A git chosen in Preferences that has since gone away falls back to PATH.
   const chosenGit = settings.get().git.path;
   if (chosenGit && (await git.gitVersion(chosenGit))) git.setGitPath(chosenGit);
+  await applyProfile(false).catch(() => {});
 
   handle('git', async (op, repo, ...args) => {
     if (!Object.hasOwn(git.ops, op)) throw new Error(`Unknown operation: ${op}`);
@@ -330,6 +376,8 @@ app.whenReady().then(async () => {
   handle('tools:detect', () => detectTools());
   handle('fonts:list', () => systemFonts());
   handle('ssh:generate', () => generateSshKey());
+  handle('profiles:get', () => profilesGet());
+  handle('profiles:save', (next) => profilesSave(next));
   handle('ssh:browse', async (kind) => {
     const r = await dialog.showOpenDialog(win, { title: kind === 'public' ? 'Choose your SSH public key' : 'Choose your SSH private key', defaultPath: sshDir(), properties: ['openFile', 'showHiddenFiles'] });
     if (r.canceled) return settings.get().ssh;

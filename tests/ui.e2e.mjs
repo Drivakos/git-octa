@@ -1041,6 +1041,47 @@ ok('command palette: Switch Theme sub-list, History (Ctrl+Shift+H) opens a file\
   ok('SSH: local agent by default; Generate creates an ed25519 pair and uses it (agent off), public key copied, agent back on');
 }
 
+// Preferences > Profiles: switch author identities, kept in ~/.gitconfig or not
+{
+  const globalGit = (k) => { try { return execFileSync('git', ['config', '--global', '--get', k], { encoding: 'utf8' }).trim(); } catch { return ''; } };
+  const until = async (fn, what) => { for (let i = 0; i < 40 && !fn(); i++) await sleep(100); if (!fn()) throw new Error(what); };
+  const blur = (sel, value) => run(`const i = document.querySelector(${JSON.stringify(sel)}); $type(i, ${JSON.stringify(value)}); i.dispatchEvent(new FocusEvent('focusout', { bubbles: true }))`);
+  await openPrefs('Profiles');
+  await waitFor(`$all('[data-test=profile-row]').length === 1 && $t('.profile-item.active', 'Default Profile') && document.querySelector('[data-test=sync-gitconfig]').checked`, 'default profile');
+  await run(`$click('.profile-item.active button', 'Edit')`);
+  await waitFor(`document.querySelector('[data-test=profile-author]')`, 'profile form');
+  // Two fields edited in quick succession both stick.
+  await blur('[data-test=profile-author]', 'Ada Lovelace');
+  await blur('[data-test=profile-email]', 'ada@example.com');
+  await until(() => globalGit('user.name') === 'Ada Lovelace' && globalGit('user.email') === 'ada@example.com', 'profile not written to .gitconfig');
+  await waitFor(`$t('.profile-item.active', 'Ada Lovelace') && $t('.profile-item.active', 'ada@example.com')`, 'both fields kept');
+  await run(`document.querySelector('[data-test=add-profile]').click()`);
+  await waitFor(`$all('[data-test=profile-row]').length === 2 && document.querySelector('[data-test=profile-name]')?.value === 'Profile 2'`, 'new profile being edited');
+  await blur('[data-test=profile-name]', 'Work');
+  await waitFor(`$t('.profile-item', 'Work')`, 'profile renamed');
+  await blur('[data-test=profile-author]', 'Ada at Work');
+  await waitFor(`$t('.profile-item', 'Ada at Work')`, 'work author');
+  await blur('[data-test=profile-email]', 'ada@work.example');
+  await waitFor(`$t('.profile-item', 'ada@work.example')`, 'work email');
+  if (globalGit('user.email') !== 'ada@example.com') throw new Error('editing an inactive profile changed .gitconfig');
+  await run(`$click('.profile-item:not(.active) button', 'Switch')`);
+  await waitFor(`$t('.profile-item.active', 'Work') && $t('.pref-profile-name', 'Work')`, 'switched to Work');
+  await until(() => globalGit('user.email') === 'ada@work.example' && globalGit('user.name') === 'Ada at Work', 'switch not written');
+  await shot('32-profiles');
+  await run(`document.querySelector('[data-test=sync-gitconfig]').click()`);
+  await waitFor(`!document.querySelector('[data-test=sync-gitconfig]').checked`, 'sync off');
+  await run(`$click('.profile-item:not(.active) button', 'Switch')`);
+  await waitFor(`$t('.profile-item.active', 'Default Profile')`, 'switched back');
+  await sleep(300);
+  if (globalGit('user.email') !== 'ada@work.example') throw new Error('.gitconfig changed while not kept updated');
+  await run(`document.querySelector('[data-test=sync-gitconfig]').click()`);
+  await until(() => globalGit('user.email') === 'ada@example.com', 'turning sync back on writes the active profile');
+  await run(`$click('.profile-item:not(.active) button', 'Delete')`);
+  await waitFor(`$all('[data-test=profile-row]').length === 1`, 'profile deleted');
+  await run(`$click('.pref-exit')`);
+  ok('Profiles: edit the default profile (written to .gitconfig), add "Work" and switch to it; with .gitconfig updates off switching leaves it alone; delete');
+}
+
 const real = errors.filter((e) => !/Electron Security Warning|DevTools/.test(e));
 if (real.length) { console.log('renderer errors:\n' + real.join('\n')); process.exit(1); }
 ok('no renderer errors or warnings');

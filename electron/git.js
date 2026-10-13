@@ -11,6 +11,14 @@ const setEnv = (env) => { extraEnv = env; };
 // file only.
 let sshEnv = {};
 const shellQuote = (s) => `'${String(s).replace(/'/g, `'\\''`)}'`;
+// Preferences > Profiles with ".gitconfig updated" off: the active profile's
+// author applies to the app's commands only (git's command-line config scope).
+let identityEnv = {};
+const setIdentity = (who) => {
+  identityEnv = who?.name && who?.email
+    ? { GIT_CONFIG_COUNT: '2', GIT_CONFIG_KEY_0: 'user.name', GIT_CONFIG_VALUE_0: who.name, GIT_CONFIG_KEY_1: 'user.email', GIT_CONFIG_VALUE_1: who.email }
+    : {};
+};
 const setSsh = ({ useAgent, privateKey } = {}) => {
   sshEnv = useAgent === false && privateKey && path.isAbsolute(privateKey)
     ? { GIT_SSH_COMMAND: `ssh -i ${shellQuote(privateKey)} -o IdentitiesOnly=yes` }
@@ -31,6 +39,7 @@ function run(cmd, cwd, args, { input, okCodes = [0], env, raw } = {}) {
         ...process.env,
         ...extraEnv,
         ...sshEnv,
+        ...identityEnv,
         GIT_TERMINAL_PROMPT: '0',
         GIT_OPTIONAL_LOCKS: '0',
         LC_ALL: 'C.UTF-8',
@@ -1812,4 +1821,4 @@ async function authorCommit(repo, email) {
   return out.trim();
 }
 
-module.exports = { ops, setEnv, setSsh, setOptions, availableTools, keepSubmodulesUpdated, credentialHelpers, setGitPath, gitVersion, findGits, sshVersion, versionAtLeast, GIT_MINIMUM, toplevel, gitDir, init, clone, globalConfig, setGlobalConfig, repoSummary, fetchQuiet, pullQuiet, authorCommit };
+module.exports = { ops, setEnv, setSsh, setIdentity, setOptions, availableTools, keepSubmodulesUpdated, credentialHelpers, setGitPath, gitVersion, findGits, sshVersion, versionAtLeast, GIT_MINIMUM, toplevel, gitDir, init, clone, globalConfig, setGlobalConfig, repoSummary, fetchQuiet, pullQuiet, authorCommit };

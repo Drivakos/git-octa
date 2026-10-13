@@ -5,7 +5,7 @@ import path from 'node:path';
 import assert from 'node:assert/strict';
 const require = createRequire(import.meta.url);
 const APP = process.argv[2] ?? path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
-const { ops, init, clone, toplevel, setOptions, setSsh, keepSubmodulesUpdated, setGitPath, findGits, gitVersion, versionAtLeast } = require(APP + '/electron/git.js');
+const { ops, init, clone, toplevel, setOptions, setSsh, setIdentity, keepSubmodulesUpdated, setGitPath, findGits, gitVersion, versionAtLeast } = require(APP + '/electron/git.js');
 const { layoutGraph } = await import(APP + '/src/graph.js');
 const { parseDiff, hunkPatch, linesPatch } = await import(APP + '/src/diff.js');
 const { parseDiff3, compose, conflictCount, emptyPicks } = await import(APP + '/src/merge.js');
@@ -323,6 +323,24 @@ try {
     await ops.removeRemote(a, 'sshremote');
   }
   ok('SSH: with the local agent off, git connects with only the chosen private key (paths with spaces and quotes); with it on, ssh is left alone');
+
+  // Preferences > Profiles without ".gitconfig updated": the app's commits
+  // use the active profile, whatever the config says.
+  {
+    const saved = {};
+    for (const k of ['GIT_AUTHOR_NAME', 'GIT_AUTHOR_EMAIL', 'GIT_COMMITTER_NAME', 'GIT_COMMITTER_EMAIL']) { saved[k] = process.env[k]; delete process.env[k]; }
+    const g = (...args) => require('node:child_process').execFileSync('git', ['-C', a, ...args], { encoding: 'utf8' }).trim();
+    g('config', 'user.name', 'Repo Person'); g('config', 'user.email', 'repo@example.com');
+    setIdentity({ name: 'Work Me', email: 'me@work.example' });
+    write(a, 'profile.txt', 'x'); await ops.stage(a, ['profile.txt']); await ops.commit(a, 'as work', false);
+    assert.equal(g('log', '-1', '--format=%an <%ae> / %cn <%ce>'), 'Work Me <me@work.example> / Work Me <me@work.example>');
+    setIdentity(null);
+    write(a, 'profile.txt', 'y'); await ops.stage(a, ['profile.txt']); await ops.commit(a, 'as configured', false);
+    assert.equal(g('log', '-1', '--format=%an <%ae>'), 'Repo Person <repo@example.com>');
+    g('config', '--unset', 'user.name'); g('config', '--unset', 'user.email');
+    Object.assign(process.env, saved);
+  }
+  ok('profiles: the active profile authors the app\'s commits when .gitconfig is not kept updated; otherwise git config applies');
 
   // ignore, restore from commit, compare with working copy
   const { ignorePattern } = await import(APP + '/src/util.js');

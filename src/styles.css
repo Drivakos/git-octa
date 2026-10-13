@@ -1054,3 +1054,18 @@ select option { background: var(--bg-panel); color: var(--text); }
 .date-preview { font-size: 12px; color: var(--text-dim); white-space: nowrap; }
 .date-row input { flex: none; width: 300px; }
 .mono-help { font-family: var(--mono); }
+
+/* Preferences > Profiles table */
+.profiles-box { background: var(--bg-subhead); border-radius: 4px; padding: 12px 18px 14px; margin: 8px 0 18px; max-width: 880px; }
+.profiles-box h3 { margin: 0 0 8px; font-size: 17px; font-weight: 400; }
+.profiles-box .pref-help { margin-left: 22px; }
+.profile-table { max-width: 940px; margin-bottom: 14px; }
+.profile-head, .profile-row { display: grid; grid-template-columns: 2fr 2fr 2fr auto; gap: 12px; align-items: center; padding: 0 10px; }
+.profile-head { color: var(--text-dim); font-size: 13px; padding-bottom: 8px; border-bottom: 1px solid var(--border-soft); }
+.profile-item { margin-top: 8px; border: 1px solid transparent; border-radius: 3px; }
+.profile-item.active { border-color: var(--link); background: var(--bg-hover); }
+.profile-row { min-height: 46px; }
+.profile-name { position: relative; display: flex; align-items: center; gap: 8px; min-width: 0; }
+.profile-check { position: absolute; left: -17px; top: -16px; width: 14px; height: 14px; border-radius: 50%; background: var(--link); color: #fff; display: inline-flex; align-items: center; justify-content: center; }
+.profile-actions { display: flex; gap: 6px; justify-content: flex-end; }
+.profile-edit { padding: 6px 10px 4px; border-top: 1px solid var(--border-soft); }

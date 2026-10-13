@@ -40,6 +40,8 @@ contextBridge.exposeInMainWorld('octa', {
   setRepoSettings: (repo, value) => ipcRenderer.invoke('settings:setRepo', repo, value),
   gitConfigGet: () => ipcRenderer.invoke('gitconfig:get'),
   sshGenerate: () => ipcRenderer.invoke('ssh:generate'),
+  profilesGet: () => ipcRenderer.invoke('profiles:get'),
+  profilesSave: (next) => ipcRenderer.invoke('profiles:save', next),
   sshBrowse: (kind) => ipcRenderer.invoke('ssh:browse', kind),
   sshPublicKey: () => ipcRenderer.invoke('ssh:publicKey'),
   signingGet: () => ipcRenderer.invoke('signing:get'),

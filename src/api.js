@@ -35,6 +35,8 @@ export const settingsUpdate = (patch) => unwrap(window.octa.settingsUpdate(patch
 export const repoSettings = (p = repoPath) => unwrap(window.octa.repoSettings(p));
 export const setRepoSettings = (value, p = repoPath) => unwrap(window.octa.setRepoSettings(p, value));
 export const gitConfigGet = () => unwrap(window.octa.gitConfigGet());
+export const profilesGet = () => unwrap(window.octa.profilesGet());
+export const profilesSave = (next) => unwrap(window.octa.profilesSave(next));
 export const sshGenerate = () => unwrap(window.octa.sshGenerate());
 export const sshBrowse = (kind) => unwrap(window.octa.sshBrowse(kind));
 export const sshPublicKey = () => unwrap(window.octa.sshPublicKey());

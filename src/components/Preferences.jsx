@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import * as api from '../api.js';
 import Icon from '../icons.jsx';
 import { DEFAULT_COLUMNS } from './Graph.jsx';
@@ -11,7 +11,7 @@ import { formatDate, LOCALES, localeName } from '../datefmt.js';
 // In this order.
 const APP_SECTIONS = [
   ['general', 'General', 'gear'],
-  ['profile', 'Profile', 'user'],
+  ['profile', 'Profiles', 'user'],
   ['ssh', 'SSH', 'shield'],
   ['ai', 'AI', 'sparkles'],
   ['tools', 'External Tools', 'wrench'],
@@ -147,19 +147,68 @@ function General({ ui, toast }) {
   );
 }
 
-function Profile({ toast }) {
-  const [cfg, setCfg] = useState(null);
-  useEffect(() => { api.gitConfigGet().then(setCfg).catch(() => setCfg({})); }, []);
-  const saveConfig = (key, value) => api.gitConfigSet(key, value).then((c) => { setCfg(c); toast('Profile saved', 'success'); }).catch((e) => toast(e.message, 'error'));
+const initials = (name) => name.split(/\s+/).filter(Boolean).map((w) => w[0]).slice(0, 2).join('').toUpperCase() || '?';
+
+// Profiles: author identities to switch between. The active one
+// is written to the global .gitconfig unless that is turned off, in which
+// case only Git Octa's own commits use it.
+function Profiles({ toast, onChange }) {
+  const [p, setP] = useState(null);
+  const [editing, setEditing] = useState(null);
+  // Each change builds on the one before it, even before that one is saved.
+  const latest = useRef(null);
+  useEffect(() => { api.profilesGet().then((v) => { latest.current = v; setP(v); }).catch((e) => toast(e.message, 'error')); }, []);
+  if (!p) return null;
+  const save = (next, message = 'Saved') => {
+    latest.current = next;
+    return api.profilesSave(next).then((v) => { if (latest.current === next) latest.current = v; setP(v); onChange(); toast(message, 'success'); return v; })
+      .catch((e) => { toast(e.message, 'error'); return null; });
+  };
+  const update = (id, patch) => save({ ...latest.current, list: latest.current.list.map((x) => (x.id === id ? { ...x, ...patch } : x)) });
+  const add = async () => {
+    const v = await save({ ...p, list: [...p.list, { id: '', name: `Profile ${p.list.length + 1}`, authorName: '', authorEmail: '' }] }, 'Profile added');
+    if (v) setEditing(v.list[v.list.length - 1].id);
+  };
+  const remove = (x) => save({ ...p, list: p.list.filter((y) => y.id !== x.id) }, `Deleted ${x.name}`);
   return (
     <>
-      <p className="pref-intro">Your commits are signed with this name and email (user.name and user.email in your global git config). A repository's own config overrides them.</p>
-      <Row label="Author Name">
-        <SavedInput value={cfg?.['user.name']} placeholder="Ada Lovelace" spellCheck={false} onSave={(v) => saveConfig('user.name', v)} />
-      </Row>
-      <Row label="Author Email">
-        <SavedInput value={cfg?.['user.email']} placeholder="ada@example.com" spellCheck={false} onSave={(v) => saveConfig('user.email', v)} />
-      </Row>
+      <p className="pref-intro">Profiles keep separate author identities, e.g. for work and personal projects. Switch between them here; a repository's own config still overrides the profile.</p>
+      <div className="profiles-box">
+        <h3>My Profiles</h3>
+        <label className="check">
+          <input type="checkbox" checked={p.syncGitconfig !== false} onChange={(e) => save({ ...p, syncGitconfig: e.target.checked })} data-test="sync-gitconfig" />
+          Keep my .gitconfig updated with my Git Octa profile
+        </label>
+        <div className="pref-help">When checked, switching profiles updates your global .gitconfig with the profile's author name and email. When unchecked, only Git Octa's commits use them.</div>
+      </div>
+      <div className="profile-table">
+        <div className="profile-head"><span>Profile Name</span><span>Author Name</span><span>Author Email</span><span /></div>
+        {p.list.map((x) => (
+          <div key={x.id} className={`profile-item ${x.id === p.active ? 'active' : ''}`} data-test="profile-row">
+            <div className="profile-row">
+              <span className="profile-name">
+                {x.id === p.active && <span className="profile-check" title="Current profile"><Icon name="check" size={10} /></span>}
+                <span className="pref-avatar">{initials(x.name)}</span> {x.name}
+              </span>
+              <span className="muted">{x.authorName || '—'}</span>
+              <span className="muted">{x.authorEmail || '—'}</span>
+              <span className="profile-actions">
+                {x.id !== p.active && <button className="btn-outline" onClick={() => save({ ...p, active: x.id }, `Switched to ${x.name}`)}>Switch</button>}
+                <button className="btn-outline" onClick={() => setEditing(editing === x.id ? null : x.id)}>{editing === x.id ? 'Done' : 'Edit'}</button>
+                {p.list.length > 1 && <button className="btn-outline red" onClick={() => remove(x)} title="Delete profile">Delete</button>}
+              </span>
+            </div>
+            {editing === x.id && (
+              <div className="profile-edit">
+                <Row label="Profile Name"><SavedInput value={x.name} spellCheck={false} onSave={(v) => update(x.id, { name: v })} data-test="profile-name" /></Row>
+                <Row label="Author Name"><SavedInput value={x.authorName} placeholder="Ada Lovelace" spellCheck={false} onSave={(v) => update(x.id, { authorName: v })} data-test="profile-author" /></Row>
+                <Row label="Author Email"><SavedInput value={x.authorEmail} placeholder="ada@example.com" spellCheck={false} onSave={(v) => update(x.id, { authorEmail: v })} data-test="profile-email" /></Row>
+              </div>
+            )}
+          </div>
+        ))}
+      </div>
+      <button className="btn-outline" onClick={add} data-test="add-profile"><Icon name="plus" size={13} /> Add Profile</button>
     </>
   );
 }
@@ -827,18 +876,19 @@ export default function Preferences({ section, setSection, onClose, repo, ui, ac
       <Icon name={icon} size={18} /> {label}
     </button>
   );
-  // The current profile, shown above the sections, is the git
-  // author from the global config.
-  const [author, setAuthor] = useState(null);
-  useEffect(() => { api.gitConfigGet().then(setAuthor).catch(() => setAuthor({})); }, [id]);
-  const name = author?.['user.name'] || 'No author set';
+  // The current profile, shown above the sections.
+  const [profiles, setProfiles] = useState(null);
+  const [profilesEpoch, setProfilesEpoch] = useState(0);
+  useEffect(() => { api.profilesGet().then(setProfiles).catch(() => setProfiles(null)); }, [profilesEpoch]);
+  const activeProfile = profiles?.list.find((x) => x.id === profiles.active);
+  const name = activeProfile?.name || 'Default Profile';
   return (
     <div className="prefs">
       <nav className="prefs-side">
         <button className="pref-exit" onClick={onClose}><Icon name="logout" size={18} /> Exit Preferences</button>
         <div className="pref-group">Current profile</div>
-        <button className="pref-profile" onClick={() => setSection('profile')} title={author?.['user.email'] || 'Set your author name and email'}>
-          <span className="pref-avatar">{name.split(/\s+/).map((w) => w[0]).slice(0, 2).join('').toUpperCase()}</span>
+        <button className="pref-profile" onClick={() => setSection('profile')} title={activeProfile ? `${activeProfile.authorName || 'No author name'} <${activeProfile.authorEmail || 'no email'}>` : undefined}>
+          <span className="pref-avatar">{initials(name)}</span>
           <span className="pref-profile-name">{name}</span>
         </button>
         <div className="pref-group">Preferences</div>
@@ -857,7 +907,7 @@ export default function Preferences({ section, setSection, onClose, repo, ui, ac
         <div className="prefs-page">
           <h2>{title}</h2>
           {id === 'general' && <General ui={ui} toast={toast} />}
-          {id === 'profile' && <Profile toast={toast} />}
+          {id === 'profile' && <Profiles toast={toast} onChange={() => setProfilesEpoch((n) => n + 1)} />}
           {id === 'ssh' && <Ssh toast={toast} />}
           {id === 'ai' && <AiSettings toast={toast} />}
           {id === 'tools' && <Tools toast={toast} />}
