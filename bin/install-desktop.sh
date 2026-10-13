@@ -14,14 +14,10 @@ if [ "$1" = "--uninstall" ]; then
   exit 0
 fi
 
-mkdir -p "$DATA/applications" "$ICONS/scalable/apps"
-install -m644 "$APP/assets/icon.svg" "$ICONS/scalable/apps/git-octa.svg"
-if command -v rsvg-convert >/dev/null; then
-  for s in 48 128 256 512; do
-    mkdir -p "$ICONS/${s}x${s}/apps"
-    rsvg-convert -w $s -h $s "$APP/assets/icon.svg" -o "$ICONS/${s}x${s}/apps/git-octa.png"
-  done
-fi
+# Point at the PNG directly: Plasma caches themed icons by name, so a
+# changed icon under the same name keeps showing the old picture.
+mkdir -p "$DATA/applications"
+rm -f "$ICONS/scalable/apps/git-octa.svg" "$ICONS"/*/apps/git-octa.png
 
 cat > "$DESKTOP" <<EOF
 [Desktop Entry]
@@ -30,7 +26,7 @@ Name=Git Octa
 GenericName=Git Client
 Comment=Git client with a commit graph, staging, branches, remotes and stashes
 Exec="$APP/bin/git-octa" %U
-Icon=git-octa
+Icon=$APP/assets/icon.png
 Terminal=false
 Categories=Development;RevisionControl;
 Keywords=git;version control;graph;
