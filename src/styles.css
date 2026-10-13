@@ -1226,6 +1226,9 @@ select option { background: var(--bg-panel); color: var(--text); }
 .dash-group-head .count { color: var(--muted); font-weight: 400; }
 .dash-check { margin: 0 2px 0 4px; flex: none; }
 .dash-repo.checked { background: var(--bg-sel); }
+/* The search result picked with ↑/↓ (Enter opens it). */
+.dash-repo.active { background: var(--bg-hover); box-shadow: inset 2px 0 0 var(--accent); }
+.dash-repo.active .dash-more { visibility: visible; }
 .dash-fav-key { font-size: 10px; color: var(--muted); flex: none; }
 .dash-more { visibility: hidden; }
 .dash-repo:hover .dash-more { visibility: visible; }

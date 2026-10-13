@@ -5,8 +5,8 @@ import { relTime } from '../util.js';
 import logo from '../logo.png';
 
 // The new-tab page: a "Repositories" column with Open /
-// Clone / Create, a search box once there are more than 10 repositories
-// (Ctrl+Alt+F), and Favorite and Recent lists; a side column with cards and
+// Clone / Create, a search box (Ctrl+Alt+F; ↑/↓ pick a result, Enter opens
+// it), and Favorite and Recent lists; a side column with cards and
 // resources. Each repository shows
 // its branch, ahead/behind and uncommitted changes ("WIP summary", which can
 // be turned off), has a menu of its own (right-click or ⋮), and can be
@@ -54,7 +54,7 @@ function Status({ s, summary }) {
   );
 }
 
-function RepoGroup({ id, title, repos, home, summaries, summary, favorites, aliases, busy, checked, onCheck, collapsed, onCollapse, onOpenPath, onMenu, onToggleFavorite, onRemove }) {
+function RepoGroup({ id, title, repos, home, summaries, summary, favorites, aliases, busy, checked, active, onCheck, collapsed, onCollapse, onOpenPath, onMenu, onToggleFavorite, onRemove }) {
   if (!repos.length) return null;
   const allChecked = repos.every((p) => checked.has(p));
   return (
@@ -72,7 +72,7 @@ function RepoGroup({ id, title, repos, home, summaries, summary, favorites, alia
             const shown = home && p.startsWith(`${home}/`) ? `~${p.slice(home.length)}` : p;
             const fav = favorites.indexOf(p);
             return (
-              <li key={p} className={`dash-repo ${checked.has(p) ? 'checked' : ''}`} onContextMenu={(e) => onMenu(e, p)}>
+              <li key={p} className={`dash-repo ${checked.has(p) ? 'checked' : ''} ${p === active ? 'active' : ''}`} data-path={p} onContextMenu={(e) => onMenu(e, p)}>
                 <input type="checkbox" className="dash-check" checked={checked.has(p)} onChange={() => onCheck([p], !checked.has(p))} title="Select repository" />
                 <button className={`icon-btn tiny star ${fav >= 0 ? 'on' : ''}`} title={fav >= 0 ? 'Remove repository from favorites' : 'Add repository to favorites'} onClick={() => onToggleFavorite(p)}>
                   <Icon name="star" size={14} />
@@ -111,6 +111,10 @@ export default function Dashboard({ recent, favorites, setFavorites, aliases = {
   // large repositories, so it can be turned off.
   const [wipSummary, setWipSummary] = useState(() => load('dashWipSummary', true));
   const searchRef = useRef(null);
+  const listRef = useRef(null);
+  // The result ↑/↓ have moved to in the search box; Enter opens it.
+  const [cursor, setCursor] = useState(0);
+  const [searching, setSearching] = useState(false);
 
   useEffect(() => { api.homeDir().then(setHome).catch(() => {}); }, []);
   useEffect(() => save('dashCollapsed', collapsed), [collapsed]);
@@ -197,6 +201,29 @@ export default function Dashboard({ recent, favorites, setFavorites, aliases = {
   const match = (p) => !q || p.toLowerCase().includes(q) || (aliases[p] ?? '').toLowerCase().includes(q);
   const favList = favorites.filter(match).slice(0, 8);
   const recentList = recent.filter((p) => !favorites.includes(p)).filter(match);
+  // While searching, collapsed groups open so every result can be reached.
+  const isCollapsed = (id) => !q && !!collapsed[id];
+  const results = [...(isCollapsed('favorite') ? [] : favList), ...(isCollapsed('recent') ? [] : recentList)];
+  const at = Math.min(cursor, results.length - 1);
+  const active = q || searching ? results[at] : undefined;
+  useEffect(() => setCursor(0), [q]);
+  useEffect(() => {
+    if (active) listRef.current?.querySelector('.dash-repo.active')?.scrollIntoView({ block: 'nearest' });
+  }, [active]);
+  const searchKey = (e) => {
+    if (e.key === 'Escape') {
+      // Escape clears the search and leaves the box.
+      e.stopPropagation();
+      setQuery('');
+      e.currentTarget.blur();
+    } else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      e.preventDefault();
+      if (results.length) setCursor((at + (e.key === 'ArrowDown' ? 1 : -1) + results.length) % results.length);
+    } else if (e.key === 'Enter' && results[at] && !busy) {
+      e.preventDefault();
+      if (e.ctrlKey || e.metaKey) onOpenInNewTab([results[at]]); else onOpenPath(results[at]);
+    }
+  };
   const provider = ai && ai.providers[ai.ai.provider];
   const aiReady = ai && ai.ai.enabled && (ai.keys[ai.ai.provider] || provider?.optionalKey);
   const n = checked.size;
@@ -234,13 +261,13 @@ export default function Dashboard({ recent, favorites, setFavorites, aliases = {
           {(busy || bulk) && <p className="busy-line"><span className="spinner" /> {bulk ?? busy}</p>}
           {all.length > 0 && (
             <div className="dash-options">
-              {all.length > 10 && (
-                <div className="dash-search">
-                  <Icon name="search" size={14} />
-                  <input ref={searchRef} value={query} placeholder="Search repositories (Ctrl + Alt + F)" spellCheck={false}
-                    onChange={(e) => setQuery(e.target.value)} onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); setQuery(''); } }} />
-                </div>
-              )}
+              <div className="dash-search">
+                <Icon name="search" size={14} />
+                <input ref={searchRef} value={query} placeholder="Search repositories (Ctrl + Alt + F)" spellCheck={false} autoFocus
+                  title="↑ / ↓ pick a repository, Enter opens it, Ctrl+Enter opens it in a new tab"
+                  onChange={(e) => setQuery(e.target.value)} onKeyDown={searchKey}
+                  onFocus={() => setSearching(true)} onBlur={() => setSearching(false)} />
+              </div>
               <label className="check" title="Display WIP summary for all repos. Note: large repos may take longer to load this data.">
                 <input type="checkbox" checked={wipSummary} onChange={(e) => setWipSummary(e.target.checked)} /> WIP summary
               </label>
@@ -249,15 +276,15 @@ export default function Dashboard({ recent, favorites, setFavorites, aliases = {
           {all.length === 0 ? (
             <p className="muted dash-empty">No repositories yet. Open, clone or create one to get started.</p>
           ) : (
-            <>
+            <div ref={listRef}>
               <RepoGroup id="favorite" title="Favorite" repos={favList} home={home} summaries={summaries} summary={wipSummary} favorites={favorites} aliases={aliases} busy={busy}
-                checked={checked} onCheck={check} collapsed={collapsed.favorite} onCollapse={(id) => setCollapsed((c) => ({ ...c, [id]: !c[id] }))}
+                checked={checked} active={active} onCheck={check} collapsed={isCollapsed('favorite')} onCollapse={(id) => setCollapsed((c) => ({ ...c, [id]: !c[id] }))}
                 onOpenPath={onOpenPath} onMenu={repoMenu} onToggleFavorite={toggleFavorite} />
               <RepoGroup id="recent" title="Recent" repos={recentList} home={home} summaries={summaries} summary={wipSummary} favorites={favorites} aliases={aliases} busy={busy}
-                checked={checked} onCheck={check} collapsed={collapsed.recent} onCollapse={(id) => setCollapsed((c) => ({ ...c, [id]: !c[id] }))}
+                checked={checked} active={active} onCheck={check} collapsed={isCollapsed('recent')} onCollapse={(id) => setCollapsed((c) => ({ ...c, [id]: !c[id] }))}
                 onOpenPath={onOpenPath} onMenu={repoMenu} onToggleFavorite={toggleFavorite} onRemove={remove} />
               {!favList.length && !recentList.length && <p className="muted dash-empty">No repositories match “{query}”.</p>}
-            </>
+            </div>
           )}
         </section>
         <aside className="dash-side">

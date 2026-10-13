@@ -88,6 +88,11 @@ const refreshNow = () => run(`window.dispatchEvent(new Event('focus'))`);
 const rowOf = (subject) => `$all('.graph-row').find((r) => r.querySelector('.msg-text')?.textContent.startsWith(${JSON.stringify(subject)}))`;
 
 // --- dashboard ---------------------------------------------------------------
+// A second repository in Recent, for the search below (the list is reloaded
+// once a repository is opened).
+const demo2 = path.join(fixture, 'demo-two');
+execFileSync('git', ['init', '-q', '-b', 'main', demo2]);
+await run(`await window.octa.openRepo(${JSON.stringify(demo2)})`);
 await waitFor(`$t('.dash-repo', 'demo')?.querySelector('.dash-chip.wip')`, 'dashboard with WIP summary');
 await run(`$ctx($t('.dash-repo', 'demo'))`);
 await waitFor(`${menuItem('Open in a new tab')} && ${menuItem('Fetch repository')} && ${menuItem('Open in terminal')} && ${menuItem('Remove repository')}`, 'repository row menu');
@@ -107,6 +112,27 @@ await shot('b01-dashboard');
 await keyX('1', { ctrl: true, alt: true, code: 'Digit1' });
 await waitFor(`$all('.graph-scroll .graph-row').length >= 9 && document.querySelector('.tab.active .tab-name')?.textContent === 'demo'`, 'Ctrl+Alt+1 opens the favorite');
 ok('dashboard: row menu, check boxes with bulk actions, WIP summary toggle, collapsible groups, Ctrl+Alt+1 opens favorite 1');
+
+// The search box is always shown; ↑/↓ move through the results, Enter opens one.
+const searchKeyDown = (k) => run(`document.querySelector('.dash-search input').dispatchEvent(new KeyboardEvent('keydown', { key: ${JSON.stringify(k)}, bubbles: true }))`);
+const activeRepo = `document.querySelector('.dash-repo.active')?.dataset.path`;
+await key('t', { ctrl: true });
+await waitFor(`document.activeElement === document.querySelector('.dash-search input') && $t('.dash-repo', 'demo-two')`, 'search box focused on the new tab');
+await run(`$type('.dash-search input', 'demo')`);
+await waitFor(`$all('.dash-repo').length === 2 && ${activeRepo} === ${JSON.stringify(demo)}`, 'two results, the first picked');
+await searchKeyDown('ArrowDown');
+await waitFor(`${activeRepo} === ${JSON.stringify(demo2)}`, '↓ picks the second result');
+await searchKeyDown('ArrowDown');
+await waitFor(`${activeRepo} === ${JSON.stringify(demo)}`, '↓ wraps to the first result');
+await searchKeyDown('ArrowUp');
+await waitFor(`${activeRepo} === ${JSON.stringify(demo2)}`, '↑ wraps to the last result');
+await run(`$type('.dash-search input', 'two')`);
+await waitFor(`$all('.dash-repo').length === 1 && ${activeRepo} === ${JSON.stringify(demo2)}`, 'narrowed to one result');
+await searchKeyDown('Enter');
+await waitFor(`document.querySelector('.tab.active .tab-name')?.textContent === 'demo-two'`, 'Enter opens the picked repository');
+await key('w', { ctrl: true });
+await waitFor(`$all('.tab').length === 1 && document.querySelector('.tab.active .tab-name')?.textContent === 'demo' && ${rowOf('Commit number 3')}`, 'back to demo');
+ok('dashboard search: always shown and focused, ↑/↓ move through the results (wrapping), Enter opens the picked repository');
 
 // --- tags ------------------------------------------------------------------------
 await run(`$ctx(${rowOf('Commit number 3')})`);
