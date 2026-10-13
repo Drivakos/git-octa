@@ -137,13 +137,13 @@ export default function App() {
       // Forget hidden / soloed branches that no longer exist.
       const names = new Set([...refs.local.map((b) => `refs/heads/${b.name}`), ...refs.remote.map((b) => `refs/remotes/${b.name}`)]);
       const view = { hide: refViewRef.current.hide.filter((r) => names.has(r)), solo: refViewRef.current.solo.filter((r) => names.has(r)) };
-      const [log, status, stashes, submodules, worktrees, lfs, signing, gitflow] = await Promise.all([
+      const [log, status, stashes, submodules, worktrees, lfs, signing, gitflow, sparse] = await Promise.all([
         api.git('log', undefined, view), api.git('status'), api.git('stashes'),
         api.git('submodules').catch(() => []), api.git('worktrees').catch(() => []),
         api.git('lfsInfo').catch(() => null), api.git('signingConfig').catch(() => null),
-        api.git('gitflowConfig').catch(() => null),
+        api.git('gitflowConfig').catch(() => null), api.git('sparseInfo').catch(() => null),
       ]);
-      if (repoRef.current === path && seq === refreshSeq.current) setData({ log, refs, status, stashes, submodules, worktrees, lfs, signing, gitflow });
+      if (repoRef.current === path && seq === refreshSeq.current) setData({ log, refs, status, stashes, submodules, worktrees, lfs, signing, gitflow, sparse });
     } catch (e) {
       if (repoRef.current === path) toast(e.message, 'error');
     }
@@ -811,6 +811,26 @@ export default function App() {
         toast(e.message, 'error');
       }
     },
+    // --- sparse checkout ---
+    sparseEdit: async () => {
+      const cur = data?.sparse;
+      const r = await dialogs.prompt({
+        title: cur?.enabled ? 'Update sparse checkout paths' : 'Enable sparse checkout',
+        message: 'Only these folders and the files at the top of the repository are checked out. Other files stay in the repository but leave your working folder.',
+        submitLabel: cur?.enabled ? 'Update' : 'Enable',
+        fields: [{ name: 'paths', type: 'textarea', label: 'Folders to include', value: (cur?.paths ?? []).join('\n'), placeholder: 'e.g.\nsrc/\ndocs/', help: 'One folder per line. Leave empty for only the top-level files.' }],
+      });
+      if (r) {
+        const paths = r.paths.split('\n').map((p) => p.trim()).filter(Boolean);
+        run('Updating sparse checkout…', () => api.git('sparseSet', paths), paths.length ? `Sparse checkout: ${paths.length} folder${paths.length > 1 ? 's' : ''}` : 'Sparse checkout: top-level files only');
+      }
+    },
+    sparseReapply: () => run('Reapplying sparse checkout…', () => api.git('sparseReapply'), 'Sparse checkout reapplied'),
+    sparseDisable: async () => {
+      if (await dialogs.confirm({ title: 'Disable sparse checkout', message: 'Disable sparse checkout and restore all files to the working directory?', confirmLabel: 'Disable' })) {
+        run('Disabling sparse checkout…', () => api.git('sparseDisable'), 'Sparse checkout disabled; all files are back');
+      }
+    },
     // --- Gitflow ---
     gitflowInit: async () => {
       const cfg = data?.gitflow;
@@ -1271,6 +1291,12 @@ export default function App() {
       '-',
       { label: `Delete ${t.name}`, onClick: () => act.deleteTag(t.name), danger: true },
     ]),
+    sparse: (e) => openMenu(e, [
+      { label: 'Edit sparse checkout paths', onClick: act.sparseEdit },
+      { label: 'Reapply sparse checkout', onClick: act.sparseReapply },
+      '-',
+      { label: 'Disable sparse checkout', onClick: act.sparseDisable, danger: true },
+    ]),
     gitflow: (e) => openMenu(e, [
       { label: 'Start Feature', onClick: () => act.gitflowStart('feature') },
       { label: 'Start Release', onClick: () => act.gitflowStart('release') },
@@ -1421,6 +1447,7 @@ export default function App() {
       { label: 'Init repository…', onClick: repoActions.init },
       '-',
       { label: data?.gitflow?.initialized ? 'Gitflow settings…' : 'Initialize Gitflow…', onClick: act.gitflowInit },
+      { label: data?.sparse?.enabled ? 'Edit sparse checkout paths…' : 'Enable sparse checkout…', onClick: act.sparseEdit },
       '-',
       { label: 'Copy repository path', onClick: () => act.copy(repoPath) },
     ]),
@@ -1566,6 +1593,7 @@ export default function App() {
               worktrees={data?.worktrees}
               lfs={data?.lfs}
               gitflow={data?.gitflow}
+              sparse={data?.sparse}
               repoPath={repoPath}
               stashes={data?.stashes}
               selection={selection}

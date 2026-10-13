@@ -432,6 +432,33 @@ try {
   fs.rmSync(path.join(a, '.gitattributes'));
   ok(`Git LFS: track / untrack patterns in .gitattributes (git sees filter=lfs); pull ${hasLfs ? 'available' : 'explains that git-lfs is missing'}`);
 
+  // sparse checkout: clone only some folders (blobless), then change, reapply, disable
+  const sh = (cmd, args, env = {}) => new Promise((res, rej) => require('node:child_process').execFile(cmd, args, { cwd: tmp, env: { ...process.env, ...env } }, (e, out) => (e ? rej(e) : res(out))));
+  const sps = path.join(tmp, 'sparse-src');
+  await init(sps);
+  for (const f of ['README.md', 'src/a.txt', 'docs/b.txt', 'other/c.txt']) { fs.mkdirSync(path.dirname(path.join(sps, f)), { recursive: true }); write(sps, f, `${f}\n`); }
+  await ops.stageAll(sps); await ops.commit(sps, 'Layout', false);
+  await sh('git', ['-C', sps, 'config', 'uploadpack.allowFilter', 'true']);
+  const listFiles = (r) => fs.readdirSync(r, { recursive: true }).filter((f) => !f.startsWith('.git') && fs.statSync(path.join(r, f)).isFile()).sort();
+  const spd = path.join(tmp, 'sparse');
+  await clone(`file://${sps}`, spd, { sparse: ['src/'], blobless: true });
+  assert.deepEqual(listFiles(spd), ['README.md', 'src/a.txt']);
+  assert.equal((await sh('git', ['-C', spd, 'config', 'remote.origin.promisor'])).trim(), 'true');
+  assert.deepEqual(await ops.sparseInfo(spd), { enabled: true, paths: ['src'] });
+  await ops.sparseSet(spd, ['src', 'docs/']);
+  assert.deepEqual(listFiles(spd), ['README.md', 'docs/b.txt', 'src/a.txt']);
+  await ops.sparseSet(spd, []);
+  assert.deepEqual(listFiles(spd), ['README.md']);
+  await ops.sparseReapply(spd);
+  await ops.sparseDisable(spd);
+  assert.deepEqual(listFiles(spd), ['README.md', 'docs/b.txt', 'other/c.txt', 'src/a.txt']);
+  assert.deepEqual(await ops.sparseInfo(spd), { enabled: false, paths: [] });
+  const spr = path.join(tmp, 'sparse-root');
+  await clone(`file://${sps}`, spr, { sparse: [] });
+  assert.deepEqual(listFiles(spr), ['README.md']);
+  await assert.rejects(async () => ops.sparseSet(spd, ['../outside']), /Invalid path/);
+  ok('sparse checkout: blobless clone of chosen folders (root files always), change folders, root files only, reapply, disable');
+
   // Gitflow: init, feature, release (tagged), hotfix finished after resolving a conflict
   const gf = path.join(tmp, 'gitflow');
   await init(gf);
@@ -550,7 +577,6 @@ try {
   ok('image / binary diffs: file versions from HEAD, index, working copy and a commit (missing side is null)');
 
   // commit signing with throwaway SSH and GPG keys (nothing outside tmp)
-  const sh = (cmd, args, env = {}) => new Promise((res, rej) => require('node:child_process').execFile(cmd, args, { cwd: tmp, env: { ...process.env, ...env } }, (e, out) => (e ? rej(e) : res(out))));
   const sig = path.join(tmp, 'sig');
   await init(sig);
   await sh('ssh-keygen', ['-q', '-t', 'ed25519', '-N', '', '-C', 'test@example.com', '-f', path.join(tmp, 'sshkey')]);

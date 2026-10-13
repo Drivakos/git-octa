@@ -64,7 +64,7 @@ function ViewToggle({ refname, current, refView, act }) {
 
 const FLOW_KINDS = [['feature', 'Feature'], ['release', 'Release'], ['hotfix', 'Hotfix']];
 
-export default function Sidebar({ refs, refView = { hide: [], solo: [] }, submodules = [], worktrees = [], lfs, gitflow, repoPath, stashes, selection, onSelectSha, onSelectStash, act, menus, compact, onExpand, onCollapse }) {
+export default function Sidebar({ refs, refView = { hide: [], solo: [] }, submodules = [], worktrees = [], lfs, gitflow, sparse, repoPath, stashes, selection, onSelectSha, onSelectStash, act, menus, compact, onExpand, onCollapse }) {
   const [q, setQ] = useState('');
   const [collapsed, setCollapsed] = useState({ tags: true });
   const filterRef = useRef(null);
@@ -221,6 +221,18 @@ export default function Sidebar({ refs, refView = { hide: [], solo: [] }, submod
                 <span className="item-check" />
                 <span className="item-name">{m.path}</span>
                 {m.state !== 'ok' && <span className={`track ${m.state === 'conflict' ? 'warn' : 'muted'}`}>{{ uninitialized: 'not initialized', changed: 'changed', conflict: 'conflict' }[m.state]}</span>}
+              </div>
+            ))}
+          </Section>
+        )}
+        {sparse?.enabled && (
+          <Section id="sparse" icon="folder" title="Sparse Checkout" count={sparse.paths.length} collapsed={collapsed.sparse} toggle={toggle}
+            action={{ title: 'Edit sparse checkout paths', onClick: act.sparseEdit }}>
+            {sparse.paths.length === 0 && <div className="side-empty" onContextMenu={(e) => menus.sparse(e)}>Top-level files only</div>}
+            {sparse.paths.map((p) => (
+              <div key={p} className="side-item" title={`${p}/ is checked out`} onContextMenu={(e) => menus.sparse(e)} onDoubleClick={act.sparseEdit}>
+                <span className="item-check"><Icon name="folder" size={12} /></span>
+                <span className="item-name mono">{p}/</span>
               </div>
             ))}
           </Section>

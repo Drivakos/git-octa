@@ -11,6 +11,9 @@ export default function CloneDialog({ close }) {
   const [shallow, setShallow] = useState(false);
   const [depth, setDepth] = useState('1');
   const [submodules, setSubmodules] = useState(true);
+  const [sparse, setSparse] = useState(false);
+  const [paths, setPaths] = useState('');
+  const [blobless, setBlobless] = useState(true);
 
   useEffect(() => {
     api.homeDir().then((h) => setParent((p) => p || h)).catch(() => {});
@@ -32,7 +35,12 @@ export default function CloneDialog({ close }) {
     close({
       url: url.trim(),
       dest: `${parent.replace(/\/+$/, '')}/${name.trim()}`,
-      opts: { depth: shallow ? Math.max(1, Number(depth) || 1) : undefined, submodules },
+      opts: {
+        depth: shallow ? Math.max(1, Number(depth) || 1) : undefined,
+        submodules,
+        sparse: sparse ? paths.split('\n').map((p) => p.trim()).filter(Boolean) : undefined,
+        blobless: sparse && blobless,
+      },
     });
   };
 
@@ -72,6 +80,23 @@ export default function CloneDialog({ close }) {
         <input type="number" min="1" className="depth-input" value={depth} disabled={!shallow} onChange={(e) => setDepth(e.target.value)} />
         <span>commit{depth === '1' ? '' : 's'}</span>
       </div>
+      <label className="check">
+        <input type="checkbox" checked={sparse} onChange={(e) => setSparse(e.target.checked)} />
+        Sparse Checkout
+      </label>
+      {sparse && (
+        <div className="sparse-form">
+          <label className="field">
+            <span>Folders to include</span>
+            <textarea rows={4} spellCheck={false} value={paths} onChange={(e) => setPaths(e.target.value)} placeholder={'e.g.\nsrc/\ndocs/'} />
+            <span className="muted small">One folder per line. Only these folders and the files at the top of the repository are checked out. If no folders are given, only the top-level files are.</span>
+          </label>
+          <label className="check" title="Fetches trees and commits without file contents initially, reducing clone size. Contents are fetched on demand when needed.">
+            <input type="checkbox" checked={blobless} onChange={(e) => setBlobless(e.target.checked)} />
+            Blobless clone (download file contents only when needed)
+          </label>
+        </div>
+      )}
       <div className="dialog-actions">
         <button type="button" onClick={() => close(null)}>Cancel</button>
         <button type="submit" className="primary" disabled={!url.trim() || !parent || !name.trim()}>Clone</button>

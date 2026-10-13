@@ -702,3 +702,5 @@ tr.del .word, td.del .word { background: rgba(229, 83, 75, 0.4); }
 .multi-actions { display: flex; flex-wrap: wrap; gap: 6px; padding: 10px 12px; border-bottom: 1px solid var(--border-soft); }
 .multi-list { max-height: 34%; overflow: auto; border-bottom: 1px solid var(--border-soft); flex: none; }
 .multi-list .history-item { width: 100%; }
+.sparse-form { padding-left: 22px; display: flex; flex-direction: column; gap: 6px; }
+.field textarea { font-family: var(--mono); font-size: 12px; resize: vertical; }

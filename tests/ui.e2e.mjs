@@ -500,6 +500,23 @@ await waitFor(`$t('.toast', "Finished feature: 'search'")`, 'feature finished', 
 if (gitc(demo, 'symbolic-ref', '--short', 'HEAD') !== 'develop' || gitc(demo, 'branch', '--list', 'feature/search') || gitc(demo, 'log', '-1', '--format=%s') !== "Merge branch 'feature/search' into develop") throw new Error('finish feature result');
 ok('Gitflow: Initialize Gitflow (creates develop), Start Feature from the Gitflow section, "Gitflow: Finish feature" merges it into develop and deletes it');
 
+// sparse checkout: enable for one folder from the repository menu, then disable it from the left panel
+for (const f of ['sub/x.txt', 'other/y.txt']) { fs.mkdirSync(path.join(demo, path.dirname(f)), { recursive: true }); fs.writeFileSync(path.join(demo, f), `${f}\n`); }
+gitc(demo, 'add', 'sub', 'other'); gitc(demo, 'commit', '-qm', 'Add folders');
+await run(`$all('.tb-picker')[0].click()`);
+await run(`$click('.context-menu button', 'Enable sparse checkout')`);
+await waitFor(`$t('.modal h3', 'Enable sparse checkout') && document.querySelector('.modal textarea')`, 'sparse dialog');
+await run(`$type('.modal textarea', 'sub/'); $click('.modal button[type=submit]')`);
+await waitFor(`$t('.toast', 'Sparse checkout: 1 folder') && $t('.side-title', 'Sparse Checkout') && $t('.side-item', 'sub/')`, 'sparse enabled');
+if (fs.existsSync(path.join(demo, 'other', 'y.txt')) || !fs.existsSync(path.join(demo, 'sub', 'x.txt')) || !fs.existsSync(path.join(demo, 'README.md'))) throw new Error('sparse checkout files');
+await shot('18-sparse');
+await run(`$ctx($t('.side-item', 'sub/'))`);
+await run(`$click('.context-menu .menu-item', 'Disable sparse checkout')`);
+await run(`$click('.modal button', 'Disable')`);
+await waitFor(`$t('.toast', 'Sparse checkout disabled') && !$t('.side-title', 'Sparse Checkout')`, 'sparse disabled');
+if (!fs.existsSync(path.join(demo, 'other', 'y.txt'))) throw new Error('files not restored');
+ok('sparse checkout: enable for one folder (other folders leave the working copy, root files stay), shown in the left panel, disable restores everything');
+
 const real = errors.filter((e) => !/Electron Security Warning|DevTools/.test(e));
 if (real.length) { console.log('renderer errors:\n' + real.join('\n')); process.exit(1); }
 ok('no renderer errors or warnings');

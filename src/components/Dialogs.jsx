@@ -95,6 +95,13 @@ function PromptForm({ d, close }) {
               <input type="checkbox" checked={vals[f.name]} onChange={(e) => set(f.name, e.target.checked)} />
               {f.label}
             </label>
+          ) : f.type === 'textarea' ? (
+            <label className="field" key={f.name}>
+              {f.label && <span>{f.label}</span>}
+              <textarea rows={f.rows ?? 5} autoFocus={i === 0} value={vals[f.name]} placeholder={f.placeholder} spellCheck={false}
+                onChange={(e) => set(f.name, e.target.value)} />
+              {f.help && <span className="muted small">{f.help}</span>}
+            </label>
           ) : (
             <label className="field" key={f.name}>
               {f.label && <span>{f.label}</span>}

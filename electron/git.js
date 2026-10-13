@@ -213,8 +213,19 @@ async function init(dir) {
   await git(dir, ['init']);
 }
 
+// Folders for a sparse checkout (cone mode: these folders plus root files).
+function sparsePaths(list) {
+  if (!Array.isArray(list)) throw new Error('Invalid sparse checkout paths');
+  return list.map((p) => String(p).trim().replace(/^\/+|\/+$/g, '')).filter(Boolean).map((p) => {
+    if (p.startsWith('-') || /[\0\n\r]/.test(p) || p.split('/').includes('..')) throw new Error(`Invalid path: ${p}`);
+    return p;
+  });
+}
+
 // `depth` makes a shallow clone; `submodules` also clones submodules.
-async function clone(url, dest, { depth, submodules } = {}) {
+// `sparse` (a list of folders) checks out only those folders and the root
+// files; `blobless` downloads file contents only when they're needed.
+async function clone(url, dest, { depth, submodules, sparse, blobless } = {}) {
   if (typeof url !== 'string' || !url.trim() || url.startsWith('-')) throw new Error('Enter a repository URL');
   if (typeof dest !== 'string' || !path.isAbsolute(dest)) throw new Error('Choose a destination folder');
   try {
@@ -227,7 +238,11 @@ async function clone(url, dest, { depth, submodules } = {}) {
   const opts = [];
   if (depth) opts.push(`--depth=${Math.max(1, Math.floor(Number(depth)) || 1)}`);
   if (submodules) opts.push('--recurse-submodules');
+  if (blobless) opts.push('--filter=blob:none');
+  const folders = sparse ? sparsePaths(sparse) : null;
+  if (folders) opts.push('--sparse');
   await git(parent, ['clone', ...opts, '--', url.trim(), dest]);
+  if (folders?.length) await git(dest, ['sparse-checkout', 'set', '--cone', '--', ...folders]);
 }
 
 // --- parsers -------------------------------------------------------------
@@ -565,6 +580,28 @@ const ops = {
         throw new Error(`Finished, but reapplying your uncommitted changes caused conflicts. Resolve them; the changes are also kept in the stash.\n\n${e.message}`);
       });
     }
+  },
+
+  // { enabled, paths }: the folders a sparse checkout includes.
+  async sparseInfo(repo) {
+    const enabled = (await git(repo, ['config', '--type=bool', '--get', 'core.sparseCheckout'], { okCodes: [0, 1] })).trim() === 'true';
+    if (!enabled) return { enabled, paths: [] };
+    const out = await git(repo, ['sparse-checkout', 'list'], { okCodes: [0, 128] }).catch(() => '');
+    return { enabled, paths: out.split('\n').filter(Boolean) };
+  },
+
+  // Enable or update a sparse checkout; no folders leaves only root files.
+  sparseSet(repo, list) {
+    return git(repo, ['sparse-checkout', 'set', '--cone', '--', ...sparsePaths(list)]);
+  },
+
+  sparseReapply(repo) {
+    return git(repo, ['sparse-checkout', 'reapply']);
+  },
+
+  // Turn sparse checkout off and bring back every file.
+  sparseDisable(repo) {
+    return git(repo, ['sparse-checkout', 'disable']);
   },
 
   // Turn a shallow clone into a full one.

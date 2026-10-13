@@ -133,7 +133,9 @@ app.whenReady().then(async () => {
     return openRepo(dir);
   });
   handle('repo:clone', async (url, dest, opts) => {
-    await git.clone(url, dest, { depth: opts?.depth, submodules: !!opts?.submodules });
+    await git.clone(url, dest, {
+      depth: opts?.depth, submodules: !!opts?.submodules, sparse: Array.isArray(opts?.sparse) ? opts.sparse : null, blobless: !!opts?.blobless,
+    });
     return openRepo(dest);
   });
   handle('repo:close', (repo) => {
