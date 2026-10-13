@@ -506,8 +506,13 @@ try {
   assert.ok(hrefs.tags.some((t) => t.name === 'v1.0.1'));
   assert.equal(hrefs.local.some((b) => b.name === 'hotfix/1.0.1'), false);
   assert.equal(read(gf, 'app.txt'), 'v1.1-dev\n');
+  // support branches start from a tag and are never finished
+  assert.equal(await ops.gitflowStart(gf, 'support', '1.x', 'v1.0'), 'support/1.x');
+  assert.equal((await ops.status(gf)).oid, (await ops.refs(gf)).tags.find((t) => t.name === 'v1.0').sha);
+  await assert.rejects(ops.gitflowFinish(gf, 'support', '1.x'), /not finished/);
+  await assert.rejects(ops.gitflowStart(gf, 'support', '2.x', 'v9'), /does not exist/);
   await assert.rejects(ops.gitflowInit(gf, { master: 'nope', develop: 'develop' }), /no branch named nope/);
-  ok('Gitflow: initialize (git-flow config), start/finish feature (auto-stashing local changes), release with tag, hotfix finished again after resolving its conflict');
+  ok('Gitflow: initialize (git-flow config), start/finish feature (auto-stashing local changes), release with tag, hotfix finished again after resolving its conflict, support branch from a tag');
 
   // ignoring several selected files at once
   const ign = path.join(tmp, 'ign');

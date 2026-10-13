@@ -494,7 +494,7 @@ await run(`$all('.tb-picker')[0].click()`);
 await run(`$click('.context-menu button', 'Initialize Gitflow')`);
 await waitFor(`$t('.modal h3', 'Initialize Gitflow')`, 'gitflow init dialog');
 const flowDefaults = await run(`return $all('.modal input').map((i) => i.value)`);
-if (flowDefaults.join('|') !== `${main}|develop|feature/|release/|hotfix/|`) throw new Error('gitflow defaults: ' + flowDefaults);
+if (flowDefaults.join('|') !== `${main}|develop|feature/|release/|hotfix/|support/|`) throw new Error('gitflow defaults: ' + flowDefaults);
 await run(`$click('.modal button[type=submit]')`);
 await waitFor(`$t('.toast', 'Gitflow has been initialized') && $t('.side-title', 'Gitflow')`, 'gitflow section');
 if (gitc(demo, 'config', 'gitflow.branch.develop') !== 'develop' || !gitc(demo, 'branch', '--list', 'develop')) throw new Error('develop not created');
@@ -514,7 +514,13 @@ await waitFor(`$t('.modal h3', 'Finish Feature')`, 'finish dialog');
 await run(`$click('.modal button[type=submit]')`);
 await waitFor(`$t('.toast', "Finished feature: 'search'")`, 'feature finished', 20000);
 if (gitc(demo, 'symbolic-ref', '--short', 'HEAD') !== 'develop' || gitc(demo, 'branch', '--list', 'feature/search') || gitc(demo, 'log', '-1', '--format=%s') !== "Merge branch 'feature/search' into develop") throw new Error('finish feature result');
-ok('Gitflow: Initialize Gitflow (creates develop), Start Feature from the Gitflow section, "Gitflow: Finish feature" merges it into develop and deletes it');
+await run(`$all('.side-section').find((s) => s.textContent.includes('Gitflow')).querySelector('.side-item.group button[title="Start Support"]').click()`);
+await waitFor(`$t('.modal h3', 'Start Support')`, 'start support dialog');
+await run(`const i = $all('.modal input'); $type(i[0], '1.x'); $type(i[1], 'v1.0'); $click('.modal button[type=submit]')`);
+await waitFor(`$t('.toast', "Started support: '1.x'") && $all('.tb-big')[1]?.textContent === 'support/1.x'`, 'support started');
+if (gitc(demo, 'rev-parse', 'HEAD') !== gitc(demo, 'rev-parse', 'v1.0^{commit}')) throw new Error('support branch not at v1.0');
+gitc(demo, 'stash', '-q', '-u'); gitc(demo, 'switch', '-q', 'develop'); gitc(demo, 'stash', 'pop', '-q');
+ok('Gitflow: Initialize Gitflow (creates develop), Start Feature from the Gitflow section, "Gitflow: Finish feature" merges it into develop and deletes it, Start Support from the v1.0 tag');
 
 // sparse checkout: enable for one folder from the repository menu, then disable it from the left panel
 for (const f of ['sub/x.txt', 'other/y.txt']) { fs.mkdirSync(path.join(demo, path.dirname(f)), { recursive: true }); fs.writeFileSync(path.join(demo, f), `${f}\n`); }

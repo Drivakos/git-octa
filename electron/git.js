@@ -182,7 +182,7 @@ async function parentsOf(repo, commit) {
 // --- Gitflow -----------------------------------------------------------------
 
 // git-flow's own config keys, so repositories set up with either tool work in both.
-const GITFLOW_KINDS = ['feature', 'release', 'hotfix'];
+const GITFLOW_KINDS = ['feature', 'release', 'hotfix', 'support'];
 
 async function branchExists(repo, branch) {
   return Boolean((await git(repo, ['rev-parse', '-q', '--verify', `refs/heads/${branch}`], { okCodes: [0, 1] })).trim());
@@ -518,15 +518,20 @@ const ops = {
     await git(repo, ['config', 'gitflow.prefix.versiontag', versionTag]);
   },
 
-  // Features and releases start from develop, hotfixes from main/master.
-  async gitflowStart(repo, kind, label) {
+  // Features and releases start from develop, hotfixes from main/master,
+  // support branches (long-lived, never finished) from main/master or `from`
+  // (e.g. a release tag).
+  async gitflowStart(repo, kind, label, from) {
     const cfg = await ops.gitflowConfig(repo);
     if (!cfg.initialized) throw new Error('Initialize Gitflow first');
     if (!GITFLOW_KINDS.includes(kind)) throw new Error(`Unknown Gitflow branch type: ${kind}`);
-    const base = kind === 'hotfix' ? cfg.master : cfg.develop;
-    if (!(await branchExists(repo, base))) throw new Error(`${base} branch is required to start ${kind}`);
+    const base = kind === 'support' && from ? name(from) : kind === 'hotfix' || kind === 'support' ? cfg.master : cfg.develop;
+    if (!(await git(repo, ['rev-parse', '-q', '--verify', `${base}^{commit}`], { okCodes: [0, 1] })).trim()) {
+      throw new Error(`${base} ${from ? 'does not exist' : 'branch is required'} to start ${kind}`);
+    }
     const branch = await validBranch(repo, `${cfg.prefix[kind]}${String(label).trim()}`, `${kind} name`);
-    await git(repo, ['switch', '-c', branch, base]);
+    // Local changes come along to the new branch (stashed around the switch if needed).
+    await withAutoStash(repo, `Auto stash before starting ${branch}`, () => git(repo, ['switch', '-c', branch, base]));
     return branch;
   },
 
@@ -537,6 +542,7 @@ const ops = {
     const cfg = await ops.gitflowConfig(repo);
     if (!cfg.initialized) throw new Error('Initialize Gitflow first');
     if (!GITFLOW_KINDS.includes(kind)) throw new Error(`Unknown Gitflow branch type: ${kind}`);
+    if (kind === 'support') throw new Error('Support branches are long-lived and are not finished');
     const branch = `${cfg.prefix[kind]}${label}`;
     name(branch);
     const Kind = kind[0].toUpperCase() + kind.slice(1);

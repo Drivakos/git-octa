@@ -846,23 +846,30 @@ export default function App() {
           { name: 'feature', label: 'Feature prefix', value: cfg?.prefix.feature ?? 'feature/' },
           { name: 'release', label: 'Release prefix', value: cfg?.prefix.release ?? 'release/' },
           { name: 'hotfix', label: 'Hotfix prefix', value: cfg?.prefix.hotfix ?? 'hotfix/' },
+          { name: 'support', label: 'Support prefix', value: cfg?.prefix.support ?? 'support/' },
           { name: 'versionTag', label: 'Version tag prefix', value: cfg?.versionTag ?? '' },
         ],
       });
       if (!r) return;
-      const opts = { master: r.master.trim(), develop: r.develop.trim(), prefix: { feature: r.feature.trim(), release: r.release.trim(), hotfix: r.hotfix.trim() }, versionTag: r.versionTag.trim() };
+      const opts = { master: r.master.trim(), develop: r.develop.trim(), prefix: { feature: r.feature.trim(), release: r.release.trim(), hotfix: r.hotfix.trim(), support: r.support.trim() }, versionTag: r.versionTag.trim() };
       run('Setting up Gitflow…', () => api.git('gitflowInit', opts), cfg?.initialized ? 'Gitflow config updated' : 'Gitflow has been initialized');
     },
     gitflowStart: async (kind) => {
       const Kind = kind[0].toUpperCase() + kind.slice(1);
+      const support = kind === 'support';
       const r = await dialogs.prompt({
         title: `Start ${Kind}`,
-        message: `A new ${kind} branch from ${kind === 'hotfix' ? data.gitflow.master : data.gitflow.develop}.`,
+        message: support
+          ? 'A long-lived branch for maintaining an older version. Start it from a release tag (or any branch); support branches are not finished.'
+          : `A new ${kind} branch from ${kind === 'hotfix' ? data.gitflow.master : data.gitflow.develop}.`,
         submitLabel: `Start ${Kind}`,
-        fields: [{ name: 'name', label: `${data.gitflow.prefix[kind]}`, placeholder: kind === 'feature' ? 'my-feature' : '1.2.0' }],
+        fields: [
+          { name: 'name', label: `${data.gitflow.prefix[kind]}`, placeholder: kind === 'feature' ? 'my-feature' : support ? '1.x' : '1.2.0' },
+          ...(support ? [{ name: 'from', label: 'Start from (tag or branch)', value: refs?.tags[0]?.name ?? data.gitflow.master }] : []),
+        ],
       });
       const n = r?.name.trim();
-      if (n) run(`Starting ${kind}…`, () => api.git('gitflowStart', kind, n), `Started ${kind}: '${n}'`);
+      if (n) run(`Starting ${kind}…`, () => api.git('gitflowStart', kind, n, support ? r.from.trim() || undefined : undefined), `Started ${kind}: '${n}'`);
     },
     gitflowFinish: async (kind, label) => {
       const Kind = kind[0].toUpperCase() + kind.slice(1);
@@ -1220,11 +1227,11 @@ export default function App() {
   const flowOf = (name) => {
     const gf = data?.gitflow;
     if (!gf?.initialized) return null;
-    const kind = ['feature', 'release', 'hotfix'].find((k) => name.startsWith(gf.prefix[k]) && name.length > gf.prefix[k].length);
+    const kind = ['feature', 'release', 'hotfix', 'support'].find((k) => name.startsWith(gf.prefix[k]) && name.length > gf.prefix[k].length);
     return kind ? { kind, label: name.slice(gf.prefix[kind].length) } : null;
   };
   const branchItems = (name, sha, { current, remote }) => [
-    ...(!remote && flowOf(name) ? [{ label: `Gitflow: Finish ${flowOf(name).kind} ${flowOf(name).label}`, onClick: () => act.gitflowFinish(flowOf(name).kind, flowOf(name).label) }, '-'] : []),
+    ...(!remote && flowOf(name) && flowOf(name).kind !== 'support' ? [{ label: `Gitflow: Finish ${flowOf(name).kind} ${flowOf(name).label}`, onClick: () => act.gitflowFinish(flowOf(name).kind, flowOf(name).label) }, '-'] : []),
     ...(current ? [
       { label: 'Pull (fast-forward if possible)', onClick: () => act.pull('ff') },
       { label: 'Push', onClick: act.push },
@@ -1301,6 +1308,7 @@ export default function App() {
       { label: 'Start Feature', onClick: () => act.gitflowStart('feature') },
       { label: 'Start Release', onClick: () => act.gitflowStart('release') },
       { label: 'Start Hotfix', onClick: () => act.gitflowStart('hotfix') },
+      { label: 'Start Support', onClick: () => act.gitflowStart('support') },
       '-',
       { label: 'Update Gitflow Config…', onClick: act.gitflowInit },
     ]),
