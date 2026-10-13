@@ -363,6 +363,13 @@ code, .mono { font-family: var(--mono); font-size: 12px; }
 .ref-label.current { font-weight: 700; }
 .ref-more { flex: none; height: 20px; line-height: 18px; padding: 0 5px; margin-left: 3px; border: 1px solid; border-radius: 3px; font-size: 11px; color: var(--ref-text); }
 .ref-line { flex: 1; height: 1.5px; min-width: 6px; opacity: 1; }
+.ref-popover {
+  position: fixed; z-index: 50; display: flex; flex-direction: column; gap: 2px; padding: 3px; max-width: 460px;
+  border: 1px solid; border-radius: 4px; box-shadow: 0 6px 18px rgba(0, 0, 0, 0.45);
+}
+.ref-popover .ref-label { max-width: none; height: 24px; border-color: transparent; background: transparent; }
+.ref-popover .ref-label .ref-name { overflow: visible; }
+.ref-popover .ref-label:hover { background: rgba(255, 255, 255, 0.08); }
 
 .wip-msg { display: flex; align-items: center; gap: 12px; padding: 0 10px; }
 .wip-msg em { color: var(--muted); font-style: italic; }

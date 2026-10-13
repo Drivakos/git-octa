@@ -129,15 +129,9 @@ function TrackIndicator({ label, onTrack }) {
   );
 }
 
-function RefLabels({ labels, color, onContext, onCheckout, onTrack, renaming, inline }) {
-  if (!labels?.length) return null;
-  const [first, ...rest] = labels;
-  const style = { background: `${color}38`, borderColor: `${color}aa` };
-  const pill = (l) => (renaming && l.local?.name === renaming ? (
-    <InlineInput key={l.key} initial={l.name} color={color} onSubmit={inline.onSubmit} onCancel={inline.onCancel} />
-  ) : (
+function RefPill({ l, style, onContext, onCheckout, onTrack }) {
+  return (
     <span
-      key={l.key}
       className={`ref-label ${l.current ? 'current' : ''} ${l.tag ? 'tag' : ''}`}
       style={style}
       title={[l.name, ...l.remotes.map((r) => r.name)].join('\n')}
@@ -151,14 +145,38 @@ function RefLabels({ labels, color, onContext, onCheckout, onTrack, renaming, in
       {l.remotes.length > 0 && <Icon name="cloud" size={12} />}
       {l.tag && <Icon name="tag" size={12} />}
     </span>
-  ));
+  );
+}
+
+const pillStyle = (color) => ({ background: `${color}38`, borderColor: `${color}aa` });
+
+function RefLabels({ labels, color, onContext, onCheckout, onTrack, renaming, inline }) {
+  if (!labels?.length) return null;
+  const [first, ...rest] = labels;
+  const style = pillStyle(color);
   return (
     <>
-      {pill(first)}
-      {rest.length > 0 && (
-        <span className="ref-more" style={style} title={rest.map((l) => l.name).join('\n')}>+{rest.length}</span>
-      )}
+      {renaming && first.local?.name === renaming
+        ? <InlineInput initial={first.name} color={color} onSubmit={inline.onSubmit} onCancel={inline.onCancel} />
+        : <RefPill l={first} style={style} onContext={onContext} onCheckout={onCheckout} onTrack={onTrack} />}
+      {rest.length > 0 && <span className="ref-more" style={style}>+{rest.length}</span>}
     </>
+  );
+}
+
+// Hover list: every label on the commit at full width, over the
+// graph. Double-click one to check it out.
+function RefPopover({ hover, onEnter, onLeave, onContext, onCheckout, onTrack }) {
+  const { labels, color, rect } = hover;
+  const style = pillStyle(color);
+  return (
+    <div className="ref-popover" style={{ left: rect.left, top: rect.top, minWidth: rect.width, background: `color-mix(in srgb, ${color} 22%, var(--bg-graph))`, borderColor: `${color}aa` }}
+      onMouseEnter={onEnter} onMouseLeave={onLeave} onClick={(e) => e.stopPropagation()}>
+      {labels.map((l) => (
+        <RefPill key={l.key} l={l} style={l.current ? style : undefined} onContext={onContext} onTrack={onTrack}
+          onCheckout={(x) => { onCheckout(x); onLeave(); }} />
+      ))}
+    </div>
   );
 }
 
@@ -208,6 +226,20 @@ export default function Graph({
   }, [commits, search]);
 
   const scrollRef = useRef(null);
+  // The ref popover; closing waits a moment so the pointer can move onto it.
+  const [hover, setHover] = useState(null);
+  const hideTimer = useRef(null);
+  const keepHover = () => clearTimeout(hideTimer.current);
+  const dropHover = () => { clearTimeout(hideTimer.current); hideTimer.current = setTimeout(() => setHover(null), 120); };
+  const showHover = (e, rowLabels, color) => {
+    keepHover();
+    const cell = e.currentTarget;
+    const name = cell.querySelector('.ref-name');
+    if (!rowLabels?.length || (rowLabels.length === 1 && !(name && name.scrollWidth > name.clientWidth))) { setHover(null); return; }
+    const r = cell.getBoundingClientRect();
+    setHover({ labels: rowLabels, color, rect: { left: r.left + 4, top: r.top + 3, width: r.width - 8 } });
+  };
+  useEffect(() => () => clearTimeout(hideTimer.current), []);
   const [scroll, setScroll] = useState(0);
   const [height, setHeight] = useState(800);
 
@@ -247,6 +279,7 @@ export default function Graph({
       <div className="graph-scroll" ref={scrollRef} onScroll={(e) => {
         const el = e.currentTarget;
         setScroll(el.scrollTop);
+        setHover(null);
         if (el.scrollTop + el.clientHeight >= el.scrollHeight - ROW * 10) onEndReached?.();
       }}>
         {commits.length === 0 && <div className="empty-graph muted">No commits yet. Stage some files and make the first commit.</div>}
@@ -269,7 +302,8 @@ export default function Graph({
                 onClick={(e) => onSelect(isWip ? { type: 'wip' } : stash ? { type: 'stash', ref: stash.ref, sha: stash.sha } : { type: 'commit', sha: c.sha }, e)}
                 onContextMenu={(e) => (stash ? onStashMenu?.(e, stash) : !isWip && onCommitMenu(e, c))}
               >
-                {cols.refs && <span className="c-refs" style={{ width: REFS_W }}>
+                {cols.refs && <span className="c-refs" style={{ width: REFS_W }}
+                  onMouseEnter={(e) => !inline && showHover(e, rowLabels, color)} onMouseLeave={dropHover}>
                   {inline?.kind === 'create' && inline.sha === (isWip ? WIP : c.sha) ? (
                     <InlineInput placeholder="Enter branch name" color={color} onSubmit={inline.onSubmit} onCancel={inline.onCancel} />
                   ) : (
@@ -314,6 +348,10 @@ export default function Graph({
           })}
         </div>
       </div>
+      {hover && !inline && (
+        <RefPopover hover={hover} onEnter={keepHover} onLeave={dropHover} onContext={onLabelMenu}
+          onCheckout={onLabelCheckout} onTrack={onLabelTrack} />
+      )}
     </div>
   );
 }

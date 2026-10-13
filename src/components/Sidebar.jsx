@@ -119,7 +119,7 @@ export default function Sidebar({ refs, refView = { hide: [], solo: [] }, submod
                 className={`side-item ${b.current ? 'current' : ''} ${selSha === b.sha ? 'selected' : ''} ${isDimmed(`refs/heads/${b.name}`, b.current) ? 'dimmed' : ''}`}
                 title={b.upstream ? `${b.name} → ${b.upstream}` : b.name}
                 onClick={() => onSelectSha(b.sha)}
-                onDoubleClick={() => !b.current && act.checkout(b.name)}
+                onDoubleClick={() => !b.current && act.checkout(b.name, true)}
                 onContextMenu={(e) => menus.local(e, b)}
               >
                 <span className="item-check">{b.current ? <Icon name="check" size={12} /> : <Icon name="branch" size={12} />}</span>
@@ -150,7 +150,7 @@ export default function Sidebar({ refs, refView = { hide: [], solo: [] }, submod
                     key={b.name}
                     className={`side-item nested ${selSha === b.sha ? 'selected' : ''} ${isDimmed(`refs/remotes/${b.name}`, false) ? 'dimmed' : ''}`}
                     onClick={() => onSelectSha(b.sha)}
-                    onDoubleClick={() => act.checkoutRemote(b)}
+                    onDoubleClick={() => act.checkoutRemote(b, true)}
                     onContextMenu={(e) => menus.remoteBranch(e, b)}
                   >
                     <span className="item-name">{b.branch}</span>
@@ -191,7 +191,7 @@ export default function Sidebar({ refs, refView = { hide: [], solo: [] }, submod
                   </div>
                   {!collapsed[key] && branches.map((b) => (
                     <div key={b.name} className={`side-item nested ${b.current ? 'current' : ''} ${selSha === b.sha ? 'selected' : ''}`} title={b.name}
-                      onClick={() => onSelectSha(b.sha)} onDoubleClick={() => !b.current && act.checkout(b.name)}
+                      onClick={() => onSelectSha(b.sha)} onDoubleClick={() => !b.current && act.checkout(b.name, true)}
                       onContextMenu={(e) => menus.local(e, b)}>
                       <span className="item-name">{b.current && <Icon name="check" size={11} />} {b.name.slice(prefix.length)}</span>
                     </div>

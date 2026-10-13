@@ -191,6 +191,25 @@ await run(`$click('.graph-scroll .graph-row', 'Hotfix readme')`);
 await waitFor(`$t('.message-box.view .commit-subject', 'Hotfix readme') && !document.querySelector('.message-box.view.editable')`, 'no reword past a merge');
 ok('click HEAD message to reword it; graph shows summary + description; working copy untouched; commits behind a merge are not editable');
 
+// Hovering a commit's labels lists them all; double-click checks one out at once, stashing local changes around it
+{
+  const old = gitc(demo, 'rev-parse', ':/Commit number 2');
+  gitc(demo, 'branch', 'hover-a', old); gitc(demo, 'branch', 'hover-b-with-a-rather-long-name', old);
+  await waitFor(`$t('.graph-row .c-refs', 'hover-')`, 'two labels on one commit');
+  await run(`$t('.graph-row .c-refs', 'hover-').dispatchEvent(new MouseEvent('mouseover', { bubbles: true }))`);
+  await waitFor(`$all('.ref-popover .ref-label').length === 2 && $t('.ref-popover .ref-label', 'hover-b-with-a-rather-long-name')`, 'hover lists every label');
+  await shot('05d-ref-popover');
+  await run(`$t('.ref-popover .ref-label', 'hover-b-with-a-rather-long-name').dispatchEvent(new MouseEvent('dblclick', { bubbles: true }))`);
+  await waitFor(`$all('.tb-big')[1]?.textContent === 'hover-b-with-a-rather-long-name'`, 'double-click checks out');
+  if (await run(`return !!document.querySelector('.modal')`)) throw new Error('double-click checkout asked about local changes');
+  if (!fs.readFileSync(path.join(demo, 'app.txt'), 'utf8').includes('line 27 EDITED')) throw new Error('local change lost on auto-stash checkout');
+  if (gitc(demo, 'stash', 'list')) throw new Error('auto-stash left behind');
+  await run(`$t('.graph-row .ref-label', '${main}').dispatchEvent(new MouseEvent('dblclick', { bubbles: true }))`);
+  await waitFor(`$all('.tb-big')[1]?.textContent === '${main}'`, 'back on main');
+  gitc(demo, 'branch', '-D', 'hover-a', 'hover-b-with-a-rather-long-name');
+  ok('hovering labels lists them all; double-click checks out instantly, carrying local changes over');
+}
+
 await key('f', { ctrl: true });
 await waitFor(`document.querySelector('.search-bar input')`, 'search bar');
 await run(`$type('.search-bar input', 'login')`);

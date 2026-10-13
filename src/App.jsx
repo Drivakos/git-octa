@@ -435,8 +435,9 @@ export default function App() {
   };
 
   // Check out, offering familiar "stash, check out, reapply" when
-  // local changes would be overwritten.
-  const smartCheckout = async (target, doCheckout) => {
+  // local changes would be overwritten. `auto` (double-clicks) does it
+  // without asking.
+  const smartCheckout = async (target, doCheckout, auto = false) => {
     try {
       return await doCheckout();
     } catch (e) {
@@ -449,7 +450,7 @@ export default function App() {
       }
       if (!/would be overwritten by checkout/.test(e.message)) throw e;
       setBusy(null);
-      const ok = await dialogs.confirm({
+      const ok = auto || await dialogs.confirm({
         title: 'Local changes',
         message: `Your local changes would be overwritten by checking out ${target}.\n\nStash them, check out ${target}, then reapply them?`,
         confirmLabel: 'Stash & Checkout',
@@ -724,11 +725,11 @@ export default function App() {
           };
         });
     },
-    checkout: (name) => undoable(`checkout ${name}`, `Checking out ${name}…`, () => smartCheckout(name, () => api.git('checkout', name)), `Checked out ${name}`,
+    checkout: (name, auto = false) => undoable(`checkout ${name}`, `Checking out ${name}…`, () => smartCheckout(name, () => api.git('checkout', name), auto), `Checked out ${name}`,
       (before, after) => ({ undo: () => goTo(before), redo: () => goTo(after) })),
-    checkoutRemote: (b) => {
+    checkoutRemote: (b, auto = false) => {
       const existed = refs?.local.some((l) => l.name === b.branch);
-      return undoable(`checkout ${b.branch}`, `Checking out ${b.branch}…`, () => smartCheckout(b.branch, () => api.git('checkoutRemote', b.name, b.branch)),
+      return undoable(`checkout ${b.branch}`, `Checking out ${b.branch}…`, () => smartCheckout(b.branch, () => api.git('checkoutRemote', b.name, b.branch), auto),
         existed ? `Checked out ${b.branch}` : `Created ${b.branch} tracking ${b.name}`,
         (before, after) => ({
           undo: async () => { await goTo(before); if (!existed) await api.git('deleteBranch', b.branch, true); },
@@ -1839,9 +1840,10 @@ export default function App() {
     });
   };
 
+  // Double-click a label: check out at once, stashing local changes around it.
   const labelCheckout = (l) => {
-    if (l.local && !l.current) act.checkout(l.local.name);
-    else if (!l.local && l.remotes.length) act.checkoutRemote(l.remotes[0]);
+    if (l.local && !l.current) act.checkout(l.local.name, true);
+    else if (!l.local && l.remotes.length) act.checkoutRemote(l.remotes[0], true);
   };
 
   // --- search -------------------------------------------------------------
