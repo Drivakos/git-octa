@@ -410,6 +410,22 @@ for (const k of ['gpg.format', 'user.signingkey', 'commit.gpgsign', 'tag.gpgSign
 }
 ok('Commit Signing preferences (SSH key, sign by default, this repository) → signed commit; badge goes from Signed to Verified with signature details');
 
+// Generate new GPG Key (in the test's private GNUPGHOME)
+await run(`$all('.tab-icon-btn').find((b) => b.title === 'Preferences').click()`);
+await run(`$click('.context-menu .menu-item', 'Commit signing')`);
+await waitFor(`$t('.modal h3', 'Commit Signing')`, 'signing dialog again');
+await run(`$click('.modal .seg button', 'OpenPGP')`);
+await waitFor(`$t('.modal button', 'Generate new GPG Key')`, 'generate button');
+await run(`$click('.modal button', 'Generate new GPG Key')`);
+await waitFor(`$t('.modal .ok-text', 'Created Ada Lovelace <ada@example.com>') || document.querySelector('.modal .error-text')`, 'gpg key generated', 60000);
+const genError = await run(`return document.querySelector('.modal .error-text')?.textContent`);
+if (genError) throw new Error('key generation: ' + genError);
+const genKey = await run(`return $t('.modal .field', 'Signing key').querySelector('input').value`);
+if (!/^[0-9A-F]{16}$/.test(genKey) || !execFileSync('gpg', ['--list-secret-keys', '--with-colons', genKey], { encoding: 'utf8' }).includes(':4096:')) throw new Error('generated key ' + genKey);
+await shot('14b-gpg-generated');
+await run(`$click('.modal button', 'Cancel')`);
+ok(`Generate new GPG Key: a 4096-bit key for the commit identity, filled in as the signing key (${genKey})`);
+
 // multi-select files: Ctrl+click two, stage them; Shift+click a range, unstage it from the context menu
 for (const n of ['m1', 'm2', 'm3']) fs.writeFileSync(path.join(demo, `${n}.txt`), `${n}\n`);
 await run(`$click('.graph-row.wip')`);

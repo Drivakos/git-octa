@@ -625,11 +625,17 @@ try {
     info = await ops.commitInfo(sig, (await ops.log(sig))[0].sha);
     assert.deepEqual([info.signature.type, info.signature.valid, info.signature.key, info.signature.trust], ['gpg', true, keys[0].id, 'ultimate']);
     assert.match(await ops.publicKey(sig), /BEGIN PGP PUBLIC KEY BLOCK/);
+    const generated = await ops.gpgGenerateKey(sig, 'a passphrase');
+    assert.match(generated.label, /^Test User <test@example.com> \([0-9A-F]{16}\)$/);
+    assert.notEqual(generated.id, keys[0].id);
+    assert.equal((await ops.signingKeys(sig, 'openpgp')).length, 2);
+    const listed = await sh('gpg', ['--list-secret-keys', '--with-colons', generated.id]);
+    assert.match(listed, /^sec:u:4096:1:/m);
   } finally {
     await sh('gpgconf', ['--kill', 'gpg-agent']).catch(() => {});
     delete process.env.GNUPGHOME;
   }
-  ok('commit signing: SSH and GPG signing by default or per commit, signed tags, signature status and details, keys, public key, global or repo config');
+  ok('commit signing: generate a GPG key (4096-bit, passphrase via stdin); SSH and GPG signing by default or per commit, signed tags, signature status and details, keys, public key, global or repo config');
 
   await assert.rejects(async () => ops.checkout(top, '--orphan'), /Invalid name/);
   await assert.rejects(async () => ops.readFile(top, '../../etc/passwd'), /outside/);

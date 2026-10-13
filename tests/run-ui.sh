@@ -3,7 +3,9 @@
 T=$(cd "$(dirname "$0")" && pwd); APP=$(dirname "$T"); S=$T/.out; F=$S/fixture
 mkdir -p $S
 export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 GIT_AUTHOR_NAME="Ada Lovelace" GIT_AUTHOR_EMAIL=ada@example.com GIT_COMMITTER_NAME="Ada Lovelace" GIT_COMMITTER_EMAIL=ada@example.com
-rm -rf $F $S/shots $S/userdata; mkdir -p $F $S/userdata
+# A private GPG home, so generating keys never touches the user's keyring.
+export GNUPGHOME=$S/gnupg
+rm -rf $F $S/shots $S/userdata $GNUPGHOME; mkdir -p $F $S/userdata; mkdir -m 700 $GNUPGHOME
 ( cd $F; git init -q -b main demo && cd demo
   for i in 1 2 3; do printf "line %s\n" $(seq 1 30) > app.txt; echo "v$i" >> app.txt; echo "# Demo $i" > README.md; git add -A; git commit -qm "Commit number $i"; done
   git switch -qc feature/login; echo "login" > login.txt; git add -A; git commit -qm "Add login page"; echo more >> login.txt; git commit -qam "Polish login"
@@ -16,4 +18,5 @@ node $T/auth-git-server.mjs $F 9471 > $S/gitserver.log 2>&1 & GS=$!
 GITOCTA_USER_DATA=$S/userdata GITOCTA_DEBUG=1 $APP/node_modules/electron/dist/electron $APP --remote-debugging-port=9339 > $S/electron.log 2>&1 & EL=$!
 node --no-warnings $T/${1:-ui.e2e.mjs} 9339 $F $S/shots 9471; RC=$?
 kill $EL $GS 2>/dev/null; wait 2>/dev/null
+gpgconf --kill gpg-agent 2>/dev/null
 exit $RC

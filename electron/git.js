@@ -788,6 +788,23 @@ const ops = {
     return keys.filter((k) => k.usable);
   },
 
+  // "Generate new GPG Key": a 4096-bit key for the commit name
+  // and email that expires in 2 years. Returns the new key ({ id, label }).
+  async gpgGenerateKey(repo, passphrase = '') {
+    if (typeof passphrase !== 'string' || /[\n\0]/.test(passphrase)) throw new Error('Invalid passphrase');
+    const ident = /^(.*) <(.*)> \d+/.exec((await git(repo, ['var', 'GIT_COMMITTER_IDENT']).catch(() => '')).trim());
+    if (!ident?.[1] || !ident[2]) throw new Error('Unable to generate GPG key: Profile name and email required');
+    const program = (await ops.signingConfig(repo)).program || 'gpg';
+    if (program.startsWith('-')) throw new Error(`Invalid GPG program: ${program}`);
+    const before = new Set((await ops.signingKeys(repo, 'openpgp')).map((k) => k.id));
+    // The passphrase goes through stdin, never the command line.
+    await run(program, repo, ['--batch', '--yes', '--pinentry-mode', 'loopback', '--passphrase-fd', '0', '--quick-gen-key', `${ident[1]} <${ident[2]}>`, 'rsa4096', 'sign', '2y'], { input: `${passphrase}\n` })
+      .catch((e) => { throw new Error(`GPG Key Generation Failed\n\n${e.message}`); });
+    const key = (await ops.signingKeys(repo, 'openpgp')).find((k) => !before.has(k.id));
+    if (!key) throw new Error('GPG Key Generation Failed');
+    return key;
+  },
+
   // The public half of the signing key, to paste into GitHub or GitLab.
   async publicKey(repo) {
     const cfg = await ops.signingConfig(repo);

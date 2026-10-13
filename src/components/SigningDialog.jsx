@@ -6,6 +6,8 @@ export default function SigningDialog({ initial, close, onCopy }) {
   const [v, setV] = useState({ ...initial });
   const [global, setGlobal] = useState(true);
   const [keys, setKeys] = useState([]);
+  const [passphrase, setPassphrase] = useState('');
+  const [gen, setGen] = useState(null); // null | 'busy' | { error } | { done }
   const set = (patch) => setV((cur) => ({ ...cur, ...patch }));
   const ssh = v.format === 'ssh';
 
@@ -14,7 +16,20 @@ export default function SigningDialog({ initial, close, onCopy }) {
     setKeys([]);
     api.git('signingKeys', v.format).then((k) => live && setKeys(k)).catch(() => {});
     return () => { live = false; };
-  }, [v.format]);
+  }, [v.format, gen]);
+
+  // "Generate new GPG Key": it becomes the signing key here.
+  const generate = async () => {
+    setGen('busy');
+    try {
+      const key = await api.git('gpgGenerateKey', passphrase);
+      set({ key: key.id });
+      setPassphrase('');
+      setGen({ done: `Created ${key.label}. Save to sign with it.` });
+    } catch (e) {
+      setGen({ error: e.message });
+    }
+  };
 
   const missingKey = ssh && !v.key.trim() ? 'A key is required for SSH signing.' : null;
   const submit = (e) => {
@@ -39,7 +54,16 @@ export default function SigningDialog({ initial, close, onCopy }) {
         <datalist id="octa-signing-keys">{keys.map((k) => <option key={k.id} value={k.id}>{k.label}</option>)}</datalist>
       </label>
       {keys.length > 0 && <p className="muted small">{ssh ? 'Keys in ~/.ssh' : 'Your GPG keys'}: {keys.map((k) => k.label).join(', ')}</p>}
-      {!ssh && keys.length === 0 && <p className="muted small">No GPG secret keys found. Create one with gpg --full-generate-key, or enter a key ID.</p>}
+      {!ssh && keys.length === 0 && <p className="muted small">No GPG secret keys found. Generate one below, or enter a key ID.</p>}
+      {!ssh && (
+        <div className="gpg-generate">
+          <input type="password" placeholder="Passphrase (optional)" value={passphrase} onChange={(e) => setPassphrase(e.target.value)} disabled={gen === 'busy'} />
+          <button type="button" onClick={generate} disabled={gen === 'busy'}>{gen === 'busy' ? 'Generating…' : 'Generate new GPG Key'}</button>
+        </div>
+      )}
+      {!ssh && <p className="muted small">This will create a 4096 bit key with the name and email of your commits that expires in 2 years.</p>}
+      {gen?.done && <p className="small ok-text">{gen.done}</p>}
+      {gen?.error && <pre className="error-text small">{gen.error}</pre>}
       <label className="field">
         <span>{ssh ? 'GPG SSH program (optional)' : 'GPG program (optional)'}</span>
         <input spellCheck={false} value={ssh ? v.sshProgram : v.program} placeholder={ssh ? 'ssh-keygen' : 'gpg'}

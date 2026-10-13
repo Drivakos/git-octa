@@ -704,3 +704,6 @@ tr.del .word, td.del .word { background: rgba(229, 83, 75, 0.4); }
 .multi-list .history-item { width: 100%; }
 .sparse-form { padding-left: 22px; display: flex; flex-direction: column; gap: 6px; }
 .field textarea { font-family: var(--mono); font-size: 12px; resize: vertical; }
+.gpg-generate { display: flex; gap: 6px; }
+.gpg-generate input { flex: 1; }
+.ok-text { color: var(--add); }
