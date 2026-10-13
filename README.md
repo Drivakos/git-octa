@@ -99,6 +99,9 @@ panel on the right.
   go straight from the app to the provider; the key is encrypted with the OS
   keychain. Click the sparkles in the commit box
 - Command palette (Ctrl+Shift+P) and keyboard shortcuts; Ctrl+/ lists them
+- GitHub pull requests and issues in the left panel, with saved
+  filters, pull request and issue views (checks, reviews, comments, merge)
+  and Create Pull Request. See [GitHub](#github)
 
 ## Private repositories
 
@@ -110,12 +113,50 @@ being asked every time for HTTPS remotes, configure a credential helper, e.g.:
 git config --global credential.helper libsecret   # or: store, cache
 ```
 
+## GitHub
+
+Preferences ▸ Integrations connects a GitHub account. It is used for the Pull
+Requests and GitHub Issues sections and, when git asks for a github.com
+username or password over HTTPS, it answers with the connected token instead
+of showing a prompt. Git Octa talks to GitHub directly; there is no Git
+Octa server.
+
+- **Connect to GitHub** signs in through the browser with GitHub's device
+  flow: the app shows a code, opens github.com/login/device and waits while
+  you approve it.
+- **Personal access token**: paste one instead (classic with the `repo`
+  scope, or fine-grained with pull request and issue access).
+- Without either, `GITHUB_TOKEN` / `GH_TOKEN` or your GitHub CLI login is
+  used for the API only, never for git.
+
+### Setting up "Connect to GitHub"
+
+Browser sign-in needs a GitHub OAuth app, because Git Octa has no server
+to finish the sign-in on. The device flow only needs
+the app's public client ID, never a client secret.
+
+1. Create an OAuth app at <https://github.com/settings/applications/new>
+   (any homepage and callback URL; they are not used).
+2. Tick **Enable Device Flow** and register it.
+3. Copy its **Client ID** and start the app with it:
+
+   ```bash
+   GITOCTA_GITHUB_CLIENT_ID=<client id> npm start
+   ```
+
+   or set it as the default of `CLIENT_ID` in `electron/hosting.js`. Client
+   IDs are public, so committing it is fine.
+
+Until a client ID is set, the Connect to GitHub button is disabled and a
+pasted token is the way in.
+
 ## Layout
 
 - `electron/main.js` – window, IPC, repository watcher
 - `electron/ai.js` – AI providers and prompts; `electron/settings.js` – settings and encrypted API keys
 - `electron/git.js` – every git operation the UI can run (argument-validated, no shell)
 - `electron/askpass-server.js`, `electron/askpass.js` – credential prompts
+- `electron/hosting.js` – GitHub API: pull requests, issues, sign-in
 - `src/` – React UI (`App.jsx` holds state and actions; `graph.js` lays out lanes)
 
 ## Tests
