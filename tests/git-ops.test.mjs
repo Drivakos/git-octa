@@ -1001,6 +1001,8 @@ try {
     });
     const seen = [];
     const writes = [];
+    const crypto = await import('node:crypto');
+    let oauthChallenge = null;
     const server = (await import('node:http')).createServer(async (req, res) => {
       seen.push(`${req.headers.authorization} ${req.url}`);
       let raw = '';
@@ -1013,6 +1015,16 @@ try {
         if (req.url === '/repos/ada/demo/pulls') return json(201, { number: 9, html_url: 'https://github.com/ada/demo/pull/9' });
         if (req.url === '/repos/ada/demo/pulls/9/requested_reviewers') return json(422, { message: 'Validation Failed', errors: ['Review cannot be requested from pull request author.'] });
         if (req.url === '/repos/ada/demo/issues/9') return json(200, {});
+        // Connect to GitHub: the browser flow's code exchange (with PKCE) and the device flow.
+        const b = raw ? JSON.parse(raw) : {};
+        if (req.url === '/login/oauth/access_token' && b.code) {
+          const pkce = crypto.createHash('sha256').update(b.code_verifier ?? '').digest('base64url') === oauthChallenge;
+          return json(200, b.client_id === 'octa-client' && b.client_secret === 'octa-secret' && b.code === 'octa-code' && pkce && b.redirect_uri?.startsWith('http://127.0.0.1:') ? { access_token: 'gho_browser' } : { error: 'bad_verification_code' });
+        }
+        if (req.url === '/login/device/code') return json(200, { device_code: 'dc', user_code: 'ABCD-EFGH', verification_uri: 'https://github.com/login/device', expires_in: 900, interval: 0.05 });
+        if (req.url === '/login/oauth/access_token' && b.device_code === 'dc') {
+          return json(200, writes.filter((w) => w.body?.device_code).length < 2 ? { error: 'authorization_pending' } : { access_token: 'gho_device' });
+        }
         return json(404, { message: 'Not Found' });
       }
       if (req.url === '/repos/ada/demo/pulls/2') {
@@ -1041,6 +1053,7 @@ try {
     });
     await new Promise((r) => server.listen(0, '127.0.0.1', r));
     process.env.GITOCTA_GITHUB_API = `http://127.0.0.1:${server.address().port}`;
+    process.env.GITOCTA_GITHUB_WEB = process.env.GITOCTA_GITHUB_API;
     process.env.GH_TOKEN = 'test-token';
     delete process.env.GITHUB_TOKEN;
     const hosting = require(APP + '/electron/hosting.js');
@@ -1097,12 +1110,58 @@ try {
       write(gh, '.github/pull_request_template.md', '## What\n');
       write(gh, '.github/PULL_REQUEST_TEMPLATE/bug.md', '## Bug\n');
       assert.deepEqual(hosting.templates(gh).map((t) => t.name), ['.github/pull_request_template.md', '.github/PULL_REQUEST_TEMPLATE/bug.md']);
+
+      // Connect to GitHub: authorize in the browser, which
+      // GitHub sends back to Git Octa (a one-off 127.0.0.1 server, PKCE).
+      process.env.GITOCTA_GITHUB_CLIENT_ID = 'octa-client';
+      process.env.GITOCTA_GITHUB_CLIENT_SECRET = 'octa-secret';
+      let saved = null;
+      const save = (t) => { saved = t; };
+      let start = await hosting.connectStart();
+      assert.equal(start.mode, 'browser');
+      let auth = new URL(start.uri);
+      assert.equal(auth.pathname, '/login/oauth/authorize');
+      assert.equal(auth.searchParams.get('client_id'), 'octa-client');
+      assert.equal(auth.searchParams.get('code_challenge_method'), 'S256');
+      assert.ok(auth.searchParams.get('scope').split(' ').includes('repo'));
+      oauthChallenge = auth.searchParams.get('code_challenge');
+      const back = new URL(auth.searchParams.get('redirect_uri'));
+      assert.equal(back.hostname, '127.0.0.1');
+      assert.equal((await fetch(`${back}?code=octa-code&state=forged`)).status, 400, 'a callback with another state is refused');
+      const page = await fetch(`${back}?code=octa-code&state=${auth.searchParams.get('state')}`);
+      assert.ok((await page.text()).includes('Git Octa is connected to GitHub'));
+      await hosting.connectWait(save);
+      assert.equal(saved, 'gho_browser');
+      await assert.rejects(() => fetch(String(back)), 'the callback server closes afterwards');
+
+      // Denied in the browser, and cancelled while waiting.
+      start = await hosting.connectStart();
+      auth = new URL(start.uri);
+      const denied = assert.rejects(hosting.connectWait(save), /denied/);
+      await fetch(`${auth.searchParams.get('redirect_uri')}?error=access_denied&state=${auth.searchParams.get('state')}`);
+      await denied;
+      start = await hosting.connectStart();
+      const cancelled = hosting.connectWait(save);
+      hosting.connectCancel();
+      assert.equal(await cancelled, null);
+      await assert.rejects(() => fetch(new URL(start.uri).searchParams.get('redirect_uri')), 'cancel closes the callback server');
+
+      // Without a client secret: GitHub's device flow (a code to enter on GitHub).
+      process.env.GITOCTA_GITHUB_CLIENT_SECRET = '';
+      start = await hosting.connectStart();
+      assert.deepEqual([start.mode, start.userCode], ['device', 'ABCD-EFGH']);
+      await hosting.connectWait(save);
+      assert.equal(saved, 'gho_device');
+      process.env.GITOCTA_GITHUB_CLIENT_ID = '';
+      await assert.rejects(() => hosting.connectStart(), /not set up/);
     } finally {
       server.close();
       delete process.env.GH_TOKEN;
+      delete process.env.GITOCTA_GITHUB_CLIENT_ID;
+      delete process.env.GITOCTA_GITHUB_CLIENT_SECRET;
     }
   }
-  ok('github: pull requests and issues per repository, paging, errors per repository, default filters and query syntax; pull request details, comment, merge, create with reviewers and labels, templates, only the repository\'s own GitHub remotes');
+  ok('github: pull requests and issues per repository, paging, errors per repository, default filters and query syntax; pull request details, comment, merge, create with reviewers and labels, templates, only the repository\'s own GitHub remotes; Connect to GitHub in the browser (PKCE redirect back to the app, forged state refused, denied, cancelled) or with a device code');
 
   await assert.rejects(async () => ops.checkout(top, '--orphan'), /Invalid name/);
   await assert.rejects(async () => ops.readFile(top, '../../etc/passwd'), /outside/);

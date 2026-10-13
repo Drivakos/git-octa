@@ -239,14 +239,15 @@ function Instructions({ label, help, feature, ai, save }) {
 
 // GitHub for the left panel's Pull Requests and GitHub Issues sections, and
 // for HTTPS pushes and pulls to github.com. "Connect to GitHub" signs in
-// through the browser (GitHub's device flow); a token can also be pasted.
+// through the browser (or with a code to enter on GitHub
+// when the build has no client secret); a token can also be pasted.
 // Without either, Git Octa uses GITHUB_TOKEN / GH_TOKEN or the GitHub
 // CLI's login for the API only.
 function Integrations({ toast }) {
   const [status, setStatus] = useState(null);
   const [tokenInput, setTokenInput] = useState('');
   const [busy, setBusy] = useState(false);
-  const [device, setDevice] = useState(null); // { userCode, uri }
+  const [pending, setPending] = useState(null); // { mode: 'browser' | 'device', uri, userCode? }
   useEffect(() => {
     api.hostingStatus().then(setStatus).catch((e) => setStatus({ source: null, error: e.message }));
     return () => { api.githubConnectCancel().catch(() => {}); };
@@ -262,18 +263,19 @@ function Integrations({ toast }) {
   const connect = async () => {
     setBusy(true);
     try {
-      const d = await api.githubConnectStart();
-      setDevice(d);
+      const p = await api.githubConnectStart();
+      setPending(p);
+      if (p.mode === 'browser') window.open(p.uri, '_blank');
       const next = await api.githubConnectWait();
       if (next) {
         setStatus(next);
         toast(next.login ? `Connected to GitHub as @${next.login}` : 'Connected to GitHub', 'success');
       }
-    } catch (e) { toast(e.message, 'error'); } finally { setDevice(null); setBusy(false); }
+    } catch (e) { toast(e.message, 'error'); } finally { setPending(null); setBusy(false); }
   };
   const openGitHub = () => {
-    api.copy(device.userCode).catch(() => {});
-    window.open(device.uri, '_blank');
+    if (pending.userCode) api.copy(pending.userCode).catch(() => {});
+    window.open(pending.uri, '_blank');
   };
   const from = { saved: 'Git Octa', env: 'the GITHUB_TOKEN / GH_TOKEN environment variable', gh: 'your GitHub CLI login' };
   const connected = status?.source === 'saved';
@@ -299,13 +301,17 @@ function Integrations({ toast }) {
         </div>
         {connected && <div className="pref-help">Disconnecting removes the token from this computer. To revoke it, visit <a href="https://github.com/settings/applications" target="_blank" rel="noreferrer">your authorized applications</a> on GitHub.</div>}
       </Row>
-      {device && (
+      {pending && (
         <Row label="Authorize on GitHub">
           <div className="gh-device" data-test="github-device">
-            <div className="muted">Enter this code on GitHub to let Git Octa use your account:</div>
-            <code className="gh-device-code" data-test="github-code">{device.userCode}</code>
+            {pending.mode === 'device' ? (
+              <>
+                <div className="muted">Enter this code on GitHub to let Git Octa use your account:</div>
+                <code className="gh-device-code" data-test="github-code">{pending.userCode}</code>
+              </>
+            ) : <div className="muted" data-test="github-browser">Authorize Git Octa in your browser. You&apos;ll come back here when it&apos;s done.</div>}
             <div className="input-row">
-              <button className="btn-outline green" onClick={openGitHub}>Copy code and open GitHub</button>
+              <button className="btn-outline green" onClick={openGitHub}>{pending.mode === 'device' ? 'Copy code and open GitHub' : 'Open GitHub again'}</button>
               <button className="btn-outline" onClick={() => api.githubConnectCancel()}>Cancel</button>
             </div>
             <div className="muted">Waiting for GitHub…</div>

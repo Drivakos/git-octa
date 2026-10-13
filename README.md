@@ -164,9 +164,11 @@ username or password over HTTPS, it answers with the connected token instead
 of showing a prompt. Git Octa talks to GitHub directly; there is no Git
 Octa server.
 
-- **Connect to GitHub** signs in through the browser with GitHub's device
-  flow: the app shows a code, opens github.com/login/device and waits while
-  you approve it.
+- **Connect to GitHub** signs in through the browser:
+  GitHub asks you to authorize Git Octa, then sends the browser back to
+  the app, which comes to the front connected. Builds without a client
+  secret use GitHub's device flow instead: the app shows a code to enter on
+  github.com/login/device and waits while you approve it.
 - **Personal access token**: paste one instead (classic with the `repo`
   scope, or fine-grained with pull request and issue access).
 - Without either, `GITHUB_TOKEN` / `GH_TOKEN` or your GitHub CLI login is
@@ -174,24 +176,34 @@ Octa server.
 
 ### Setting up "Connect to GitHub"
 
-Browser sign-in needs a GitHub OAuth app, because Git Octa has no server
-to finish the sign-in on. The device flow only needs
-the app's public client ID, never a client secret.
+Browser sign-in needs a GitHub OAuth app. A sign-in normally finishes on
+a server that holds the app's secret; Git Octa has no server, so
+the app does the exchange itself.
 
-1. Create an OAuth app at <https://github.com/settings/applications/new>
-   (any homepage and callback URL; they are not used).
-2. Tick **Enable Device Flow** and register it.
-3. Copy its **Client ID** and start the app with it:
+1. Create an OAuth app at <https://github.com/settings/applications/new>.
+   Set the **Authorization callback URL** to `http://127.0.0.1/callback`
+   (GitHub accepts any port on a loopback address, and Git Octa picks a
+   free one each time).
+2. Tick **Enable Device Flow** too, for the fallback, and register it.
+3. Copy its **Client ID**, and generate a **client secret** for the browser
+   flow. Start the app with them:
 
    ```bash
-   GITOCTA_GITHUB_CLIENT_ID=<client id> npm start
+   GITOCTA_GITHUB_CLIENT_ID=<client id> GITOCTA_GITHUB_CLIENT_SECRET=<client secret> npm start
    ```
 
-   or set it as the default of `CLIENT_ID` in `electron/hosting.js`. Client
-   IDs are public, so committing it is fine.
+   or set them as `CLIENT_ID` and `CLIENT_SECRET` in `electron/hosting.js`.
 
-Until a client ID is set, the Connect to GitHub button is disabled and a
-pasted token is the way in.
+The client ID is public. GitHub still requires the secret to finish a
+browser sign-in, even with PKCE, and anything shipped in a desktop app can
+be read out of it; the GitHub CLI ships its own the same way. The secret
+alone can't sign anyone in (the user still authorizes in the browser, and
+the code is bound to that sign-in by PKCE), but someone could make another
+app that looks like yours. Leave the secret out to keep it private: sign-in
+then uses the device flow.
+
+Without a client ID the Connect to GitHub button is disabled and a pasted
+token is the way in.
 
 ## Layout
 

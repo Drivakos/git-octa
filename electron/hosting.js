@@ -4,16 +4,20 @@
 // The token comes from Preferences > Integrations, else GITHUB_TOKEN /
 // GH_TOKEN, else `gh auth token`. Without one, public repositories still
 // work (60 requests an hour) but "my" filters need a login.
-// "Connect to GitHub" signs in through the browser with GitHub's device flow
-// (no server needed; Git Octa has none).
+// "Connect to GitHub" signs in through the browser (see connectStart).
 // GITOCTA_GITHUB_API / GITOCTA_GITHUB_WEB point the client at another server (tests).
 const { execFile } = require('node:child_process');
 const git = require('./git');
 
 const API = (process.env.GITOCTA_GITHUB_API || 'https://api.github.com').replace(/\/$/, '');
 const WEB = (process.env.GITOCTA_GITHUB_WEB || 'https://github.com').replace(/\/$/, '');
-// Git Octa's GitHub OAuth app (device flow enabled). The client ID is public.
-const CLIENT_ID = process.env.GITOCTA_GITHUB_CLIENT_ID ?? '';
+// Git Octa's GitHub OAuth app (GITOCTA_GITHUB_CLIENT_ID / GITOCTA_GITHUB_CLIENT_SECRET
+// override them). The client ID is public. The secret is only needed for the
+// browser redirect flow, and in a desktop app it can't really be kept secret
+// (the GitHub CLI ships its own the same way); without it, sign-in uses the
+// device flow, which needs "Enable Device Flow" on the app.
+const CLIENT_ID = '';
+const CLIENT_SECRET = '';
 // Pull requests and issues (repo), org repos (read:org), pushing workflow
 // files over HTTPS (workflow) and adding SSH keys (write:public_key).
 const SCOPES = 'repo read:org workflow write:public_key';
@@ -304,55 +308,131 @@ function templates(repo) {
   return out.filter((t, i) => out.findIndex((x) => x.name.toLowerCase() === t.name.toLowerCase()) === i);
 }
 
-// Connect to GitHub, step 1: a code for the user to enter on GitHub.
-let device = null; // { code, interval, expires, cancelled }
+// Connect to GitHub. With a client secret this is the browser flow: the
+// browser asks the user to authorize and GitHub sends it back to Git Octa
+// (a one-off server on 127.0.0.1, with PKCE). GitHub still wants the secret
+// for that exchange, so without one it falls back to the device flow: enter a
+// code on GitHub while Git Octa waits.
+let pending = null; // { kind: 'browser' | 'device', cancel(), wait() }
+const clientId = () => process.env.GITOCTA_GITHUB_CLIENT_ID ?? CLIENT_ID;
+const clientSecret = () => process.env.GITOCTA_GITHUB_CLIENT_SECRET ?? CLIENT_SECRET;
+
 async function oauth(path, body) {
   const res = await fetch(`${WEB}${path}`, {
     method: 'POST', headers: { Accept: 'application/json', 'Content-Type': 'application/json', 'User-Agent': 'git-octa' },
-    body: JSON.stringify({ client_id: CLIENT_ID, ...body }), signal: AbortSignal.timeout(15000),
+    body: JSON.stringify({ client_id: clientId(), ...body }), signal: AbortSignal.timeout(15000),
   });
   const out = await res.json().catch(() => ({}));
   if (!res.ok && !out.error) throw new Error(`GitHub: ${res.status}`);
   return out;
 }
 
-async function connectStart() {
-  if (!CLIENT_ID) throw new Error('Browser sign-in is not set up in this build. Use a personal access token.');
-  if (device) device.cancelled = true;
-  const r = await oauth('/login/device/code', { scope: SCOPES });
-  if (r.error) throw new Error(r.error_description || r.error);
-  device = { code: r.device_code, interval: r.interval ?? 5, expires: Date.now() + (r.expires_in ?? 900) * 1000, cancelled: false };
-  return { userCode: r.user_code, uri: r.verification_uri, expiresIn: r.expires_in };
+const PAGE = (title, text) => `<!doctype html><meta charset="utf-8"><title>${title}</title>
+<body style="font:15px system-ui,sans-serif;background:#1c1e23;color:#e6e6e6;display:grid;place-items:center;height:90vh;margin:0">
+<div style="text-align:center"><h2 style="font-weight:500">${title}</h2><p style="color:#9aa0a6">${text}</p></div>`;
+
+function browserFlow() {
+  const http = require('node:http');
+  const crypto = require('node:crypto');
+  const b64 = (buf) => buf.toString('base64url');
+  const state = b64(crypto.randomBytes(16));
+  const verifier = b64(crypto.randomBytes(32));
+  const challenge = b64(crypto.createHash('sha256').update(verifier).digest());
+  let settle;
+  const result = new Promise((resolve, reject) => { settle = { resolve, reject }; });
+  result.catch(() => {});
+  const server = http.createServer((req, res) => {
+    const url = new URL(req.url, 'http://127.0.0.1');
+    if (url.pathname !== '/callback') { res.writeHead(404); return res.end(); }
+    const ok = url.searchParams.get('state') === state;
+    const code = url.searchParams.get('code');
+    res.writeHead(ok ? 200 : 400, { 'Content-Type': 'text/html; charset=utf-8' });
+    if (!ok) return res.end(PAGE('Git Octa', 'This sign-in link is not the one Git Octa started. Connect again from Preferences.'));
+    if (!code) {
+      res.end(PAGE('Not connected', 'GitHub access was not granted. You can close this tab.'));
+      return settle.reject(new Error(url.searchParams.get('error') === 'access_denied' ? 'GitHub access was denied.' : url.searchParams.get('error_description') || 'GitHub did not authorize Git Octa.'));
+    }
+    res.end(PAGE('Git Octa is connected to GitHub', 'You can close this tab and go back to Git Octa.'));
+    settle.resolve(code);
+  });
+  let open = true;
+  const close = () => { if (open) { open = false; server.close(); server.closeAllConnections?.(); } };
+  const timer = setTimeout(() => settle.reject(new Error('GitHub sign-in timed out. Connect again.')), 10 * 60 * 1000);
+  return new Promise((resolve, reject) => {
+    server.once('error', reject).listen(0, '127.0.0.1', () => {
+      const redirect = `http://127.0.0.1:${server.address().port}/callback`;
+      const uri = `${WEB}/login/oauth/authorize?${new URLSearchParams({ client_id: clientId(), redirect_uri: redirect, scope: SCOPES, state, code_challenge: challenge, code_challenge_method: 'S256', allow_signup: 'true' })}`;
+      let cancelled = false;
+      resolve({
+        kind: 'browser',
+        start: { mode: 'browser', uri },
+        cancel() { cancelled = true; settle.resolve(null); clearTimeout(timer); close(); },
+        async wait() {
+          try {
+            const code = await result;
+            if (!code || cancelled) return null;
+            const r = await oauth('/login/oauth/access_token', { client_secret: clientSecret(), code, redirect_uri: redirect, code_verifier: verifier });
+            if (!r.access_token) throw new Error(r.error_description || r.error || 'GitHub did not return a token.');
+            return r.access_token;
+          } finally { clearTimeout(timer); close(); }
+        },
+      });
+    });
+  });
 }
 
-// Step 2: wait until the user approves on GitHub, then keep the token like a
-// pasted one. Resolves null when cancelled.
-async function connectWait() {
-  const d = device;
-  if (!d) throw new Error('Start connecting first');
-  const sleep = (s) => new Promise((r) => setTimeout(r, s * 1000));
-  while (!d.cancelled) {
-    if (Date.now() > d.expires) throw new Error('The code expired. Connect again.');
-    await sleep(d.interval);
-    if (d.cancelled) break;
-    const r = await oauth('/login/oauth/access_token', { device_code: d.code, grant_type: 'urn:ietf:params:oauth:grant-type:device_code' });
-    if (r.access_token) {
-      if (device === d) device = null;
-      require('./settings').setKey('github', r.access_token);
-      resetToken();
-      return status();
-    }
-    if (r.error === 'slow_down') d.interval = r.interval ?? d.interval + 5;
-    else if (r.error === 'access_denied') throw new Error('GitHub access was denied.');
-    else if (r.error === 'expired_token') throw new Error('The code expired. Connect again.');
-    else if (r.error !== 'authorization_pending') throw new Error(r.error_description || r.error);
+async function deviceFlow() {
+  const r = await oauth('/login/device/code', { scope: SCOPES });
+  if (r.error) throw new Error(r.error_description || r.error);
+  const d = { interval: r.interval ?? 5, expires: Date.now() + (r.expires_in ?? 900) * 1000, cancelled: false };
+  const sleep = (sec) => new Promise((done) => setTimeout(done, sec * 1000));
+  return {
+    kind: 'device',
+    start: { mode: 'device', userCode: r.user_code, uri: r.verification_uri, expiresIn: r.expires_in },
+    cancel() { d.cancelled = true; },
+    async wait() {
+      while (!d.cancelled) {
+        if (Date.now() > d.expires) throw new Error('The code expired. Connect again.');
+        await sleep(d.interval);
+        if (d.cancelled) break;
+        const t = await oauth('/login/oauth/access_token', { device_code: r.device_code, grant_type: 'urn:ietf:params:oauth:grant-type:device_code' });
+        if (t.access_token) return t.access_token;
+        if (t.error === 'slow_down') d.interval = t.interval ?? d.interval + 5;
+        else if (t.error === 'access_denied') throw new Error('GitHub access was denied.');
+        else if (t.error === 'expired_token') throw new Error('The code expired. Connect again.');
+        else if (t.error !== 'authorization_pending') throw new Error(t.error_description || t.error);
+      }
+      return null;
+    },
+  };
+}
+
+// Step 1: { mode: 'browser', uri } to open, or { mode: 'device', userCode, uri }.
+async function connectStart() {
+  if (!clientId()) throw new Error('Browser sign-in is not set up in this build. Use a personal access token.');
+  pending?.cancel();
+  pending = clientSecret() ? await browserFlow() : await deviceFlow();
+  return pending.start;
+}
+
+// Step 2: wait for GitHub, then keep the token like a pasted one. Resolves
+// null when cancelled. `save` stores the token (the secrets store by default).
+async function connectWait(save = (t) => require('./settings').setKey('github', t)) {
+  const p = pending;
+  if (!p) throw new Error('Start connecting first');
+  try {
+    const tok = await p.wait();
+    if (!tok) return null;
+    save(tok);
+    resetToken();
+    return status();
+  } finally {
+    if (pending === p) pending = null;
   }
-  return null;
 }
 
 function connectCancel() {
-  if (device) device.cancelled = true;
-  device = null;
+  pending?.cancel();
 }
 
 // git asks GIT_ASKPASS for HTTPS credentials to github.com: answer with the
@@ -375,7 +455,7 @@ async function credential(prompt) {
 // Preferences > Integrations: where the token comes from and whose it is.
 async function status() {
   const { token: tok, source } = await token();
-  const signIn = !!CLIENT_ID;
+  const signIn = !!clientId();
   if (!tok) return { source: null, login: null, signIn };
   try {
     const { body } = await request('/user');

@@ -435,7 +435,15 @@ app.whenReady().then(async () => {
     return hosting.status();
   });
   handle('hosting:connectStart', () => hosting.connectStart());
-  handle('hosting:connectWait', () => hosting.connectWait());
+  // Come back to the front once GitHub sends the browser back.
+  handle('hosting:connectWait', async () => {
+    const next = await hosting.connectWait();
+    if (next && win && !win.isDestroyed()) {
+      if (win.isMinimized()) win.restore();
+      win.show(); win.focus();
+    }
+    return next;
+  });
   handle('hosting:connectCancel', () => hosting.connectCancel());
   ipcMain.on('askpass:reply', (_e, id, value) => askpass.reply(id, value));
   // A desktop notification was clicked: bring the window forward.
