@@ -97,6 +97,40 @@ Answer with only the message, in this form:
 <summary>one-line summary</summary>
 <body>optional body, or nothing</body>`,
 
+  recompose: `Reorganise the changes below into a clean series of git commits. They currently make up these commits:
+
+<original_messages>
+\${originalMessages}
+</original_messages>
+
+<branch>
+\${branch}
+</branch>
+
+<recent_repository_messages>
+\${repoMessages}
+</recent_repository_messages>
+
+<recent_messages_by_this_author>
+\${authorMessages}
+</recent_messages_by_this_author>
+
+Each change has an id:
+\${diff}
+
+How to do it:
+- Group the changes by purpose: one commit per logical change (a feature, a fix, a refactor, tests, docs). Keep changes that only make sense together in the same commit. Don't split for the sake of it; one commit is fine when the changes form one change.
+- Put every change id in exactly one commit.
+- Order the commits so each builds on the ones before it, oldest first.
+- Write each message following the conventions in the recent messages (prefixes, ticket references, tense, length); without a clear convention use the imperative mood, at most 72 characters, no trailing period. Add a body only when the summary leaves a reader asking why. Keep ticket references from the original messages.
+\${instructions}
+Answer with only the commits, oldest first, each in this form:
+<commit>
+<summary>one-line summary</summary>
+<body>optional body, or nothing</body>
+<changes>comma-separated change ids</changes>
+</commit>`,
+
   stashMessage: `Write a one-line git stash message for these uncommitted changes, so they are easy to recognise later.
 
 <diff>
@@ -279,6 +313,40 @@ async function stashMessage(context) {
   return { message: parse(await complete(cfg, prompt)).summary, truncated };
 }
 
+// The AI's grouping of `units` into commits. Every unit ends up in exactly
+// one commit: unknown or repeated ids are dropped, and units it left out go
+// into the last commit (`leftOver` says how many).
+function parseRecompose(text, units) {
+  const known = new Set(units.map((u) => u.id));
+  const seen = new Set();
+  const commits = [];
+  for (const m of text.matchAll(/<commit>([\s\S]*?)<\/commit>/gi)) {
+    const ids = (tag(m[1], 'changes') ?? '').split(/[^\d]+/).filter(Boolean).map(Number).filter((id) => known.has(id) && !seen.has(id));
+    ids.forEach((id) => seen.add(id));
+    const summary = tag(m[1], 'summary') ?? '';
+    if (ids.length) commits.push({ summary, body: tag(m[1], 'body') ?? '', units: ids });
+  }
+  if (!commits.length) throw new Error("The AI's answer had no commits in it. Try again.");
+  const missing = units.map((u) => u.id).filter((id) => !seen.has(id));
+  commits[commits.length - 1].units.push(...missing);
+  return { commits, leftOver: missing.length };
+}
+
+async function recompose(context) {
+  const cfg = requireEnabled();
+  const changes = context.units.map((u) => `<change id="${u.id}" file="${u.file}">\n${u.text.trimEnd()}\n</change>`).join('\n');
+  const { prompt, truncated } = fill(TEMPLATES.recompose, {
+    diff: changes,
+    originalMessages: context.messages.join('\n---\n'),
+    branch: context.branch || '(detached HEAD)',
+    repoMessages: context.repoMessages.join('\n---\n'),
+    authorMessages: context.authorMessages.join('\n---\n'),
+    instructions: instructions('recompose'),
+  }, cfg.def.limit);
+  if (truncated) throw new Error('These commits are too large for the model to recompose. Select fewer commits.');
+  return { ...parseRecompose(await complete(cfg, prompt), context.units), provider: cfg.def.label, model: cfg.model };
+}
+
 // What the settings page needs: provider metadata, saved values, which keys exist.
 function describe() {
   const s = settings.get();
@@ -292,4 +360,4 @@ function describe() {
   };
 }
 
-module.exports = { PROVIDERS, describe, test, listModels, commitMessage, stashMessage, fill, parse };
+module.exports = { PROVIDERS, describe, test, listModels, commitMessage, stashMessage, recompose, fill, parse, parseRecompose };

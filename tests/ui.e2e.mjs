@@ -195,7 +195,7 @@ ok('click HEAD message to reword it; graph shows summary + description; working 
 {
   const old = gitc(demo, 'rev-parse', ':/Commit number 2');
   gitc(demo, 'branch', 'hover-a', old); gitc(demo, 'branch', 'hover-b-with-a-rather-long-name', old);
-  await waitFor(`$t('.graph-row .c-refs', 'hover-')`, 'two labels on one commit');
+  await waitFor(`$t('.graph-row .c-refs', 'hover-')?.querySelector('.ref-more')`, 'two labels on one commit');
   await run(`$t('.graph-row .c-refs', 'hover-').dispatchEvent(new MouseEvent('mouseover', { bubbles: true }))`);
   await waitFor(`$all('.ref-popover .ref-label').length === 2 && $t('.ref-popover .ref-label', 'hover-b-with-a-rather-long-name')`, 'hover lists every label');
   await shot('05d-ref-popover');
@@ -604,7 +604,12 @@ const aiServer = http.createServer((req, res) => {
     if (anthropic ? req.headers['x-api-key'] !== 'sk-ant-test' || req.headers['anthropic-version'] !== '2023-06-01' : req.headers.authorization !== 'Bearer test-key') return send(401, { error: { message: 'Invalid API key' } });
     if (req.method === 'GET' && req.url === '/v1/models') return send(200, { data: [{ id: anthropic ? 'claude-mock' : 'mock-model' }] });
     const prompt = anthropic ? body && JSON.parse(body).messages[0].content : body && JSON.parse(body).messages[0].content;
-    const text = /stash message/.test(prompt) ? '<summary>Adds AI notes</summary>' : '<summary>feat(notes): add ai notes</summary>\n<body>Keeps notes for the AI test.</body>';
+    // Recompose: one commit per file, in the order the files appear.
+    const byFile = new Map();
+    for (const m of (prompt ?? '').matchAll(/<change id="(\d+)" file="([^"]+)">/g)) byFile.set(m[2], [...(byFile.get(m[2]) ?? []), m[1]]);
+    const text = /Reorganise the changes/.test(prompt)
+      ? [...byFile].map(([f, ids]) => `<commit>\n<summary>feat: update ${f}</summary>\n<body></body>\n<changes>${ids.join(', ')}</changes>\n</commit>`).join('\n')
+      : /stash message/.test(prompt) ? '<summary>Adds AI notes</summary>' : '<summary>feat(notes): add ai notes</summary>\n<body>Keeps notes for the AI test.</body>';
     if (anthropic && req.url === '/v1/messages') return send(200, { content: [{ type: 'text', text: text.replace('feat(notes)', 'docs(notes)') }], stop_reason: 'end_turn' });
     if (!anthropic && req.url === '/v1/chat/completions') return send(200, { choices: [{ message: { role: 'assistant', content: text } }] });
     send(404, { error: { message: 'not found' } });
@@ -667,8 +672,36 @@ await run(`$click('.modal .ai-btn')`);
 await waitFor(`document.querySelector('.modal input').value === 'Adds AI notes'`, 'stash message generated');
 await run(`$click('.modal button', 'Cancel')`);
 gitc(demo, 'reset', '-q', 'ai-notes.txt'); fs.rmSync(path.join(demo, 'ai-notes.txt'));
+// Recompose commit with AI: one commit touching two files becomes two commits; Undo brings it back
+{
+  fs.writeFileSync(path.join(demo, 'rc-one.txt'), 'one\n'); fs.writeFileSync(path.join(demo, 'rc-two.txt'), 'two\n');
+  gitc(demo, 'add', 'rc-one.txt', 'rc-two.txt'); gitc(demo, 'commit', '-qm', 'Two things at once');
+  const before = gitc(demo, 'rev-parse', 'HEAD');
+  await waitFor(`$t('.graph-scroll .graph-row', 'Two things at once')`, 'commit to recompose');
+  await run(`$click('.graph-scroll .graph-row', 'Two things at once')`);
+  await waitFor(`$t('.commit-head .recompose-btn', 'Recompose commit with AI')`, 'recompose button');
+  await shot('21b-recompose-button');
+  await run(`$click('.commit-head .recompose-btn')`);
+  await waitFor(`$t('.modal h3', 'Recompose commit with AI') && $all('.composer-row').length === 2`, 'composer with two commits');
+  await run(`$click('.composer-unit', 'rc-one.txt')`);
+  await waitFor(`$t('.composer-hunk .add', '+one')`, 'hunk shown');
+  await run(`$type(document.querySelector('.composer-summary input'), 'feat: second file, edited')`);
+  await shot('21c-composer');
+  await run(`$click('.modal button', 'Create 2 commits')`);
+  await waitFor(`$t('.toast', 'Recomposed into 2 commits')`, 'recomposed');
+  const log = gitc(demo, 'log', '-2', '--format=%s').split('\n');
+  if (log[0] !== 'feat: second file, edited' || log[1] !== 'feat: update rc-one.txt') throw new Error('recomposed log ' + log);
+  if (gitc(demo, 'show', '--format=', '--name-only', 'HEAD') !== 'rc-two.txt') throw new Error('newest commit files');
+  if (gitc(demo, 'rev-parse', 'HEAD^{tree}') !== gitc(demo, 'rev-parse', `${before}^{tree}`)) throw new Error('tree changed');
+  await waitFor(`$all('[title]').some((e) => e.title.startsWith('Undo recompose'))`, 'recompose on the undo stack');
+  await key('z', { ctrl: true });
+  await waitFor(`$t('.toast', 'Undid recompose')`, 'undo recompose');
+  if (gitc(demo, 'rev-parse', 'HEAD') !== before) throw new Error('undo did not restore the commit');
+  gitc(demo, 'reset', '-q', '--soft', 'HEAD~1'); gitc(demo, 'reset', '-q', 'rc-one.txt', 'rc-two.txt');
+  fs.rmSync(path.join(demo, 'rc-one.txt')); fs.rmSync(path.join(demo, 'rc-two.txt'));
+}
 aiServer.close();
-ok('AI commit messages with your own key: custom OpenAI-compatible URL and Anthropic, key kept out of settings.json, one-time consent, prompt carries the diff, branch, recent messages and custom instructions; AI stash message');
+ok('AI commit messages with your own key: custom OpenAI-compatible URL and Anthropic, key kept out of settings.json, one-time consent, prompt carries the diff, branch, recent messages and custom instructions; AI stash message; Recompose commit with AI (composer, create, undo)');
 
 // Preferences > Commit: a commit template fills the message box
 await openPrefs('Commit');

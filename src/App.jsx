@@ -17,6 +17,7 @@ import StatusBar from './components/StatusBar.jsx';
 import CloneDialog from './components/CloneDialog.jsx';
 import ConflictEditor from './components/ConflictEditor.jsx';
 import RebaseEditor from './components/RebaseEditor.jsx';
+import Composer from './components/Composer.jsx';
 import SigningDialog from './components/SigningDialog.jsx';
 import MultiCommitPanel from './components/MultiCommitPanel.jsx';
 import Toasts from './components/Toasts.jsx';
@@ -1232,6 +1233,32 @@ export default function App() {
       if (ok && next) setSelection({ type: 'commit', sha: next });
       return ok;
     },
+    // "Recompose commits with AI": the AI regroups the commits'
+    // changes (`commits` newest first, one after another) into new commits,
+    // reviewed in the Composer before anything changes.
+    recompose: async (commits) => {
+      if (!(await act.aiReady())) return;
+      const n = commits.length;
+      const newest = commits[0].sha;
+      const oldest = commits[n - 1].sha;
+      let res;
+      setBusy(`Recomposing ${n === 1 ? 'commit' : `${n} commits`} with AI…`);
+      try {
+        res = await api.aiRecompose(newest, oldest);
+      } catch (e) {
+        toast(`AI: ${e.message}`, 'error');
+        return;
+      } finally {
+        setBusy(null);
+      }
+      const planned = await dialogs.custom(({ close }) => <Composer result={res} close={close} />, { wide: true });
+      if (!planned) return;
+      const ok = await undoable('recompose', 'Creating commits…',
+        () => api.git('recomposeApply', { head: res.plan.head, newest, oldest, commits: planned }),
+        `Recomposed into ${planned.length} commit${planned.length === 1 ? '' : 's'}`,
+        (before, after) => ({ undo: () => api.git('reset', before.sha, 'soft'), redo: () => api.git('reset', after.sha, 'soft') }));
+      if (ok) setSelection({ type: 'wip' });
+    },
     openFile: (file) => api.openFile(file).catch((e) => toast(e.message, 'error')),
     resolveOurs: (path) => run('Resolving…', () => api.git('resolveOurs', path), `Kept the current version of ${path}`),
     resolveTheirs: (path) => run('Resolving…', () => api.git('resolveTheirs', path), `Took the incoming version of ${path}`),
@@ -1422,6 +1449,7 @@ export default function App() {
       { label: `Interactive Rebase ${cur} onto this commit`, onClick: () => act.interactiveRebase(c.sha, short(c.sha)), disabled: isHead || !status?.oid },
       resetItem(c.sha),
       ...(rewordable.has(c.sha) ? [{ label: 'Edit commit message', onClick: () => act.editMessage(c.sha) }] : []),
+      ...(recomposable([c]) ? [{ label: 'Recompose commit with AI', onClick: () => act.recompose([c]) }] : []),
       { label: 'Revert commit', onClick: () => act.revert(c) },
     ];
   };
@@ -1643,6 +1671,7 @@ export default function App() {
       { label: `Drop ${list.length} commits`, onClick: () => act.rebaseSelection(list, 'drop'), danger: true },
       { label: `Move ${list.length} commits up`, onClick: () => act.moveCommits(list, 'up') },
       { label: `Move ${list.length} commits down`, onClick: () => act.moveCommits(list, 'down') },
+      ...(recomposable(list) ? [{ label: `Recompose ${list.length} commits with AI`, onClick: () => act.recompose(list) }] : []),
       '-',
       { label: 'Create patch from commits', onClick: () => act.createPatches(list) },
       { label: 'Copy commit shas', onClick: () => act.copy(list.map((c) => c.sha).join('\n')) },
@@ -1879,13 +1908,21 @@ export default function App() {
   // Commits whose message can be edited in place: HEAD and its first-parent
   // ancestors back to the first merge (rewording past a merge would flatten
   // it), and not the root unless it is HEAD. Matches ops.rewordCommit.
-  const rewordable = (() => {
-    const set = new Set();
+  const rewordChain = (() => {
+    const chain = [];
     const bySha = new Map((data?.log ?? []).map((c) => [c.sha, c]));
-    for (let c = bySha.get(status?.oid); c && c.parents.length === 1; c = bySha.get(c.parents[0])) set.add(c.sha);
-    if (status?.oid && bySha.get(status.oid)?.parents.length === 0) set.add(status.oid);
-    return set;
+    for (let c = bySha.get(status?.oid); c && c.parents.length === 1; c = bySha.get(c.parents[0])) chain.push(c.sha);
+    if (status?.oid && bySha.get(status.oid)?.parents.length === 0) chain.push(status.oid);
+    return chain;
   })();
+  const rewordable = new Set(rewordChain);
+  // Commits (newest first) that can be recomposed with AI: one after another
+  // on that chain, and not the root. Matches ops.recomposePlan.
+  const recomposable = (list) => {
+    if (!list.length) return false;
+    const at = list.map((c) => rewordChain.indexOf(c.sha));
+    return at.every((x, i) => x !== -1 && (i === 0 || x === at[i - 1] + 1)) && list[list.length - 1].parents.length === 1;
+  };
   const wipCounts = (() => {
     if (!status || (!wipFiles.length && !status.operation)) return null;
     const seen = new Map();
@@ -2033,11 +2070,12 @@ export default function App() {
                   summary={wipMessage} setSummary={setWipMessage} />
               )}
               {selection.type === 'commit' && (
-                <CommitPanel key={selection.sha} sha={selection.sha} canReword={rewordable.has(selection.sha)} editRequest={editRequest} act={act} activeDiff={diff} onOpenDiff={setDiff} onSelectSha={selectSha} onFileMenu={menus.commitFile}
+                <CommitPanel key={selection.sha} sha={selection.sha} canReword={rewordable.has(selection.sha)}
+                  onRecompose={recomposable([commitOf(selection.sha)]) ? () => act.recompose([commitOf(selection.sha)]) : null} editRequest={editRequest} act={act} activeDiff={diff} onOpenDiff={setDiff} onSelectSha={selectSha} onFileMenu={menus.commitFile}
                   fileView={fileView} setFileView={setFileView} />
               )}
               {selection.type === 'commits' && selectedCommits.length > 1 && (
-                <MultiCommitPanel commits={selectedCommits} act={act} activeDiff={diff} onOpenDiff={setDiff} onSelectSha={selectSha}
+                <MultiCommitPanel commits={selectedCommits} act={act} onRecompose={recomposable(selectedCommits) ? () => act.recompose(selectedCommits) : null} activeDiff={diff} onOpenDiff={setDiff} onSelectSha={selectSha}
                   fileView={fileView} setFileView={setFileView} />
               )}
               {selection.type === 'stash' && stash && (

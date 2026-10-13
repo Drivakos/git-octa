@@ -252,6 +252,76 @@ async function parentsOf(repo, commit) {
   return out.trim().split(' ').slice(1);
 }
 
+// --- Recompose with AI --------------------------------------------------------
+
+// The change between `base` and `tip`, cut into units the AI can group into
+// commits: each hunk of a plainly modified file, or a whole file when it is
+// added, deleted, renamed, binary or changes mode (those don't split).
+async function changeUnits(repo, base, tip) {
+  const diff = await git(repo, ['-c', 'diff.noprefix=false', 'diff', '--binary', '--full-index', '-M', '--no-color', '--no-ext-diff',
+    '--src-prefix=a/', '--dst-prefix=b/', base, tip]);
+  const units = [];
+  for (const section of diff.split(/^(?=diff --git )/m).filter((x) => x.startsWith('diff --git '))) {
+    const at = section.search(/^@@ /m);
+    const header = at === -1 ? section : section.slice(0, at);
+    const file = /^\+\+\+ b\/(.*)$/m.exec(header)?.[1] ?? /^--- a\/(.*)$/m.exec(header)?.[1]
+      ?? /^rename to (.*)$/m.exec(header)?.[1] ?? /^diff --git a\/.* b\/(.*)$/m.exec(header)?.[1] ?? '?';
+    const plain = at !== -1 && header.trimEnd().split('\n').every((l) => /^(diff --git |index |--- |\+\+\+ )/.test(l));
+    const count = (t) => ({ added: (t.match(/^\+(?!\+\+ )/gm) ?? []).length, removed: (t.match(/^-(?!-- )/gm) ?? []).length });
+    if (!plain) {
+      units.push({ id: units.length + 1, file, whole: true, header: '', text: section, ...count(section.slice(Math.max(0, at))) });
+      continue;
+    }
+    for (const hunk of section.slice(at).split(/^(?=@@ )/m)) units.push({ id: units.length + 1, file, whole: false, header, text: hunk, ...count(hunk) });
+  }
+  return units;
+}
+
+// One patch for these units, in diff order with one header per file, so the
+// hunks apply exactly against `base`.
+function unitsPatch(units) {
+  const out = [];
+  let last = null;
+  for (const u of [...units].sort((a, b) => a.id - b.id)) {
+    if (u.whole) { out.push(u.text); last = null; continue; }
+    if (last !== u.header) { out.push(u.header); last = u.header; }
+    out.push(u.text);
+  }
+  return out.join('');
+}
+
+// The tree `base` would have with these units applied, built in a throwaway
+// index so the working copy and the real index are never touched.
+async function treeWith(repo, base, units) {
+  const index = path.join(await gitDir(repo), `octa-recompose-${process.pid}-${Date.now()}-${Math.random().toString(36).slice(2)}`);
+  const env = { GIT_INDEX_FILE: index };
+  try {
+    await git(repo, ['read-tree', base], { env });
+    const patch = unitsPatch(units);
+    if (patch) await git(repo, ['apply', '--cached', '--whitespace=nowarn', '-'], { env, input: patch });
+    return (await git(repo, ['write-tree'], { env })).trim();
+  } finally {
+    await fs.rm(index, { force: true });
+  }
+}
+
+// What can be recomposed: `oldest`..`newest` on the checked-out branch, with
+// no merge between them and HEAD (as for rewording).
+async function recomposeRange(repo, newest, oldest) {
+  sha(newest); sha(oldest);
+  const head = (await git(repo, ['rev-parse', 'HEAD'])).trim();
+  const parents = await parentsOf(repo, oldest);
+  if (parents.length > 1) throw new Error("Merge commits can't be recomposed.");
+  if (!parents.length) throw new Error("The repository's first commit can't be recomposed.");
+  const base = parents[0];
+  const list = await ops.rebaseCommits(repo, base);
+  if (list.some((c) => c.merge)) throw new Error('There are merge commits after these commits; recomposing them would flatten the merges.');
+  const from = list.findIndex((c) => c.sha === oldest);
+  const to = list.findIndex((c) => c.sha === newest);
+  if (from !== 0 || to < from) throw new Error('Select commits on the checked-out branch, one after another.');
+  return { head, base, commits: list.slice(0, to + 1), after: list.slice(to + 1) };
+}
+
 // --- Gitflow -----------------------------------------------------------------
 
 // git-flow's own config keys, so repositories set up with either tool work in both.
@@ -1064,6 +1134,85 @@ const ops = {
     const at = list.findIndex((c) => c.sha === commit);
     await ops.rebaseInteractive(repo, parents[0], list.map((c) => (c.sha === commit ? { sha: c.sha, action: 'reword', message } : { sha: c.sha, action: 'pick' })));
     return (await git(repo, ['rev-parse', `HEAD~${list.length - 1 - at}`])).trim();
+  },
+
+  // "Recompose commits with AI", git side. The plan is the
+  // commits' combined change as units (see changeUnits) plus their authors.
+  async recomposePlan(repo, newest, oldest = newest) {
+    const r = await recomposeRange(repo, newest, oldest);
+    const units = await changeUnits(repo, r.base, newest);
+    if (!units.length) throw new Error('These commits make no changes, so there is nothing to recompose.');
+    const authors = [];
+    for (const c of r.commits) {
+      const [nm, mail] = (await git(repo, ['log', '-1', '--format=%an%x1f%ae', c.sha])).trim().split('\x1f');
+      const a = authors.find((x) => x.email === mail);
+      if (a) a.count++; else authors.push({ name: nm, email: mail, count: 1 });
+    }
+    return {
+      head: r.head, base: r.base, newest, oldest,
+      messages: r.commits.map((c) => c.message),
+      units: units.map(({ id, file, whole, text, added, removed }) => ({ id, file, whole, text, added, removed })),
+      authors: authors.sort((a, b) => b.count - a.count),
+    };
+  },
+
+  // Replace oldest..newest with `commits` (oldest first; each { message,
+  // units: [id] }), then replay the commits after them. Every unit must be
+  // used once, and the result must have exactly the old tree; commits are
+  // built with plumbing and the branch moves only if HEAD is still `head`.
+  async recomposeApply(repo, { head, newest, oldest, commits }) {
+    const r = await recomposeRange(repo, newest, oldest);
+    if (r.head !== sha(head)) throw new Error('The branch changed since the commits were recomposed. Recompose them again.');
+    const units = await changeUnits(repo, r.base, newest);
+    const byId = new Map(units.map((u) => [u.id, u]));
+    if (!Array.isArray(commits) || !commits.length) throw new Error('There are no commits to create.');
+    const seen = new Set();
+    for (const c of commits) {
+      if (typeof c.message !== 'string' || !c.message.trim()) throw new Error('Every commit needs a message.');
+      if (!Array.isArray(c.units) || !c.units.length) throw new Error(`"${c.message.split('\n')[0]}" has no changes.`);
+      for (const id of c.units) {
+        if (!byId.has(id) || seen.has(id)) throw new Error('The changes in the plan no longer match these commits. Recompose them again.');
+        seen.add(id);
+      }
+    }
+    if (seen.size !== units.length) throw new Error('Some changes are not in any commit.');
+
+    // Main author first; everyone else who wrote the commits as co-authors.
+    const people = new Map();
+    for (const c of r.commits) {
+      const [nm, mail] = (await git(repo, ['log', '-1', '--format=%an%x1f%ae', c.sha])).trim().split('\x1f');
+      people.set(mail, { name: nm, email: mail, count: (people.get(mail)?.count ?? 0) + 1 });
+    }
+    const [author, ...others] = [...people.values()].sort((a, b) => b.count - a.count);
+    const authorEnv = { GIT_AUTHOR_NAME: author.name, GIT_AUTHOR_EMAIL: author.email };
+    const withTrailers = (msg) => {
+      const text = msg.trim();
+      const extra = others.map((o) => `Co-authored-by: ${o.name} <${o.email}>`).filter((t) => !text.includes(t));
+      return `${text}${extra.length ? `\n\n${extra.join('\n')}` : ''}\n`;
+    };
+
+    let parent = r.base;
+    const used = [];
+    for (const c of commits) {
+      used.push(...c.units.map((id) => byId.get(id)));
+      const tree = await treeWith(repo, r.base, used).catch((e) => {
+        throw new Error(`The changes couldn't be put together in this order; try another order or Reset.\n\n${e.message}`);
+      });
+      parent = (await git(repo, ['commit-tree', tree, '-p', parent, '-F', '-'], { input: withTrailers(c.message), env: authorEnv })).trim();
+    }
+    if ((await git(repo, ['rev-parse', `${parent}^{tree}`])).trim() !== (await git(repo, ['rev-parse', `${newest}^{tree}`])).trim()) {
+      throw new Error("The recomposed commits don't add up to the original change, so nothing was changed.");
+    }
+    // Later commits keep their trees, authors and messages on the new base.
+    for (const c of r.after) {
+      const [tree, an, ae, ad] = (await git(repo, ['log', '-1', '--format=%T%x1f%an%x1f%ae%x1f%ad', '--date=raw', c.sha])).trim().split('\x1f');
+      const msg = await git(repo, ['log', '-1', '--format=%B', c.sha]);
+      parent = (await git(repo, ['commit-tree', tree, '-p', parent, '-F', '-'], {
+        input: msg, env: { GIT_AUTHOR_NAME: an, GIT_AUTHOR_EMAIL: ae, GIT_AUTHOR_DATE: ad },
+      })).trim();
+    }
+    await git(repo, ['update-ref', '-m', `recompose ${commits.length} commit(s) with AI`, 'HEAD', parent, r.head]);
+    return parent;
   },
 
   async fileHistory(repo, file) {

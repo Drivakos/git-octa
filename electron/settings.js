@@ -12,7 +12,7 @@ const DEFAULTS = {
     provider: 'openai',
     // Per provider: { baseUrl, model }. Empty values mean the provider's defaults.
     providers: {},
-    instructions: { global: '', commitMessage: '', stashMessage: '' },
+    instructions: { global: '', commitMessage: '', stashMessage: '', recompose: '' },
     // Ask once before the first request sends code to a provider.
     consent: false,
   },

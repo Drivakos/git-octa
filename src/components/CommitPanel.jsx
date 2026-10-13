@@ -114,7 +114,7 @@ function SignatureBadge({ sig }) {
   );
 }
 
-export default function CommitPanel({ sha, stash, canReword, editRequest, activeDiff, onOpenDiff, onSelectSha, onFileMenu, act, fileView, setFileView }) {
+export default function CommitPanel({ sha, stash, canReword, onRecompose, editRequest, activeDiff, onOpenDiff, onSelectSha, onFileMenu, act, fileView, setFileView }) {
   const [info, setInfo] = useState(null);
   const [files, setFiles] = useState(null);
   const [error, setError] = useState(null);
@@ -150,6 +150,11 @@ export default function CommitPanel({ sha, stash, canReword, editRequest, active
             <button className="icon-btn tiny" title="Copy commit sha" onClick={() => act.copy(info.sha)}><Icon name="copy" size={13} /></button>
             {info.signature && <SignatureBadge sig={info.signature} />}
           </span>
+        )}
+        {onRecompose && (
+          <button className="recompose-btn" title="Let AI regroup this commit's changes into a clean series of commits" onClick={onRecompose}>
+            <Icon name="sparkles" size={14} /> Recompose commit with AI
+          </button>
         )}
       </div>
       <div className="commit-meta">

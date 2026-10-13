@@ -802,6 +802,48 @@ try {
   }
   ok('reword any commit on the branch: later commits replayed with the same trees, local changes kept; HEAD amended; root and other branches refused');
 
+  {
+    const rc = path.join(tmp, 'recompose');
+    await init(rc);
+    const g = (...a) => new Promise((res, rej) => require('node:child_process').execFile('git', a, { cwd: rc }, (e, o) => (e ? rej(e) : res(o.trim()))));
+    const lines = (edit) => Array.from({ length: 30 }, (_, i) => edit[i + 1] ?? `line ${i + 1}`).join('\n') + '\n';
+    write(rc, 'a.txt', lines({})); write(rc, 'b.txt', 'b\n'); write(rc, 'gone.txt', 'bye\n');
+    await ops.stage(rc, ['a.txt', 'b.txt', 'gone.txt']); await ops.commit(rc, 'base');
+    write(rc, 'a.txt', lines({ 2: 'two', 28: 'twenty-eight' })); write(rc, 'c.txt', 'new\n'); fs.rmSync(path.join(rc, 'gone.txt'));
+    await ops.stage(rc, ['a.txt', 'c.txt', 'gone.txt']); await ops.commit(rc, 'mixed bag');
+    write(rc, 'b.txt', 'b changed\n'); await ops.stage(rc, ['b.txt']); await ops.commit(rc, 'tweak b');
+    write(rc, 'd.txt', 'later\n'); await ops.stage(rc, ['d.txt']); await ops.commit(rc, 'later commit\n\nwith body');
+    const [later, newest, oldest] = (await g('rev-list', 'HEAD')).split('\n');
+    write(rc, 'a.txt', lines({ 2: 'two', 15: 'local edit', 28: 'twenty-eight' }));
+    const headTree = await g('rev-parse', 'HEAD^{tree}');
+
+    const plan = await ops.recomposePlan(rc, newest, oldest);
+    const byText = (re) => plan.units.find((u) => re.test(u.text)).id;
+    assert.equal(plan.units.length, 5, 'two hunks of a.txt, c.txt added, gone.txt deleted, b.txt');
+    assert.deepEqual(plan.messages, ['mixed bag', 'tweak b']);
+    const [h2, h28, add, del, b] = [byText(/^\+two$/m), byText(/twenty-eight/), byText(/new file mode/), byText(/deleted file mode/), byText(/b changed/)];
+    // Hunks applied out of file order still land exactly.
+    const commits = [
+      { message: 'feat: the later hunk and a new file', units: [h28, add] },
+      { message: 'fix: b', units: [b, del] },
+      { message: 'feat: the early hunk\n\nwith a body', units: [h2] },
+    ];
+    await assert.rejects(() => ops.recomposeApply(rc, { head: oldest, newest, oldest, commits }), /branch changed/);
+    await assert.rejects(() => ops.recomposeApply(rc, { head: plan.head, newest, oldest, commits: commits.slice(1) }), /not in any commit/);
+    const tip = await ops.recomposeApply(rc, { head: plan.head, newest, oldest, commits });
+    assert.equal(tip, await g('rev-parse', 'HEAD'));
+    assert.equal(await g('rev-parse', 'HEAD^{tree}'), headTree);
+    assert.equal(await g('log', '--format=%s', 'HEAD'), 'later commit\nfeat: the early hunk\nfix: b\nfeat: the later hunk and a new file\nbase');
+    assert.equal(await g('log', '-1', '--format=%B', 'HEAD'), 'later commit\n\nwith body');
+    assert.notEqual(tip, later);
+    assert.equal(await g('show', 'HEAD~3:a.txt'), lines({ 28: 'twenty-eight' }).trim());
+    assert.equal(fs.readFileSync(path.join(rc, 'a.txt'), 'utf8'), lines({ 2: 'two', 15: 'local edit', 28: 'twenty-eight' }));
+    assert.match(await g('status', '--porcelain'), /^ ?M a\.txt$/);
+    const root = await g('rev-parse', 'HEAD~4');
+    await assert.rejects(() => ops.recomposePlan(rc, root, root), /first commit/);
+  }
+  ok('recompose: hunks and whole files regrouped into new commits (any order), later commits replayed with the same tree, local changes kept; stale or incomplete plans refused');
+
   await assert.rejects(async () => ops.checkout(top, '--orphan'), /Invalid name/);
   await assert.rejects(async () => ops.readFile(top, '../../etc/passwd'), /outside/);
   await assert.rejects(() => ops.createBranch(top, 'bad..name', undefined, false), /not a valid branch name/);

@@ -41,6 +41,7 @@ contextBridge.exposeInMainWorld('octa', {
   aiModels: (provider) => ipcRenderer.invoke('ai:models', provider),
   aiCommitMessage: (repo, amend) => ipcRenderer.invoke('ai:commitMessage', repo, amend),
   aiStashMessage: (repo) => ipcRenderer.invoke('ai:stashMessage', repo),
+  aiRecompose: (repo, newest, oldest) => ipcRenderer.invoke('ai:recompose', repo, newest, oldest),
   onRepoChanged: (cb) => subscribe('repo:changed', () => cb()),
   onAskpass: (cb) => subscribe('askpass:prompt', (_e, id, prompt) => cb(id, prompt)),
   askpassReply: (id, value) => ipcRenderer.send('askpass:reply', id, value),

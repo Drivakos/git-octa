@@ -39,6 +39,11 @@ const SNIPPETS = {
     ['Include issue numbers', 'Include the issue number when the branch name has one, e.g. "fix: handle empty input (#123)".'],
     ['Imperative mood', 'Write the summary in the imperative mood ("Add", "Fix", "Update").'],
   ],
+  recompose: [
+    ['Separate tests', 'Put test changes in their own commit.'],
+    ['Fewer commits', 'Prefer fewer, larger commits; split only clearly unrelated changes.'],
+    ['Conventional commits', 'Use the Conventional Commits format: type(scope): description.'],
+  ],
   stashMessage: [
     ['Include branch name', 'Start with the branch name in brackets: "[branch] description".'],
     ['Action verbs', 'Start with a verb such as "Adding", "Fixing" or "Refactoring".'],
@@ -268,6 +273,7 @@ function AiSettings({ toast }) {
       <Instructions label="All AI features" help="Apply to every AI feature, before the instructions below." feature="global" ai={ai} save={save} />
       <Instructions label="Commit messages" help="Help the AI write commit messages the way you like them." feature="commitMessage" ai={ai} save={save} />
       <Instructions label="Stash messages" feature="stashMessage" ai={ai} save={save} />
+      <Instructions label="Recompose commits" help="How the AI should split changes into commits." feature="recompose" ai={ai} save={save} />
     </>
   );
 }
