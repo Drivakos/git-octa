@@ -1,5 +1,5 @@
 // Small stroke icons drawn inline so the app needs no icon font or network.
-const PATHS = {
+export const PATHS = {
   fetch: 'M12 3v12m0 0l-4-4m4 4l4-4M4 17v2a2 2 0 002 2h12a2 2 0 002-2v-2',
   pull: 'M12 4v11m0 0l-4-4m4 4l4-4M5 20h14',
   push: 'M12 20V9m0 0l-4 4m4-4l4 4M5 4h14',

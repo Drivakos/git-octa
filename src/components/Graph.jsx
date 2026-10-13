@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { laneColor, layoutGraph, WIP } from '../graph.js';
+import { laneColor, layoutGraph, withStashes, WIP } from '../graph.js';
 import { short, trackCounts } from '../util.js';
 import { formatDate } from '../datefmt.js';
-import Icon from '../icons.jsx';
+import Icon, { PATHS } from '../icons.jsx';
 import Avatar, { SvgAvatar } from './Avatar.jsx';
 
 const ROW = 30;
@@ -30,7 +30,7 @@ function GraphCell({ row, commit, width, isHead, hasRefs }) {
     if (s === commit.sha) {
       paths.push(<path key={`t${j}`} d={curve(lx(j), 0, cx, mid)} stroke={laneColor(j)} strokeDasharray={dashed} />);
     } else {
-      const to = row.after.indexOf(s);
+      const to = row.after[j] === s ? j : row.after.indexOf(s);
       paths.push(<path key={`p${j}`} d={curve(lx(j), 0, lx(to === -1 ? j : to), ROW)} stroke={laneColor(j)} strokeDasharray={dashed} />);
     }
   });
@@ -39,7 +39,16 @@ function GraphCell({ row, commit, width, isHead, hasRefs }) {
   ));
 
   let node;
-  if (commit.sha === WIP) {
+  if (commit.stash) {
+    // The stash marker: a dashed box with the stash icon.
+    const s = NODE_R - 1;
+    node = (
+      <g>
+        <rect x={cx - s} y={mid - s} width={s * 2} height={s * 2} rx="2" style={{ fill: 'var(--bg-graph)' }} stroke={color} strokeWidth="1.5" strokeDasharray="2 2" />
+        <path d={PATHS.stash} transform={`translate(${cx - 6} ${mid - 6}) scale(0.5)`} fill="none" stroke={color} strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" />
+      </g>
+    );
+  } else if (commit.sha === WIP) {
     node = <circle cx={cx} cy={mid} r={NODE_R - 1} style={{ fill: 'var(--bg-graph)' }} stroke={color} strokeWidth="2" strokeDasharray="3 3" />;
   } else if (commit.parents.length > 1) {
     node = <circle cx={cx} cy={mid} r={5} fill={color} />;
@@ -55,7 +64,7 @@ function GraphCell({ row, commit, width, isHead, hasRefs }) {
   return (
     <svg className="graph-cell" width={width} height={ROW}>
       {/* a lane-coloured band from the node to its message */}
-      <rect x={cx} y={4} width={Math.max(0, width - cx)} height={ROW - 8} fill={color} opacity={commit.sha === WIP ? 0.1 : 0.16} />
+      <rect x={cx} y={4} width={Math.max(0, width - cx)} height={ROW - 8} fill={color} opacity={commit.sha === WIP || commit.stash ? 0.1 : 0.16} />
       {hasRefs && <line x1={0} y1={mid} x2={cx - NODE_R} y2={mid} stroke={color} strokeWidth="1.5" />}
       <g fill="none" strokeWidth="2">{paths}</g>
       {node}
@@ -179,24 +188,24 @@ function WipInput({ value, onChange }) {
 export const DEFAULT_COLUMNS = { refs: true, graph: true, message: true, desc: 'always', author: false, date: false, sha: false };
 
 export default function Graph({
-  log, refs, status, selection, focus, search, columns, onColumnsMenu,
-  onSelect, onCommitMenu, onLabelMenu, onLabelCheckout, onLabelTrack, onEndReached, wipCounts, inline, wipMessage = '', onWipMessage,
+  log, stashes, refs, status, selection, focus, search, columns, onColumnsMenu,
+  onSelect, onCommitMenu, onStashMenu, onLabelMenu, onLabelCheckout, onLabelTrack, onEndReached, wipCounts, inline, wipMessage = '', onWipMessage,
 }) {
   const cols = { ...DEFAULT_COLUMNS, ...columns };
   const headSha = status?.oid;
   const showWip = Boolean(wipCounts);
-  const commits = useMemo(
-    () => (showWip ? [{ sha: WIP, parents: headSha ? [headSha] : [], subject: '// WIP', author: '', email: '' }, ...log] : log),
-    [log, showWip, headSha],
-  );
+  const commits = useMemo(() => {
+    const rows = withStashes(log, stashes);
+    return showWip ? [{ sha: WIP, parents: headSha ? [headSha] : [], subject: '// WIP', author: '', email: '' }, ...rows] : rows;
+  }, [log, stashes, showWip, headSha]);
   const layout = useMemo(() => layoutGraph(commits), [commits]);
   const labels = useMemo(() => buildLabels(refs, status), [refs, status]);
 
   const matches = useMemo(() => {
     const q = search?.trim().toLowerCase();
     if (!q) return null;
-    return new Set(log.filter((c) => c.subject.toLowerCase().includes(q) || c.author.toLowerCase().includes(q) || c.sha.startsWith(q)).map((c) => c.sha));
-  }, [log, search]);
+    return new Set(commits.filter((c) => c.sha !== WIP).filter((c) => c.subject.toLowerCase().includes(q) || c.author.toLowerCase().includes(q) || c.sha.startsWith(q)).map((c) => c.sha));
+  }, [commits, search]);
 
   const scrollRef = useRef(null);
   const [scroll, setScroll] = useState(0);
@@ -221,7 +230,7 @@ export default function Graph({
   const graphW = Math.max(70, Math.min(layout.maxCols, MAX_LANES) * LANE + 12);
   const start = Math.max(0, Math.floor(scroll / ROW) - 15);
   const end = Math.min(commits.length, Math.ceil((scroll + height) / ROW) + 15);
-  const selSha = selection.type === 'commit' ? selection.sha : selection.type === 'wip' ? WIP : null;
+  const selSha = selection.type === 'commit' || selection.type === 'stash' ? selection.sha : selection.type === 'wip' ? WIP : null;
   const picked = selection.type === 'commits' ? new Set(selection.shas) : null;
 
   return (
@@ -248,16 +257,17 @@ export default function Graph({
             const color = laneColor(row.col);
             const isWip = c.sha === WIP;
             const isHead = c.sha === headSha;
-            const rowLabels = isWip ? null : labels.get(c.sha);
+            const stash = c.stash;
+            const rowLabels = isWip || stash ? null : labels.get(c.sha);
             const dim = matches && !isWip && !matches.has(c.sha);
             const selected = picked ? picked.has(c.sha) : selSha === c.sha;
             return (
               <div
                 key={c.sha}
-                className={`graph-row ${selected ? 'selected' : ''} ${dim ? 'dim' : ''} ${c.parents.length > 1 ? 'merge' : ''} ${isWip ? 'wip' : ''}`}
+                className={`graph-row ${selected ? 'selected' : ''} ${dim ? 'dim' : ''} ${c.parents.length > 1 ? 'merge' : ''} ${isWip ? 'wip' : ''} ${stash ? 'stash' : ''}`}
                 style={{ top: idx * ROW, '--lane': color, ...(selected ? { background: `${color}30` } : null) }}
-                onClick={(e) => onSelect(isWip ? { type: 'wip' } : { type: 'commit', sha: c.sha }, e)}
-                onContextMenu={(e) => !isWip && onCommitMenu(e, c)}
+                onClick={(e) => onSelect(isWip ? { type: 'wip' } : stash ? { type: 'stash', ref: stash.ref, sha: stash.sha } : { type: 'commit', sha: c.sha }, e)}
+                onContextMenu={(e) => (stash ? onStashMenu?.(e, stash) : !isWip && onCommitMenu(e, c))}
               >
                 {cols.refs && <span className="c-refs" style={{ width: REFS_W }}>
                   {inline?.kind === 'create' && inline.sha === (isWip ? WIP : c.sha) ? (
@@ -294,11 +304,11 @@ export default function Graph({
                 </span>
                 {cols.author && (
                   <span className="c-author" title={c.email}>
-                    {!isWip && <><Avatar email={c.email} name={c.author} />{c.author}</>}
+                    {!isWip && !stash && <><Avatar email={c.email} name={c.author} />{c.author}</>}
                   </span>
                 )}
                 {cols.date && <span className="c-date">{isWip ? '' : formatDate(c.time, 'dateTime')}</span>}
-                {cols.sha && <span className="c-sha mono">{isWip ? '' : short(c.sha)}</span>}
+                {cols.sha && <span className="c-sha mono">{isWip || stash ? '' : short(c.sha)}</span>}
               </div>
             );
           })}

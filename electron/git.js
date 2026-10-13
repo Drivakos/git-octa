@@ -797,10 +797,11 @@ const ops = {
   },
 
   async stashes(repo) {
-    const out = await git(repo, ['stash', 'list', '--format=%gd%x1f%H%x1f%ct%x1f%gs']);
+    const out = await git(repo, ['stash', 'list', '--format=%gd%x1f%H%x1f%ct%x1f%P%x1f%gs']);
     return out.split('\n').filter(Boolean).map((line) => {
-      const [ref, hash, time, message] = line.split('\x1f');
-      return { ref, sha: hash, time: Number(time), message };
+      const [ref, hash, time, parents, message] = line.split('\x1f');
+      // The first parent is the commit the stash was made on.
+      return { ref, sha: hash, time: Number(time), base: parents.split(' ')[0], message };
     });
   },
 

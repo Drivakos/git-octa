@@ -1973,6 +1973,7 @@ export default function App() {
               ) : data ? (
                 <Graph
                   log={data.log}
+                  stashes={data.stashes}
                   onEndReached={loadMoreCommits}
                   refs={graphRefs}
                   status={status}
@@ -1986,6 +1987,7 @@ export default function App() {
                   onWipMessage={setWipMessage}
                   onSelect={selectFromGraph}
                   onCommitMenu={menus.commit}
+                  onStashMenu={menus.stash}
                   onLabelMenu={menus.label}
                   onLabelCheckout={labelCheckout}
                   onLabelTrack={(l, t) => {

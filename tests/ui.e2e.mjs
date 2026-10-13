@@ -730,6 +730,10 @@ ok('command palette: Switch Theme sub-list, History (Ctrl+Shift+H) opens a file\
   fs.writeFileSync(path.join(demo, 'second.txt'), 'second\n');
   gitc(demo, 'stash', 'push', '-q', '-u', '-m', 'second');
   await waitFor(`$t('.side-item', 'first')`, 'stashes in the left panel');
+  // Stashes sit on the graph too, each on a dotted lane to its base commit
+  await waitFor(`$all('.graph-row.stash').length === 2 && $t('.graph-row.stash', 'first')`, 'stashes in the graph');
+  await run(`$click('.graph-row.stash', 'second')`);
+  await waitFor(`$t('.side-item.selected', 'second')`, 'clicking a stash in the graph selects it');
   await run(`$click('.side-item', 'first')`);
   await waitFor(`document.querySelector('.message-box.view.editable')?.title === 'Click to amend your stash message'`, 'editable stash message');
   await run(`document.querySelector('.message-box.view.editable').click()`);
