@@ -137,12 +137,13 @@ export default function App() {
       // Forget hidden / soloed branches that no longer exist.
       const names = new Set([...refs.local.map((b) => `refs/heads/${b.name}`), ...refs.remote.map((b) => `refs/remotes/${b.name}`)]);
       const view = { hide: refViewRef.current.hide.filter((r) => names.has(r)), solo: refViewRef.current.solo.filter((r) => names.has(r)) };
-      const [log, status, stashes, submodules, worktrees, lfs, signing] = await Promise.all([
+      const [log, status, stashes, submodules, worktrees, lfs, signing, gitflow] = await Promise.all([
         api.git('log', undefined, view), api.git('status'), api.git('stashes'),
         api.git('submodules').catch(() => []), api.git('worktrees').catch(() => []),
         api.git('lfsInfo').catch(() => null), api.git('signingConfig').catch(() => null),
+        api.git('gitflowConfig').catch(() => null),
       ]);
-      if (repoRef.current === path && seq === refreshSeq.current) setData({ log, refs, status, stashes, submodules, worktrees, lfs, signing });
+      if (repoRef.current === path && seq === refreshSeq.current) setData({ log, refs, status, stashes, submodules, worktrees, lfs, signing, gitflow });
     } catch (e) {
       if (repoRef.current === path) toast(e.message, 'error');
     }
@@ -810,6 +811,56 @@ export default function App() {
         toast(e.message, 'error');
       }
     },
+    // --- Gitflow ---
+    gitflowInit: async () => {
+      const cfg = data?.gitflow;
+      const names = refs?.local.map((b) => b.name) ?? [];
+      const master = cfg?.master || ['main', 'master'].find((n) => names.includes(n)) || status?.branch || 'main';
+      const r = await dialogs.prompt({
+        title: cfg?.initialized ? 'Update Gitflow Config' : 'Initialize Gitflow',
+        message: cfg?.initialized ? 'Changing these prefixes will cause any existing branches with different prefixes to be ignored by Gitflow.' : 'Gitflow keeps finished work on main/master and ongoing work on develop, with feature, release and hotfix branches.',
+        submitLabel: cfg?.initialized ? 'Update Gitflow Config' : 'Initialize Gitflow',
+        fields: [
+          { name: 'master', label: 'Main/Master branch', value: master },
+          { name: 'develop', label: 'Develop branch', value: cfg?.develop || 'develop' },
+          { name: 'feature', label: 'Feature prefix', value: cfg?.prefix.feature ?? 'feature/' },
+          { name: 'release', label: 'Release prefix', value: cfg?.prefix.release ?? 'release/' },
+          { name: 'hotfix', label: 'Hotfix prefix', value: cfg?.prefix.hotfix ?? 'hotfix/' },
+          { name: 'versionTag', label: 'Version tag prefix', value: cfg?.versionTag ?? '' },
+        ],
+      });
+      if (!r) return;
+      const opts = { master: r.master.trim(), develop: r.develop.trim(), prefix: { feature: r.feature.trim(), release: r.release.trim(), hotfix: r.hotfix.trim() }, versionTag: r.versionTag.trim() };
+      run('Setting up Gitflow…', () => api.git('gitflowInit', opts), cfg?.initialized ? 'Gitflow config updated' : 'Gitflow has been initialized');
+    },
+    gitflowStart: async (kind) => {
+      const Kind = kind[0].toUpperCase() + kind.slice(1);
+      const r = await dialogs.prompt({
+        title: `Start ${Kind}`,
+        message: `A new ${kind} branch from ${kind === 'hotfix' ? data.gitflow.master : data.gitflow.develop}.`,
+        submitLabel: `Start ${Kind}`,
+        fields: [{ name: 'name', label: `${data.gitflow.prefix[kind]}`, placeholder: kind === 'feature' ? 'my-feature' : '1.2.0' }],
+      });
+      const n = r?.name.trim();
+      if (n) run(`Starting ${kind}…`, () => api.git('gitflowStart', kind, n), `Started ${kind}: '${n}'`);
+    },
+    gitflowFinish: async (kind, label) => {
+      const Kind = kind[0].toUpperCase() + kind.slice(1);
+      const { develop, master, versionTag } = data.gitflow;
+      const r = await dialogs.prompt({
+        title: `Finish ${Kind}`,
+        message: kind === 'feature'
+          ? `Merge ${data.gitflow.prefix.feature}${label} into ${develop}.`
+          : `Merge ${data.gitflow.prefix[kind]}${label} into ${master}, tag it ${versionTag}${label}, and merge it into ${develop}.`,
+        submitLabel: `Finish ${Kind}`,
+        fields: [
+          ...(kind === 'feature' ? [{ name: 'rebase', type: 'checkbox', label: `Rebase on ${develop}`, value: false }] : [{ name: 'tagMessage', label: 'Tag message', value: `${Kind} ${label}` }]),
+          { name: 'deleteBranch', type: 'checkbox', label: 'Delete branch', value: true },
+        ],
+      });
+      if (!r) return;
+      run(`Finishing ${kind}…`, () => api.git('gitflowFinish', kind, label, { keepBranch: !r.deleteBranch, rebase: !!r.rebase, tagMessage: r.tagMessage ?? '' }), `Finished ${kind}: '${label}'`);
+    },
     reset: async (sha, mode) => {
       const messages = {
         soft: 'Keep all changes staged.',
@@ -1145,7 +1196,15 @@ export default function App() {
       ...(refView.hide.length || refView.solo.length ? [{ label: 'Show all branches', onClick: act.showAllRefs }] : []),
     ];
   };
+  // Which Gitflow branch type (and name) a local branch is, if any.
+  const flowOf = (name) => {
+    const gf = data?.gitflow;
+    if (!gf?.initialized) return null;
+    const kind = ['feature', 'release', 'hotfix'].find((k) => name.startsWith(gf.prefix[k]) && name.length > gf.prefix[k].length);
+    return kind ? { kind, label: name.slice(gf.prefix[kind].length) } : null;
+  };
   const branchItems = (name, sha, { current, remote }) => [
+    ...(!remote && flowOf(name) ? [{ label: `Gitflow: Finish ${flowOf(name).kind} ${flowOf(name).label}`, onClick: () => act.gitflowFinish(flowOf(name).kind, flowOf(name).label) }, '-'] : []),
     ...(current ? [
       { label: 'Pull (fast-forward if possible)', onClick: () => act.pull('ff') },
       { label: 'Push', onClick: act.push },
@@ -1211,6 +1270,13 @@ export default function App() {
       { label: 'Create branch here', onClick: () => act.createBranch(t.sha) },
       '-',
       { label: `Delete ${t.name}`, onClick: () => act.deleteTag(t.name), danger: true },
+    ]),
+    gitflow: (e) => openMenu(e, [
+      { label: 'Start Feature', onClick: () => act.gitflowStart('feature') },
+      { label: 'Start Release', onClick: () => act.gitflowStart('release') },
+      { label: 'Start Hotfix', onClick: () => act.gitflowStart('hotfix') },
+      '-',
+      { label: 'Update Gitflow Config…', onClick: act.gitflowInit },
     ]),
     submodule: (e, m) => openMenu(e, [
       { label: m.state === 'uninitialized' ? 'Initialize and update' : 'Update to recorded commit', onClick: () => act.updateSubmodules([m.path]) },
@@ -1353,6 +1419,8 @@ export default function App() {
       { label: 'Open repository…', onClick: repoActions.open },
       { label: 'Clone repository…', onClick: repoActions.clone },
       { label: 'Init repository…', onClick: repoActions.init },
+      '-',
+      { label: data?.gitflow?.initialized ? 'Gitflow settings…' : 'Initialize Gitflow…', onClick: act.gitflowInit },
       '-',
       { label: 'Copy repository path', onClick: () => act.copy(repoPath) },
     ]),
@@ -1497,6 +1565,7 @@ export default function App() {
               submodules={data?.submodules}
               worktrees={data?.worktrees}
               lfs={data?.lfs}
+              gitflow={data?.gitflow}
               repoPath={repoPath}
               stashes={data?.stashes}
               selection={selection}

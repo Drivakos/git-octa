@@ -473,6 +473,33 @@ await waitFor(`$t('.toast', 'Dropped 2 commits')`, 'dropped', 20000);
 if (gitc(demo, 'log', '-1', '--format=%s') !== 'Multi A' || fs.existsSync(path.join(demo, 'multi-D.txt'))) throw new Error('drop failed');
 ok('multi-select commits: Shift+click range with combined diff, Ctrl+click toggles, Squash 3 commits (messages kept), "Drop 2 commits" from the context menu');
 
+// Gitflow: initialize from the repository menu, start a feature, finish it
+await run(`$all('.tb-picker')[0].click()`);
+await run(`$click('.context-menu button', 'Initialize Gitflow')`);
+await waitFor(`$t('.modal h3', 'Initialize Gitflow')`, 'gitflow init dialog');
+const flowDefaults = await run(`return $all('.modal input').map((i) => i.value)`);
+if (flowDefaults.join('|') !== `${main}|develop|feature/|release/|hotfix/|`) throw new Error('gitflow defaults: ' + flowDefaults);
+await run(`$click('.modal button[type=submit]')`);
+await waitFor(`$t('.toast', 'Gitflow has been initialized') && $t('.side-title', 'Gitflow')`, 'gitflow section');
+if (gitc(demo, 'config', 'gitflow.branch.develop') !== 'develop' || !gitc(demo, 'branch', '--list', 'develop')) throw new Error('develop not created');
+await run(`$all('.side-section').find((s) => s.textContent.includes('Gitflow')).querySelector('.side-item.group button[title="Start Feature"]').click()`);
+await waitFor(`$t('.modal h3', 'Start Feature')`, 'start feature dialog');
+await run(`$type('.modal input', 'search'); $click('.modal button[type=submit]')`);
+await waitFor(`$t('.toast', "Started feature: 'search'") && $all('.tb-big')[1]?.textContent === 'feature/search'`, 'feature started');
+fs.writeFileSync(path.join(demo, 'search.txt'), 'search\n'); gitc(demo, 'add', 'search.txt'); gitc(demo, 'commit', '-qm', 'Add search');
+await waitFor(`$all('.graph-scroll .msg-text')[0]?.textContent === 'Add search'`, 'feature commit', 10000);
+await shot('17-gitflow');
+await run(`$ctx([...$all('.side-section').find((s) => s.textContent.includes('Gitflow')).querySelectorAll('.side-item.nested')].find((e) => e.textContent.trim() === 'search'))`);
+await waitFor(`document.querySelector('.context-menu')`, 'gitflow branch menu');
+const flowMenu = await run(`return $all('.context-menu .menu-item').map((b) => b.textContent)`);
+if (!flowMenu.includes('Gitflow: Finish feature search')) throw new Error('gitflow branch menu: ' + flowMenu);
+await run(`$click('.context-menu .menu-item', 'Gitflow: Finish feature search')`);
+await waitFor(`$t('.modal h3', 'Finish Feature')`, 'finish dialog');
+await run(`$click('.modal button[type=submit]')`);
+await waitFor(`$t('.toast', "Finished feature: 'search'")`, 'feature finished', 20000);
+if (gitc(demo, 'symbolic-ref', '--short', 'HEAD') !== 'develop' || gitc(demo, 'branch', '--list', 'feature/search') || gitc(demo, 'log', '-1', '--format=%s') !== "Merge branch 'feature/search' into develop") throw new Error('finish feature result');
+ok('Gitflow: Initialize Gitflow (creates develop), Start Feature from the Gitflow section, "Gitflow: Finish feature" merges it into develop and deletes it');
+
 const real = errors.filter((e) => !/Electron Security Warning|DevTools/.test(e));
 if (real.length) { console.log('renderer errors:\n' + real.join('\n')); process.exit(1); }
 ok('no renderer errors or warnings');

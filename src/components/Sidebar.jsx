@@ -10,7 +10,7 @@ function Section({ id, icon, title, count, collapsed, toggle, action, children }
         <Icon name={icon} size={14} />
         <span className="side-title">{title}</span>
         {action && (
-          <button className="icon-btn tiny side-action" title={action.title} onClick={(e) => { e.stopPropagation(); action.onClick(); }}>
+          <button className="icon-btn tiny side-action" title={action.title} onClick={(e) => { e.stopPropagation(); action.onClick(e); }}>
             <Icon name="plus" size={13} />
           </button>
         )}
@@ -62,7 +62,9 @@ function ViewToggle({ refname, current, refView, act }) {
   );
 }
 
-export default function Sidebar({ refs, refView = { hide: [], solo: [] }, submodules = [], worktrees = [], lfs, repoPath, stashes, selection, onSelectSha, onSelectStash, act, menus, compact, onExpand, onCollapse }) {
+const FLOW_KINDS = [['feature', 'Feature'], ['release', 'Release'], ['hotfix', 'Hotfix']];
+
+export default function Sidebar({ refs, refView = { hide: [], solo: [] }, submodules = [], worktrees = [], lfs, gitflow, repoPath, stashes, selection, onSelectSha, onSelectStash, act, menus, compact, onExpand, onCollapse }) {
   const [q, setQ] = useState('');
   const [collapsed, setCollapsed] = useState({ tags: true });
   const filterRef = useRef(null);
@@ -171,6 +173,34 @@ export default function Sidebar({ refs, refView = { hide: [], solo: [] }, submod
           ))}
         </Section>
 
+        {gitflow?.initialized && (
+          <Section id="gitflow" icon="branch" title="Gitflow" collapsed={collapsed.gitflow} toggle={toggle}
+            count={refs.local.filter((b) => FLOW_KINDS.some(([k]) => b.name.startsWith(gitflow.prefix[k]))).length}
+            action={{ title: 'Start a feature, release or hotfix', onClick: (e) => menus.gitflow(e) }}>
+            {FLOW_KINDS.map(([kind, Kind]) => {
+              const prefix = gitflow.prefix[kind];
+              const branches = local.filter((b) => b.name.startsWith(prefix) && b.name.length > prefix.length);
+              const key = `gitflow:${kind}`;
+              return (
+                <div key={kind}>
+                  <div className="side-item group" onClick={() => toggle(key)}>
+                    <Icon name="chevron" size={11} className={collapsed[key] ? '' : 'rot90'} />
+                    <span className="item-name">{Kind}</span>
+                    <span className="track muted">{branches.length}</span>
+                    <button className="icon-btn tiny" title={`Start ${Kind}`} onClick={(e) => { e.stopPropagation(); act.gitflowStart(kind); }}><Icon name="plus" size={12} /></button>
+                  </div>
+                  {!collapsed[key] && branches.map((b) => (
+                    <div key={b.name} className={`side-item nested ${b.current ? 'current' : ''} ${selSha === b.sha ? 'selected' : ''}`} title={b.name}
+                      onClick={() => onSelectSha(b.sha)} onDoubleClick={() => !b.current && act.checkout(b.name)}
+                      onContextMenu={(e) => menus.local(e, b)}>
+                      <span className="item-name">{b.current && <Icon name="check" size={11} />} {b.name.slice(prefix.length)}</span>
+                    </div>
+                  ))}
+                </div>
+              );
+            })}
+          </Section>
+        )}
         {worktrees.length > 1 && (
           <Section id="worktrees" icon="folder" title="Worktrees" count={worktrees.length} collapsed={collapsed.worktrees} toggle={toggle}>
             {worktrees.map((w) => (

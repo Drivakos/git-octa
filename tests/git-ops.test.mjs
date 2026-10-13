@@ -432,6 +432,56 @@ try {
   fs.rmSync(path.join(a, '.gitattributes'));
   ok(`Git LFS: track / untrack patterns in .gitattributes (git sees filter=lfs); pull ${hasLfs ? 'available' : 'explains that git-lfs is missing'}`);
 
+  // Gitflow: init, feature, release (tagged), hotfix finished after resolving a conflict
+  const gf = path.join(tmp, 'gitflow');
+  await init(gf);
+  write(gf, 'app.txt', 'v0\n'); await ops.stageAll(gf); await ops.commit(gf, 'Initial', false);
+  const prod = (await ops.status(gf)).branch;
+  assert.equal((await ops.gitflowConfig(gf)).initialized, false);
+  await assert.rejects(ops.gitflowStart(gf, 'feature', 'x'), /Initialize Gitflow first/);
+  await ops.gitflowInit(gf, { master: prod, develop: 'develop', prefix: { feature: 'feature/', release: 'release/', hotfix: 'hotfix/' }, versionTag: 'v' });
+  const gcfg = await ops.gitflowConfig(gf);
+  assert.deepEqual([gcfg.initialized, gcfg.master, gcfg.develop, gcfg.prefix.release, gcfg.versionTag], [true, prod, 'develop', 'release/', 'v']);
+  assert.equal(await ops.gitflowStart(gf, 'feature', 'login'), 'feature/login');
+  assert.equal((await ops.status(gf)).branch, 'feature/login');
+  write(gf, 'login.txt', 'login\n'); await ops.stageAll(gf); await ops.commit(gf, 'Add login', false);
+  write(gf, 'login.txt', 'dirty\n');
+  await ops.gitflowFinish(gf, 'feature', 'login');
+  let gst = await ops.status(gf);
+  assert.equal(gst.branch, 'develop');
+  // uncommitted changes were stashed around the finish and are back
+  assert.equal(read(gf, 'login.txt'), 'dirty\n');
+  assert.equal((await ops.stashes(gf)).length, 0);
+  await ops.discard(gf, ['login.txt']);
+  assert.equal((await ops.refs(gf)).local.some((b) => b.name === 'feature/login'), false);
+  assert.match((await ops.log(gf, 1))[0].subject, /^Merge branch 'feature\/login' into develop$/);
+  await assert.rejects(ops.gitflowFinish(gf, 'feature', 'login'), /No feature to finish/);
+  await ops.gitflowStart(gf, 'release', '1.0');
+  write(gf, 'app.txt', 'v1.0\n'); await ops.stageAll(gf); await ops.commit(gf, 'Bump version', false);
+  await ops.gitflowFinish(gf, 'release', '1.0', { tagMessage: 'First release' });
+  const grefs = await ops.refs(gf);
+  const prodSha = grefs.local.find((b) => b.name === prod).sha;
+  assert.equal(grefs.tags.find((t) => t.name === 'v1.0')?.sha, prodSha);
+  assert.equal(read(gf, 'app.txt'), 'v1.0\n');
+  assert.equal((await ops.status(gf)).branch, 'develop');
+  assert.equal(grefs.local.some((b) => b.name === 'release/1.0'), false);
+  // a hotfix that conflicts with develop
+  write(gf, 'app.txt', 'v1.1-dev\n'); await ops.stageAll(gf); await ops.commit(gf, 'Develop work', false);
+  await ops.gitflowStart(gf, 'hotfix', '1.0.1');
+  assert.equal((await ops.status(gf)).oid, prodSha);
+  write(gf, 'app.txt', 'v1.0.1\n'); await ops.stageAll(gf); await ops.commit(gf, 'Fix', false);
+  await assert.rejects(ops.gitflowFinish(gf, 'hotfix', '1.0.1', { keepBranch: false }), /Finish Hotfix again/);
+  assert.equal((await ops.status(gf)).operation, 'merge');
+  await assert.rejects(ops.gitflowFinish(gf, 'hotfix', '1.0.1'), /merge in progress/);
+  write(gf, 'app.txt', 'v1.1-dev\n'); await ops.stage(gf, ['app.txt']); await ops.commit(gf, 'Merge hotfix into develop', false);
+  await ops.gitflowFinish(gf, 'hotfix', '1.0.1');
+  const hrefs = await ops.refs(gf);
+  assert.ok(hrefs.tags.some((t) => t.name === 'v1.0.1'));
+  assert.equal(hrefs.local.some((b) => b.name === 'hotfix/1.0.1'), false);
+  assert.equal(read(gf, 'app.txt'), 'v1.1-dev\n');
+  await assert.rejects(ops.gitflowInit(gf, { master: 'nope', develop: 'develop' }), /no branch named nope/);
+  ok('Gitflow: initialize (git-flow config), start/finish feature (auto-stashing local changes), release with tag, hotfix finished again after resolving its conflict');
+
   // ignoring several selected files at once
   const ign = path.join(tmp, 'ign');
   await init(ign);
