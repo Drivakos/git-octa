@@ -59,7 +59,7 @@ const pruneArg = () => (options.prune ? ['--prune'] : []);
 // "Keep submodules up to date": after an action that changes which commit is
 // checked out, update submodules to the commits it records.
 const MOVES_HEAD = new Set(['checkout', 'checkoutRemote', 'checkoutDetached', 'createBranch', 'merge', 'rebase', 'rebaseContinue',
-  'rebaseSkip', 'rebaseCommits', 'rebaseInteractive', 'fastForward', 'pull', 'reset', 'cherryPick', 'cherryPickMany', 'revert',
+  'rebaseSkip', 'rebaseCommits', 'rebaseInteractive', 'rewordCommit', 'fastForward', 'pull', 'reset', 'cherryPick', 'cherryPickMany', 'revert',
   'revertMany', 'gitflowStart', 'gitflowFinish', 'stashPop', 'stashApply']);
 async function keepSubmodulesUpdated(repo, op) {
   if (!options.submodules || !MOVES_HEAD.has(op)) return;
@@ -1042,6 +1042,30 @@ const ops = {
     return git(repo, ['commit', '--amend', '--only', '-F', '-'], { input: message });
   },
 
+  // Reword any commit on the checked-out branch (click-to-edit
+  // message). HEAD is amended; an older commit is reworded by replaying the
+  // commits after it, which keep their trees. Returns the reworded commit's
+  // new sha.
+  async rewordCommit(repo, commit, message) {
+    sha(commit);
+    if (typeof message !== 'string' || !message.trim()) throw new Error('Enter a commit message');
+    const head = (await git(repo, ['rev-parse', 'HEAD'])).trim();
+    if (commit === head) {
+      await ops.amendMessage(repo, message);
+      return (await git(repo, ['rev-parse', 'HEAD'])).trim();
+    }
+    const base = (await git(repo, ['merge-base', commit, 'HEAD'], { okCodes: [0, 1] })).trim();
+    if (base !== commit) throw new Error('Only commits on the checked-out branch can be reworded. Check out a branch that contains it first.');
+    const parents = (await git(repo, ['rev-list', '--parents', '-n', '1', commit])).trim().split(' ').slice(1);
+    if (parents.length > 1) throw new Error("A merge commit's message can't be edited here.");
+    if (!parents.length) throw new Error("The repository's first commit can't be reworded unless it is the only commit on the branch.");
+    const list = await ops.rebaseCommits(repo, parents[0]);
+    if (list.some((c) => c.merge)) throw new Error('There are merge commits after this one; rewording it would flatten them. Use Interactive Rebase instead.');
+    const at = list.findIndex((c) => c.sha === commit);
+    await ops.rebaseInteractive(repo, parents[0], list.map((c) => (c.sha === commit ? { sha: c.sha, action: 'reword', message } : { sha: c.sha, action: 'pick' })));
+    return (await git(repo, ['rev-parse', `HEAD~${list.length - 1 - at}`])).trim();
+  },
+
   async fileHistory(repo, file) {
     const out = await git(repo, [
       'log', '--follow', '--max-count=500', '--name-status',
@@ -1094,14 +1118,18 @@ const ops = {
   // What the AI gets for a commit message: the staged diff (or,
   // when amending, HEAD's changes plus the staged ones), the branch name, and
   // the last 5 messages on the main branch, overall and by the current user.
+  // `amend` may also be a commit sha, to describe that commit.
   async aiCommitContext(repo, amend = false) {
     const head = await hasHead(repo);
     let base = [];
-    if (amend && head) {
+    if (amend === true && head) {
       const headSha = (await git(repo, ['rev-parse', 'HEAD'])).trim();
       base = [(await parentsOf(repo, headSha))[0] ?? await emptyTree(repo)];
     }
-    const diff = await git(repo, ['diff', '--cached', '--no-color', '--no-ext-diff', ...base]);
+    // `amend` as a sha describes that commit's own changes (rewording it).
+    const diff = typeof amend === 'string'
+      ? await git(repo, ['diff', '--no-color', '--no-ext-diff', (await parentsOf(repo, sha(amend)))[0] ?? await emptyTree(repo), amend])
+      : await git(repo, ['diff', '--cached', '--no-color', '--no-ext-diff', ...base]);
     const branch = (await git(repo, ['branch', '--show-current']).catch(() => '')).trim();
     if (!head) return { diff, branch, repoMessages: [], authorMessages: [] };
     let main = 'HEAD';

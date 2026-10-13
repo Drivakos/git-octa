@@ -716,9 +716,17 @@ kbd { font-family: var(--mono); font-size: 11px; padding: 1px 6px; border: 1px s
 .message-box.view.editable:hover { border-color: var(--accent); }
 .message-box.view .commit-subject { margin: 0 0 6px; font-size: 15px; color: var(--text-strong); font-weight: 400; }
 .message-box.view .commit-body { margin: 0; }
-.message-box.editing { padding: 6px; gap: 6px; }
-.message-box.editing textarea { height: 120px; padding: 6px; }
-.reword-actions { display: flex; justify-content: flex-end; gap: 6px; }
+.reword { display: flex; flex-direction: column; gap: 12px; }
+.reword .summary-row { display: flex; align-items: center; gap: 10px; padding: 8px 8px 4px 12px; }
+.reword .summary-row .summary { flex: 1; min-width: 0; padding: 4px 0; font-size: 15px; color: var(--text-strong); }
+.reword .summary-count { position: static; font-size: 14px; }
+.reword .summary-count.over { color: #e8a33d; }
+.reword .summary-row .ai-btn { position: static; padding: 6px 8px; border: 1px solid #6f4bd8; border-radius: 3px; background: rgba(111, 75, 216, 0.15); }
+.reword .message-box.single .summary-row { padding-bottom: 8px; }
+.reword textarea { height: 280px; padding: 4px 12px 12px; font-size: 14px; color: var(--text-strong); resize: none; }
+.reword-grip { align-self: center; width: 100px; height: 4px; margin: 10px 0 4px; border-radius: 2px; background: var(--border-strong); cursor: ns-resize; }
+.reword-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.reword-actions button { display: flex; justify-content: center; padding: 8px 0; font-size: 13px; }
 .change-counts { justify-content: space-between; align-items: center; }
 .cc-list { display: inline-flex; gap: 14px; }
 

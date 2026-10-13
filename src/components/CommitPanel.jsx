@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import * as api from '../api.js';
 import Icon from '../icons.jsx';
 import { short } from '../util.js';
@@ -9,28 +9,75 @@ import FileList, { ViewToggle, countByKind } from './FileList.jsx';
 // Preferences > UI Customization > Date/Time Format.
 const when = (sec) => formatDate(sec, 'dateTime');
 
-// Click-to-edit message box; only the HEAD commit can be reworded, and a
-// stash's message can always be changed.
-function MessageBox({ message, editable, onSave, editRequest, tip = 'Click to amend your commit message' }) {
+// Click-to-edit message box, for commits on the checked-out branch (see
+// `rewordable` in App) and for stashes. Editing shows:
+// summary with a character count and AI button, description, then
+// Update Message / Cancel Amend. `single` (stashes) has no description.
+const SUMMARY_LIMIT = 72;
+
+function MessageBox({ message, editable, onSave, onGenerate, single, editRequest, tip = 'Click to amend your commit message' }) {
   const [editing, setEditing] = useState(false);
   useEffect(() => { if (editRequest && editable) setEditing(true); }, [editRequest, editable]);
-  const [draft, setDraft] = useState(message);
-  useEffect(() => { setDraft(message); setEditing(false); }, [message]);
   const [subject, ...rest] = message.split('\n');
   const description = rest.join('\n').trim();
+  const [summary, setSummary] = useState(subject);
+  const [body, setBody] = useState(description);
+  const [generating, setGenerating] = useState(false);
+  const area = useRef(null);
+  // The grip under the box: drag to resize the description.
+  const grip = (e) => {
+    const el = area.current;
+    if (!el) return;
+    e.preventDefault();
+    const y0 = e.clientY;
+    const h0 = el.offsetHeight;
+    const move = (m) => { el.style.height = `${Math.max(60, h0 + m.clientY - y0)}px`; };
+    const up = () => { window.removeEventListener('mousemove', move); window.removeEventListener('mouseup', up); };
+    window.addEventListener('mousemove', move);
+    window.addEventListener('mouseup', up);
+  };
+  const reset = () => { setSummary(subject); setBody(description); };
+  useEffect(() => { reset(); setEditing(false); }, [message]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const draft = [summary.trim(), body.trim()].filter(Boolean).join('\n\n');
+  const canSave = summary.trim() && draft !== message.trim();
+  const cancel = () => { setEditing(false); reset(); };
+  const save = () => canSave && onSave(draft).then((ok) => ok && setEditing(false));
+  const keys = (e) => {
+    if (e.key === 'Escape') { e.stopPropagation(); cancel(); }
+    if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) save();
+  };
+  const generate = async () => {
+    if (generating) return;
+    setGenerating(true);
+    try {
+      const r = await onGenerate();
+      if (r) { setSummary(r.summary); setBody(r.body ?? ''); }
+    } finally {
+      setGenerating(false);
+    }
+  };
 
   if (editing) {
     return (
-      <div className="message-box editing">
-        <textarea autoFocus value={draft} onChange={(e) => setDraft(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === 'Escape') { e.stopPropagation(); setEditing(false); setDraft(message); }
-            if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) onSave(draft).then((ok) => ok && setEditing(false));
-          }} />
+      <div className="reword">
+        <div className={`message-box editing ${single ? 'single' : ''}`}>
+          <div className="summary-row">
+            <input className="summary" autoFocus spellCheck={false} placeholder="Commit summary" value={summary}
+              onChange={(e) => setSummary(e.target.value)} onKeyDown={keys} />
+            <span className={`summary-count ${summary.length > SUMMARY_LIMIT ? 'over' : ''}`}>{SUMMARY_LIMIT - summary.length}</span>
+            {onGenerate && (
+              <button className="ai-btn" disabled={generating} onClick={generate} title={generating ? 'Generating message…' : 'Generate a commit message with AI'}>
+                {generating ? <span className="spinner" /> : <Icon name="sparkles" size={15} />}
+              </button>
+            )}
+          </div>
+          {!single && <textarea ref={area} placeholder="Description" value={body} onChange={(e) => setBody(e.target.value)} onKeyDown={keys} />}
+        </div>
+        {!single && <div className="reword-grip" title="Drag to resize" onMouseDown={grip} />}
         <div className="reword-actions">
-          <button className="btn-small" onClick={() => { setEditing(false); setDraft(message); }}>Cancel</button>
-          <button className="btn-small green" disabled={!draft.trim() || draft.trim() === message.trim()}
-            onClick={() => onSave(draft).then((ok) => ok && setEditing(false))}>Update Message</button>
+          <button className="btn-outline green" disabled={!canSave} onClick={save}>Update Message</button>
+          <button className="btn-outline red" onClick={cancel}>Cancel Amend</button>
         </div>
       </div>
     );
@@ -67,7 +114,7 @@ function SignatureBadge({ sig }) {
   );
 }
 
-export default function CommitPanel({ sha, stash, headSha, editRequest, activeDiff, onOpenDiff, onSelectSha, onFileMenu, act, fileView, setFileView }) {
+export default function CommitPanel({ sha, stash, canReword, editRequest, activeDiff, onOpenDiff, onSelectSha, onFileMenu, act, fileView, setFileView }) {
   const [info, setInfo] = useState(null);
   const [files, setFiles] = useState(null);
   const [error, setError] = useState(null);
@@ -114,10 +161,10 @@ export default function CommitPanel({ sha, stash, headSha, editRequest, activeDi
           </div>
         )}
         {stash ? (
-          <MessageBox message={stash.message.replace(/^(?:WIP on|On) [^:]+: /, '')} editable tip="Click to amend your stash message"
+          <MessageBox message={stash.message.replace(/^(?:WIP on|On) [^:]+: /, '')} editable single tip="Click to amend your stash message"
             onSave={(text) => act.stashRenameTo(stash, text.replace(/\s*\n\s*/g, ' '))} />
         ) : (
-          <MessageBox message={info.message} editable={sha === headSha} onSave={act.reword} editRequest={editRequest} />
+          <MessageBox message={info.message} editable={canReword} onSave={(text) => act.reword(sha, text)} onGenerate={() => act.aiCommitMessage(sha)} editRequest={editRequest} />
         )}
         <div className="author-line">
           <Avatar email={info.email} name={info.author} big />

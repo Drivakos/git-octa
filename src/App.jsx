@@ -817,10 +817,10 @@ export default function App() {
         toast(e.message, 'error');
       }
     },
-    editMessage: () => {
-      if (!status?.oid) return;
+    editMessage: (sha = status?.oid) => {
+      if (!sha) return;
       setDiff(null);
-      selectSha(status.oid);
+      selectSha(sha);
       setEditRequest(Date.now());
     },
     markConflicted: (paths) => run('Marking conflicted…', () => api.git('markConflicted', paths), `Marked ${paths.length > 1 ? `${paths.length} files` : paths[0]} conflicted`),
@@ -1221,11 +1221,14 @@ export default function App() {
       if (ok && push) await act.push();
       return ok;
     },
-    reword: async (message) => {
-      const ok = await undoable('reword', 'Updating message…', () => api.git('amendMessage', message), 'Commit message updated',
+    // Reword any commit on the branch; trees don't change, so a soft reset
+    // undoes it.
+    reword: async (sha, message) => {
+      let next = null;
+      const ok = await undoable('reword', 'Updating message…', async () => { next = await api.git('rewordCommit', sha, message); }, 'Commit message updated',
         (before, after) => ({ undo: () => api.git('reset', before.sha, 'soft'), redo: () => api.git('reset', after.sha, 'soft') }));
-      // Rewording creates a new commit; keep the panel on HEAD.
-      if (ok) headNow().then((h) => h.sha && setSelection({ type: 'commit', sha: h.sha })).catch(() => {});
+      // Rewording creates a new commit; keep the panel on it.
+      if (ok && next) setSelection({ type: 'commit', sha: next });
       return ok;
     },
     openFile: (file) => api.openFile(file).catch((e) => toast(e.message, 'error')),
@@ -1417,7 +1420,7 @@ export default function App() {
       { label: 'Cherry pick commit', onClick: () => act.cherryPick(c), disabled: isHead },
       { label: `Interactive Rebase ${cur} onto this commit`, onClick: () => act.interactiveRebase(c.sha, short(c.sha)), disabled: isHead || !status?.oid },
       resetItem(c.sha),
-      ...(isHead ? [{ label: 'Edit commit message', onClick: act.editMessage }] : []),
+      ...(rewordable.has(c.sha) ? [{ label: 'Edit commit message', onClick: () => act.editMessage(c.sha) }] : []),
       { label: 'Revert commit', onClick: () => act.revert(c) },
     ];
   };
@@ -1871,6 +1874,16 @@ export default function App() {
   const historyLabels = { undo: h.undo[h.undo.length - 1]?.label, redo: h.redo[h.redo.length - 1]?.label };
 
   const wipFiles = status ? [...status.unstaged, ...status.untracked, ...status.staged, ...status.conflicted] : [];
+  // Commits whose message can be edited in place: HEAD and its first-parent
+  // ancestors back to the first merge (rewording past a merge would flatten
+  // it), and not the root unless it is HEAD. Matches ops.rewordCommit.
+  const rewordable = (() => {
+    const set = new Set();
+    const bySha = new Map((data?.log ?? []).map((c) => [c.sha, c]));
+    for (let c = bySha.get(status?.oid); c && c.parents.length === 1; c = bySha.get(c.parents[0])) set.add(c.sha);
+    if (status?.oid && bySha.get(status.oid)?.parents.length === 0) set.add(status.oid);
+    return set;
+  })();
   const wipCounts = (() => {
     if (!status || (!wipFiles.length && !status.operation)) return null;
     const seen = new Map();
@@ -2018,7 +2031,7 @@ export default function App() {
                   summary={wipMessage} setSummary={setWipMessage} />
               )}
               {selection.type === 'commit' && (
-                <CommitPanel key={selection.sha} sha={selection.sha} headSha={status?.oid} editRequest={editRequest} act={act} activeDiff={diff} onOpenDiff={setDiff} onSelectSha={selectSha} onFileMenu={menus.commitFile}
+                <CommitPanel key={selection.sha} sha={selection.sha} canReword={rewordable.has(selection.sha)} editRequest={editRequest} act={act} activeDiff={diff} onOpenDiff={setDiff} onSelectSha={selectSha} onFileMenu={menus.commitFile}
                   fileView={fileView} setFileView={setFileView} />
               )}
               {selection.type === 'commits' && selectedCommits.length > 1 && (

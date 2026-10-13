@@ -289,7 +289,7 @@ app.whenReady().then(async () => {
   handle('ai:models', (provider) => ai.listModels(provider));
   handle('ai:commitMessage', async (repo, amend) => {
     if (!openRepos.has(repo)) throw new Error('That repository is not open');
-    return ai.commitMessage(await git.ops.aiCommitContext(repo, !!amend));
+    return ai.commitMessage(await git.ops.aiCommitContext(repo, typeof amend === 'string' ? amend : !!amend));
   });
   handle('ai:stashMessage', async (repo) => {
     if (!openRepos.has(repo)) throw new Error('That repository is not open');

@@ -179,7 +179,7 @@ ok('branch picker checkout with Stash & Checkout keeps local changes; Ctrl+Z und
 await run(`$click('.graph-scroll .graph-row', 'Edit line 3 from Git Octa')`);
 await waitFor(`document.querySelector('.message-box.view.editable')`, 'editable HEAD message');
 await run(`document.querySelector('.message-box.view').click()`);
-await run(`$type('.message-box.editing textarea', 'Edit line 3 (reworded)\\n\\nDone from the commit panel')`);
+await run(`$type('.message-box.editing .summary', 'Edit line 3 (reworded)'); $type('.message-box.editing textarea', 'Done from the commit panel')`);
 await run(`$click('.reword-actions button', 'Update Message')`);
 await waitFor(`$t('.toast', 'Commit message updated')`, 'reword toast');
 if (gitc(demo, 'log', '-1', '--format=%s|%b') !== 'Edit line 3 (reworded)|Done from the commit panel') throw new Error('reword failed: ' + gitc(demo, 'log', '-1', '--format=%s|%b'));
@@ -187,7 +187,9 @@ await waitFor(`$t('.graph-scroll .msg-desc', 'Done from the commit panel')`, 'de
 if (!/^ ?M app.txt$/m.test(gitc(demo, 'status', '--porcelain'))) throw new Error('reword touched the working copy');
 await waitFor(`$t('.message-box.view .commit-subject', 'Edit line 3 (reworded)')`, 'panel follows reworded HEAD');
 await shot('05c-reworded');
-ok('click HEAD message to reword it; graph shows summary + description; working copy untouched');
+await run(`$click('.graph-scroll .graph-row', 'Hotfix readme')`);
+await waitFor(`$t('.message-box.view .commit-subject', 'Hotfix readme') && !document.querySelector('.message-box.view.editable')`, 'no reword past a merge');
+ok('click HEAD message to reword it; graph shows summary + description; working copy untouched; commits behind a merge are not editable');
 
 await key('f', { ctrl: true });
 await waitFor(`document.querySelector('.search-bar input')`, 'search bar');
@@ -737,8 +739,8 @@ ok('command palette: Switch Theme sub-list, History (Ctrl+Shift+H) opens a file\
   await run(`$click('.side-item', 'first')`);
   await waitFor(`document.querySelector('.message-box.view.editable')?.title === 'Click to amend your stash message'`, 'editable stash message');
   await run(`document.querySelector('.message-box.view.editable').click()`);
-  await waitFor(`document.querySelector('.message-box.editing textarea')`, 'stash message editor');
-  await run(`$type('.message-box.editing textarea', 'first, renamed'); $click('.reword-actions button', 'Update Message')`);
+  await waitFor(`document.querySelector('.message-box.editing .summary')`, 'stash message editor');
+  await run(`$type('.message-box.editing .summary', 'first, renamed'); $click('.reword-actions button', 'Update Message')`);
   await waitFor(`$t('.toast', 'Stash message updated') && $t('.side-item.selected', 'first, renamed')`, 'stash renamed in place');
   const list = gitc(demo, 'stash', 'list', '--format=%gs').split('\n');
   if (list[0] !== `On ${branchNow}: second` || list[1] !== `On ${branchNow}: first, renamed`) throw new Error('stash list ' + list);

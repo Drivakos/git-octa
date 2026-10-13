@@ -779,6 +779,29 @@ try {
   }
   ok('git executable: other installs are found with their versions, a chosen binary runs every command, versions compare numerically');
 
+  {
+    const rw = path.join(tmp, 'reword');
+    await init(rw);
+    const g = (...a) => new Promise((res, rej) => require('node:child_process').execFile('git', a, { cwd: rw }, (e, o) => (e ? rej(e) : res(o.trim()))));
+    for (const n of [1, 2, 3]) { write(rw, 'f.txt', `v${n}\n`); await ops.stage(rw, ['f.txt']); await ops.commit(rw, `c${n}`); }
+    const [c3, c2, c1] = (await g('rev-list', 'HEAD')).split('\n');
+    write(rw, 'f.txt', 'dirty\n');
+    const tree = await g('rev-parse', 'HEAD^{tree}');
+    const n2 = await ops.rewordCommit(rw, c2, 'c2 reworded\n\nwith a body');
+    assert.equal(await g('log', '--format=%B', '-1', n2), 'c2 reworded\n\nwith a body');
+    assert.equal(await g('log', '--format=%s', 'HEAD'), 'c3\nc2 reworded\nc1');
+    assert.equal(await g('rev-parse', 'HEAD~2'), c1);
+    assert.equal(await g('rev-parse', 'HEAD^{tree}'), tree);
+    assert.equal(fs.readFileSync(path.join(rw, 'f.txt'), 'utf8'), 'dirty\n');
+    const n3 = await ops.rewordCommit(rw, await g('rev-parse', 'HEAD'), 'c3 reworded');
+    assert.equal(n3, await g('rev-parse', 'HEAD'));
+    assert.notEqual(n3, c3);
+    await assert.rejects(() => ops.rewordCommit(rw, c1, 'root'), /first commit/);
+    await g('checkout', '--', 'f.txt'); await g('switch', '-q', '-c', 'side', c1);
+    await assert.rejects(() => ops.rewordCommit(rw, n2, 'x'), /checked-out branch/);
+  }
+  ok('reword any commit on the branch: later commits replayed with the same trees, local changes kept; HEAD amended; root and other branches refused');
+
   await assert.rejects(async () => ops.checkout(top, '--orphan'), /Invalid name/);
   await assert.rejects(async () => ops.readFile(top, '../../etc/passwd'), /outside/);
   await assert.rejects(() => ops.createBranch(top, 'bad..name', undefined, false), /not a valid branch name/);
