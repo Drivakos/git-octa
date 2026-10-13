@@ -419,15 +419,17 @@ function PickMany({ label, placeholder, options, value, onChange }) {
 // The Create Pull Request panel: from a branch on one GitHub remote
 // to a branch on another (or the same), with title, description, template,
 // reviewers, assignees, labels and draft.
-export function CreatePullRequest({ hosting, refs, log, branch, act, onClose }) {
+// `from` / `to` ({ remote, branch }) preset the head and base, e.g. for a
+// branch dragged onto another.
+export function CreatePullRequest({ hosting, refs, log, branch, from: presetFrom, to: presetTo, act, onClose }) {
   const remotes = hosting.remotes;
   const branchesOf = (remote) => (refs?.remote ?? []).filter((b) => b.remote === remote && b.branch !== 'HEAD');
   const up = refs?.local.find((b) => b.name === branch)?.upstream;
   const upRemote = up && remotes.filter((r) => up.startsWith(`${r.remote}/`)).sort((a, b) => b.remote.length - a.remote.length)[0];
-  const [fromRemote, setFromRemote] = useState(upRemote?.remote ?? remotes[0].remote);
-  const [fromBranch, setFromBranch] = useState(upRemote ? up.slice(upRemote.remote.length + 1) : '');
-  const [toRemote, setToRemote] = useState(remotes[0].remote);
-  const [toBranch, setToBranch] = useState('');
+  const [fromRemote, setFromRemote] = useState(presetFrom?.remote ?? upRemote?.remote ?? remotes[0].remote);
+  const [fromBranch, setFromBranch] = useState(presetFrom?.branch ?? (upRemote ? up.slice(upRemote.remote.length + 1) : ''));
+  const [toRemote, setToRemote] = useState(presetTo?.remote ?? remotes[0].remote);
+  const [toBranch, setToBranch] = useState(presetTo?.branch ?? '');
   const [info, setInfo] = useState(null);
   const [templates, setTemplates] = useState([]);
   const [title, setTitle] = useState(null);

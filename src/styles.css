@@ -1186,3 +1186,8 @@ select option { background: var(--bg-panel); color: var(--text); }
 .gh-account img { width: 24px; height: 24px; border-radius: 50%; }
 .gh-device { display: flex; flex-direction: column; gap: 8px; align-items: flex-start; }
 .gh-device-code { font-size: 22px; letter-spacing: 3px; padding: 6px 12px; border: 1px solid var(--border); border-radius: 6px; user-select: all; }
+
+/* Ref drag and drop: the label or branch a dragged ref would drop onto. */
+.graph-row.drop-over { box-shadow: inset 0 0 0 2px var(--lane); }
+.ref-label.drop-over, .side-item.drop-over { box-shadow: inset 0 0 0 2px var(--accent); background: var(--accent-dim); }
+.ref-label[draggable='true'], .side-item[draggable='true'] { -webkit-user-drag: element; }

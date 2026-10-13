@@ -1163,6 +1163,35 @@ try {
   }
   ok('github: pull requests and issues per repository, paging, errors per repository, default filters and query syntax; pull request details, comment, merge, create with reviewers and labels, templates, only the repository\'s own GitHub remotes; Connect to GitHub in the browser (PKCE redirect back to the app, forged state refused, denied, cancelled) or with a device code');
 
+  // drag and drop: act on a branch that isn't checked out
+  {
+    const d = path.join(tmp, 'dnd');
+    const g = (...a) => require('node:child_process').execFileSync('git', a, { cwd: d, encoding: 'utf8' }).trim();
+    fs.mkdirSync(d); g('init', '-b', 'main');
+    write(d, 'a.txt', 'a\n'); g('add', '.'); g('commit', '-m', 'base');
+    g('switch', '-c', 'feature'); write(d, 'f.txt', 'f\n'); g('add', '.'); g('commit', '-m', 'feature work');
+    g('switch', 'main'); g('branch', 'behind', 'main~0');
+    write(d, 'm.txt', 'm\n'); g('add', '.'); g('commit', '-m', 'main work');
+    // fast-forward a branch that isn't checked out; refuse a non-fast-forward
+    await ops.fastForwardBranch(d, 'behind', 'main');
+    assert.equal(g('rev-parse', 'behind'), g('rev-parse', 'main'));
+    await assert.rejects(ops.fastForwardBranch(d, 'feature', 'main'), /Cannot fast-forward feature to main/);
+    // the commits an interactive rebase of another branch would replay
+    assert.deepEqual((await ops.rebaseCommits(d, g('rev-parse', 'main'), 'feature')).map((c) => c.subject), ['feature work']);
+    // rebase another branch onto the checked-out one: git checks it out
+    await ops.rebase(d, 'main', 'feature');
+    assert.equal(g('branch', '--show-current'), 'feature');
+    assert.equal(g('rev-parse', 'feature~1'), g('rev-parse', 'main'));
+    // push a branch to a remote branch with another name
+    const bare2 = path.join(tmp, 'dnd.git');
+    require('node:child_process').execFileSync('git', ['init', '--bare', '-b', 'main', bare2]);
+    g('remote', 'add', 'origin', bare2);
+    await ops.pushTo(d, 'origin', 'feature', 'review/feature');
+    assert.equal(require('node:child_process').execFileSync('git', ['rev-parse', 'review/feature'], { cwd: bare2, encoding: 'utf8' }).trim(), g('rev-parse', 'feature'));
+    assert.equal(g('rev-parse', '--abbrev-ref', 'feature@{upstream}'), 'origin/review/feature');
+  }
+  ok('drag and drop: fast-forward a branch that is not checked out (non-fast-forwards refused), rebase or list commits of another branch, push to a differently named remote branch');
+
   await assert.rejects(async () => ops.checkout(top, '--orphan'), /Invalid name/);
   await assert.rejects(async () => ops.readFile(top, '../../etc/passwd'), /outside/);
   await assert.rejects(() => ops.createBranch(top, 'bad..name', undefined, false), /not a valid branch name/);

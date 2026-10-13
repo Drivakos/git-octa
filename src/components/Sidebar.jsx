@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import Icon from '../icons.jsx';
 import { trackCounts } from '../util.js';
 import { defaultIssueFilters, defaultPullRequestFilters, matches, slugOf } from '../hosting.js';
+import { dragSource, dropTarget } from '../dnd.js';
 
 // Ref count: one number, or "shown/all" while they differ.
 function Count({ value }) {
@@ -209,11 +210,16 @@ export default function Sidebar({ refs, refView = { hide: [], solo: [] }, submod
   const shown = q ? local.length + remote.length + tags.length + stashList.length : allRefs.filter(([r, current]) => !isDimmed(r, current)).length;
   const status = soloing ? ['Soloing', 'Stop Soloing', act.showAllRefs] : q ? ['Filtering', 'Clear filter', () => setQ('')] : ['Viewing', 'Show All', act.showAllRefs];
 
+  // Branches and tags drag onto each other, and onto the graph's labels.
+  const dnd = (ref) => ({ ...dragSource(ref), ...dropTarget(ref, menus.refDrop) });
+  const localRef = (b) => ({ name: b.name, sha: b.sha, local: b, remotes: [], current: b.current });
+
   const localRow = (b, label, pad) => {
     const t = trackCounts(b.track);
     return (
       <div
         key={b.name}
+        {...dnd(localRef(b))}
         className={`side-item ${b.current ? 'current' : ''} ${selSha === b.sha ? 'selected' : ''} ${isDimmed(`refs/heads/${b.name}`, b.current) ? 'dimmed' : ''}`}
         style={{ paddingLeft: pad }}
         title={b.upstream ? `${b.name} → ${b.upstream}` : b.name}
@@ -233,6 +239,7 @@ export default function Sidebar({ refs, refView = { hide: [], solo: [] }, submod
   const remoteRow = (b, label, pad) => (
     <div
       key={b.name}
+      {...dnd({ name: b.name, sha: b.sha, local: null, remotes: [b] })}
       className={`side-item ${selSha === b.sha ? 'selected' : ''} ${isDimmed(`refs/remotes/${b.name}`, false) ? 'dimmed' : ''}`}
       style={{ paddingLeft: pad }}
       title={b.name}
@@ -295,7 +302,7 @@ export default function Sidebar({ refs, refView = { hide: [], solo: [] }, submod
                     <button className="icon-btn tiny" title={`Start ${Kind}`} onClick={(e) => { e.stopPropagation(); act.gitflowStart(kind); }}><Icon name="plus" size={12} /></button>
                   </div>
                   {!collapsed[key] && branches.map((b) => (
-                    <div key={b.name} className={`side-item nested ${b.current ? 'current' : ''} ${selSha === b.sha ? 'selected' : ''}`} title={b.name}
+                    <div key={b.name} {...dnd(localRef(b))} className={`side-item nested ${b.current ? 'current' : ''} ${selSha === b.sha ? 'selected' : ''}`} title={b.name}
                       onClick={() => onSelectSha(b.sha)} onDoubleClick={() => !b.current && act.checkout(b.name, true)}
                       onContextMenu={(e) => menus.local(e, b)}>
                       <span className="item-name">{b.current && <Icon name="check" size={11} />} {b.name.slice(prefix.length)}</span>
@@ -361,7 +368,7 @@ export default function Sidebar({ refs, refView = { hide: [], solo: [] }, submod
         {refs.tags.length > 0 && (
           <Section id="tags" icon="tag" title="Tags" count={ratio(tags.length, refs.tags.length)} collapsed={collapsed.tags} toggle={toggle}>
             {tags.map((t) => (
-              <div key={t.name} className={`side-item ${selSha === t.sha ? 'selected' : ''}`}
+              <div key={t.name} {...dnd({ name: t.name, sha: t.sha, local: null, remotes: [], tag: t })} className={`side-item ${selSha === t.sha ? 'selected' : ''}`}
                 onClick={() => onSelectSha(t.sha)} onContextMenu={(e) => menus.tag(e, t)}>
                 <span className="item-check"><Icon name="tag" size={12} /></span>
                 <span className="item-name">{t.name}</span>

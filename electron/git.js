@@ -1486,8 +1486,9 @@ const ops = {
     return git(repo, [kind, '--abort']);
   },
 
-  rebase(repo, onto) {
-    return git(repo, ['rebase', '--autostash', name(onto)]).catch(autostashHint);
+  // With `branch`, git checks it out first (a branch dropped onto another).
+  rebase(repo, onto, branch) {
+    return git(repo, ['rebase', '--autostash', name(onto), ...(branch ? [name(branch)] : [])]).catch(autostashHint);
   },
 
   // `true` as the editor accepts each commit message unchanged.
@@ -1496,8 +1497,9 @@ const ops = {
   },
 
   // The commits an interactive rebase onto `base` would replay, oldest first.
-  async rebaseCommits(repo, base) {
-    const out = await git(repo, ['log', '--reverse', '--format=%H%x1f%P%x1f%an%x1f%s%x1f%B%x1e', `${sha(base)}..HEAD`]);
+  async rebaseCommits(repo, base, branch) {
+    const tip = branch ? `refs/heads/${name(branch)}` : 'HEAD';
+    const out = await git(repo, ['log', '--reverse', '--format=%H%x1f%P%x1f%an%x1f%s%x1f%B%x1e', `${sha(base)}..${tip}`]);
     return out.split('\x1e').map((r) => r.replace(/^\n/, '')).filter(Boolean).map((rec) => {
       const [hash, parents, author, subject, body] = rec.split('\x1f');
       return { sha: hash, merge: parents.split(' ').length > 1, author, subject, message: body.replace(/\n+$/, '') };
@@ -1508,7 +1510,7 @@ const ops = {
   // { sha, action: pick | reword | squash | fixup | drop, message }. The todo
   // list is written for git; rewording runs `commit --amend` from the todo,
   // so no editor is ever needed.
-  async rebaseInteractive(repo, base, steps) {
+  async rebaseInteractive(repo, base, steps, branch) {
     sha(base);
     if (!Array.isArray(steps) || !steps.length) throw new Error('Nothing to rebase');
     const dir = path.join(await gitDir(repo), 'octa-rebase');
@@ -1535,7 +1537,7 @@ const ops = {
     const file = path.join(dir, 'todo');
     await fs.writeFile(file, `${todo.join('\n')}\n`);
     const env = { GIT_SEQUENCE_EDITOR: `cp ${shq(file)}`, GIT_EDITOR: 'true' };
-    return git(repo, ['rebase', '-i', '--autostash', base], { env }).catch(autostashHint);
+    return git(repo, ['rebase', '-i', '--autostash', base, ...(branch ? [name(branch)] : [])], { env }).catch(autostashHint);
   },
 
   // Drop the commit being replayed (e.g. its change is already applied).
@@ -1545,6 +1547,17 @@ const ops = {
 
   fastForward(repo, ref) {
     return git(repo, ['merge', '--ff-only', '--autostash', name(ref)]);
+  },
+
+  // Fast-forward a branch that isn't checked out to `ref`; refuses anything
+  // that isn't a fast-forward, as `merge --ff-only` does.
+  async fastForwardBranch(repo, branch, ref) {
+    const target = `refs/heads/${name(branch)}`;
+    const old = (await git(repo, ['rev-parse', '--verify', target])).trim();
+    const tip = (await git(repo, ['rev-parse', '--verify', `${name(ref)}^{commit}`])).trim();
+    const ff = await git(repo, ['merge-base', '--is-ancestor', old, tip]).then(() => true, () => false);
+    if (!ff) throw new Error(`Cannot fast-forward ${branch} to ${ref}: ${branch} has commits that ${ref} doesn't.`);
+    return git(repo, ['update-ref', '-m', `fast-forward: ${ref}`, target, tip, old]);
   },
 
   setUpstream(repo, branch, upstream) {
@@ -1579,10 +1592,11 @@ const ops = {
     return git(repo, ['fetch', ...pruneArg(), name(remote)]);
   },
 
-  // Push a local branch to a chosen remote; the first push sets its upstream.
-  async pushTo(repo, remote, branch) {
+  // Push a local branch to a chosen remote (to `dest`, the same name by
+  // default); the first push sets its upstream.
+  async pushTo(repo, remote, branch, dest = branch) {
     const upstream = (await git(repo, ['for-each-ref', '--format=%(upstream)', `refs/heads/${name(branch)}`])).trim();
-    return git(repo, ['push', ...(upstream ? [] : ['-u']), name(remote), `refs/heads/${branch}:refs/heads/${branch}`]);
+    return git(repo, ['push', ...(upstream ? [] : ['-u']), name(remote), `refs/heads/${branch}:refs/heads/${name(dest)}`]);
   },
 
   async push(repo, force) {

@@ -820,9 +820,16 @@ export default function App() {
           (before, after) => ({ undo: () => goTo(before), redo: () => goTo(after) }));
       }
     },
-    merge: async (name) => {
-      const ok = await dialogs.confirm({ title: 'Merge', message: `Merge ${name} into ${status?.branch ?? 'HEAD'}?`, confirmLabel: 'Merge' });
+    // `into` (a branch dropped onto) is checked out first.
+    merge: async (name, into = status?.branch) => {
+      const other = into && into !== status?.branch;
+      const ok = await dialogs.confirm({
+        title: 'Merge',
+        message: `Merge ${name} into ${into ?? 'HEAD'}?${other ? ` This checks out ${into} first.` : ''}`,
+        confirmLabel: 'Merge',
+      });
       if (!ok) return;
+      if (other && !(await act.checkout(into))) return;
       // Preferences > Commit > Merge Behavior > Squash.
       const squash = await api.repoSettings(repoPath).then((r) => !!r.squashMerge).catch(() => false);
       if (!squash) { run(`Merging ${name}…`, () => api.git('merge', name), `Merged ${name}`); return; }
@@ -847,23 +854,27 @@ export default function App() {
       return undoable(`rename ${name}`, 'Renaming…', () => api.git('renameBranch', name, n), `Renamed to ${n}`,
         () => ({ undo: () => api.git('renameBranch', n, name), redo: () => api.git('renameBranch', name, n) }));
     },
+    // `branch` (one dropped onto another) is checked out by the rebase.
     rebase: async (onto, branch = status?.branch, label = onto) => {
       const cur = branch ?? 'HEAD';
-      if (await dialogs.confirm({ title: 'Rebase', message: `Rebase ${cur} onto ${label}? Your commits on ${cur} will be replayed on top of ${label}.`, confirmLabel: 'Rebase' })) {
-        run(`Rebasing ${cur} onto ${label}…`, () => api.git('rebase', onto), `Rebased ${cur} onto ${label}`);
+      const other = branch && branch !== status?.branch ? branch : undefined;
+      if (await dialogs.confirm({ title: 'Rebase', message: `Rebase ${cur} onto ${label}? Your commits on ${cur} will be replayed on top of ${label}.${other ? ` This checks out ${cur}.` : ''}`, confirmLabel: 'Rebase' })) {
+        run(`Rebasing ${cur} onto ${label}…`, () => api.git('rebase', onto, other), `Rebased ${cur} onto ${label}`);
       }
     },
-    interactiveRebase: async (base, onto) => {
+    interactiveRebase: async (base, onto, branch = status?.branch) => {
+      const name = branch ?? cur;
+      const other = branch && branch !== status?.branch ? branch : undefined;
       let commits;
       try {
-        commits = await api.git('rebaseCommits', base);
+        commits = await api.git('rebaseCommits', base, other);
       } catch (e) {
         toast(e.message, 'error');
         return;
       }
-      if (!commits.length) { toast(`${cur} has no commits after ${onto} to rebase`); return; }
-      const steps = await dialogs.custom(({ close }) => <RebaseEditor commits={commits} branch={cur} onto={onto} close={close} />, { wide: true });
-      if (steps) run(`Rebasing ${cur}…`, () => api.git('rebaseInteractive', base, steps), `Rebased ${cur}`);
+      if (!commits.length) { toast(`${name} has no commits after ${onto} to rebase`); return; }
+      const steps = await dialogs.custom(({ close }) => <RebaseEditor commits={commits} branch={name} onto={onto} close={close} />, { wide: true });
+      if (steps) run(`Rebasing ${name}…`, () => api.git('rebaseInteractive', base, steps, other), `Rebased ${name}`);
     },
     rebaseContinue: () => run('Continuing rebase…', () => api.git('rebaseContinue'), 'Rebase complete'),
     rebaseSkip: async () => {
@@ -875,6 +886,10 @@ export default function App() {
       });
       if (ok) run('Skipping commit…', () => api.git('rebaseSkip'), 'Skipped commit');
     },
+    // Fast-forward `branch` to `ref`; a branch that isn't checked out moves
+    // without a checkout.
+    fastForwardBranch: (branch, ref) => (branch === status?.branch ? act.fastForward(ref)
+      : run(`Fast-forwarding ${branch}…`, () => api.git('fastForwardBranch', branch, ref), `Fast-forwarded ${branch} to ${ref}`)),
     fastForward: (ref) => undoable(`fast-forward to ${ref}`, `Fast-forwarding to ${ref}…`, () => api.git('fastForward', ref), `Fast-forwarded ${status?.branch} to ${ref}`,
       (before, after) => ({ undo: () => api.git('reset', before.sha, 'hard'), redo: () => api.git('reset', after.sha, 'hard') })),
     setUpstream: async (branch) => {
@@ -1182,7 +1197,8 @@ export default function App() {
     toast: (message) => toast(message, 'success'),
     toastError: (message) => toast(message, 'error'),
     // The Create Pull Request panel, over the graph.
-    createPullRequest: (branch = status?.branch) => { if (hosting?.remotes.length) setCreatingPr({ branch }); },
+    // `from` / `to` ({ remote, branch }) preset the dialog's head and base.
+    createPullRequest: (branch = status?.branch, from, to) => { if (hosting?.remotes.length) setCreatingPr({ branch, from, to }); },
     // A pull request or issue opens in the right panel; the pull request's
     // head commit is highlighted in the graph. Clicking it again closes it.
     selectPullRequest: (repo, number) => {
@@ -1331,7 +1347,7 @@ export default function App() {
       }
     },
     fetchRemote: (name) => run(`Fetching ${name}…`, () => api.git('fetchRemote', name), `Fetched ${name}`),
-    pushTo: (remote, branch) => run(`Pushing ${branch} to ${remote}…`, () => api.git('pushTo', remote, branch), `Pushed ${branch} to ${remote}`),
+    pushTo: (remote, branch, dest = branch) => run(`Pushing ${branch} to ${remote}/${dest}…`, () => api.git('pushTo', remote, branch, dest), `Pushed ${branch} to ${remote}/${dest}`),
     editRemote: async (r) => {
       const v = await dialogs.prompt({ title: `Edit ${r.name}`, submitLabel: 'Save', fields: [{ name: 'url', label: 'URL', value: r.url }] });
       if (v?.url.trim() && v.url.trim() !== r.url) run('Updating remote…', () => api.git('setRemoteUrl', r.name, v.url.trim()), `${r.name} now points to ${v.url.trim()}`);
@@ -1683,6 +1699,49 @@ export default function App() {
     { label: 'Copy commit sha', onClick: () => act.copy(sha) },
   ];
 
+  // The drop menu: merge the dragged ref
+  // into the target branch, rebase the dragged branch onto the target, push
+  // it to the target's remote branch, reset the checked-out branch there, and
+  // start a pull request between them. `base` is their merge base.
+  const refDropItems = (from, to, base) => {
+    const nameOf = (r) => r.local?.name ?? r.remotes[0]?.name ?? r.name;
+    const src = nameOf(from);
+    const dst = nameOf(to);
+    const groups = [];
+    if (to.local && base !== from.sha) {
+      const into = to.local.name;
+      groups.push([
+        ...(base === to.sha ? [{ label: `Fast-forward ${into} to ${src}`, onClick: () => act.fastForwardBranch(into, src) }] : []),
+        { label: `Merge ${src} into ${into}`, onClick: () => act.merge(src, into) },
+      ]);
+    }
+    if (from.local) {
+      const b = from.local.name;
+      groups.push([
+        { label: `Rebase ${b} onto ${dst}`, onClick: () => act.rebase(dst, b) },
+        ...(rebasable(from.sha, to.sha) ? [{ label: `Interactive Rebase ${b} onto ${dst}`, onClick: () => act.interactiveRebase(to.sha, dst, b) }] : []),
+      ]);
+    }
+    groups.push([
+      ...(from.local ? to.remotes.map((r) => ({ label: `Push ${from.local.name} to ${r.name}`, onClick: () => act.pushTo(r.remote, from.local.name, r.branch) })) : []),
+      ...(from.local?.current ? [resetItem(to.sha)] : []),
+    ]);
+    // A pull request needs both ends on a GitHub remote; a local branch with
+    // no remote branch yet is pushed first.
+    const hosted = (r) => hosting?.remotes.some((h) => h.remote === r.remote);
+    const up = from.local?.upstream && refs?.remote.find((r) => r.name === from.local.upstream);
+    const head = from.remotes.find(hosted) ?? (up && hosted(up) ? up : null);
+    groups.push(to.remotes.filter(hosted).filter((r) => !head || r.name !== head.name).map((r) => (head
+      ? { label: `Start a pull request to ${r.name} from ${head.name}`, onClick: () => act.createPullRequest(head.branch, head, r) }
+      : from.local && {
+        label: `Push ${from.local.name} and start a pull request to ${r.name}`,
+        onClick: async () => {
+          if (await act.pushTo(r.remote, from.local.name)) act.createPullRequest(from.local.name, { remote: r.remote, branch: from.local.name }, r);
+        },
+      })).filter(Boolean));
+    return groups.filter((g) => g.length).flatMap((g, i) => (i ? ['-', ...g] : g));
+  };
+
   // --- command palette (fuzzy finder) -----------------------
 
   const showWip = () => { setSelection({ type: 'wip' }); setDiff(null); };
@@ -1940,6 +1999,13 @@ export default function App() {
       '-',
       { label: 'Delete stash', onClick: () => act.stashDrop(s), danger: true },
     ]),
+    // A ref dropped onto another: the drag-and-drop menu.
+    refDrop: async (e, from, to) => {
+      const at = { x: e.clientX, y: e.clientY };
+      const base = await api.git('mergeBase', to.sha, from.sha).catch(() => null);
+      const items = refDropItems(from, to, base);
+      if (items.length) setMenu({ ...at, items });
+    },
     label: (e, l) => {
       if (l.local) return menus.local(e, l.local);
       if (l.remotes.length) return menus.remoteBranch(e, l.remotes[0]);
@@ -2257,7 +2323,7 @@ export default function App() {
             />
             <main className="center">
               {creatingPr && hosting?.remotes.length > 0 && (
-                <CreatePullRequest hosting={hosting} refs={refs} log={data?.log} branch={creatingPr.branch} act={act} onClose={() => setCreatingPr(null)} />
+                <CreatePullRequest hosting={hosting} refs={refs} log={data?.log} branch={creatingPr.branch} from={creatingPr.from} to={creatingPr.to} act={act} onClose={() => setCreatingPr(null)} />
               )}
               {searchOpen && !diff && (
                 <div className="search-bar">
@@ -2299,6 +2365,7 @@ export default function App() {
                   onCommitMenu={menus.commit}
                   onStashMenu={menus.stash}
                   onLabelMenu={menus.label}
+                  onRefDrop={menus.refDrop}
                   onLabelCheckout={labelCheckout}
                   onLabelTrack={(l, t) => {
                     // The checked-out branch pulls (when behind) or pushes; another

@@ -277,6 +277,49 @@ await waitFor(`$t('.ref-label', 'experiment-2')`, 'renamed label');
 if (!gitc(demo, 'branch', '--list', 'experiment-2')) throw new Error('rename failed');
 ok('branch label menu (Rebase / Fast-forward / Merge / Checkout / Rename / Delete); inline rename');
 
+// Drag and drop: drop a branch on another for merge / rebase / reset / fast-forward
+{
+  await run(`window.$drag = (src, dst) => {
+    const dt = new DataTransfer(); const r = dst.getBoundingClientRect();
+    const at = { bubbles: true, cancelable: true, dataTransfer: dt, clientX: r.left + 10, clientY: r.top + 10 };
+    src.dispatchEvent(new DragEvent('dragstart', at));
+    dst.dispatchEvent(new DragEvent('dragenter', at)); dst.dispatchEvent(new DragEvent('dragover', at));
+    const over = dst.classList.contains('drop-over');
+    dst.dispatchEvent(new DragEvent('drop', at)); src.dispatchEvent(new DragEvent('dragend', at));
+    return over;
+  }; return true`);
+  const label = (n) => `$all('.graph-row .ref-label').find((e) => e.querySelector('.ref-name').textContent === ${JSON.stringify(n)})`;
+  const items = () => run(`return $all('.context-menu .menu-item').map((b) => b.textContent)`);
+  if (!(await run(`return $drag(${label('experiment-2')}, ${label(main)})`))) throw new Error('drop target not highlighted');
+  await waitFor(`$t('.context-menu .menu-item', 'Merge experiment-2 into ${main}')`, 'drop menu');
+  let got = await items();
+  for (const want of [`Merge experiment-2 into ${main}`, `Rebase experiment-2 onto ${main}`, `Interactive Rebase experiment-2 onto ${main}`]) {
+    if (!got.includes(want)) throw new Error('drop menu missing ' + want + ': ' + JSON.stringify(got));
+  }
+  await shot('07d-drag-drop-menu');
+  await key('Escape');
+  // the checked-out branch dropped on another can also be reset there
+  await run(`$drag(${label(main)}, ${label('experiment-2')})`);
+  await waitFor(`$t('.context-menu .menu-item', 'Reset ${main} to this commit')`, 'reset on drop');
+  got = await items();
+  for (const want of [`Merge ${main} into experiment-2`, `Rebase ${main} onto experiment-2`]) if (!got.includes(want)) throw new Error('drop menu missing ' + want + ': ' + JSON.stringify(got));
+  await key('Escape');
+  // fast-forward a branch that isn't checked out, from the left panel onto the graph
+  gitc(demo, 'branch', 'dnd-ff', `${main}~1`);
+  await waitFor(`${label('dnd-ff')} && $all('.side-item').find((e) => e.title === 'dnd-ff')`, 'dnd-ff branch shown');
+  await run(`$drag($all('.side-item').find((e) => e.title === '${main}'), ${label('dnd-ff')})`);
+  await waitFor(`$t('.context-menu .menu-item', 'Fast-forward dnd-ff to ${main}')`, 'fast-forward on drop');
+  await run(`$click('.context-menu .menu-item', 'Fast-forward dnd-ff to ${main}')`);
+  await waitFor(`$t('.toast', 'Fast-forwarded dnd-ff')`, 'fast-forwarded');
+  if (gitc(demo, 'rev-parse', 'dnd-ff') !== gitc(demo, 'rev-parse', main)) throw new Error('dnd-ff not fast-forwarded');
+  if (gitc(demo, 'branch', '--show-current') !== main) throw new Error('fast-forward changed the checked-out branch');
+  // a ref can't be dropped on one at the same commit
+  if (await run(`return $drag($all('.side-item').find((e) => e.title === 'dnd-ff'), ${label(main)})`)) throw new Error('same-commit drop accepted');
+  if (await run(`return !!document.querySelector('.context-menu')`)) throw new Error('menu for a same-commit drop');
+  gitc(demo, 'branch', '-D', 'dnd-ff');
+  ok('drag a branch label (graph or left panel) onto another: merge / rebase / interactive rebase / reset / fast-forward menu; fast-forward moves a branch that is not checked out');
+}
+
 // hide a branch from the graph with the eye in the left panel, then show all
 await waitFor(`$t('.graph-scroll .msg-text', 'Experiment')`, 'experiment commit visible');
 await run(`$all('.side-item').find((e) => e.querySelector('.item-name')?.textContent.startsWith('experiment')).querySelector('.ref-view button').click()`);

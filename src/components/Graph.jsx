@@ -4,6 +4,7 @@ import { short, trackCounts } from '../util.js';
 import { formatDate } from '../datefmt.js';
 import Icon, { PATHS } from '../icons.jsx';
 import Avatar, { SvgAvatar } from './Avatar.jsx';
+import { dragSource, dropTarget } from '../dnd.js';
 
 const ROW = 30;
 const LANE = 22;
@@ -84,6 +85,7 @@ function buildLabels(refs, status) {
   });
   refs?.tags.forEach((t) => get(t.sha).push({ key: `t:${t.name}`, name: t.name, tag: t, remotes: [] }));
   if (status && !status.branch && status.oid) get(status.oid).unshift({ key: 'HEAD', name: 'HEAD', head: true, remotes: [] });
+  for (const [sha, list] of map) list.forEach((l) => { l.sha = sha; });
   for (const list of map.values()) list.sort((a, b) => (b.current ? 1 : 0) - (a.current ? 1 : 0) || (b.head ? 1 : 0) - (a.head ? 1 : 0));
   return map;
 }
@@ -127,9 +129,12 @@ function TrackIndicator({ label, onTrack }) {
   );
 }
 
-function RefPill({ l, style, onContext, onCheckout, onTrack }) {
+// Drag a label onto another one for a merge / rebase / push menu.
+function RefPill({ l, style, onContext, onCheckout, onTrack, onRefDrop }) {
+  const dnd = l.head ? {} : { ...dragSource(l), ...dropTarget(l, onRefDrop) };
   return (
     <span
+      {...dnd}
       className={`ref-label ${l.current ? 'current' : ''} ${l.tag ? 'tag' : ''}`}
       style={style}
       title={[l.name, ...l.remotes.map((r) => r.name)].join('\n')}
@@ -148,7 +153,7 @@ function RefPill({ l, style, onContext, onCheckout, onTrack }) {
 
 const pillStyle = (color) => ({ background: `${color}38`, borderColor: `${color}aa` });
 
-function RefLabels({ labels, color, onContext, onCheckout, onTrack, renaming, inline }) {
+function RefLabels({ labels, color, onContext, onCheckout, onTrack, onRefDrop, renaming, inline }) {
   if (!labels?.length) return null;
   const [first, ...rest] = labels;
   const style = pillStyle(color);
@@ -156,7 +161,7 @@ function RefLabels({ labels, color, onContext, onCheckout, onTrack, renaming, in
     <>
       {renaming && first.local?.name === renaming
         ? <InlineInput initial={first.name} color={color} onSubmit={inline.onSubmit} onCancel={inline.onCancel} />
-        : <RefPill l={first} style={style} onContext={onContext} onCheckout={onCheckout} onTrack={onTrack} />}
+        : <RefPill l={first} style={style} onContext={onContext} onCheckout={onCheckout} onTrack={onTrack} onRefDrop={onRefDrop} />}
       {rest.length > 0 && <span className="ref-more" style={style}>+{rest.length}</span>}
     </>
   );
@@ -164,14 +169,14 @@ function RefLabels({ labels, color, onContext, onCheckout, onTrack, renaming, in
 
 // Hover list: every label on the commit at full width, over the
 // graph. Double-click one to check it out.
-function RefPopover({ hover, onEnter, onLeave, onContext, onCheckout, onTrack }) {
+function RefPopover({ hover, onEnter, onLeave, onContext, onCheckout, onTrack, onRefDrop }) {
   const { labels, color, rect } = hover;
   const style = pillStyle(color);
   return (
     <div className="ref-popover" style={{ left: rect.left, top: rect.top, minWidth: rect.width, background: `color-mix(in srgb, ${color} 22%, var(--bg-graph))`, borderColor: `${color}aa` }}
       onMouseEnter={onEnter} onMouseLeave={onLeave} onClick={(e) => e.stopPropagation()}>
       {labels.map((l) => (
-        <RefPill key={l.key} l={l} style={l.current ? style : undefined} onContext={onContext} onTrack={onTrack}
+        <RefPill key={l.key} l={l} style={l.current ? style : undefined} onContext={onContext} onTrack={onTrack} onRefDrop={onRefDrop}
           onCheckout={(x) => { onCheckout(x); onLeave(); }} />
       ))}
     </div>
@@ -205,7 +210,7 @@ export const DEFAULT_COLUMNS = { refs: true, graph: true, message: true, desc: '
 
 export default function Graph({
   log, stashes, refs, status, selection, focus, search, columns, onColumnsMenu,
-  onSelect, onCommitMenu, onStashMenu, onLabelMenu, onLabelCheckout, onLabelTrack, onEndReached, wipCounts, inline, wipMessage = '', onWipMessage,
+  onSelect, onCommitMenu, onStashMenu, onLabelMenu, onLabelCheckout, onLabelTrack, onRefDrop, onEndReached, wipCounts, inline, wipMessage = '', onWipMessage,
 }) {
   const cols = { ...DEFAULT_COLUMNS, ...columns };
   const headSha = status?.oid;
@@ -292,9 +297,12 @@ export default function Graph({
             const rowLabels = isWip || stash ? null : labels.get(c.sha);
             const dim = matches && !isWip && !matches.has(c.sha);
             const selected = picked ? picked.has(c.sha) : selSha === c.sha;
+            // A ref dropped anywhere on a labelled row goes to its first label.
+            const drop = rowLabels?.[0] && !rowLabels[0].head ? dropTarget(rowLabels[0], onRefDrop) : null;
             return (
               <div
                 key={c.sha}
+                {...drop}
                 className={`graph-row ${selected ? 'selected' : ''} ${dim ? 'dim' : ''} ${c.parents.length > 1 ? 'merge' : ''} ${isWip ? 'wip' : ''} ${stash ? 'stash' : ''}`}
                 style={{ top: idx * ROW, '--lane': color, ...(selected ? { background: `${color}30` } : null) }}
                 onClick={(e) => onSelect(isWip ? { type: 'wip' } : stash ? { type: 'stash', ref: stash.ref, sha: stash.sha } : { type: 'commit', sha: c.sha }, e)}
@@ -305,7 +313,7 @@ export default function Graph({
                   {inline?.kind === 'create' && inline.sha === (isWip ? WIP : c.sha) ? (
                     <InlineInput placeholder="Enter branch name" color={color} onSubmit={inline.onSubmit} onCancel={inline.onCancel} />
                   ) : (
-                    <RefLabels labels={rowLabels} color={color} onContext={onLabelMenu} onCheckout={onLabelCheckout} onTrack={onLabelTrack}
+                    <RefLabels labels={rowLabels} color={color} onContext={onLabelMenu} onCheckout={onLabelCheckout} onTrack={onLabelTrack} onRefDrop={onRefDrop}
                       renaming={inline?.kind === 'rename' ? inline.name : null} inline={inline} />
                   )}
                   {(rowLabels?.length > 0 || (inline?.kind === 'create' && inline.sha === (isWip ? WIP : c.sha))) && <span className="ref-line" style={{ background: color }} />}
@@ -348,7 +356,7 @@ export default function Graph({
       </div>
       {hover && !inline && (
         <RefPopover hover={hover} onEnter={keepHover} onLeave={dropHover} onContext={onLabelMenu}
-          onCheckout={onLabelCheckout} onTrack={onLabelTrack} />
+          onCheckout={onLabelCheckout} onTrack={onLabelTrack} onRefDrop={onRefDrop} />
       )}
     </div>
   );
