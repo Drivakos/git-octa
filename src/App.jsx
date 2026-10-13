@@ -493,6 +493,32 @@ export default function App() {
       });
       if (choice) run('Ignoring…', () => api.git('ignore', pattern, choice === 'untrack' ? [f.path] : []), `Added ${pattern} to .gitignore`);
     },
+    // "Ignore {0} files?"
+    ignoreFiles: async (files) => {
+      const tracked = files.filter((f) => f.status !== '?');
+      const choice = await dialogs.choose({
+        title: `Ignore ${files.length} files?`,
+        message: `Add ${files.length} entries to .gitignore?${tracked.length ? `\n\n${tracked.length} of them are tracked; ignoring only affects files that aren't. "Ignore and Stop Tracking" also removes them from the repository (the files stay on disk).` : ''}`,
+        choices: [
+          { label: 'Ignore', value: 'ignore', primary: !tracked.length },
+          ...(tracked.length ? [{ label: 'Ignore and Stop Tracking', value: 'untrack', primary: true }] : []),
+        ],
+      });
+      if (choice) {
+        run('Ignoring…', () => api.git('ignore', files.map((f) => ignorePattern(f.path)), choice === 'untrack' ? tracked.map((f) => f.path) : []), `Added ${files.length} files to .gitignore`);
+      }
+    },
+    restoreFiles: async (sha, paths) => {
+      if (!paths.length) return;
+      const dirty = status ? paths.filter((p) => [...status.unstaged, ...status.staged, ...status.untracked].some((f) => f.path === p)) : [];
+      const ok = await dialogs.confirm({
+        title: 'Restore files',
+        message: `Restore ${paths.length} selected files to how they were in ${short(sha)}?${dirty.length ? ` Restoring the selected files will overwrite your local changes in ${dirty.length} files.` : ''}`,
+        confirmLabel: 'Restore',
+        danger: dirty.length > 0,
+      });
+      if (ok) run('Restoring…', () => api.git('restoreFromCommit', sha, paths), `Restored ${paths.length} files from ${short(sha)}`);
+    },
     restoreFile: async (sha, path) => {
       const dirty = status && [...status.unstaged, ...status.staged, ...status.untracked].some((f) => f.path === path);
       const ok = await dialogs.confirm({
@@ -839,6 +865,21 @@ export default function App() {
       });
       if (ok) run('Discarding…', () => api.git('discard', [f.path], untracked));
     },
+    discardFiles: async (files) => {
+      const ok = await dialogs.confirm({
+        title: 'Discard changes',
+        message: `This will permanently discard unstaged changes to the ${files.length} selected files${files.some((f) => f.status === '?') ? ' and delete the untracked ones' : ''}. Are you sure you want to continue?`,
+        confirmLabel: 'Discard',
+        danger: true,
+      });
+      if (!ok) return;
+      const untracked = files.filter((f) => f.status === '?').map((f) => f.path);
+      const tracked = files.filter((f) => f.status !== '?').map((f) => f.path);
+      run('Discarding…', async () => {
+        if (tracked.length) await api.git('discard', tracked, false);
+        if (untracked.length) await api.git('discard', untracked, true);
+      }, `Discarded changes to ${files.length} files`);
+    },
     discardAll: async () => {
       const ok = await dialogs.confirm({
         title: 'Discard all changes',
@@ -1120,7 +1161,23 @@ export default function App() {
       { label: `Take incoming (${status?.operationFrom ?? 'theirs'})`, onClick: () => act.resolveTheirs(f.path) },
       { label: 'Mark resolved', onClick: () => act.markResolved([f.path]) },
     ]),
-    wipFile: (e, f, mode) => {
+    wipFile: (e, f, mode, files = [f]) => {
+      if (files.length > 1) {
+        const paths = files.map((x) => x.path);
+        const n = `${files.length} files`;
+        return openMenu(e, [
+          { label: `${files.length} files selected`, disabled: true },
+          '-',
+          mode === 'staged'
+            ? { label: `Unstage ${n}`, onClick: () => act.unstage(paths) }
+            : { label: `Stage ${n}`, onClick: () => act.stage(paths) },
+          ...(mode === 'staged' ? [] : [{ label: `Discard changes to ${n}`, onClick: () => act.discardFiles(files), danger: true }]),
+          { label: `Stash ${n}`, onClick: () => act.stashFiles(paths) },
+          { label: `Ignore ${n}`, onClick: () => act.ignoreFiles(files) },
+          '-',
+          { label: 'Copy file paths', onClick: () => act.copy(paths.join('\n')) },
+        ]);
+      }
       const dir = f.path.includes('/') ? f.path.slice(0, f.path.lastIndexOf('/')) : null;
       const ext = /\.([^./]+)$/.exec(f.path)?.[1];
       openMenu(e, [
@@ -1150,7 +1207,15 @@ export default function App() {
         { label: 'Copy file path', onClick: () => act.copy(f.path) },
       ]);
     },
-    commitFile: (e, f, { sha, stash }) => openMenu(e, [
+    commitFile: (e, f, { sha, stash, files = [f] }) => openMenu(e, files.length > 1 ? [
+      { label: `${files.length} files selected`, disabled: true },
+      '-',
+      ...(stash
+        ? [{ label: `Apply ${files.length} stashed files`, onClick: () => run('Applying files…', async () => { for (const x of files.filter((y) => y.status !== 'D')) await api.git('stashApplyFile', stash.ref, x.path); }, `Applied ${files.length} files from ${stash.ref}`) }]
+        : [{ label: 'Restore selected files from this commit', onClick: () => act.restoreFiles(sha, files.filter((x) => x.status !== 'D').map((x) => x.path)) }]),
+      '-',
+      { label: 'Copy file paths', onClick: () => act.copy(files.map((x) => x.path).join('\n')) },
+    ] : [
       ...(stash
         ? [{ label: 'Apply stashed file', onClick: () => act.stashApplyFile(stash, f.path), disabled: f.status === 'D' }]
         : [

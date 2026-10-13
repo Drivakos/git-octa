@@ -431,6 +431,15 @@ try {
   fs.rmSync(path.join(a, '.gitattributes'));
   ok(`Git LFS: track / untrack patterns in .gitattributes (git sees filter=lfs); pull ${hasLfs ? 'available' : 'explains that git-lfs is missing'}`);
 
+  // ignoring several selected files at once
+  const ign = path.join(tmp, 'ign');
+  await init(ign);
+  write(ign, '.gitignore', 'node_modules/\n');
+  await ops.ignore(ign, ['/a.log', '/b.log', '/a.log', 'node_modules/']);
+  assert.equal(fs.readFileSync(path.join(ign, '.gitignore'), 'utf8'), 'node_modules/\n/a.log\n/b.log\n');
+  await assert.rejects(ops.ignore(ign, ['ok', 'two\nlines']), /Invalid pattern/);
+  ok('ignore several files at once (one .gitignore entry each, no duplicates)');
+
   // image / binary diffs read each version of the file
   const img = path.join(tmp, 'img');
   await init(img);

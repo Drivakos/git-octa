@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import Icon from '../icons.jsx';
 import { splitPath } from '../util.js';
 
@@ -29,9 +29,9 @@ export function countByKind(files) {
   return c;
 }
 
-function FileRow({ file, label, depth = 0, active, onClick, actions, onContext, pinnedActions }) {
+function FileRow({ file, label, depth = 0, active, picked, onClick, actions, onContext, pinnedActions }) {
   return (
-    <div className={`file-row ${active ? 'active' : ''} ${pinnedActions ? 'pinned-actions' : ''}`} style={{ paddingLeft: 14 + depth * 14 }} onClick={onClick}
+    <div className={`file-row ${active ? 'active' : ''} ${picked ? 'picked' : ''} ${pinnedActions ? 'pinned-actions' : ''}`} style={{ paddingLeft: 14 + depth * 14 }} onClick={onClick}
       onContextMenu={onContext ? (e) => onContext(e, file) : undefined}
       title={file.orig ? `${file.orig} → ${file.path}` : file.path}>
       <StatusIcon status={file.status} />
@@ -64,8 +64,31 @@ function buildTree(files) {
 }
 
 // Renders files as a flat path list or a folder tree (Path / Tree).
-export default function FileList({ files, mode, isActive, onOpen, actionsFor, onContext, pinnedActions }) {
+// With `onSelect`, Ctrl/Cmd+click adds or removes a file from the selection
+// and Shift+click selects a range, in the order shown; a plain click selects
+// just that file and opens it.
+export default function FileList({ files, mode, isActive, onOpen, actionsFor, onContext, pinnedActions, selected, onSelect }) {
   const [closed, setClosed] = useState({});
+  const anchor = useRef(null);
+  const order = [];
+  const click = (f) => (e) => {
+    if (onSelect && (e.ctrlKey || e.metaKey)) {
+      const next = new Set(selected);
+      if (next.has(f.path)) next.delete(f.path); else next.add(f.path);
+      anchor.current = f.path;
+      onSelect(next);
+      return;
+    }
+    if (onSelect && e.shiftKey && anchor.current && order.includes(anchor.current)) {
+      const [a, b] = [order.indexOf(anchor.current), order.indexOf(f.path)].sort((x, y) => x - y);
+      onSelect(new Set(order.slice(a, b + 1)));
+      return;
+    }
+    anchor.current = f.path;
+    onSelect?.(new Set([f.path]));
+    onOpen(f);
+  };
+  const picked = (f) => selected?.size > 1 && selected.has(f.path);
   if (mode === 'tree') {
     const rows = [];
     const walk = (node, depth, prefix) => {
@@ -82,7 +105,8 @@ export default function FileList({ files, mode, isActive, onOpen, actionsFor, on
         if (!closed[key]) walk(child, depth + 1, `${key}/`);
       }
       for (const { f, name } of node.files.sort((a, b) => a.name.localeCompare(b.name))) {
-        rows.push(<FileRow key={f.path} file={f} label={name} depth={depth} active={isActive?.(f)} onClick={() => onOpen(f)} actions={actionsFor?.(f)} onContext={onContext} pinnedActions={pinnedActions} />);
+        order.push(f.path);
+        rows.push(<FileRow key={f.path} file={f} label={name} depth={depth} active={isActive?.(f)} picked={picked(f)} onClick={click(f)} actions={actionsFor?.(f)} onContext={onContext} pinnedActions={pinnedActions} />);
       }
     };
     walk(buildTree(files), 0, '');
@@ -90,8 +114,9 @@ export default function FileList({ files, mode, isActive, onOpen, actionsFor, on
   }
   return files.map((f) => {
     const [dir, base] = splitPath(f.path);
+    order.push(f.path);
     return (
-      <FileRow key={f.path} file={f} active={isActive?.(f)} onClick={() => onOpen(f)} actions={actionsFor?.(f)} onContext={onContext} pinnedActions={pinnedActions}
+      <FileRow key={f.path} file={f} active={isActive?.(f)} picked={picked(f)} onClick={click(f)} actions={actionsFor?.(f)} onContext={onContext} pinnedActions={pinnedActions}
         label={<><span className="file-dir">{dir}</span>{base}</>} />
     );
   });

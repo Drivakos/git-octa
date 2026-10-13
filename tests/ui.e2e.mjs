@@ -410,6 +410,31 @@ for (const k of ['gpg.format', 'user.signingkey', 'commit.gpgsign', 'tag.gpgSign
 }
 ok('Commit Signing preferences (SSH key, sign by default, this repository) → signed commit; badge goes from Signed to Verified with signature details');
 
+// multi-select files: Ctrl+click two, stage them; Shift+click a range, unstage it from the context menu
+for (const n of ['m1', 'm2', 'm3']) fs.writeFileSync(path.join(demo, `${n}.txt`), `${n}\n`);
+await run(`$click('.graph-row.wip')`);
+await waitFor(`$t('.file-row', 'm3.txt')`, 'new files listed', 10000);
+await waitFor(`$t('.commit-options .check', 'Sign commit (GPG)') && !$t('.commit-options .check', 'Sign commit').querySelector('input').checked`, 'signing settings removed', 10000);
+const clickRow = (name, mods) => run(`$t('.file-row', '${name}').dispatchEvent(new MouseEvent('click', { bubbles: true, ${mods} }))`);
+await clickRow('m1.txt', 'ctrlKey: true'); await clickRow('m3.txt', 'ctrlKey: true');
+await waitFor(`$t('.selection-bar', '2 files selected') && $all('.file-row.picked').length === 2`, 'two files selected');
+await shot('15-files-selected');
+await run(`$click('.selection-bar button', 'Stage Selected')`);
+await waitFor(`$t('.group-head', 'Staged Files (2)')`, 'two staged');
+if (gitc(demo, 'diff', '--cached', '--name-only') !== 'm1.txt\nm3.txt') throw new Error('wrong files staged: ' + gitc(demo, 'diff', '--cached', '--name-only'));
+const stagedRow = (name) => `$all('.file-group').find((g) => g.textContent.includes('Staged Files')).querySelector('.file-row[title="${name}"]')`;
+await run(`${stagedRow('m1.txt')}.click()`);
+await run(`${stagedRow('m3.txt')}.dispatchEvent(new MouseEvent('click', { bubbles: true, shiftKey: true }))`);
+await waitFor(`$t('.selection-bar', '2 files selected')`, 'range selected');
+await run(`$ctx(${stagedRow('m3.txt')})`);
+const multiMenu = await run(`return $all('.context-menu .menu-item').map((b) => b.textContent)`);
+if (!multiMenu.includes('Unstage 2 files') || !multiMenu.includes('Stash 2 files')) throw new Error('multi menu: ' + multiMenu);
+await run(`$click('.context-menu .menu-item', 'Unstage 2 files')`);
+await waitFor(`$t('.group-head', 'Staged Files (0)')`, 'unstaged again');
+await key('Escape');
+for (const n of ['m1', 'm2', 'm3']) fs.rmSync(path.join(demo, `${n}.txt`));
+ok('multi-select files: Ctrl+click two and Stage Selected (only those staged); Shift+click a range and "Unstage 2 files" from the context menu');
+
 const real = errors.filter((e) => !/Electron Security Warning|DevTools/.test(e));
 if (real.length) { console.log('renderer errors:\n' + real.join('\n')); process.exit(1); }
 ok('no renderer errors or warnings');

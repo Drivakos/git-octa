@@ -72,6 +72,7 @@ export default function CommitPanel({ sha, stash, headSha, editRequest, activeDi
   const [info, setInfo] = useState(null);
   const [files, setFiles] = useState(null);
   const [error, setError] = useState(null);
+  const [selected, setSelected] = useState(new Set());
 
   useEffect(() => {
     let live = true;
@@ -88,6 +89,9 @@ export default function CommitPanel({ sha, stash, headSha, editRequest, activeDi
   if (!info) return <div className="panel"><p className="muted pad">Loading…</p></div>;
 
   const counts = countByKind(files);
+  const picked = files.filter((f) => selected.has(f.path));
+  // The context menu acts on the whole selection when the file is part of it.
+  const menuFiles = (f) => (picked.length > 1 && selected.has(f.path) ? picked : [f]);
 
   return (
     <div className="panel commit-panel">
@@ -136,11 +140,19 @@ export default function CommitPanel({ sha, stash, headSha, editRequest, activeDi
         </span>
         <ViewToggle mode={fileView} setMode={setFileView} />
       </div>
+      {picked.length > 1 && (
+        <div className="selection-bar">
+          <span>{picked.length} files selected</span>
+          <span className="grow" />
+          {!stash && <button className="btn-outline" onClick={() => act.restoreFiles(sha, picked.filter((f) => f.status !== 'D').map((f) => f.path))}>Restore</button>}
+          <button className="icon-btn tiny" title="Clear selection" onClick={() => setSelected(new Set())}>✕</button>
+        </div>
+      )}
       <div className="file-scroll">
-        <FileList files={files} mode={fileView}
+        <FileList files={files} mode={fileView} selected={selected} onSelect={setSelected}
           isActive={(f) => activeDiff?.kind === 'commit' && activeDiff.sha === sha && activeDiff.path === f.path}
           onOpen={(f) => onOpenDiff({ kind: 'commit', sha, path: f.path, orig: f.orig, status: f.status, label: stash ? stash.ref : short(sha) })}
-          onContext={onFileMenu && ((e, f) => onFileMenu(e, f, { sha, stash }))} />
+          onContext={onFileMenu && ((e, f) => onFileMenu(e, f, { sha, stash, files: menuFiles(f) }))} />
       </div>
     </div>
   );

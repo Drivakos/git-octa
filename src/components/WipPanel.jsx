@@ -36,6 +36,8 @@ export default function WipPanel({ status, act, activeDiff, onOpenDiff, onEditCo
   useEffect(() => setSign(!!signing?.signCommits), [signing?.signCommits]);
   const [open, setOpen] = useState({ unstaged: true, staged: true, conflicted: true, options: true });
   const [sortAZ, setSortAZ] = useState(false);
+  // Selected files (Ctrl/Shift+click), in one group at a time.
+  const [sel, setSel] = useState({ group: null, paths: new Set() });
   const op = status?.operation;
 
   useEffect(() => {
@@ -54,6 +56,38 @@ export default function WipPanel({ status, act, activeDiff, onOpenDiff, onEditCo
   const unstaged = sorted([...status.unstaged, ...status.untracked]);
   const staged = sorted(status.staged);
   const conflicted = status.conflicted;
+  const selectedIn = (group, list) => (sel.group === group ? list.filter((f) => sel.paths.has(f.path)) : []);
+  const picks = { unstaged: selectedIn('unstaged', unstaged), staged: selectedIn('staged', staged) };
+  const selectProps = (group) => ({
+    selected: sel.group === group ? sel.paths : null,
+    onSelect: (paths) => setSel({ group, paths }),
+  });
+  // The context menu acts on the whole selection when the file is part of it.
+  const menuFiles = (group, f) => (picks[group].length > 1 && sel.paths.has(f.path) ? picks[group] : [f]);
+  const selectionBar = (group) => {
+    const list = picks[group];
+    if (list.length < 2) return null;
+    const paths = list.map((f) => f.path);
+    return (
+      <div className="selection-bar">
+        <span>{list.length} files selected</span>
+        <span className="grow" />
+        {group === 'unstaged' ? (
+          <>
+            <button className="btn-outline" onClick={() => act.discardFiles(list)}>Discard</button>
+            <button className="btn-outline" onClick={() => act.stashFiles(paths)}>Stash</button>
+            <button className="btn-outline green" onClick={() => act.stage(paths)}>Stage Selected</button>
+          </>
+        ) : (
+          <>
+            <button className="btn-outline" onClick={() => act.stashFiles(paths)}>Stash</button>
+            <button className="btn-outline red" onClick={() => act.unstage(paths)}>Unstage Selected</button>
+          </>
+        )}
+        <button className="icon-btn tiny" title="Clear selection" onClick={() => setSel({ group: null, paths: new Set() })}>✕</button>
+      </div>
+    );
+  };
   const isActive = (mode) => (f) => activeDiff?.kind === 'wip' && activeDiff.path === f.path && activeDiff.mode === mode;
   const toggle = (key) => (v) => setOpen((o) => ({ ...o, [key]: v }));
 
@@ -130,9 +164,10 @@ export default function WipPanel({ status, act, activeDiff, onOpenDiff, onEditCo
 
       <Group title={`Unstaged Files (${unstaged.length})`} open={open.unstaged} setOpen={toggle('unstaged')}
         action={unstaged.length > 0 && <button className="btn-outline green" onClick={act.stageAll}>Stage All Changes</button>}>
-        <FileList files={unstaged} mode={fileView} isActive={(f) => isActive(f.status === '?' ? 'untracked' : 'unstaged')(f)}
+        {selectionBar('unstaged')}
+        <FileList files={unstaged} mode={fileView} isActive={(f) => isActive(f.status === '?' ? 'untracked' : 'unstaged')(f)} {...selectProps('unstaged')}
           onOpen={(f) => onOpenDiff({ kind: 'wip', path: f.path, status: f.status, mode: f.status === '?' ? 'untracked' : 'unstaged' })}
-          onContext={(e, f) => onFileMenu(e, f, f.status === '?' ? 'untracked' : 'unstaged')}
+          onContext={(e, f) => onFileMenu(e, f, f.status === '?' ? 'untracked' : 'unstaged', menuFiles('unstaged', f))}
           actionsFor={(f) => [
             { label: 'Discard', icon: 'trash', title: 'Discard changes', kind: 'danger', onClick: () => act.discard(f) },
             { label: 'Stage File', kind: 'green', onClick: () => act.stage([f.path]) },
@@ -141,9 +176,10 @@ export default function WipPanel({ status, act, activeDiff, onOpenDiff, onEditCo
 
       <Group title={`Staged Files (${staged.length})`} open={open.staged} setOpen={toggle('staged')}
         action={staged.length > 0 && <button className="btn-outline red" onClick={act.unstageAll}>Unstage All Changes</button>}>
-        <FileList files={staged} mode={fileView} isActive={isActive('staged')}
+        {selectionBar('staged')}
+        <FileList files={staged} mode={fileView} isActive={isActive('staged')} {...selectProps('staged')}
           onOpen={(f) => onOpenDiff({ kind: 'wip', path: f.path, status: f.status, mode: 'staged' })}
-          onContext={(e, f) => onFileMenu(e, f, 'staged')}
+          onContext={(e, f) => onFileMenu(e, f, 'staged', menuFiles('staged', f))}
           actionsFor={(f) => [status.resolved?.includes(f.path)
             ? { label: 'Mark conflicted', kind: 'orange', title: 'Undo Mark resolved', onClick: () => act.markConflicted([f.path]) }
             : { label: 'Unstage File', kind: 'red', onClick: () => act.unstage([f.path]) }]} />

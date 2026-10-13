@@ -955,12 +955,16 @@ const ops = {
 
   // Add a pattern to .gitignore; `untrack` files also leave the index
   // ("Ignore and Stop Tracking").
+  // `pattern` may be a list (ignoring several selected files).
   async ignore(repo, pattern, untrack = []) {
-    if (typeof pattern !== 'string' || !pattern.trim() || /[\n\r\0]/.test(pattern)) throw new Error(`Invalid pattern: ${pattern}`);
+    const patterns = Array.isArray(pattern) ? pattern : [pattern];
+    for (const p of patterns) if (typeof p !== 'string' || !p.trim() || /[\n\r\0]/.test(p)) throw new Error(`Invalid pattern: ${p}`);
     const file = path.join(repo, '.gitignore');
     const current = await fs.readFile(file, 'utf8').catch(() => '');
-    if (!current.split(/\r?\n/).includes(pattern)) {
-      await fs.writeFile(file, `${current}${current && !current.endsWith('\n') ? '\n' : ''}${pattern}\n`);
+    const have = new Set(current.split(/\r?\n/));
+    const add = [...new Set(patterns)].filter((p) => !have.has(p));
+    if (add.length) {
+      await fs.writeFile(file, `${current}${current && !current.endsWith('\n') ? '\n' : ''}${add.join('\n')}\n`);
     }
     if (untrack.length) await git(repo, ['rm', '--cached', '-r', '-q', '--ignore-unmatch', '--', ...files(untrack)]);
   },
