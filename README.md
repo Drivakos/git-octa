@@ -36,7 +36,7 @@ macOS and Windows. The installers land in `release/`.
 ```bash
 npm run dist:linux   # AppImage, .deb, .rpm, .tar.gz (x64)
 npm run dist:mac     # .dmg and .zip, Intel and Apple Silicon
-npm run dist:win     # NSIS installer (x64, arm64) and portable .zip
+npm run dist:win     # an installer each for x64 and arm64, portable .zip (x64)
 ```
 
 Each OS builds its own installers. macOS ones need a Mac, Windows ones need
