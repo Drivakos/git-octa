@@ -1,0 +1,524 @@
+import { useEffect, useMemo, useState } from 'react';
+import * as api from '../api.js';
+import Icon from '../icons.jsx';
+import { formatDate } from '../datefmt.js';
+import { issueBranchName } from '../hosting.js';
+import FileList, { ViewToggle } from './FileList.jsx';
+
+// Pull request and issue views (the right panel, in place of
+// the commit details) and the Create Pull Request panel, for GitHub.
+
+const when = (iso) => (iso ? formatDate(Date.parse(iso) / 1000, 'dateTime') : '');
+
+// GitHub renders bodies to HTML and sanitizes them; anything active that
+// might remain is dropped here too, and links open in the browser.
+function sanitize(html) {
+  const doc = new DOMParser().parseFromString(html ?? '', 'text/html');
+  doc.body.querySelectorAll('script, style, iframe, frame, object, embed, form, button, textarea, select, link, meta, base, svg, math').forEach((e) => e.remove());
+  doc.body.querySelectorAll('input').forEach((e) => { if (e.type !== 'checkbox') e.remove(); else e.setAttribute('disabled', ''); });
+  for (const el of doc.body.querySelectorAll('*')) {
+    for (const a of [...el.attributes]) {
+      const n = a.name.toLowerCase();
+      const url = n === 'href' || n === 'src' || n === 'xlink:href' || n === 'action' || n === 'formaction';
+      if (n.startsWith('on') || n === 'style' || n === 'srcset' || (url && !/^(https?:|mailto:|#)/i.test(a.value.trim()))) el.removeAttribute(a.name);
+    }
+    if (el.tagName === 'A') { el.setAttribute('target', '_blank'); el.setAttribute('rel', 'noreferrer'); }
+  }
+  return doc.body.innerHTML;
+}
+
+export function Markdown({ html, text, empty = 'No description provided.' }) {
+  const clean = useMemo(() => (html ? sanitize(html) : null), [html]);
+  if (clean) return <div className="md" dangerouslySetInnerHTML={{ __html: clean }} />;
+  if (text?.trim()) return <div className="md plain">{text}</div>;
+  return <div className="md muted">{empty}</div>;
+}
+
+function GhAvatar({ user, size = 20 }) {
+  if (!user?.avatar) return <span className="gh-avatar" style={{ width: size, height: size }}>{user?.login?.[0]?.toUpperCase() ?? '?'}</span>;
+  return <img className="gh-avatar" src={user.avatar} width={size} height={size} alt="" />;
+}
+
+const STATE = {
+  open: ['Open', 'open'], draft: ['Draft', 'draft'], merged: ['Merged', 'merged'], closed: ['Closed', 'closed'],
+};
+function StateBadge({ state }) {
+  const [label, cls] = STATE[state] ?? STATE.open;
+  return <span className={`gh-state ${cls}`}>{label}</span>;
+}
+
+function Field({ label, children }) {
+  return (
+    <div className="gh-field">
+      <div className="gh-field-label">{label}</div>
+      <div className="gh-field-value">{children}</div>
+    </div>
+  );
+}
+
+const people = (list) => (list.length ? list.join(', ') : <span className="muted">None</span>);
+const labelChips = (list) => (list.length ? list.map((l) => <span key={l} className="gh-label">{l}</span>) : <span className="muted">None</span>);
+
+// Comments and reviews, oldest first, with a box to add a comment.
+function Timeline({ items, onComment }) {
+  const [draft, setDraft] = useState('');
+  const [busy, setBusy] = useState(false);
+  const verb = { APPROVED: 'approved', CHANGES_REQUESTED: 'requested changes', COMMENTED: 'reviewed', DISMISSED: 'reviewed', PENDING: 'started a review' };
+  const submit = async () => {
+    setBusy(true);
+    try { await onComment(draft); setDraft(''); } catch { /* reported by the caller */ } finally { setBusy(false); }
+  };
+  return (
+    <div className="gh-timeline">
+      {items.map((c) => (
+        <div key={`${c.state ?? 'c'}-${c.id}`} className={`gh-comment ${c.state ? `review ${c.state.toLowerCase()}` : ''}`}>
+          <div className="gh-comment-head">
+            <GhAvatar user={c.user} />
+            <b>{c.user?.login ?? 'unknown user'}</b>
+            <span className="muted">{c.state ? verb[c.state] ?? 'reviewed' : 'commented'} {when(c.created)}</span>
+          </div>
+          {(c.html || c.body) && <Markdown html={c.html} text={c.body} empty="" />}
+        </div>
+      ))}
+      <div className="gh-add-comment">
+        <textarea rows={3} placeholder="Add a comment" value={draft} onChange={(e) => setDraft(e.target.value)} disabled={busy} />
+        <button className="btn-outline" disabled={busy || !draft.trim()} onClick={submit}>Add Comment</button>
+      </div>
+    </div>
+  );
+}
+
+// Loads one pull request or issue; `reload` fetches it again.
+function useDetails(action, slug, number) {
+  const [state, setState] = useState({ data: null, error: null });
+  const [epoch, setEpoch] = useState(0);
+  useEffect(() => {
+    let live = true;
+    setState((s) => (s.data?.number === number ? s : { data: null, error: null }));
+    api.github(action, slug, number)
+      .then((data) => live && setState({ data, error: null }))
+      .catch((e) => live && setState({ data: null, error: e.message }));
+    return () => { live = false; };
+  }, [action, slug, number, epoch]);
+  return [state.data, state.error, () => setEpoch((n) => n + 1)];
+}
+
+function PanelHead({ icon, title, url, onRefresh, onClose, act }) {
+  return (
+    <div className="commit-head gh-head">
+      <span><Icon name={icon} size={13} /> {title}</span>
+      <span className="gh-head-actions">
+        <button className="icon-btn tiny" title="Open in browser" onClick={() => act.openUrl(url)}><Icon name="external" size={13} /></button>
+        <button className="icon-btn tiny" title="Copy link" onClick={() => act.copy(url)}><Icon name="copy" size={13} /></button>
+        <button className="icon-btn tiny" title="Refresh" onClick={onRefresh}><Icon name="refresh" size={13} /></button>
+        <button className="icon-btn tiny" title="Close" onClick={onClose}><Icon name="close" size={13} /></button>
+      </span>
+    </div>
+  );
+}
+
+const CHECK_ICON = { success: ['check', 'ok'], failure: ['close', 'bad'], pending: ['history', 'pending'] };
+
+function BuildStatus({ checks, act }) {
+  if (!checks.length) return null;
+  const n = (s) => checks.filter((c) => c.state === s).length;
+  const [ok, failed, pending] = [n('success'), n('failure'), n('pending')];
+  const summary = failed === checks.length ? 'All checks have failed' : failed ? 'Some checks were not successful' : pending ? "Some checks haven't completed yet" : 'All checks have passed';
+  const parts = [ok && `${ok} successful`, failed && `${failed} failed`, pending && `${pending} pending`].filter(Boolean).join(', ');
+  return (
+    <div className="gh-block">
+      <div className="gh-block-title">Build Status</div>
+      <div className={`gh-checks-summary ${failed ? 'bad' : pending ? 'pending' : 'ok'}`}>{summary}<span className="muted"> · {parts}</span></div>
+      {checks.map((c, i) => (
+        <div key={`${c.name}-${i}`} className={`gh-check ${c.url ? 'link' : ''}`} onClick={() => c.url && act.openUrl(c.url)} title={c.url ? 'View in browser' : undefined}>
+          <span className={`gh-check-icon ${CHECK_ICON[c.state]?.[1] ?? 'pending'}`}><Icon name={CHECK_ICON[c.state]?.[0] ?? 'history'} size={12} /></span>
+          <span className="item-name">{c.name}</span>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+// Reviewers: who approved or asked for changes (latest review each), and who
+// is still asked to review.
+function reviewerStates(pr) {
+  const latest = new Map();
+  for (const r of pr.reviews) if (r.user && r.state !== 'COMMENTED' && r.state !== 'PENDING') latest.set(r.user.login, r.state);
+  for (const r of pr.reviews) if (r.user && !latest.has(r.user.login) && r.state === 'COMMENTED') latest.set(r.user.login, r.state);
+  const out = [...latest].map(([login, state]) => ({ login, state }));
+  for (const login of pr.reviewers) if (!latest.has(login)) out.push({ login, state: 'REQUESTED' });
+  return out;
+}
+const REVIEW_TEXT = { APPROVED: ['approved', 'ok'], CHANGES_REQUESTED: ['requested changes', 'bad'], COMMENTED: ['commented', ''], DISMISSED: ['dismissed', ''], REQUESTED: ['pending', 'pending'] };
+
+const MERGE_METHODS = [
+  ['merge', 'Create a merge commit', 'All commits from this branch will be added to the base branch via a merge commit.'],
+  ['squash', 'Squash and merge', 'The commits from this branch will be added to the base branch.'],
+  ['rebase', 'Rebase and merge', 'The commits from this branch will be rebased and added to the base branch.'],
+];
+
+function MergeForm({ pr, repo, info, act, onDone }) {
+  const methods = MERGE_METHODS.filter(([m]) => info.mergeMethods[m]);
+  const [method, setMethod] = useState(methods[0]?.[0] ?? 'merge');
+  const defaultTitle = method === 'squash' ? `${pr.title} (#${pr.number})` : `Merge pull request #${pr.number} from ${pr.head.owner ?? repo.slug.split('/')[0]}/${pr.head.ref}`;
+  const [title, setTitle] = useState(null);
+  const [message, setMessage] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const [merged, setMerged] = useState(false);
+  if (!methods.length) return null;
+  const conflict = pr.mergeableState === 'dirty';
+  const blocked = pr.draft || pr.mergeable === false;
+  const header = MERGE_METHODS.find(([m]) => m === method);
+  const merge = async () => {
+    setBusy(true);
+    try {
+      await api.github('merge', repo.slug, pr.number, { method, title: title ?? defaultTitle, message: message ?? (method === 'squash' ? '' : pr.title), sha: pr.head.sha });
+      setMerged(true);
+      act.refreshHosting();
+      onDone();
+    } catch (e) { act.toastError(e.message); } finally { setBusy(false); }
+  };
+  if (merged || pr.state === 'merged') {
+    const sameRepo = !pr.head.repo || pr.head.repo.toLowerCase() === repo.slug.toLowerCase();
+    return (
+      <div className="gh-block gh-merged">
+        <div className="ok-text">Pull request successfully merged and closed</div>
+        {sameRepo && (
+          <>
+            <div className="muted small">The <span className="ref-chip">{pr.head.ref}</span> branch can be safely deleted.</div>
+            <button className="btn-outline red" disabled={busy} onClick={async () => {
+              setBusy(true);
+              try { await api.github('deleteBranch', repo.slug, pr.head.ref); act.toast(`Deleted ${pr.head.ref} on GitHub`); } catch (e) { act.toastError(e.message); } finally { setBusy(false); }
+            }}>Delete branch</button>
+          </>
+        )}
+      </div>
+    );
+  }
+  return (
+    <div className="gh-block">
+      <div className="gh-block-title">Merge Pull Request</div>
+      {conflict && <div className="warn-text">Merge conflict detected</div>}
+      {pr.draft && <div className="muted small">This pull request is a draft</div>}
+      <select value={method} onChange={(e) => { setMethod(e.target.value); setTitle(null); setMessage(null); }} disabled={busy}>
+        {methods.map(([m, label]) => <option key={m} value={m}>{label}</option>)}
+      </select>
+      <div className="muted small">{header[2]}</div>
+      {method !== 'rebase' && (
+        <>
+          <input value={title ?? defaultTitle} onChange={(e) => setTitle(e.target.value)} placeholder="Add a commit summary" disabled={busy} />
+          <textarea rows={3} value={message ?? (method === 'squash' ? '' : pr.title)} onChange={(e) => setMessage(e.target.value)} placeholder="Add a commit description" disabled={busy} />
+        </>
+      )}
+      <button className="btn-outline green" disabled={busy || blocked} onClick={merge}>Confirm {header[1]}</button>
+    </div>
+  );
+}
+
+function ReviewForm({ pr, repo, act, onDone }) {
+  const [event, setEvent] = useState('COMMENT');
+  const [body, setBody] = useState('');
+  const [busy, setBusy] = useState(false);
+  const options = [
+    ['COMMENT', 'Comment', 'Submit general feedback without explicit approval.'],
+    ['APPROVE', 'Approve', 'Submit feedback and approve merging these changes.'],
+    ['REQUEST_CHANGES', 'Request Changes', 'Submit feedback that must be addressed before merging.'],
+  ];
+  const submit = async () => {
+    setBusy(true);
+    try {
+      await api.github('review', repo.slug, pr.number, event, body);
+      setBody('');
+      act.toast('Review submitted');
+      onDone();
+    } catch (e) { act.toastError(e.message); } finally { setBusy(false); }
+  };
+  return (
+    <div className="gh-block">
+      <div className="gh-block-title">Submit a Review</div>
+      <textarea rows={3} placeholder="Leave a comment" value={body} onChange={(e) => setBody(e.target.value)} disabled={busy} />
+      {options.map(([v, label, sub]) => (
+        <label key={v} className="gh-radio">
+          <input type="radio" name={`review-${pr.number}`} checked={event === v} onChange={() => setEvent(v)} disabled={busy} />
+          <span><b>{label}</b><span className="muted small"> {sub}</span></span>
+        </label>
+      ))}
+      <button className="btn-outline green" disabled={busy || (event !== 'APPROVE' && !body.trim())} onClick={submit}>Submit Review</button>
+    </div>
+  );
+}
+
+export function PullRequestPanel({ repo, number, act, inGraph, onSelectSha, onClose, activeDiff, onOpenDiff, fileView, setFileView }) {
+  const [pr, error, reload] = useDetails('pullRequest', repo.slug, number);
+  const [info, setInfo] = useState(null);
+  const [base, setBase] = useState(null);
+  useEffect(() => { api.github('repoInfo', repo.slug).then(setInfo).catch(() => setInfo(null)); }, [repo.slug]);
+  // Its changes come from this repository when both commits are fetched.
+  useEffect(() => {
+    setBase(null);
+    if (pr?.base.sha && pr.head.sha) api.git('mergeBase', pr.base.sha, pr.head.sha).then(setBase).catch(() => setBase(null));
+  }, [pr?.base.sha, pr?.head.sha]);
+  const url = `${repo.url}/pull/${number}`;
+  const head = <PanelHead icon="pr" title={`Pull Request #${number}`} url={url} onRefresh={reload} onClose={onClose} act={act} />;
+  if (error) return <div className="panel">{head}<p className="error-text pad">{error}</p></div>;
+  if (!pr) return <div className="panel">{head}<p className="muted pad">Loading…</p></div>;
+
+  const state = pr.state === 'open' && pr.draft ? 'draft' : pr.state;
+  const fork = pr.head.repo && pr.head.repo.toLowerCase() !== repo.slug.toLowerCase();
+  const files = pr.files.map((f) => ({ path: f.path, orig: f.orig, status: { added: 'A', removed: 'D', renamed: 'R', copied: 'C' }[f.status] ?? 'M' }));
+  const timeline = [...pr.comments, ...pr.reviews].sort((a, b) => Date.parse(a.created) - Date.parse(b.created));
+  const comment = async (body) => {
+    try { await api.github('comment', repo.slug, number, body); reload(); } catch (e) { act.toastError(e.message); throw e; }
+  };
+  const setState = async (next) => {
+    try { await api.github('setState', repo.slug, number, 'pr', next); reload(); act.refreshHosting(); } catch (e) { act.toastError(e.message); }
+  };
+  return (
+    <div className="panel gh-panel" data-test="pr-panel">
+      {head}
+      <div className="gh-scroll">
+        <div className="gh-title"><StateBadge state={state} /> <span>{pr.title}</span> <span className="muted">#{pr.number}</span></div>
+        <div className="gh-sub">
+          <GhAvatar user={{ login: pr.author, avatar: pr.avatar }} />
+          <span><b>{pr.author}</b> wants to merge{' '}
+            <span className={`ref-chip ${inGraph(pr.head.sha) ? 'link' : ''}`} title={inGraph(pr.head.sha) ? 'Click to view. Double-click to checkout.' : 'Double-click to checkout.'}
+              onClick={() => inGraph(pr.head.sha) && onSelectSha(pr.head.sha)} onDoubleClick={() => act.checkoutPullRequest(pr, repo)}>{fork ? `${pr.head.owner}:` : ''}{pr.head.ref}</span>
+            {' '}into <span className="ref-chip">{pr.base.ref}</span>
+          </span>
+        </div>
+        {!inGraph(pr.head.sha) && pr.state === 'open' && <div className="muted small gh-note">Pull request head branch is not found locally. Local repo is most likely out of sync with remote (try fetching).</div>}
+        <div className="gh-actions">
+          <button className="btn-outline" onClick={() => act.checkoutPullRequest(pr, repo)}>Checkout {pr.head.ref}</button>
+          {pr.state === 'open' && <button className="btn-outline" onClick={() => setState('closed')}>Close pull request</button>}
+          {pr.state === 'closed' && <button className="btn-outline" onClick={() => setState('open')}>Reopen pull request</button>}
+        </div>
+        <div className="muted small gh-stats">{pr.stats.commits} commit{pr.stats.commits === 1 ? '' : 's'} · {pr.stats.files} file{pr.stats.files === 1 ? '' : 's'} changed · <span className="add-text">+{pr.stats.additions}</span> <span className="del-text">−{pr.stats.deletions}</span></div>
+        <BuildStatus checks={pr.checks} act={act} />
+        <div className="gh-block">
+          <Field label="Reviewers">
+            {reviewerStates(pr).length ? reviewerStates(pr).map((r) => (
+              <div key={r.login} className="gh-reviewer"><span>{r.login}</span> <span className={`small ${REVIEW_TEXT[r.state]?.[1] ?? ''}`}>{REVIEW_TEXT[r.state]?.[0] ?? ''}</span></div>
+            )) : <span className="muted">None</span>}
+          </Field>
+          <Field label="Assignees">{people(pr.assignees)}</Field>
+          <Field label="Labels">{labelChips(pr.labels)}</Field>
+          {pr.milestone && <Field label="Milestone">{pr.milestone}</Field>}
+        </div>
+        <div className="gh-block">
+          <div className="gh-block-title">Description</div>
+          <Markdown html={pr.html} text={pr.body} />
+        </div>
+        <div className="change-counts">
+          <span className="cc-list">{files.length === 1 ? '1 file changed' : `${files.length} files changed`}</span>
+          <ViewToggle mode={fileView} setMode={setFileView} />
+        </div>
+        <div className="gh-files">
+          <FileList files={files} mode={fileView}
+            isActive={(f) => activeDiff?.kind === 'range' && activeDiff.to === pr.head.sha && activeDiff.path === f.path}
+            onOpen={(f) => (base
+              ? onOpenDiff({ kind: 'range', from: base, to: pr.head.sha, path: f.path, orig: f.orig, status: f.status, label: `#${pr.number}` })
+              : act.openUrl(`${url}/files`))} />
+        </div>
+        {pr.state === 'open' && info?.canPush && <MergeForm key={pr.head.sha} pr={pr} repo={repo} info={info} act={act} onDone={reload} />}
+        {pr.state === 'merged' && <MergeForm pr={pr} repo={repo} info={info ?? { mergeMethods: { merge: true } }} act={act} onDone={reload} />}
+        {pr.state === 'open' && <ReviewForm pr={pr} repo={repo} act={act} onDone={reload} />}
+        <div className="gh-block-title gh-timeline-title">Activity</div>
+        <Timeline items={timeline} onComment={comment} />
+      </div>
+    </div>
+  );
+}
+
+export function IssuePanel({ repo, number, act, refs, status, onSelectSha, onClose }) {
+  const [issue, error, reload] = useDetails('issue', repo.slug, number);
+  const [name, setName] = useState(null);
+  const [baseOn, setBaseOn] = useState(null);
+  const url = `${repo.url}/issues/${number}`;
+  const head = <PanelHead icon="issue" title={`Issue #${number}`} url={url} onRefresh={reload} onClose={onClose} act={act} />;
+  if (error) return <div className="panel">{head}<p className="error-text pad">{error}</p></div>;
+  if (!issue) return <div className="panel">{head}<p className="muted pad">Loading…</p></div>;
+
+  const local = refs?.local ?? [];
+  const linked = local.filter((b) => b.name.split('/').pop().startsWith(`${number}-`));
+  const base = baseOn ?? status?.branch ?? local[0]?.name ?? '';
+  const comment = async (body) => {
+    try { await api.github('comment', repo.slug, number, body); reload(); } catch (e) { act.toastError(e.message); throw e; }
+  };
+  const setState = async (next) => {
+    try { await api.github('setState', repo.slug, number, 'issue', next); reload(); act.refreshHosting(); } catch (e) { act.toastError(e.message); }
+  };
+  const branchName = name ?? issueBranchName(issue);
+  return (
+    <div className="panel gh-panel" data-test="issue-panel">
+      {head}
+      <div className="gh-scroll">
+        <div className="gh-title"><StateBadge state={issue.state} /> <span>{issue.title}</span> <span className="muted">#{issue.number}</span></div>
+        <div className="gh-sub"><span>Created by <b>{issue.author}</b> {when(issue.created)}</span></div>
+        <div className="gh-actions">
+          {issue.state === 'open'
+            ? <button className="btn-outline" onClick={() => setState('closed')}>Close issue</button>
+            : <button className="btn-outline" onClick={() => setState('open')}>Reopen issue</button>}
+        </div>
+        <div className="gh-block">
+          <Field label="State">{issue.state === 'open' ? 'Open' : 'Closed'}</Field>
+          <Field label="Assignees">{people(issue.assignees)}</Field>
+          <Field label="Labels">{labelChips(issue.labels)}</Field>
+          {issue.milestone && <Field label="Milestone">{issue.milestone}</Field>}
+        </div>
+        <div className="gh-block">
+          <div className="gh-block-title">Description</div>
+          <Markdown html={issue.html} text={issue.body} />
+        </div>
+        <div className="gh-block">
+          <div className="gh-block-title">Branches</div>
+          {linked.map((b) => (
+            <div key={b.name} className="gh-check link" title="Click to view. Double-click to checkout." onClick={() => onSelectSha(b.sha)} onDoubleClick={() => !b.current && act.checkout(b.name)}>
+              <span className="item-check"><Icon name={b.current ? 'check' : 'branch'} size={12} /></span>
+              <span className="item-name">{b.name}</span>
+            </div>
+          ))}
+          <label className="gh-input-label">Branch name</label>
+          <input value={branchName} placeholder="Enter a branch name" onChange={(e) => setName(e.target.value)} data-test="issue-branch-name" />
+          <label className="gh-input-label">Base new branch on</label>
+          <select value={base} onChange={(e) => setBaseOn(e.target.value)}>
+            {local.map((b) => <option key={b.name} value={b.name}>{b.name}</option>)}
+          </select>
+          <button className="btn-outline green" disabled={!branchName.trim() || !base} onClick={() => {
+            const sha = local.find((b) => b.name === base)?.sha;
+            act.doCreateBranch(branchName.trim(), sha, true);
+            setName(null);
+          }}>Create branch</button>
+        </div>
+        <div className="gh-block-title gh-timeline-title">Comments</div>
+        <Timeline items={issue.comments} onComment={comment} />
+      </div>
+    </div>
+  );
+}
+
+// Chips with a picker for the names not chosen yet.
+function PickMany({ label, placeholder, options, value, onChange }) {
+  const rest = options.filter((o) => !value.includes(o));
+  return (
+    <div className="gh-pick">
+      <label className="gh-input-label">{label}</label>
+      <div className="gh-chips">
+        {value.map((v) => (
+          <span key={v} className="gh-label">{v} <button className="icon-btn tiny" title={`Remove ${v}`} onClick={() => onChange(value.filter((x) => x !== v))}><Icon name="close" size={10} /></button></span>
+        ))}
+        <select value="" onChange={(e) => e.target.value && onChange([...value, e.target.value])} disabled={!rest.length}>
+          <option value="">{rest.length ? placeholder : options.length ? 'All added' : 'None found'}</option>
+          {rest.map((o) => <option key={o} value={o}>{o}</option>)}
+        </select>
+      </div>
+    </div>
+  );
+}
+
+// The Create Pull Request panel: from a branch on one GitHub remote
+// to a branch on another (or the same), with title, description, template,
+// reviewers, assignees, labels and draft.
+export function CreatePullRequest({ hosting, refs, log, branch, act, onClose }) {
+  const remotes = hosting.remotes;
+  const branchesOf = (remote) => (refs?.remote ?? []).filter((b) => b.remote === remote && b.branch !== 'HEAD');
+  const up = refs?.local.find((b) => b.name === branch)?.upstream;
+  const upRemote = up && remotes.filter((r) => up.startsWith(`${r.remote}/`)).sort((a, b) => b.remote.length - a.remote.length)[0];
+  const [fromRemote, setFromRemote] = useState(upRemote?.remote ?? remotes[0].remote);
+  const [fromBranch, setFromBranch] = useState(upRemote ? up.slice(upRemote.remote.length + 1) : '');
+  const [toRemote, setToRemote] = useState(remotes[0].remote);
+  const [toBranch, setToBranch] = useState('');
+  const [info, setInfo] = useState(null);
+  const [templates, setTemplates] = useState([]);
+  const [title, setTitle] = useState(null);
+  const [body, setBody] = useState(null);
+  const [reviewers, setReviewers] = useState([]);
+  const [assignees, setAssignees] = useState([]);
+  const [labels, setLabels] = useState([]);
+  const [draft, setDraft] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const to = remotes.find((r) => r.remote === toRemote);
+  const from = remotes.find((r) => r.remote === fromRemote);
+
+  useEffect(() => {
+    setInfo(null);
+    api.github('repoInfo', to.slug).then((i) => { setInfo(i); setToBranch((b) => b || i.defaultBranch); }).catch((e) => setInfo({ error: e.message, labels: [], assignees: [], mergeMethods: {} }));
+  }, [to.slug]);
+  useEffect(() => { api.prTemplates().then(setTemplates).catch(() => setTemplates([])); }, []);
+  useEffect(() => {
+    const onKey = (e) => e.key === 'Escape' && !document.querySelector('.modal') && onClose();
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [onClose]);
+
+  const fromSha = branchesOf(fromRemote).find((b) => b.branch === fromBranch)?.sha;
+  const defaultTitle = log?.find((c) => c.sha === fromSha)?.subject ?? fromBranch.replace(/[-_/]+/g, ' ').replace(/^./, (c) => c.toUpperCase());
+  const defaultBody = templates.length === 1 ? templates[0].body : '';
+  const head = from.slug.toLowerCase() === to.slug.toLowerCase() ? fromBranch : `${from.slug.split('/')[0]}:${fromBranch}`;
+  const ready = fromBranch && toBranch && (title ?? defaultTitle).trim() && !(from.slug === to.slug && fromBranch === toBranch);
+
+  const create = async () => {
+    setBusy(true);
+    try {
+      const r = await api.github('createPullRequest', to.slug, { head, base: toBranch, title: (title ?? defaultTitle).trim(), body: body ?? defaultBody, draft, reviewers, assignees, labels });
+      act.toast('Successfully created pull request');
+      for (const w of r.warnings) act.toastError(w);
+      act.refreshHosting();
+      act.selectPullRequest(to, r.number);
+      onClose();
+    } catch (e) { act.toastError(e.message); } finally { setBusy(false); }
+  };
+
+  return (
+    <div className="slidey" data-test="create-pr">
+      <div className="slidey-head">
+        <span><Icon name="pr" size={14} /> Create Pull Request</span>
+        <button className="icon-btn tiny" title="Close" onClick={onClose}><Icon name="close" size={13} /></button>
+      </div>
+      <div className="slidey-body">
+        <div className="gh-pair">
+          <div>
+            <label className="gh-input-label">From Repo</label>
+            <select value={fromRemote} onChange={(e) => { setFromRemote(e.target.value); setFromBranch(''); }}>{remotes.map((r) => <option key={r.remote} value={r.remote}>{r.remote} ({r.slug})</option>)}</select>
+            <select value={fromBranch} onChange={(e) => setFromBranch(e.target.value)} data-test="pr-from-branch">
+              <option value="">Select a branch…</option>
+              {branchesOf(fromRemote).map((b) => <option key={b.name} value={b.branch}>{b.branch}</option>)}
+            </select>
+          </div>
+          <div>
+            <label className="gh-input-label">To Repo</label>
+            <select value={toRemote} onChange={(e) => { setToRemote(e.target.value); setToBranch(''); }}>{remotes.map((r) => <option key={r.remote} value={r.remote}>{r.remote} ({r.slug})</option>)}</select>
+            <select value={toBranch} onChange={(e) => setToBranch(e.target.value)} data-test="pr-to-branch">
+              <option value="">Select a branch…</option>
+              {[...new Set([...(info?.defaultBranch ? [info.defaultBranch] : []), ...branchesOf(toRemote).map((b) => b.branch)])].map((b) => <option key={b} value={b}>{b}</option>)}
+            </select>
+          </div>
+        </div>
+        {!fromBranch && <div className="muted small">Push your branch to a GitHub remote first; pull requests are made from remote branches.</div>}
+        {info?.error && <div className="error-text small">{info.error}</div>}
+        <label className="gh-input-label">Title</label>
+        <input value={title ?? defaultTitle} placeholder="Pull request title" onChange={(e) => setTitle(e.target.value)} data-test="pr-title" />
+        {templates.length > 1 && (
+          <>
+            <label className="gh-input-label">Template</label>
+            <select value="" onChange={(e) => { const t = templates.find((x) => x.name === e.target.value); if (t) setBody(t.body); }}>
+              <option value="">Add template...</option>
+              {templates.map((t) => <option key={t.name} value={t.name}>{t.name}</option>)}
+            </select>
+          </>
+        )}
+        <label className="gh-input-label">Description</label>
+        <textarea rows={8} value={body ?? defaultBody} placeholder="Pull request description" onChange={(e) => setBody(e.target.value)} data-test="pr-body" />
+        <PickMany label="Reviewers" placeholder="Add reviewers..." options={(info?.assignees ?? []).filter((a) => a !== hosting.user)} value={reviewers} onChange={setReviewers} />
+        <PickMany label="Assignees" placeholder="Add assignees..." options={info?.assignees ?? []} value={assignees} onChange={setAssignees} />
+        <PickMany label="Labels" placeholder="Add labels..." options={info?.labels ?? []} value={labels} onChange={setLabels} />
+        <label className="check gh-draft"><input type="checkbox" checked={draft} onChange={(e) => setDraft(e.target.checked)} /> Submit as draft</label>
+      </div>
+      <div className="slidey-foot">
+        <button className="link small" onClick={() => act.openUrl(`${to.url}/compare/${encodeURIComponent(toBranch)}...${head.split('/').map(encodeURIComponent).join('/')}?expand=1`)} disabled={!fromBranch}>Continue editing on GitHub</button>
+        <span className="grow" />
+        <button className="btn-outline" onClick={onClose}>Cancel</button>
+        <button className="btn-outline green" disabled={busy || !ready} onClick={create}>{busy ? <span className="spinner" /> : null} Create Pull Request</button>
+      </div>
+    </div>
+  );
+}

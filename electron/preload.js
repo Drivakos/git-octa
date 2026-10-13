@@ -23,6 +23,8 @@ contextBridge.exposeInMainWorld('octa', {
   copy: (text) => ipcRenderer.invoke('app:copy', text),
   githubAvatar: (repo, email) => ipcRenderer.invoke('avatar:github', repo, email),
   hostingList: (repo) => ipcRenderer.invoke('hosting:list', repo),
+  hostingCall: (repo, action, slug, ...args) => ipcRenderer.invoke('hosting:call', repo, action, slug, ...args),
+  hostingTemplates: (repo) => ipcRenderer.invoke('hosting:templates', repo),
   hostingStatus: () => ipcRenderer.invoke('hosting:status'),
   hostingSetToken: (value) => ipcRenderer.invoke('hosting:setToken', value),
   favorites: () => ipcRenderer.invoke('dash:favorites'),

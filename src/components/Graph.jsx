@@ -260,7 +260,7 @@ export default function Graph({
   const graphW = Math.max(70, Math.min(layout.maxCols, MAX_LANES) * LANE + 12);
   const start = Math.max(0, Math.floor(scroll / ROW) - 15);
   const end = Math.min(commits.length, Math.ceil((scroll + height) / ROW) + 15);
-  const selSha = selection.type === 'commit' || selection.type === 'stash' ? selection.sha : selection.type === 'wip' ? WIP : null;
+  const selSha = selection.type === 'commit' || selection.type === 'stash' || selection.type === 'pr' ? selection.sha : selection.type === 'wip' ? WIP : null;
   const picked = selection.type === 'commits' ? new Set(selection.shas) : null;
 
   return (

@@ -46,12 +46,26 @@ function resetToken() {
   login = undefined;
 }
 
-async function request(path) {
-  const headers = { Accept: 'application/vnd.github+json', 'User-Agent': 'git-octa', 'X-GitHub-Api-Version': '2022-11-28' };
+// `accept: 'full'` also returns GitHub's rendered HTML for bodies.
+async function request(path, { method = 'GET', body, accept } = {}) {
+  const headers = { Accept: accept === 'full' ? 'application/vnd.github.full+json' : 'application/vnd.github+json', 'User-Agent': 'git-octa', 'X-GitHub-Api-Version': '2022-11-28' };
   const { token: tok } = await token();
   if (tok) headers.Authorization = `Bearer ${tok}`;
-  const res = await fetch(path.startsWith('http') ? path : `${API}${path}`, { headers, signal: AbortSignal.timeout(15000) });
-  if (res.ok) return { body: await res.json(), next: /<([^>]+)>;\s*rel="next"/.exec(res.headers.get('link') ?? '')?.[1] };
+  if (body !== undefined) headers['Content-Type'] = 'application/json';
+  const res = await fetch(path.startsWith('http') ? path : `${API}${path}`, { method, headers, body: body === undefined ? undefined : JSON.stringify(body), signal: AbortSignal.timeout(15000) });
+  if (res.ok) {
+    const text = await res.text();
+    return { body: text ? JSON.parse(text) : null, next: /<([^>]+)>;\s*rel="next"/.exec(res.headers.get('link') ?? '')?.[1] };
+  }
+  if (method !== 'GET' && (res.status === 403 || res.status === 404) && !tok) throw new Error('Connect GitHub in Preferences > Integrations to do this.');
+  if (method !== 'GET' && res.status === 405) {
+    const detail = await res.json().then((b) => b?.message).catch(() => '');
+    throw new Error(detail || 'GitHub refused the request.');
+  }
+  if (res.status === 422) {
+    const b = await res.json().catch(() => ({}));
+    throw new Error([b.message, ...(b.errors ?? []).map((e) => (typeof e === 'string' ? e : e.message ?? e.code))].filter(Boolean).join(': ') || 'GitHub rejected the request.');
+  }
   if (res.status === 401) throw new Error('GitHub rejected the token. Update it in Preferences > Integrations.');
   if ((res.status === 403 || res.status === 429) && res.headers.get('x-ratelimit-remaining') === '0') {
     throw new Error(tok ? 'GitHub API rate limit reached. Try again later.' : 'GitHub API rate limit reached. Connect GitHub in Preferences > Integrations for a higher limit.');
@@ -61,11 +75,11 @@ async function request(path) {
   throw new Error(`GitHub: ${res.status}${detail ? ` ${detail}` : ''}`);
 }
 
-async function pages(path) {
+async function pages(path, opts) {
   const out = [];
   let url = path;
   for (let i = 0; url && i < MAX_PAGES; i++) {
-    const { body, next } = await request(url);
+    const { body, next } = await request(url, opts);
     out.push(...body);
     url = next;
   }
@@ -116,6 +130,113 @@ function issue(i) {
   };
 }
 
+// --- One pull request or issue, for the right panel ----------------------
+
+const person = (u) => (u ? { login: u.login, avatar: u.avatar_url } : null);
+const comment = (c) => ({ id: c.id, user: person(c.user), body: c.body ?? '', html: c.body_html ?? null, created: c.created_at });
+
+// Check runs and commit statuses as one list: success, failure or pending.
+async function checks(slug, ref) {
+  const [runs, status] = await Promise.all([
+    request(`/repos/${slug}/commits/${ref}/check-runs?per_page=100`).then(({ body }) => body.check_runs ?? []).catch(() => []),
+    request(`/repos/${slug}/commits/${ref}/status`).then(({ body }) => body.statuses ?? []).catch(() => []),
+  ]);
+  const runState = (r) => (r.status !== 'completed' ? 'pending' : ['success', 'neutral', 'skipped'].includes(r.conclusion) ? 'success' : 'failure');
+  return [
+    ...runs.map((r) => ({ name: r.name, state: runState(r), url: r.html_url })),
+    ...status.map((st) => ({ name: st.context, state: st.state === 'error' ? 'failure' : st.state, url: st.target_url })),
+  ];
+}
+
+async function pullRequestDetails(slug, number) {
+  const n = Number(number);
+  const [{ body: p }, reviews, comments, files] = await Promise.all([
+    request(`/repos/${slug}/pulls/${n}`, { accept: 'full' }),
+    pages(`/repos/${slug}/pulls/${n}/reviews?per_page=100`, { accept: 'full' }),
+    pages(`/repos/${slug}/issues/${n}/comments?per_page=100`, { accept: 'full' }),
+    pages(`/repos/${slug}/pulls/${n}/files?per_page=100`),
+  ]);
+  return {
+    ...pullRequest(p),
+    body: p.body ?? '',
+    html: p.body_html ?? null,
+    state: p.merged ? 'merged' : p.state,
+    mergeable: p.mergeable,
+    mergeableState: p.mergeable_state,
+    mergedBy: p.merged_by?.login ?? null,
+    milestone: p.milestone?.title ?? null,
+    stats: { commits: p.commits, additions: p.additions, deletions: p.deletions, files: p.changed_files },
+    base: { ref: p.base?.ref, sha: p.base?.sha, repo: p.base?.repo?.full_name ?? null },
+    reviews: reviews.filter((r) => r.state !== 'PENDING' || r.body).map((r) => ({ ...comment({ ...r, created_at: r.submitted_at }), state: r.state })),
+    comments: comments.map(comment),
+    files: files.map((f) => ({ path: f.filename, orig: f.previous_filename ?? null, status: f.status, additions: f.additions, deletions: f.deletions })),
+    checks: await checks(slug, p.head?.sha),
+  };
+}
+
+async function issueDetails(slug, number) {
+  const n = Number(number);
+  const [{ body: i }, comments] = await Promise.all([
+    request(`/repos/${slug}/issues/${n}`, { accept: 'full' }),
+    pages(`/repos/${slug}/issues/${n}/comments?per_page=100`, { accept: 'full' }),
+  ]);
+  return { ...issue(i), state: i.state, stateReason: i.state_reason ?? null, body: i.body ?? '', html: i.body_html ?? null, comments: comments.map(comment) };
+}
+
+// What the current user may do there, and the names to pick from when
+// creating a pull request.
+async function repoInfo(slug) {
+  const [{ body: r }, labels, assignees] = await Promise.all([
+    request(`/repos/${slug}`),
+    pages(`/repos/${slug}/labels?per_page=100`).catch(() => []),
+    pages(`/repos/${slug}/assignees?per_page=100`).catch(() => []),
+  ]);
+  return {
+    defaultBranch: r.default_branch,
+    canPush: Boolean(r.permissions?.push),
+    mergeMethods: { merge: r.allow_merge_commit !== false, squash: r.allow_squash_merge !== false, rebase: r.allow_rebase_merge !== false },
+    labels: labels.map((l) => l.name),
+    assignees: logins(assignees),
+  };
+}
+
+const text = (v, max = 65536) => String(v ?? '').slice(0, max);
+const actions = {
+  pullRequest: (slug, number) => pullRequestDetails(slug, number),
+  issue: (slug, number) => issueDetails(slug, number),
+  repoInfo: (slug) => repoInfo(slug),
+  comment: async (slug, number, body) => comment((await request(`/repos/${slug}/issues/${Number(number)}/comments`, { method: 'POST', body: { body: text(body) }, accept: 'full' })).body),
+  review: async (slug, number, event, body) => {
+    if (!['COMMENT', 'APPROVE', 'REQUEST_CHANGES'].includes(event)) throw new Error(`Unknown review: ${event}`);
+    await request(`/repos/${slug}/pulls/${Number(number)}/reviews`, { method: 'POST', body: { event, body: text(body) } });
+  },
+  merge: async (slug, number, { method, title, message, sha }) => {
+    if (!['merge', 'squash', 'rebase'].includes(method)) throw new Error(`Unknown merge method: ${method}`);
+    const body = { merge_method: method, sha: String(sha) };
+    if (method !== 'rebase') Object.assign(body, { commit_title: text(title, 1024), commit_message: text(message) });
+    return (await request(`/repos/${slug}/pulls/${Number(number)}/merge`, { method: 'PUT', body })).body;
+  },
+  setState: async (slug, number, kind, state) => {
+    if (!['open', 'closed'].includes(state)) throw new Error(`Unknown state: ${state}`);
+    await request(`/repos/${slug}/${kind === 'pr' ? 'pulls' : 'issues'}/${Number(number)}`, { method: 'PATCH', body: { state } });
+  },
+  deleteBranch: async (slug, ref) => {
+    await request(`/repos/${slug}/git/refs/heads/${String(ref).split('/').map(encodeURIComponent).join('/')}`, { method: 'DELETE' });
+  },
+  createPullRequest: async (slug, { head, base, title, body, draft, reviewers = [], assignees = [], labels = [] }) => {
+    const { body: p } = await request(`/repos/${slug}/pulls`, { method: 'POST', body: { head: text(head, 512), base: text(base, 512), title: text(title, 1024), body: text(body), draft: Boolean(draft) } });
+    const list = (v) => (Array.isArray(v) ? v.map((x) => text(x, 256)).filter(Boolean) : []);
+    const warnings = [];
+    if (list(reviewers).length) {
+      await request(`/repos/${slug}/pulls/${p.number}/requested_reviewers`, { method: 'POST', body: { reviewers: list(reviewers) } }).catch((e) => warnings.push(`Reviewers: ${e.message}`));
+    }
+    if (list(assignees).length || list(labels).length) {
+      await request(`/repos/${slug}/issues/${p.number}`, { method: 'PATCH', body: { assignees: list(assignees), labels: list(labels) } }).catch((e) => warnings.push(`Assignees and labels: ${e.message}`));
+    }
+    return { number: p.number, url: p.html_url, warnings };
+  },
+};
+
 // The repository's GitHub remotes, origin first, one per repository.
 async function githubRemotes(repo) {
   const remotes = await git.ops.remotes(repo).catch(() => []);
@@ -151,6 +272,30 @@ async function list(repo) {
   return { remotes: repos, user: me, connected: Boolean(tok) };
 }
 
+// A panel action on one of the repository's GitHub repositories.
+async function call(repo, action, slug, ...args) {
+  if (!Object.hasOwn(actions, action)) throw new Error(`Unknown GitHub action: ${action}`);
+  const known = (await githubRemotes(repo)).some((r) => r.slug.toLowerCase() === String(slug).toLowerCase());
+  if (!known) throw new Error('That repository is not one of this repository\'s GitHub remotes');
+  return actions[action](slug, ...args);
+}
+
+// Pull request templates in the repository, as GitHub reads them.
+function templates(repo) {
+  const fs = require('node:fs');
+  const path = require('node:path');
+  const out = [];
+  const add = (file) => {
+    try { out.push({ name: path.relative(repo, file), body: fs.readFileSync(file, 'utf8') }); } catch { /* not there */ }
+  };
+  for (const dir of ['.github', 'docs', '']) {
+    for (const name of ['pull_request_template.md', 'PULL_REQUEST_TEMPLATE.md']) add(path.join(repo, dir, name));
+    const many = path.join(repo, dir, 'PULL_REQUEST_TEMPLATE');
+    try { for (const f of fs.readdirSync(many)) if (f.endsWith('.md')) add(path.join(many, f)); } catch { /* none */ }
+  }
+  return out.filter((t, i) => out.findIndex((x) => x.name.toLowerCase() === t.name.toLowerCase()) === i);
+}
+
 // Preferences > Integrations: where the token comes from and whose it is.
 async function status() {
   const { token: tok, source } = await token();
@@ -164,4 +309,4 @@ async function status() {
   }
 }
 
-module.exports = { list, status, resetToken, slugOf, token, API };
+module.exports = { list, call, templates, status, resetToken, slugOf, token, API };

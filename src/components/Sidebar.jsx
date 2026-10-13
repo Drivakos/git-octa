@@ -172,7 +172,7 @@ function HostingSection({ kind, hosting, loading, collapsed, toggle, act, menus,
   );
 }
 
-export default function Sidebar({ refs, refView = { hide: [], solo: [] }, submodules = [], worktrees = [], lfs, gitflow, sparse, repoPath, stashes, hosting, selection, onSelectSha, onSelectStash, act, menus, compact, onExpand, onCollapse }) {
+export default function Sidebar({ refs, refView = { hide: [], solo: [] }, submodules = [], worktrees = [], lfs, gitflow, sparse, repoPath, stashes, hosting, selection, onSelectSha, onSelectPullRequest, onSelectIssue, onSelectStash, act, menus, compact, onExpand, onCollapse }) {
   const [q, setQ] = useState('');
   const [collapsed, setCollapsed] = useState({ tags: true });
   const filterRef = useRef(null);
@@ -248,17 +248,17 @@ export default function Sidebar({ refs, refView = { hide: [], solo: [] }, submod
 
   const hasGithub = refs.remotes.some((r) => slugOf(r.url));
   const pullRequestRow = (pr, repo) => (
-    <div key={pr.number} className={`side-item ${selSha && selSha === pr.head.sha ? 'selected' : ''}`} style={{ paddingLeft: 52 }}
+    <div key={pr.number} className={`side-item ${selection.type === 'pr' && selection.remote === repo.remote && selection.number === pr.number ? 'selected' : ''}`} style={{ paddingLeft: 52 }}
       title={`#${pr.number} ${pr.title}\n${pr.author ?? 'Someone'} wants to merge ${pr.head.owner && pr.head.repo !== pr.base.repo ? `${pr.head.owner}:` : ''}${pr.head.ref} into ${pr.base.ref}`}
-      onClick={() => onSelectSha(pr.head.sha)} onDoubleClick={() => act.openUrl(pr.url)} onContextMenu={(e) => menus.pullRequest(e, pr, repo)}>
+      onClick={() => onSelectPullRequest(repo, pr.number)} onDoubleClick={() => act.openUrl(pr.url)} onContextMenu={(e) => menus.pullRequest(e, pr, repo)}>
       <span className={`item-check pr-icon ${pr.draft ? 'draft' : ''}`}><Icon name="pr" size={12} /></span>
       <span className="item-name">#{pr.number} {pr.title}</span>
     </div>
   );
-  const issueRow = (issue) => (
-    <div key={issue.number} className="side-item" style={{ paddingLeft: 52 }}
+  const issueRow = (issue, repo) => (
+    <div key={issue.number} className={`side-item ${selection.type === 'issue' && selection.remote === repo.remote && selection.number === issue.number ? 'selected' : ''}`} style={{ paddingLeft: 52 }}
       title={[`#${issue.number} ${issue.title}`, issue.labels.length ? `Labels: ${issue.labels.join(', ')}` : '', issue.assignees.length ? `Assignees: ${issue.assignees.join(', ')}` : ''].filter(Boolean).join('\n')}
-      onDoubleClick={() => act.openUrl(issue.url)} onContextMenu={(e) => menus.issue(e, issue)}>
+      onClick={() => onSelectIssue(repo, issue.number)} onDoubleClick={() => act.openUrl(issue.url)} onContextMenu={(e) => menus.issue(e, issue)}>
       <span className="item-check issue-icon"><Icon name="issue" size={12} /></span>
       <span className="item-name">#{issue.number} {issue.title}</span>
     </div>

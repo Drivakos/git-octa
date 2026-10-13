@@ -26,6 +26,8 @@ export const homeDir = () => unwrap(window.octa.homeDir());
 export const copy = (text) => unwrap(window.octa.copy(text));
 export const githubAvatar = (repo, email) => unwrap(window.octa.githubAvatar(repo, email));
 export const hostingList = (p = repoPath) => unwrap(window.octa.hostingList(p));
+export const github = (action, slug, ...args) => unwrap(window.octa.hostingCall(repoPath, action, slug, ...args));
+export const prTemplates = () => unwrap(window.octa.hostingTemplates(repoPath));
 export const hostingStatus = () => unwrap(window.octa.hostingStatus());
 export const hostingSetToken = (value) => unwrap(window.octa.hostingSetToken(value));
 export const settingsGet = () => unwrap(window.octa.settingsGet());

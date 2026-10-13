@@ -1070,6 +1070,13 @@ const ops = {
     return git(repo, ['diff', '--no-color', '--no-ext-diff', unified, '-M', base, rev(to), '--', ...pathspec], textOf(repo));
   },
 
+  // Where a pull request's head left its base (its changes are this to the
+  // head), or null while either commit isn't in the repository.
+  async mergeBase(repo, a, b) {
+    const out = (await git(repo, ['merge-base', sha(a), sha(b)], { okCodes: [0, 1, 128] }).catch(() => '')).trim();
+    return /^[0-9a-f]{40,64}$/.test(out) ? out : null;
+  },
+
   stage(repo, list) {
     return git(repo, ['add', '--', ...files(list)]);
   },

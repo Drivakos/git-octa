@@ -24,6 +24,7 @@ import Toasts from './components/Toasts.jsx';
 import Preferences from './components/Preferences.jsx';
 import CommandPalette from './components/CommandPalette.jsx';
 import ConflictDetection from './components/ConflictDetection.jsx';
+import { CreatePullRequest, IssuePanel, PullRequestPanel } from './components/HostingPanels.jsx';
 import { AvatarContext } from './components/Avatar.jsx';
 import { WIP } from './graph.js';
 import { issueBranchName, parseQuery, slugOf } from './hosting.js';
@@ -338,6 +339,8 @@ export default function App() {
   // saved filters (null: the defaults). Reloaded when the GitHub
   // remotes change, after fetches and every five minutes.
   const [hosting, setHosting] = useState(null);
+  // The Create Pull Request panel: { branch } while open.
+  const [creatingPr, setCreatingPr] = useState(null);
   const hostingSeq = useRef(0);
   const githubRemotes = data?.refs.remotes.filter((r) => /github\.com[:/]/i.test(r.url)).map((r) => `${r.name} ${r.url}`).join('\n') ?? '';
   const loadHosting = useCallback(async () => {
@@ -354,6 +357,7 @@ export default function App() {
   }, []);
   useEffect(() => {
     setHosting(null);
+    setCreatingPr(null);
     if (!githubRemotes) return undefined;
     loadHosting();
     const timer = setInterval(loadHosting, 5 * 60000);
@@ -1175,18 +1179,23 @@ export default function App() {
     // Pull Requests and GitHub Issues (left panel).
     openUrl: (url) => window.open(url, '_blank'),
     openIntegrations: () => setPrefs('integrations'),
-    // GitHub's compare page for a branch that's on a GitHub remote, opened
-    // against the first GitHub remote's repository (origin when there is one).
-    createPullRequest: (branch = status?.branch) => {
-      const base = hosting?.remotes[0];
-      if (!base) return;
-      const up = refs?.local.find((b) => b.name === branch)?.upstream;
-      const remote = up && refs.remotes.filter((r) => up.startsWith(`${r.name}/`)).sort((a, b) => b.name.length - a.name.length)[0];
-      const headSlug = remote && slugOf(remote.url);
-      if (!branch || !headSlug) { toast(branch ? `Push ${branch} to GitHub before creating a pull request` : 'Check out a branch to create a pull request from it', 'error'); return; }
-      const ref = up.slice(remote.name.length + 1);
-      const head = headSlug.toLowerCase() === base.slug.toLowerCase() ? ref : `${headSlug.split('/')[0]}:${ref}`;
-      act.openUrl(`${base.url}/compare/${head.split('/').map(encodeURIComponent).join('/')}?expand=1`);
+    toast: (message) => toast(message, 'success'),
+    toastError: (message) => toast(message, 'error'),
+    // The Create Pull Request panel, over the graph.
+    createPullRequest: (branch = status?.branch) => { if (hosting?.remotes.length) setCreatingPr({ branch }); },
+    // A pull request or issue opens in the right panel; the pull request's
+    // head commit is highlighted in the graph. Clicking it again closes it.
+    selectPullRequest: (repo, number) => {
+      if (selection.type === 'pr' && selection.remote === repo.remote && selection.number === number) { setSelection({ type: 'wip' }); return; }
+      const pr = hosting?.remotes.find((r) => r.remote === repo.remote)?.pulls.find((p) => p.number === number);
+      setDiff(null);
+      setSelection({ type: 'pr', remote: repo.remote, number, sha: pr?.head.sha });
+      if (pr && data?.log.some((c) => c.sha === pr.head.sha)) setFocus({ sha: pr.head.sha, n: Date.now() });
+    },
+    selectIssue: (repo, number) => {
+      if (selection.type === 'issue' && selection.remote === repo.remote && selection.number === number) { setSelection({ type: 'wip' }); return; }
+      setDiff(null);
+      setSelection({ type: 'issue', remote: repo.remote, number });
     },
     refreshHosting: () => loadHosting(),
     saveHostingFilters: async (kind, filters) => {
@@ -2145,6 +2154,7 @@ export default function App() {
     return c;
   })();
   const stash = selection.type === 'stash' ? data?.stashes.find((s) => s.ref === selection.ref) : null;
+  const hostingRepo = (selection.type === 'pr' || selection.type === 'issue') ? hosting?.remotes.find((r) => r.remote === selection.remote) : null;
   const selectedCommits = selection.type === 'commits' ? (data?.log ?? []).filter((c) => selection.shas.includes(c.sha)) : [];
   // The graph only labels branches that are shown (the current one always is).
   const shown = (ref, current) => current || (refView.solo.length ? refView.solo.includes(ref) : !refView.hide.includes(ref));
@@ -2197,6 +2207,8 @@ export default function App() {
               stashes={data?.stashes}
               hosting={hosting}
               selection={selection}
+              onSelectPullRequest={act.selectPullRequest}
+              onSelectIssue={act.selectIssue}
               act={act}
               menus={menus}
               onSelectSha={selectSha}
@@ -2206,6 +2218,9 @@ export default function App() {
               onCollapse={() => setSidebarCollapsed(true)}
             />
             <main className="center">
+              {creatingPr && hosting?.remotes.length > 0 && (
+                <CreatePullRequest hosting={hosting} refs={refs} log={data?.log} branch={creatingPr.branch} act={act} onClose={() => setCreatingPr(null)} />
+              )}
               {searchOpen && !diff && (
                 <div className="search-bar">
                   <input
@@ -2288,6 +2303,15 @@ export default function App() {
                   fileView={fileView} setFileView={setFileView} />
               )}
               {selection.type === 'stash' && !stash && <div className="panel"><p className="muted pad">That stash no longer exists.</p></div>}
+              {selection.type === 'pr' && hostingRepo && (
+                <PullRequestPanel key={`${selection.remote}#${selection.number}`} repo={hostingRepo} number={selection.number} act={act}
+                  inGraph={(sha) => !!data?.log.some((c) => c.sha === sha)} onSelectSha={selectSha} onClose={() => setSelection({ type: 'wip' })}
+                  activeDiff={diff} onOpenDiff={setDiff} fileView={fileView} setFileView={setFileView} />
+              )}
+              {selection.type === 'issue' && hostingRepo && (
+                <IssuePanel key={`${selection.remote}#${selection.number}`} repo={hostingRepo} number={selection.number} act={act} refs={refs} status={status}
+                  onSelectSha={selectSha} onClose={() => setSelection({ type: 'wip' })} />
+              )}
             </aside>
           </div>
         </>

@@ -1000,9 +1000,29 @@ try {
       head: { ref: `branch-${number}`, sha: 'a'.repeat(40), repo: { full_name: 'ada/demo', owner: { login: 'ada' }, clone_url: 'https://github.com/ada/demo.git' } }, base: { ref: 'main', repo: { full_name: 'ada/demo' } }, ...extra,
     });
     const seen = [];
-    const server = (await import('node:http')).createServer((req, res) => {
+    const writes = [];
+    const server = (await import('node:http')).createServer(async (req, res) => {
       seen.push(`${req.headers.authorization} ${req.url}`);
+      let raw = '';
+      for await (const chunk of req) raw += chunk;
       const json = (status, body, headers = {}) => { res.writeHead(status, { 'content-type': 'application/json', ...headers }); res.end(JSON.stringify(body)); };
+      if (req.method !== 'GET') {
+        writes.push({ method: req.method, url: req.url, body: raw ? JSON.parse(raw) : null });
+        if (req.url === '/repos/ada/demo/issues/2/comments') return json(201, { id: 7, user: { login: 'ada' }, body: JSON.parse(raw).body, created_at: '2026-01-02T00:00:00Z' });
+        if (req.url === '/repos/ada/demo/pulls/2/merge') return json(200, { merged: true });
+        if (req.url === '/repos/ada/demo/pulls') return json(201, { number: 9, html_url: 'https://github.com/ada/demo/pull/9' });
+        if (req.url === '/repos/ada/demo/pulls/9/requested_reviewers') return json(422, { message: 'Validation Failed', errors: ['Review cannot be requested from pull request author.'] });
+        if (req.url === '/repos/ada/demo/issues/9') return json(200, {});
+        return json(404, { message: 'Not Found' });
+      }
+      if (req.url === '/repos/ada/demo/pulls/2') {
+        return json(200, { ...pr(2, 'bob'), body: 'Fixes **it**', body_html: '<p>Fixes <strong>it</strong></p><script>alert(1)</script>', state: 'open', merged: false, mergeable: true, mergeable_state: 'clean', commits: 2, additions: 3, deletions: 1, changed_files: 2, base: { ref: 'main', sha: 'c'.repeat(40), repo: { full_name: 'ada/demo' } } });
+      }
+      if (req.url.startsWith('/repos/ada/demo/pulls/2/reviews')) return json(200, [{ id: 1, user: { login: 'carol' }, state: 'APPROVED', body: '', submitted_at: '2026-01-01T00:00:00Z' }]);
+      if (req.url.startsWith('/repos/ada/demo/issues/2/comments')) return json(200, [{ id: 2, user: { login: 'bob' }, body: 'hi', body_html: '<p>hi</p>', created_at: '2026-01-01T01:00:00Z' }]);
+      if (req.url.startsWith('/repos/ada/demo/pulls/2/files')) return json(200, [{ filename: 'a.txt', status: 'modified', additions: 1, deletions: 0 }, { filename: 'b.txt', previous_filename: 'c.txt', status: 'renamed', additions: 0, deletions: 0 }]);
+      if (req.url.startsWith(`/repos/ada/demo/commits/${'a'.repeat(40)}/check-runs`)) return json(200, { check_runs: [{ name: 'ci', status: 'completed', conclusion: 'success', html_url: 'https://ci' }, { name: 'e2e', status: 'in_progress' }] });
+      if (req.url === `/repos/ada/demo/commits/${'a'.repeat(40)}/status`) return json(200, { statuses: [{ context: 'lint', state: 'error' }] });
       if (req.url === '/user') return json(200, { login: 'ada' });
       if (req.url === '/repos/ada/demo/pulls?state=open&per_page=100') {
         return json(200, [pr(1, 'ada'), pr(2, 'bob', { requested_reviewers: [{ login: 'ada' }], labels: [{ name: 'bug' }], draft: true })], { link: `<http://${req.headers.host}/repos/ada/demo/pulls?state=open&per_page=100&page=2>; rel="next"` });
@@ -1051,12 +1071,38 @@ try {
       assert.equal(slugOf('git@github.com:ada/demo.git'), 'ada/demo');
       assert.equal(slugOf('https://gitlab.com/ada/demo.git'), null);
       assert.equal(issueBranchName({ number: 12, title: 'Fix: the Login bug!' }), '12-fix-the-login-bug');
+
+      // The right panel's pull request view, and what it can do.
+      const detail = await hosting.call(gh, 'pullRequest', 'ada/demo', 2);
+      assert.equal(detail.state, 'open');
+      assert.equal(detail.html, '<p>Fixes <strong>it</strong></p><script>alert(1)</script>'); // sanitized in the page
+      assert.deepEqual(detail.stats, { commits: 2, additions: 3, deletions: 1, files: 2 });
+      assert.equal(detail.base.sha, 'c'.repeat(40));
+      assert.deepEqual(detail.reviews.map((r) => [r.user.login, r.state]), [['carol', 'APPROVED']]);
+      assert.deepEqual(detail.comments.map((c) => [c.user.login, c.html]), [['bob', '<p>hi</p>']]);
+      assert.deepEqual(detail.files, [{ path: 'a.txt', orig: null, status: 'modified', additions: 1, deletions: 0 }, { path: 'b.txt', orig: 'c.txt', status: 'renamed', additions: 0, deletions: 0 }]);
+      assert.deepEqual(detail.checks.map((c) => [c.name, c.state]), [['ci', 'success'], ['e2e', 'pending'], ['lint', 'failure']]);
+      assert.equal((await hosting.call(gh, 'comment', 'ada/demo', 2, 'Looks good')).body, 'Looks good');
+      await hosting.call(gh, 'merge', 'ada/demo', 2, { method: 'squash', title: 'Fix crash (#2)', message: '', sha: 'a'.repeat(40) });
+      assert.deepEqual(writes.find((w) => w.url.endsWith('/merge')), { method: 'PUT', url: '/repos/ada/demo/pulls/2/merge', body: { merge_method: 'squash', sha: 'a'.repeat(40), commit_title: 'Fix crash (#2)', commit_message: '' } });
+      const created = await hosting.call(gh, 'createPullRequest', 'ada/demo', { head: 'bob:fix', base: 'main', title: 'Fix', body: 'b', draft: true, reviewers: ['ada'], labels: ['bug'] });
+      assert.deepEqual([created.number, created.url], [9, 'https://github.com/ada/demo/pull/9']);
+      assert.match(created.warnings[0], /^Reviewers: Validation Failed: Review cannot be requested/);
+      assert.deepEqual(writes.find((w) => w.url === '/repos/ada/demo/pulls').body, { head: 'bob:fix', base: 'main', title: 'Fix', body: 'b', draft: true });
+      assert.deepEqual(writes.find((w) => w.url === '/repos/ada/demo/issues/9').body, { assignees: [], labels: ['bug'] });
+      await assert.rejects(() => hosting.call(gh, 'pullRequest', 'evil/repo', 1), /not one of this repository's GitHub remotes/);
+      await assert.rejects(() => hosting.call(gh, 'nope', 'ada/demo'), /Unknown GitHub action/);
+      await assert.rejects(() => hosting.call(gh, 'merge', 'ada/demo', 2, { method: 'octopus' }), /Unknown merge method/);
+      fs.mkdirSync(path.join(gh, '.github', 'PULL_REQUEST_TEMPLATE'), { recursive: true });
+      write(gh, '.github/pull_request_template.md', '## What\n');
+      write(gh, '.github/PULL_REQUEST_TEMPLATE/bug.md', '## Bug\n');
+      assert.deepEqual(hosting.templates(gh).map((t) => t.name), ['.github/pull_request_template.md', '.github/PULL_REQUEST_TEMPLATE/bug.md']);
     } finally {
       server.close();
       delete process.env.GH_TOKEN;
     }
   }
-  ok('github: pull requests and issues per repository, paging, errors per repository, default filters and query syntax');
+  ok('github: pull requests and issues per repository, paging, errors per repository, default filters and query syntax; pull request details, comment, merge, create with reviewers and labels, templates, only the repository\'s own GitHub remotes');
 
   await assert.rejects(async () => ops.checkout(top, '--orphan'), /Invalid name/);
   await assert.rejects(async () => ops.readFile(top, '../../etc/passwd'), /outside/);

@@ -362,6 +362,14 @@ app.whenReady().then(async () => {
     if (!openRepos.has(repo)) throw new Error('That repository is not open');
     return hosting.list(repo);
   });
+  handle('hosting:call', (repo, action, slug, ...args) => {
+    if (!openRepos.has(repo)) throw new Error('That repository is not open');
+    return hosting.call(repo, action, slug, ...args);
+  });
+  handle('hosting:templates', (repo) => {
+    if (!openRepos.has(repo)) throw new Error('That repository is not open');
+    return hosting.templates(repo);
+  });
   handle('hosting:status', () => hosting.status());
   handle('hosting:setToken', (value) => {
     settings.setKey('github', value);

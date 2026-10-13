@@ -1204,8 +1204,44 @@ ok('command palette: Switch Theme sub-list, History (Ctrl+Shift+H) opens a file\
     head: { ref: head.ref, sha: head.sha, repo: { full_name: head.repo, owner: { login: head.repo.split('/')[0] }, clone_url: `https://github.com/${head.repo}.git` } },
     base: { ref: main, repo: { full_name: 'ada/demo' } }, ...extra,
   });
-  const ghServer = http.createServer((req, res) => {
-    const json = (status, body) => { res.writeHead(status, { 'content-type': 'application/json' }); res.end(JSON.stringify(body)); };
+  const baseSha = gitc(demo, 'rev-parse', 'feature/login~2');
+  const writes = [];
+  const comments = [];
+  let merged = false;
+  const ghServer = http.createServer(async (req, res) => {
+    let raw = '';
+    for await (const chunk of req) raw += chunk;
+    const json = (status, body) => { res.writeHead(status, { 'content-type': 'application/json' }); res.end(body === undefined ? '' : JSON.stringify(body)); };
+    if (req.method !== 'GET') {
+      const body = raw ? JSON.parse(raw) : null;
+      writes.push({ method: req.method, url: req.url, body });
+      if (req.url === '/repos/ada/demo/issues/1/comments') {
+        const c = { id: comments.length + 10, user: { login: 'ada' }, body: body.body, body_html: `<p>${body.body}</p>`, created_at: '2026-01-03T00:00:00Z' };
+        comments.push(c);
+        return json(201, c);
+      }
+      if (req.url === '/repos/ada/demo/pulls/1/merge') { merged = true; return json(200, { merged: true }); }
+      if (req.url === '/repos/ada/demo/pulls') return json(201, { number: 9, html_url: 'https://github.com/ada/demo/pull/9' });
+      return json(req.method === 'DELETE' ? 204 : 200, req.method === 'DELETE' ? undefined : {});
+    }
+    if (req.url === '/repos/ada/demo') return json(200, { default_branch: main, permissions: { push: true }, allow_merge_commit: true, allow_squash_merge: true, allow_rebase_merge: false });
+    if (req.url.startsWith('/repos/ada/demo/labels')) return json(200, [{ name: 'bug' }, { name: 'docs' }]);
+    if (req.url.startsWith('/repos/ada/demo/assignees')) return json(200, [{ login: 'ada' }, { login: 'bob' }]);
+    if (req.url === '/repos/ada/demo/pulls/1') {
+      return json(200, {
+        ...pr(1, 'Add login page', 'ada', { ref: 'feature/login', sha: loginSha, repo: 'ada/demo' }),
+        body: 'Adds the login', body_html: '<p>Adds the <strong>login</strong></p><script>window.hacked = 1</script><img src=x onerror="window.hacked = 2">',
+        state: merged ? 'closed' : 'open', merged, mergeable: true, mergeable_state: 'clean', commits: 2, additions: 2, deletions: 0, changed_files: 1,
+        base: { ref: main, sha: baseSha, repo: { full_name: 'ada/demo' } },
+      });
+    }
+    if (req.url.startsWith('/repos/ada/demo/pulls/1/reviews')) return json(200, [{ id: 1, user: { login: 'bob' }, state: 'APPROVED', body: '', submitted_at: '2026-01-01T00:00:00Z' }]);
+    if (req.url.startsWith('/repos/ada/demo/issues/1/comments')) return json(200, comments);
+    if (req.url.startsWith('/repos/ada/demo/pulls/1/files')) return json(200, [{ filename: 'login.txt', status: 'added', additions: 2, deletions: 0 }]);
+    if (req.url.startsWith(`/repos/ada/demo/commits/${loginSha}/check-runs`)) return json(200, { check_runs: [{ name: 'build', status: 'completed', conclusion: 'success', html_url: 'https://ci.example/1' }] });
+    if (req.url === `/repos/ada/demo/commits/${loginSha}/status`) return json(200, { statuses: [] });
+    if (req.url === '/repos/ada/demo/issues/4') return json(200, { number: 4, title: 'Login fails', html_url: 'https://github.com/ada/demo/issues/4', user: { login: 'bob' }, assignees: [{ login: 'ada' }], labels: [{ name: 'bug' }], state: 'open', body: 'It fails', body_html: '<p>It fails</p>', created_at: '2026-01-01T00:00:00Z' });
+    if (req.url.startsWith('/repos/ada/demo/issues/4/comments')) return json(200, []);
     if (req.url === '/user') return json(200, { login: 'ada' });
     if (req.url.startsWith('/repos/ada/demo/pulls?')) {
       return json(200, [
@@ -1233,9 +1269,66 @@ ok('command palette: Switch Theme sub-list, History (Ctrl+Shift+H) opens a file\
   assert(JSON.stringify(await groups('GitHub Issues')) === JSON.stringify(['All Open Issues 2', 'My Open Issues 1']), 'default issue filters: ' + await groups('GitHub Issues'));
   await shot('38-pull-requests');
 
-  // A pull request row selects its head commit; its menu checks out a fork's branch through a new remote.
+  // A pull request row opens the pull request view and highlights its head commit.
   await run(`$t('.side-item', '#1 Add login page').click()`);
   await waitFor(`document.querySelector('.graph-row.selected .msg-text')?.textContent === 'Polish login'`, 'pull request head selected in the graph');
+  const prPanel = `document.querySelector('[data-test=pr-panel]')`;
+  await waitFor(`${prPanel}?.textContent.includes('All checks have passed') && ${prPanel}.querySelector('.md strong')?.textContent === 'login'`, 'pull request view');
+  assert(await run(`return !window.hacked && !${prPanel}.querySelector('script, [onerror]')`), 'description sanitized');
+  assert(await run(`return ${prPanel}.textContent.includes('ada wants to merge feature/login into ${main}') && $t('.gh-reviewer', 'bob')?.textContent.includes('approved')`), 'pull request summary and reviewers');
+  await run(`$click('[data-test=pr-panel] .file-row', 'login.txt')`);
+  await waitFor(`$t('.diff-table', 'login')`, 'pull request file diff from the repository');
+  await shot('40-pull-request-view');
+  await key('Escape');
+  await waitFor(`!document.querySelector('.diff-table') && $t('.side-item', '#4 Login fails')`, 'diff closed, left panel back');
+  await run(`$type(${prPanel}.querySelector('.gh-add-comment textarea'), 'Ship it')`);
+  await run(`$click('[data-test=pr-panel] .gh-add-comment button', 'Add Comment')`);
+  await waitFor(`$t('[data-test=pr-panel] .gh-comment', 'Ship it')`, 'comment added');
+  await run(`$all('[data-test=pr-panel] .gh-radio').find((l) => l.textContent.includes('Approve')).querySelector('input').click()`);
+  await run(`$click('[data-test=pr-panel] button', 'Submit Review')`);
+  await waitFor(`$t('.toast', 'Review submitted')`, 'review submitted');
+  await run(`$select(${prPanel}.querySelector('.gh-block select'), 'squash')`);
+  await waitFor(`$t('[data-test=pr-panel] button', 'Confirm Squash and merge')`, 'squash picked');
+  assert(await run(`return ![...${prPanel}.querySelector('.gh-block select').options].some((o) => o.value === 'rebase')`), 'disabled merge methods hidden');
+  await run(`$click('[data-test=pr-panel] button', 'Confirm Squash and merge')`);
+  await waitFor(`$t('[data-test=pr-panel]', 'Pull request successfully merged and closed')`, 'merged');
+  await run(`$click('[data-test=pr-panel] button', 'Delete branch')`);
+  await waitFor(`$t('.toast', 'Deleted feature/login on GitHub')`, 'branch deleted on GitHub');
+  const w = (url) => writes.find((x) => x.url === url);
+  assert(w('/repos/ada/demo/issues/1/comments')?.body.body === 'Ship it', 'comment posted');
+  assert(JSON.stringify(w('/repos/ada/demo/pulls/1/reviews')?.body) === JSON.stringify({ event: 'APPROVE', body: '' }), 'review posted');
+  assert(JSON.stringify(w('/repos/ada/demo/pulls/1/merge')?.body) === JSON.stringify({ merge_method: 'squash', sha: loginSha, commit_title: 'Add login page (#1)', commit_message: '' }), 'merge request: ' + JSON.stringify(w('/repos/ada/demo/pulls/1/merge')?.body));
+  assert(w('/repos/ada/demo/git/refs/heads/feature/login')?.method === 'DELETE', 'branch delete request');
+  await run(`$all('[data-test=pr-panel] .gh-head button').find((b) => b.title === 'Close').click()`);
+  await waitFor(`!${prPanel}`, 'pull request view closed');
+
+  // An issue opens in the right panel; it can be closed from there.
+  await run(`$t('.side-item', '#4 Login fails').click()`);
+  await waitFor(`$t('[data-test=issue-panel]', 'Created by bob') && $t('[data-test=issue-panel] .md', 'It fails') && document.querySelector('[data-test=issue-branch-name]')?.value === '4-login-fails'`, 'issue view');
+  await run(`$click('[data-test=issue-panel] button', 'Close issue')`);
+  for (let i = 0; i < 50 && !writes.some((x) => x.url === '/repos/ada/demo/issues/4'); i++) await sleep(100);
+  assert(JSON.stringify(writes.find((x) => x.url === '/repos/ada/demo/issues/4')?.body) === JSON.stringify({ state: 'closed' }), 'issue closed');
+  await run(`$all('[data-test=issue-panel] .gh-head button').find((b) => b.title === 'Close').click()`);
+
+  // The Create Pull Request panel, from a pushed branch's menu.
+  gitc(demo, 'update-ref', 'refs/remotes/origin/feature/login', loginSha);
+  gitc(demo, 'update-ref', `refs/remotes/origin/${main}`, gitc(demo, 'rev-parse', main));
+  gitc(demo, 'branch', '-q', '--set-upstream-to=origin/feature/login', 'feature/login');
+  await waitFor(`$all('.side-item').some((e) => e.title === 'feature/login → origin/feature/login')`, 'branch tracks origin');
+  await run(`$ctx($all('.side-item').find((e) => e.title === 'feature/login → origin/feature/login'))`);
+  await run(`$click('.context-menu .menu-item', 'Start a pull request from feature/login')`);
+  await waitFor(`document.querySelector('[data-test=pr-title]')?.value === 'Polish login' && document.querySelector('[data-test=pr-to-branch]')?.value === '${main}' && document.querySelector('[data-test=pr-from-branch]')?.value === 'feature/login'`, 'create pull request panel');
+  await run(`$select($all('[data-test=create-pr] .gh-pick').find((p) => p.textContent.startsWith('Reviewers')).querySelector('select'), 'bob')`);
+  await run(`$all('[data-test=create-pr] .gh-draft input')[0].click()`);
+  await shot('41-create-pull-request');
+  await run(`$click('[data-test=create-pr] button', 'Create Pull Request')`);
+  await waitFor(`$t('.toast', 'Successfully created pull request') && !document.querySelector('[data-test=create-pr]')`, 'pull request created');
+  assert(JSON.stringify(w('/repos/ada/demo/pulls')?.body) === JSON.stringify({ head: 'feature/login', base: main, title: 'Polish login', body: '', draft: true }), 'create request: ' + JSON.stringify(w('/repos/ada/demo/pulls')?.body));
+  assert(JSON.stringify(w('/repos/ada/demo/pulls/9/requested_reviewers')?.body) === JSON.stringify({ reviewers: ['bob'] }), 'reviewers requested');
+  await key('Escape');
+  await run(`document.querySelector('[data-test=pr-panel] .gh-head button[title=Close]')?.click()`);
+
+  // Its menu checks out a fork's branch through a new remote.
   await run(`$ctx($t('.side-item', '#3 Faster startup'))`);
   const prMenu = await run(`return $all('.context-menu .menu-item').map((b) => b.textContent)`);
   assert(JSON.stringify(prMenu) === JSON.stringify(['View pull request #3 on GitHub', 'Copy link for pull request #3', 'Go to fast in graph', 'Add remote and checkout fast']), 'pull request menu: ' + prMenu);
@@ -1273,7 +1366,7 @@ ok('command palette: Switch Theme sub-list, History (Ctrl+Shift+H) opens a file\
   gitc(demo, 'remote', 'remove', 'origin');
   await waitFor(`!${section('Pull Requests')}`, 'sections gone without a GitHub remote');
   ghServer.close();
-  ok('Pull Requests and GitHub Issues: default filters with counts, head commit selected, fork checkout menu, section search, custom filter saved and removed, branch from an issue, Integrations status');
+  ok('Pull Requests and GitHub Issues: default filters with counts; pull request view (checks, reviewers, sanitized description, file diff, comment, review, squash merge, delete branch); issue view (close); Create Pull Request panel; fork checkout menu, section search, custom filter, branch from an issue, Integrations status');
 }
 
 const real = errors.filter((e) => !/Electron Security Warning|DevTools/.test(e));
