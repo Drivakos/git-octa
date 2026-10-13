@@ -22,7 +22,7 @@ import Toasts from './components/Toasts.jsx';
 import { GravatarContext } from './components/Avatar.jsx';
 import { WIP } from './graph.js';
 import { conflictCount, parseDiff3 } from './merge.js';
-import { planRebase } from './multi.js';
+import { planMove, planRebase } from './multi.js';
 
 const REJECTED = /\[rejected\]|non-fast-forward|fetch first|stale info/i;
 const PULL_MODES = {
@@ -802,6 +802,21 @@ export default function App() {
         setSelection({ type: 'wip' });
       }
     },
+    // "Move {0} commits up / down" past the neighbouring commit.
+    moveCommits: async (commits, direction) => {
+      const oldest = commits[commits.length - 1];
+      // Moving down replays from below the commit under the selection.
+      const under = direction === 'down' ? data?.log.find((c) => c.sha === oldest.parents[0]) : oldest;
+      const base = under?.parents[0];
+      if (!base) { toast(direction === 'down' ? 'There is no older commit on the branch to move the selection below.' : "The repository's first commit can't be moved.", 'error'); return; }
+      try {
+        const steps = planMove(await api.git('rebaseCommits', base), new Set(commits.map((c) => c.sha)), direction);
+        const n = commits.length;
+        if (await run(`Moving ${n} commit${n > 1 ? 's' : ''}…`, () => api.git('rebaseInteractive', base, steps), `Moved ${n} commit${n > 1 ? 's' : ''} ${direction}`)) setSelection({ type: 'wip' });
+      } catch (e) {
+        toast(e.message, 'error');
+      }
+    },
     createPatches: async (commits) => {
       try {
         const text = await api.git('formatPatches', [...commits].reverse().map((c) => c.sha));
@@ -1279,6 +1294,8 @@ export default function App() {
       { label: `Revert ${list.length} commits`, onClick: () => act.revertMany(list) },
       { label: `Squash ${list.length} commits`, onClick: () => act.rebaseSelection(list, 'squash') },
       { label: `Drop ${list.length} commits`, onClick: () => act.rebaseSelection(list, 'drop'), danger: true },
+      { label: `Move ${list.length} commits up`, onClick: () => act.moveCommits(list, 'up') },
+      { label: `Move ${list.length} commits down`, onClick: () => act.moveCommits(list, 'down') },
       '-',
       { label: 'Create patch from commits', onClick: () => act.createPatches(list) },
       { label: 'Copy commit shas', onClick: () => act.copy(list.map((c) => c.sha).join('\n')) },

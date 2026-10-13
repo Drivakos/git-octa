@@ -9,7 +9,7 @@ const { ops, init, clone, toplevel } = require(APP + '/electron/git.js');
 const { layoutGraph } = await import(APP + '/src/graph.js');
 const { parseDiff, hunkPatch, linesPatch } = await import(APP + '/src/diff.js');
 const { parseDiff3, compose, conflictCount, emptyPicks } = await import(APP + '/src/merge.js');
-const { combinedRange, planRebase } = await import(APP + '/src/multi.js');
+const { combinedRange, planRebase, planMove } = await import(APP + '/src/multi.js');
 
 process.env.GIT_AUTHOR_NAME = process.env.GIT_COMMITTER_NAME = 'Test User';
 process.env.GIT_AUTHOR_EMAIL = process.env.GIT_COMMITTER_EMAIL = 'test@example.com';
@@ -560,7 +560,22 @@ try {
   await ops.rebaseInteractive(mc, squashed[2].sha, planRebase(branch, new Set([squashed[0].sha]), 'drop'));
   assert.deepEqual((await ops.log(mc, 10, mainOnly)).map((c) => c.subject), ['C2', 'C1']);
   assert.deepEqual(fs.readdirSync(mc).filter((f) => f.endsWith('.txt')).sort(), ['f1.txt', 'f2.txt', 'f3.txt', 'f4.txt']);
-  ok('several commits: combined diff for a contiguous range or two commits, cherry-pick N, revert N, one patch, squash N (messages combined), drop N');
+  // move commits up / down: C3 and C4 go above C5, then C5 back below them... on a fresh line of commits
+  for (const n of [6, 7, 8]) { write(mc, `f${n}.txt`, `${n}\n`); await ops.stageAll(mc); await ops.commit(mc, `C${n}`, false); }
+  const line = async () => (await ops.log(mc, 10, mainOnly)).map((c) => c.subject);
+  const at = async (subject) => (await ops.log(mc, 10, mainOnly)).find((c) => c.subject === subject);
+  let six = await at('C6');
+  await ops.rebaseInteractive(mc, six.parents[0], planMove(await ops.rebaseCommits(mc, six.parents[0]), new Set([six.sha, (await at('C7')).sha]), 'up'));
+  assert.deepEqual(await line(), ['C7', 'C6', 'C8', 'C2', 'C1']);
+  const eight = await at('C8');
+  const below = (await at('C2')).sha;
+  assert.throws(() => planMove([], new Set([eight.sha]), 'down'), /current branch/);
+  await ops.rebaseInteractive(mc, below, planMove(await ops.rebaseCommits(mc, below), new Set([(await at('C6')).sha, (await at('C7')).sha]), 'down'));
+  assert.deepEqual(await line(), ['C8', 'C7', 'C6', 'C2', 'C1']);
+  const top3 = await ops.rebaseCommits(mc, below);
+  assert.throws(() => planMove(top3, new Set([top3[2].sha]), 'up'), /already the newest/);
+  assert.throws(() => planMove(top3, new Set([top3[0].sha, top3[2].sha]), 'up'), /contiguous/);
+  ok('several commits: combined diff for a contiguous range or two commits, cherry-pick N, revert N, one patch, squash N (messages combined), drop N, move N up / down');
 
   // image / binary diffs read each version of the file
   const img = path.join(tmp, 'img');

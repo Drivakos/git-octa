@@ -32,6 +32,8 @@ export default function MultiCommitPanel({ commits, act, activeDiff, onOpenDiff,
         <button className="btn-outline" onClick={() => act.revertMany(commits)}>Revert {n} commits</button>
         <button className="btn-outline" onClick={() => act.rebaseSelection(commits, 'squash')}>Squash {n} commits</button>
         <button className="btn-outline red" onClick={() => act.rebaseSelection(commits, 'drop')}>Drop {n} commits</button>
+        <button className="btn-outline" onClick={() => act.moveCommits(commits, 'up')}>Move {n} commits up</button>
+        <button className="btn-outline" onClick={() => act.moveCommits(commits, 'down')}>Move {n} commits down</button>
         <button className="btn-outline" onClick={() => act.createPatches(commits)}>Create patch from commits</button>
       </div>
       <div className="multi-list">

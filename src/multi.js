@@ -32,3 +32,23 @@ export function planRebase(branch, selected, action) {
     action: !selected.has(c.sha) ? 'pick' : action === 'drop' ? 'drop' : c === picked[0] ? 'pick' : 'squash',
   }));
 }
+
+// "Move {0} commits up / down": swap the selected (contiguous) commits with
+// the commit just after (up, newer) or before (down, older) them. `branch` is
+// what a rebase replays, oldest first, and must include that neighbour.
+export function planMove(branch, selected, direction) {
+  const idx = branch.map((c, i) => (selected.has(c.sha) ? i : -1)).filter((i) => i >= 0);
+  if (idx.length !== selected.size) throw new Error('Only commits on the current branch can be moved.');
+  if (branch.some((c) => c.merge)) throw new Error('There are merge commits between the selection and HEAD; an interactive rebase would flatten them.');
+  if (idx.some((v, i) => i > 0 && v !== idx[i - 1] + 1)) throw new Error('Select a contiguous range of commits to move.');
+  const [first, last] = [idx[0], idx[idx.length - 1]];
+  const order = [...branch];
+  if (direction === 'up') {
+    if (last === branch.length - 1) throw new Error('The selection is already the newest on the branch.');
+    order.splice(first, 0, ...order.splice(last + 1, 1));
+  } else {
+    if (first === 0) throw new Error('There is no older commit on the branch to move the selection below.');
+    order.splice(last, 0, ...order.splice(first - 1, 1));
+  }
+  return order.map((c) => ({ sha: c.sha, action: 'pick' }));
+}

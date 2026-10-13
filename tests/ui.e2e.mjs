@@ -487,7 +487,14 @@ if (dropError) throw new Error('drop refused: ' + dropError);
 await run(`$click('.modal button', 'Drop')`);
 await waitFor(`$t('.toast', 'Dropped 2 commits')`, 'dropped', 20000);
 if (gitc(demo, 'log', '-1', '--format=%s') !== 'Multi A' || fs.existsSync(path.join(demo, 'multi-D.txt'))) throw new Error('drop failed');
-ok('multi-select commits: Shift+click range with combined diff, Ctrl+click toggles, Squash 3 commits (messages kept), "Drop 2 commits" from the context menu');
+for (const n of [1, 2, 3]) { fs.writeFileSync(path.join(demo, `move-${n}.txt`), `${n}\n`); gitc(demo, 'add', `move-${n}.txt`); gitc(demo, 'commit', '-qm', `Move ${n}`); }
+await waitFor(`$all('.graph-scroll .msg-text')[0]?.textContent === 'Move 3'`, 'move commits in graph', 10000);
+await rowClick('Move 1'); await rowClick('Move 2', 'ctrlKey: true');
+await waitFor(`$t('.multi-actions button', 'Move 2 commits up')`, 'move buttons');
+await run(`$click('.multi-actions button', 'Move 2 commits up')`);
+await waitFor(`$t('.toast', 'Moved 2 commits up')`, 'moved', 20000);
+if (gitc(demo, 'log', '-3', '--format=%s') !== 'Move 2\nMove 1\nMove 3') throw new Error('move result: ' + gitc(demo, 'log', '-3', '--format=%s'));
+ok('multi-select commits: Shift+click range with combined diff, Ctrl+click toggles, Squash 3 commits (messages kept), "Drop 2 commits" from the context menu, "Move 2 commits up"');
 
 // Gitflow: initialize from the repository menu, start a feature, finish it
 await run(`$all('.tb-picker')[0].click()`);
