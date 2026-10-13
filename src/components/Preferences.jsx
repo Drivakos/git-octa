@@ -259,7 +259,8 @@ function Ui({ ui }) {
           <Check key={key} checked={ui.columns[key]} onChange={(v) => ui.setColumns((c) => ({ ...c, [key]: v }))}>{label}</Check>
         ))}
       </Row>
-      <Row label="Avatars" help="Sends a SHA-256 hash of each author's email to gravatar.com.">
+      <Row label="Avatars" help="GitHub: looks up commit authors through the repository's github.com remote (uses your gh login if present). Gravatar: sends a SHA-256 hash of each author's email to gravatar.com.">
+        <Check checked={ui.githubAvatars} onChange={ui.setGithubAvatars}>Show GitHub profile pictures</Check>
         <Check checked={ui.gravatar} onChange={ui.toggleGravatar}>Show Gravatar profile pictures</Check>
       </Row>
       <Row label="Left panel">

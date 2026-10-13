@@ -1477,4 +1477,10 @@ async function repoSummary(dir) {
 const fetchQuiet = (dir) => git(dir, ['fetch', '--all', '--prune'], { env: QUIET });
 const pullQuiet = (dir) => git(dir, ['pull', '--ff-only'], { env: QUIET });
 
-module.exports = { ops, setEnv, toplevel, gitDir, init, clone, globalConfig, setGlobalConfig, repoSummary, fetchQuiet, pullQuiet };
+// Newest commit by this author email in any ref, or '' (for avatar lookups).
+async function authorCommit(repo, email) {
+  const out = await git(repo, ['log', '-1', '--all', '-F', '-i', `--author=<${email}>`, '--format=%H'], { okCodes: [0, 128] });
+  return out.trim();
+}
+
+module.exports = { ops, setEnv, toplevel, gitDir, init, clone, globalConfig, setGlobalConfig, repoSummary, fetchQuiet, pullQuiet, authorCommit };
