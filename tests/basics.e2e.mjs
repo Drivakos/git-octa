@@ -701,6 +701,44 @@ ok('editor: a file changed on disk since editing started asks to overwrite or di
 }
 ok('submodule panel: status line, commit the new submodule, discard its changes, edit its URL, delete and commit');
 
+// --- T55: worktree menu ---
+{
+  const wt = path.join(fixture, 'wt-feature');
+  const gone = path.join(fixture, 'wt-gone');
+  gitc(demo, 'worktree', 'add', '-q', '-b', 'wt-feature', wt);
+  gitc(wt, 'push', '-q', '-u', 'mirror', 'wt-feature');
+  gitc(demo, 'worktree', 'add', '-q', '-b', 'wt-gone', gone);
+  await refreshNow();
+  const item = (p) => `$all('.side-item').find((e) => e.title === ${JSON.stringify(p)})`;
+  await waitFor(`${item(wt)} && ${item(gone)}`, 'worktrees listed');
+  const menuOf = async (p, label) => {
+    await run(`$ctx(${item(p)})`);
+    await clickMenu(label);
+  };
+  await menuOf(wt, 'Lock this worktree');
+  await prompt(['kept on a USB drive']);
+  await waitFor(`$t('.toast', 'Locked ${wt}') && ${item(wt)}.textContent.includes('locked')`, 'locked');
+  if (!gitc(demo, 'worktree', 'list', '--porcelain').includes('locked kept on a USB drive')) throw new Error('lock reason');
+  await menuOf(wt, 'Unlock this worktree');
+  await waitFor(`$t('.toast', 'Unlocked ${wt}') && !${item(wt)}.textContent.includes('locked')`, 'unlocked');
+  await menuOf(wt, 'Open worktree in new tab');
+  await waitFor(`$t('.tab.active .tab-name', 'wt-feature')`, 'worktree in a new tab');
+  await run(`$all('.tab').find((t) => t.querySelector('.tab-name').textContent === 'demo').click()`);
+  await waitFor(`$t('.tab.active .tab-name', 'demo') && ${item(wt)}`, 'back on demo');
+  fs.rmSync(gone, { recursive: true, force: true });
+  await refreshNow();
+  await waitFor(`${item(gone)}?.textContent.includes('missing')`, 'missing worktree');
+  await menuOf(gone, 'Prune worktrees');
+  await waitFor(`$t('.toast', 'Pruned worktrees') && !${item(gone)}`, 'pruned');
+  await menuOf(wt, 'Remove worktree and delete branch (local and remote)');
+  await waitFor(`$t('.modal .dialog-msg', 'mirror/wt-feature is deleted from mirror')`, 'remove and delete confirm');
+  await run(`$click('.modal .dialog-actions button.danger', 'Remove')`);
+  await waitFor(`$t('.toast', 'Deleted mirror/wt-feature') && !${item(wt)}`, 'removed with branches');
+  if (fs.existsSync(wt) || gitc(demo, 'branch', '--list', 'wt-feature') || gitc(path.join(fixture, 'private.git'), 'branch', '--list', 'wt-feature')) throw new Error('worktree, branch and remote branch should be gone');
+  gitc(demo, 'branch', '-D', 'wt-gone');
+}
+ok('worktree menu: lock with a reason / unlock, open in a new tab, prune a missing one, remove and delete the branch locally and on the remote');
+
 // --- a failed auto-fetch marks the Remote section ---
 // Auto-fetch runs every N minutes; minutes become a second here.
 await run(`window.__setInterval ??= window.setInterval; window.setInterval = (f, ms, ...a) => window.__setInterval(f, ms === 60000 ? 1000 : ms, ...a)`);

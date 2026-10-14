@@ -402,7 +402,7 @@ export default function Sidebar({ refs, refView = { hide: [], solo: [] }, submod
                 onDoubleClick={() => w.path !== repoPath && act.openWorktree(w.path)} onContextMenu={(e) => menus.worktree(e, w)}>
                 <span className="item-check">{w.path === repoPath ? <Icon name="check" size={12} /> : <Icon name="folder" size={12} />}</span>
                 <span className="item-name">{w.branch ?? (w.detached ? `detached ${w.sha?.slice(0, 7)}` : w.path)}</span>
-                <span className="track muted">{w.main ? 'main' : w.path.split('/').pop()}{w.locked ? ' · locked' : ''}</span>
+                <span className="track muted" title={w.lockReason ? `Locked: ${w.lockReason}` : undefined}>{w.main ? 'main' : w.path.split('/').pop()}{w.locked ? ' · locked' : ''}{w.prunable ? ' · missing' : ''}</span>
               </div>
             ))}
           </Section>

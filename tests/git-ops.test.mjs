@@ -1577,6 +1577,33 @@ try {
   }
   ok('submodule panel: new / out of sync / dirty states, commit the pointer, discard changes, edit URL, delete and commit only that');
 
+  {
+    // Worktrees: lock with a reason, unlock, prune a missing one, force-remove a locked one.
+    const sh = (cwd, ...a) => require('node:child_process').execFileSync('git', a, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
+    const r = path.join(tmp, 'wt-main');
+    await init(r);
+    write(r, 'a.txt', 'a\n'); sh(r, 'add', '-A'); sh(r, 'commit', '-qm', 'one');
+    const w1 = path.join(tmp, 'wt-one');
+    const w2 = path.join(tmp, 'wt-two');
+    sh(r, 'worktree', 'add', '-q', '-b', 'one', w1);
+    sh(r, 'worktree', 'add', '-q', '-b', 'two', w2);
+    const find = async (p) => (await ops.worktrees(r)).find((w) => w.path === p);
+    await ops.lockWorktree(r, w1, 'on a USB\ndrive');
+    assert.deepEqual([(await find(w1)).locked, (await find(w1)).lockReason], [true, 'on a USB drive']);
+    await ops.unlockWorktree(r, w1);
+    assert.ok(!(await find(w1)).locked);
+    await assert.rejects(() => ops.lockWorktree(r, r), /Not a linked worktree/);
+    fs.rmSync(w2, { recursive: true, force: true });
+    assert.ok((await find(w2)).prunable);
+    await ops.pruneWorktrees(r);
+    assert.equal(await find(w2), undefined);
+    await ops.lockWorktree(r, w1);
+    await assert.rejects(() => ops.removeWorktree(r, w1, false), /locked/);
+    await ops.removeWorktree(r, w1, true);
+    assert.equal(await find(w1), undefined);
+  }
+  ok('worktrees: lock with a reason and unlock, prune missing ones, force-remove a locked one');
+
   await assert.rejects(async () => ops.checkout(top, '--orphan'), /Invalid name/);
   await assert.rejects(async () => ops.readFile(top, '../../etc/passwd'), /outside/);
   await assert.rejects(() => ops.createBranch(top, 'bad..name', undefined, false), /not a valid branch name/);
