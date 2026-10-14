@@ -1,6 +1,14 @@
 import { useEffect, useState } from 'react';
 import * as api from '../api.js';
 
+// Why a "since" date can't be used, or ''.
+function dateError(text) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(text.trim());
+  const d = m && new Date(Date.UTC(+m[1], +m[2] - 1, +m[3]));
+  if (!d || d.getUTCMonth() !== +m[2] - 1 || d.getUTCDate() !== +m[3]) return "Enter a valid date in 'YYYY-MM-DD' format";
+  return d.getTime() > Date.now() ? 'Date cannot be in the future' : '';
+}
+
 const repoName = (url) => url.trim().replace(/\/+$/, '').replace(/\.git$/, '').split(/[/:]/).pop() || '';
 
 export default function CloneDialog({ close }) {
@@ -10,6 +18,12 @@ export default function CloneDialog({ close }) {
   const [nameEdited, setNameEdited] = useState(false);
   const [shallow, setShallow] = useState(false);
   const [depth, setDepth] = useState('1');
+  // Shallow clone: limit history by 'depth' or 'since' (a date), one branch,
+  // and any other `git clone` flags.
+  const [limitBy, setLimitBy] = useState('depth');
+  const [since, setSince] = useState('');
+  const [branch, setBranch] = useState('');
+  const [flags, setFlags] = useState('');
   const [submodules, setSubmodules] = useState(true);
   const [sparse, setSparse] = useState(false);
   const [paths, setPaths] = useState('');
@@ -30,14 +44,18 @@ export default function CloneDialog({ close }) {
     if (!nameEdited) setName(repoName(value));
   };
 
+  const sinceError = shallow && limitBy === 'since' ? dateError(since) : '';
   const submit = (e) => {
     e.preventDefault();
-    if (!url.trim() || !parent || !name.trim()) return;
+    if (!url.trim() || !parent || !name.trim() || sinceError) return;
     close({
       url: url.trim(),
       dest: `${parent.replace(/\/+$/, '')}/${name.trim()}`,
       opts: {
-        depth: shallow ? Math.max(1, Number(depth) || 1) : undefined,
+        depth: shallow && limitBy === 'depth' ? Math.max(1, Number(depth) || 1) : undefined,
+        since: shallow && limitBy === 'since' ? since.trim() : undefined,
+        branch: shallow && branch.trim() ? branch.trim() : undefined,
+        flags: shallow && flags.trim() ? flags.trim() : undefined,
         submodules,
         sparse: sparse ? paths.split('\n').map((p) => p.trim()).filter(Boolean) : undefined,
         sparseCone: !patterns,
@@ -74,14 +92,44 @@ export default function CloneDialog({ close }) {
         <input type="checkbox" checked={submodules} onChange={(e) => setSubmodules(e.target.checked)} />
         Also clone submodules
       </label>
-      <div className="check shallow-row">
-        <label className="check">
-          <input type="checkbox" checked={shallow} onChange={(e) => setShallow(e.target.checked)} />
-          Shallow clone: only the latest
-        </label>
-        <input type="number" min="1" className="depth-input" value={depth} disabled={!shallow} onChange={(e) => setDepth(e.target.value)} />
-        <span>commit{depth === '1' ? '' : 's'}</span>
-      </div>
+      <label className="check">
+        <input type="checkbox" checked={shallow} onChange={(e) => setShallow(e.target.checked)} data-test="clone-shallow" />
+        Shallow Clone
+      </label>
+      {shallow && (
+        <div className="sparse-form">
+          <label className="field">
+            <span>Branch to clone</span>
+            <input spellCheck={false} value={branch} placeholder="default branch" onChange={(e) => setBranch(e.target.value)} data-test="clone-branch" />
+            <span className="muted small">The default branch is usually <code>main</code> or <code>master</code>, but you can specify a different one.</span>
+          </label>
+          <div className="field">
+            <span>Limit history by</span>
+            <div className="seg">
+              <button type="button" className={limitBy === 'depth' ? 'on' : ''} onClick={() => setLimitBy('depth')}>Commit depth</button>
+              <button type="button" className={limitBy === 'since' ? 'on' : ''} onClick={() => setLimitBy('since')} data-test="clone-by-since">Since date</button>
+            </div>
+          </div>
+          {limitBy === 'depth' ? (
+            <label className="field">
+              <span>Depth</span>
+              <input type="number" min="1" className="depth-input" value={depth} onChange={(e) => setDepth(e.target.value)} />
+              <span className="muted small">How many commits to clone from the branch.</span>
+            </label>
+          ) : (
+            <label className="field">
+              <span>Since date</span>
+              <input spellCheck={false} placeholder="YYYY-MM-DD" value={since} onChange={(e) => setSince(e.target.value)} data-test="clone-since" />
+              {sinceError ? <span className="warn-text small">{sinceError}</span> : <span className="muted small">Commits older than this date will not be cloned.</span>}
+            </label>
+          )}
+          <label className="field">
+            <span>Custom flags</span>
+            <input spellCheck={false} value={flags} onChange={(e) => setFlags(e.target.value)} data-test="clone-flags" />
+            <span className="muted small">Any other flags for <code>git clone</code>, entered exactly as on the command line.</span>
+          </label>
+        </div>
+      )}
       <label className="check">
         <input type="checkbox" checked={sparse} onChange={(e) => setSparse(e.target.checked)} />
         Sparse Checkout
@@ -105,7 +153,7 @@ export default function CloneDialog({ close }) {
       )}
       <div className="dialog-actions">
         <button type="button" onClick={() => close(null)}>Cancel</button>
-        <button type="submit" className="primary" disabled={!url.trim() || !parent || !name.trim()}>Clone</button>
+        <button type="submit" className="primary" disabled={!url.trim() || !parent || !name.trim() || !!sinceError}>Clone</button>
       </div>
     </form>
   );

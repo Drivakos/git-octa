@@ -496,9 +496,39 @@ const coneFlag = (cone) => (cone === false ? '--no-cone' : '--cone');
 // `depth` makes a shallow clone; `submodules` also clones submodules.
 // `sparse` (a list of folders) checks out only those folders and the root
 // files; `blobless` downloads file contents only when they're needed.
-async function clone(url, dest, { depth, submodules, sparse, sparseCone = true, blobless } = {}) {
+// Command-line style flags: split on spaces, with '…' or "…" quoting.
+function splitFlags(text) {
+  const out = [];
+  const re = /"([^"]*)"|'([^']*)'|([^\s"']+)/g;
+  let cur = null;
+  let last = -1;
+  for (let m = re.exec(text); m; m = re.exec(text)) {
+    const piece = m[1] ?? m[2] ?? m[3];
+    // Pieces with no space between them make one word (--x="a b").
+    if (cur !== null && m.index === last) cur += piece; else { if (cur !== null) out.push(cur); cur = piece; }
+    last = re.lastIndex;
+  }
+  if (cur !== null) out.push(cur);
+  return out;
+}
+
+// `branch` clones just that branch; `since` (YYYY-MM-DD) limits history by
+// date as `depth` does by count; `flags` are more `git clone` options.
+async function clone(url, dest, { depth, since, branch, flags, submodules, sparse, sparseCone = true, blobless } = {}) {
   if (typeof url !== 'string' || !url.trim() || url.startsWith('-')) throw new Error('Enter a repository URL');
   if (typeof dest !== 'string' || !path.isAbsolute(dest)) throw new Error('Choose a destination folder');
+  if (branch) {
+    name(branch);
+    await git(os.tmpdir(), ['check-ref-format', '--branch', branch]).catch(() => { throw new Error(`"${branch}" is not a valid branch name`); });
+  }
+  if (since) {
+    const day = /^(\d{4})-(\d{2})-(\d{2})$/.exec(since);
+    const date = day && new Date(Date.UTC(+day[1], +day[2] - 1, +day[3]));
+    if (!date || date.getUTCMonth() !== +day[2] - 1 || date.getUTCDate() !== +day[3]) throw new Error("Enter a valid date in 'YYYY-MM-DD' format");
+    if (date.getTime() > Date.now()) throw new Error('Date cannot be in the future');
+  }
+  const extra = typeof flags === 'string' ? splitFlags(flags) : [];
+  if (extra.some((f) => f === '--')) throw new Error('Custom flags cannot include "--"');
   try {
     if ((await fs.readdir(dest)).length) throw new Error(`Destination is not empty: ${dest}`);
   } catch (e) {
@@ -507,12 +537,14 @@ async function clone(url, dest, { depth, submodules, sparse, sparseCone = true, 
   const parent = path.dirname(dest);
   await fs.mkdir(parent, { recursive: true });
   const opts = [];
-  if (depth) opts.push(`--depth=${Math.max(1, Math.floor(Number(depth)) || 1)}`);
+  if (since) opts.push(`--shallow-since=${since}`);
+  else if (depth) opts.push(`--depth=${Math.max(1, Math.floor(Number(depth)) || 1)}`);
+  if (branch) opts.push('--single-branch', '--branch', branch);
   if (submodules) opts.push('--recurse-submodules');
   if (blobless) opts.push('--filter=blob:none');
   const folders = sparse ? sparsePaths(sparse, sparseCone) : null;
   if (folders) opts.push('--sparse');
-  await git(parent, ['clone', ...opts, '--', url.trim(), dest]);
+  await git(parent, ['clone', ...opts, ...extra, '--', url.trim(), dest]);
   if (folders && (folders.length || sparseCone === false)) await git(dest, ['sparse-checkout', 'set', coneFlag(sparseCone), '--', ...folders]);
 }
 
@@ -2297,4 +2329,4 @@ async function credentialHelpers() {
 }
 const pullQuiet = (dir) => git(dir, ['pull', '--ff-only'], { env: QUIET });
 
-module.exports = { ops, setEnv, setEncoding, setSsh, setIdentity, setOptions, availableTools, keepSubmodulesUpdated, credentialHelpers, setGitPath, gitVersion, findGits, sshVersion, versionAtLeast, GIT_MINIMUM, toplevel, gitDir, init, createRepo, fillLicense, clone, globalConfig, setGlobalConfig, repoSummary, fetchQuiet, pullQuiet };
+module.exports = { ops, setEnv, setEncoding, setSsh, setIdentity, setOptions, availableTools, keepSubmodulesUpdated, credentialHelpers, setGitPath, gitVersion, findGits, sshVersion, versionAtLeast, GIT_MINIMUM, toplevel, gitDir, init, createRepo, fillLicense, clone, splitFlags, globalConfig, setGlobalConfig, repoSummary, fetchQuiet, pullQuiet };

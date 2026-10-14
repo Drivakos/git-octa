@@ -5,7 +5,7 @@ import path from 'node:path';
 import assert from 'node:assert/strict';
 const require = createRequire(import.meta.url);
 const APP = process.argv[2] ?? path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
-const { ops, init, createRepo, fillLicense, clone, toplevel, setOptions, setSsh, setIdentity, setEncoding, keepSubmodulesUpdated, setGitPath, findGits, gitVersion, versionAtLeast } = require(APP + '/electron/git.js');
+const { ops, init, createRepo, fillLicense, clone, splitFlags, toplevel, setOptions, setSsh, setIdentity, setEncoding, keepSubmodulesUpdated, setGitPath, findGits, gitVersion, versionAtLeast } = require(APP + '/electron/git.js');
 const { layoutGraph, withStashes, pinnedChain, refOwners, labelIds, ownedBy } = await import(APP + '/src/graph.js');
 const { parseDiff, hunkPatch, linesPatch, revertPatch } = await import(APP + '/src/diff.js');
 const { langFor, highlightLines, markHtml, highlightHunk } = await import(APP + '/src/highlight.js');
@@ -1499,6 +1499,30 @@ try {
     assert.equal(fillLicense('[yyyy] [username] <[email]>', { name: 'Ada', email: 'a@x' }), `${new Date().getFullYear()} Ada <a@x>`);
   }
   ok('create a repository: default branch, README / LICENSE.md / .gitignore committed, empty clones too; invalid branch and existing repositories refused');
+
+  {
+    // Clone: one branch, history since a date, custom flags.
+    const src = path.join(tmp, 'clone-src');
+    const sh = (cwd, env, ...a) => require('node:child_process').execFileSync('git', a, { cwd, encoding: 'utf8', env: { ...process.env, ...env }, stdio: ['ignore', 'pipe', 'ignore'] }).trim();
+    await init(src);
+    const at = (date) => ({ GIT_AUTHOR_DATE: date, GIT_COMMITTER_DATE: date });
+    for (const [i, date] of [[1, '2020-01-01T12:00:00Z'], [2, '2021-01-01T12:00:00Z'], [3, '2022-01-01T12:00:00Z']]) {
+      write(src, 'f.txt', `${i}\n`); sh(src, {}, 'add', '-A'); sh(src, at(date), 'commit', '-qm', `c${i}`);
+    }
+    sh(src, {}, 'branch', 'side');
+    const a = path.join(tmp, 'clone-since');
+    await clone(`file://${src}`, a, { since: '2020-06-01', branch: 'side', flags: '--origin up --config "user.name=Cloned Name"' });
+    assert.equal(sh(a, {}, 'log', '--format=%s').split('\n').join(','), 'c3,c2');
+    assert.equal(sh(a, {}, 'branch', '--show-current'), 'side');
+    assert.equal(sh(a, {}, 'for-each-ref', '--format=%(refname)', 'refs/remotes'), 'refs/remotes/up/side', 'only that branch, from the remote named by --origin');
+    assert.equal(sh(a, {}, 'config', 'user.name'), 'Cloned Name');
+    await assert.rejects(() => clone(`file://${src}`, path.join(tmp, 'c-bad1'), { since: '2020-13-01' }), /valid date/);
+    await assert.rejects(() => clone(`file://${src}`, path.join(tmp, 'c-bad2'), { since: '2999-01-01' }), /future/);
+    await assert.rejects(() => clone(`file://${src}`, path.join(tmp, 'c-bad3'), { branch: 'a..b' }), /not a valid branch name/);
+    await assert.rejects(() => clone(`file://${src}`, path.join(tmp, 'c-bad4'), { flags: '-- /etc' }), /cannot include/);
+    assert.deepEqual(splitFlags(`--a "b c" -d='e f'`), ['--a', 'b c', '-d=e f']);
+  }
+  ok('clone one branch, history since a date and custom flags (quoted values); bad dates, branches and "--" refused');
 
   await assert.rejects(async () => ops.checkout(top, '--orphan'), /Invalid name/);
   await assert.rejects(async () => ops.readFile(top, '../../etc/passwd'), /outside/);

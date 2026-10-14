@@ -400,7 +400,7 @@ app.whenReady().then(async () => {
   handle('init:accounts', () => hosting.accounts());
   handle('repo:clone', async (url, dest, opts) => {
     await git.clone(url, dest, {
-      depth: opts?.depth, submodules: !!opts?.submodules, sparse: Array.isArray(opts?.sparse) ? opts.sparse : null,
+      depth: opts?.depth, since: opts?.since, branch: opts?.branch, flags: opts?.flags, submodules: !!opts?.submodules, sparse: Array.isArray(opts?.sparse) ? opts.sparse : null,
       sparseCone: opts?.sparseCone !== false, blobless: !!opts?.blobless,
     });
     return openRepo(dest);

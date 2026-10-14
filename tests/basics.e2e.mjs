@@ -569,6 +569,32 @@ ok('Smart Branch Visibility: the graph shows the branch, its upstream and base, 
   await waitFor(`$t('.tab.active .tab-name', 'demo') && document.querySelector('.graph-row .ref-label.current')`, 'back on demo');
 }
 
+// --- T52: Clone one branch, since a date, with custom flags ---
+await run(`$all('.tb-picker')[0].click()`);
+await run(`$click('.context-menu button', 'Clone repository')`);
+await waitFor(`$t('.modal h3', 'Clone a repository')`, 'clone dialog');
+await run(`const i = $all('.modal input'); $type(i[0], 'file://${demo}'); $type(i[1], ${JSON.stringify(fixture)}); $type(i[2], 'shallow-since');`);
+await run(`document.querySelector('[data-test=clone-shallow]').click()`);
+await waitFor(`document.querySelector('[data-test=clone-branch]')`, 'shallow section');
+await run(`$type('[data-test=clone-branch]', 'experiment'); document.querySelector('[data-test=clone-by-since]').click()`);
+await waitFor(`document.querySelector('[data-test=clone-since]')`, 'since date field');
+await run(`$type('[data-test=clone-since]', '2020-02-30')`);
+await waitFor(`$t('.modal .warn-text', 'YYYY-MM-DD') && $t('.modal button.primary', 'Clone').disabled`, 'invalid date refused');
+await run(`$type('[data-test=clone-since]', '2999-01-01')`);
+await waitFor(`$t('.modal .warn-text', 'future')`, 'future date refused');
+await run(`$type('[data-test=clone-since]', '2000-01-01'); $type('[data-test=clone-flags]', '--origin up')`);
+await shot('b13-clone-shallow');
+await run(`$click('.modal button.primary', 'Clone')`);
+await waitFor(`$t('.tab.active .tab-name', 'shallow-since') && document.querySelector('.graph-row .ref-label.current')`, 'cloned repository open');
+{
+  const c = path.join(fixture, 'shallow-since');
+  if (gitc(c, 'branch', '--show-current') !== 'experiment') throw new Error('cloned branch');
+  if (gitc(c, 'for-each-ref', '--format=%(refname)', 'refs/remotes') !== 'refs/remotes/up/experiment') throw new Error('single branch from "up"');
+}
+await run(`$all('.tab').find((t) => t.querySelector('.tab-name').textContent === 'demo').click()`);
+await waitFor(`$t('.tab.active .tab-name', 'demo') && document.querySelector('.graph-row .ref-label.current')`, 'back on demo');
+ok('clone: Shallow Clone with Branch to clone, Since date (invalid and future dates refused) and custom flags');
+
 // --- a failed auto-fetch marks the Remote section ---
 // Auto-fetch runs every N minutes; minutes become a second here.
 await run(`window.__setInterval ??= window.setInterval; window.setInterval = (f, ms, ...a) => window.__setInterval(f, ms === 60000 ? 1000 : ms, ...a)`);
