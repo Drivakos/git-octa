@@ -81,7 +81,10 @@ Pop / Terminal / Search, the branch panel on the left, the commit graph in the
 middle and the commit panel on the right.
 
 - Tabs: several repositories open at once; tabs are restored on restart (Ctrl+T new tab)
-- Open, clone (HTTPS or SSH, public or private) and init repositories; recent list
+- Open, clone (HTTPS or SSH, public or private) and init repositories; recent list.
+  Init picks the default branch, a .gitignore template and a license (both from
+  GitHub's templates) and makes the first commit; it can also create the
+  repository on GitHub, clone it and push that commit
 - Commit graph: lane-coloured branch/tag labels joined to their commit, avatar
   nodes, a `// WIP` node linked to HEAD, optional Author / Changes / Date / SHA
   columns, a compact graph column and layout. Hovering a branch label dims the

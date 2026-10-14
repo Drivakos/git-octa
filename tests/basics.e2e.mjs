@@ -500,6 +500,75 @@ await refreshNow();
 await waitFor(`$t('.graph-row .c-refs .ref-label.current', 'irb')`, 'back on irb');
 ok('Smart Branch Visibility: the graph shows the branch, its upstream and base, follows HEAD, stops on a manual change; toggled from the column menu, Preferences and Turn Off');
 
+// --- T51: the Init form, locally and on GitHub ---
+{
+  const created = [];
+  const gh = http.createServer(async (req, res) => {
+    let raw = '';
+    for await (const chunk of req) raw += chunk;
+    const json = (status, body) => { res.writeHead(status, { 'content-type': 'application/json' }); res.end(JSON.stringify(body)); };
+    if (req.method === 'POST' && req.url === '/user/repos') {
+      const body = JSON.parse(raw);
+      created.push(body);
+      gitc(fixture, 'init', '-q', '--bare', `${body.name}.git`);
+      return json(201, { html_url: `https://github.com/ada/${body.name}`, clone_url: `http://127.0.0.1:${gitPort}/${body.name}.git`, full_name: `ada/${body.name}` });
+    }
+    if (req.url === '/gitignore/templates') return json(200, ['Node', 'Python']);
+    if (req.url === '/gitignore/templates/Node') return json(200, { name: 'Node', source: 'node_modules/\n' });
+    if (req.url.startsWith('/licenses?')) return json(200, [{ key: 'mit', name: 'MIT License' }, { key: 'apache-2.0', name: 'Apache License 2.0' }]);
+    if (req.url === '/licenses/mit') return json(200, { key: 'mit', body: 'MIT License\n\nCopyright (c) [year] [fullname]\n' });
+    if (req.url === '/user') return json(200, { login: 'ada' });
+    if (req.url.startsWith('/user/orgs')) return json(200, [{ login: 'octa-org' }]);
+    json(404, { message: 'Not Found' });
+  });
+  await new Promise((r) => gh.listen(9473, '127.0.0.1', r));
+  const openInit = async () => {
+    await run(`$all('.tb-picker')[0].click()`);
+    await run(`$click('.context-menu button', 'Init repository')`);
+    await waitFor(`$t('.modal h3', 'Initialize a repository') && document.querySelector('[data-test=init-gitignore] option[value=Node]')`, 'init dialog with templates');
+  };
+  await openInit();
+  await run(`
+    $type('[data-test=init-name]', 'fresh');
+    $type($t('.modal .field', 'Initialize in').querySelector('input'), ${JSON.stringify(fixture)});
+    $type('[data-test=init-branch]', 'trunk');
+    $select('[data-test=init-gitignore]', 'Node');
+    $select('[data-test=init-license]', 'mit');
+  `);
+  await shot('b12-init-dialog');
+  await run(`$click('[data-test=init-create]')`);
+  const fresh = path.join(fixture, 'fresh');
+  await waitFor(`$t('.tab.active .tab-name', 'fresh') && $t('.graph-row .msg-text', 'Initial commit')`, 'new repository open');
+  if (gitc(fresh, 'branch', '--show-current') !== 'trunk') throw new Error('default branch');
+  if (gitc(fresh, 'ls-files') !== '.gitignore\nLICENSE.md\nREADME.md') throw new Error('initial files');
+  if (fs.readFileSync(path.join(fresh, 'LICENSE.md'), 'utf8') !== `MIT License\n\nCopyright (c) ${new Date().getFullYear()} Ada Lovelace\n`) throw new Error('license filled in');
+  ok('Init form: name, folder, default branch, .gitignore and license templates; README / LICENSE.md / .gitignore committed as "Initial commit"');
+
+  // On GitHub: created there, cloned here, first commit pushed (the saved
+  // token answers the HTTPS login).
+  await run(`await window.octa.hostingSetToken('gho_octatest')`);
+  await openInit();
+  await run(`document.querySelector('[data-test=init-github]').click()`);
+  await waitFor(`document.querySelector('[data-test=init-owner] option[value=octa-org]') && document.querySelector('[data-test=init-owner]').value === 'ada'`, 'GitHub accounts');
+  await run(`
+    $type('[data-test=init-name]', 'made-on-github');
+    $type($t('.modal .field', 'Clone into').querySelector('input'), ${JSON.stringify(fixture)});
+  `);
+  await waitFor(`$t('[data-test=init-create]', 'Create Repository and Clone') && !document.querySelector('[data-test=init-create]').disabled`, 'create and clone');
+  await run(`$click('[data-test=init-create]')`);
+  await waitFor(`$t('.tab.active .tab-name', 'made-on-github') && $t('.graph-row .msg-text', 'Initial commit')`, 'GitHub repository cloned');
+  await waitFor(`$t('.toast', 'Created ada/made-on-github on GitHub')`, 'created toast');
+  if (created.length !== 1 || created[0].private !== true || created[0].name !== 'made-on-github') throw new Error(`create request: ${JSON.stringify(created)}`);
+  if (gitc(path.join(fixture, 'made-on-github.git'), 'log', '--format=%s', 'main') !== 'Initial commit') throw new Error('first commit pushed to main');
+  if (gitc(path.join(fixture, 'made-on-github'), 'rev-parse', '--abbrev-ref', '@{upstream}') !== 'origin/main') throw new Error('upstream set');
+  ok('Init on GitHub: account and organizations, private repository created, cloned, first commit pushed with its upstream');
+
+  await run(`await window.octa.hostingSetToken('')`);
+  gh.close();
+  await run(`$all('.tab').find((t) => t.querySelector('.tab-name').textContent === 'demo').click()`);
+  await waitFor(`$t('.tab.active .tab-name', 'demo') && document.querySelector('.graph-row .ref-label.current')`, 'back on demo');
+}
+
 // --- a failed auto-fetch marks the Remote section ---
 // Auto-fetch runs every N minutes; minutes become a second here.
 await run(`window.__setInterval ??= window.setInterval; window.setInterval = (f, ms, ...a) => window.__setInterval(f, ms === 60000 ? 1000 : ms, ...a)`);

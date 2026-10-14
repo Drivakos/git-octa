@@ -15,6 +15,7 @@ import ContextMenu from './components/ContextMenu.jsx';
 import Picker from './components/Picker.jsx';
 import StatusBar from './components/StatusBar.jsx';
 import CloneDialog from './components/CloneDialog.jsx';
+import InitDialog from './components/InitDialog.jsx';
 import ConflictEditor from './components/ConflictEditor.jsx';
 import RebaseEditor from './components/RebaseEditor.jsx';
 import Composer from './components/Composer.jsx';
@@ -598,8 +599,14 @@ export default function App() {
       if (r) withBusy(`Cloning ${r.url}…`, async () => showRepo(await api.cloneRepo(r.url, r.dest, r.opts)));
     },
     init: async () => {
-      const dir = await api.pickDir('Choose a folder for the new repository');
-      if (dir) withBusy('Creating repository…', async () => showRepo(await api.initRepo(dir)));
+      const r = await dialogs.custom(({ close }) => <InitDialog close={close} />);
+      if (!r) return;
+      withBusy(r.github ? `Creating ${r.name} on GitHub…` : 'Creating repository…', async () => {
+        const out = await api.createRepo(r);
+        if (out.path) showRepo(out);
+        if (out.warning) toast(out.warning, 'error');
+        else if (out.created) toast(`Created ${out.created.slug} on GitHub`);
+      });
     },
   };
 

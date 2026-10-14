@@ -434,6 +434,53 @@ async function init(dir) {
   await git(dir, ['init']);
 }
 
+// A license template's placeholders, filled in from the git identity.
+function fillLicense(text, { name = '', email = '' } = {}) {
+  const year = String(new Date().getFullYear());
+  return text.replace(/\[(year|yyyy)\]/g, year).replace(/\[(fullname|username)\]/g, name).replace(/\[email\]/g, email);
+}
+
+// The Init form: a repository at `dir` (created if needed) on `branch`, with
+// README.md ("# <folder name>", kept if there is one), LICENSE.md and
+// .gitignore from the chosen templates, committed as "Initial commit". `dir`
+// may be an empty clone (no commits yet), not a repository with history.
+// Resolves with { warning } when only the commit failed (no identity, a hook).
+async function createRepo(dir, { branch, gitignore, license } = {}) {
+  if (typeof dir !== 'string' || !path.isAbsolute(dir)) throw new Error('Choose where to create the repository');
+  if (branch) {
+    name(branch);
+    await git(os.tmpdir(), ['check-ref-format', '--branch', branch]).catch(() => { throw new Error(`"${branch}" is not a valid branch name`); });
+  }
+  await fs.mkdir(dir, { recursive: true });
+  const hasGit = await fs.stat(path.join(dir, '.git')).then(() => true, () => false);
+  if (hasGit && (await git(dir, ['rev-parse', '-q', '--verify', 'HEAD'], { okCodes: [0, 1, 128] })).trim()) {
+    throw new Error(`${dir} is already a Git repository`);
+  }
+  if (!hasGit) await git(dir, ['init', ...(branch ? [`--initial-branch=${branch}`] : [])]);
+  else if (branch) await git(dir, ['symbolic-ref', 'HEAD', `refs/heads/${branch}`]);
+
+  const files = ['README.md'];
+  const write = (file, text) => fs.writeFile(path.join(dir, file), text, { flag: 'wx' }).catch((e) => { if (e.code !== 'EEXIST') throw e; });
+  await write('README.md', `# ${path.basename(dir)}\n`);
+  if (typeof license === 'string' && license) {
+    // The commit's author, as git works it out (config or environment).
+    const ident = /^(.*?) <([^>]*)>/.exec(await git(dir, ['var', 'GIT_AUTHOR_IDENT']).catch(() => '')) ?? [];
+    await fs.writeFile(path.join(dir, 'LICENSE.md'), fillLicense(license, { name: ident[1] ?? '', email: ident[2] ?? '' }));
+    files.push('LICENSE.md');
+  }
+  if (typeof gitignore === 'string' && gitignore) {
+    await fs.writeFile(path.join(dir, '.gitignore'), gitignore);
+    files.push('.gitignore');
+  }
+  await git(dir, ['add', '--', ...files]);
+  try {
+    await ops.commit(dir, 'Initial commit');
+    return {};
+  } catch (e) {
+    return { warning: `The repository was created, but the initial commit failed: ${e.message}` };
+  }
+}
+
 // Folders for a sparse checkout (cone mode: these folders plus root files),
 // or, with `cone` false, .gitignore-style patterns (files, globs, !negations).
 function sparsePaths(list, cone = true) {
@@ -2250,4 +2297,4 @@ async function credentialHelpers() {
 }
 const pullQuiet = (dir) => git(dir, ['pull', '--ff-only'], { env: QUIET });
 
-module.exports = { ops, setEnv, setEncoding, setSsh, setIdentity, setOptions, availableTools, keepSubmodulesUpdated, credentialHelpers, setGitPath, gitVersion, findGits, sshVersion, versionAtLeast, GIT_MINIMUM, toplevel, gitDir, init, clone, globalConfig, setGlobalConfig, repoSummary, fetchQuiet, pullQuiet };
+module.exports = { ops, setEnv, setEncoding, setSsh, setIdentity, setOptions, availableTools, keepSubmodulesUpdated, credentialHelpers, setGitPath, gitVersion, findGits, sshVersion, versionAtLeast, GIT_MINIMUM, toplevel, gitDir, init, createRepo, fillLicense, clone, globalConfig, setGlobalConfig, repoSummary, fetchQuiet, pullQuiet };

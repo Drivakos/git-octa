@@ -1309,3 +1309,4 @@ select option { background: var(--bg-panel); color: var(--text); }
 .dash-repo:hover .dash-more { visibility: visible; }
 .dash-options { display: flex; align-items: center; gap: 14px; margin-bottom: 10px; }
 .dash-options .dash-search { flex: 1; margin-bottom: 0; }
+.init-where { margin-bottom: 12px; }

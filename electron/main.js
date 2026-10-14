@@ -376,10 +376,28 @@ app.whenReady().then(async () => {
     return r.canceled ? null : r.filePaths[0];
   });
   handle('repo:open', (dir) => openRepo(dir));
-  handle('repo:init', async (dir) => {
-    await git.init(dir);
-    return openRepo(dir);
+  // The Init form. With `github`, the repository is created on GitHub first,
+  // then (with `github.clone`) cloned here, given its first commit and pushed.
+  handle('repo:create', async (opts = {}) => {
+    const name = String(opts.name ?? '').trim();
+    if (!name || /[\\/\0]/.test(name) || name === '.' || name === '..') throw new Error('Enter a name for the repository');
+    if (typeof opts.parent !== 'string' || !path.isAbsolute(opts.parent)) throw new Error('Choose where to create the repository');
+    const dir = path.join(opts.parent, name);
+    const branch = String(opts.branch ?? '').trim() || undefined;
+    const texts = opts.gitignore || opts.license ? await hosting.templateTexts({ gitignore: opts.gitignore, license: opts.license }) : {};
+    if (opts.github) {
+      const created = await hosting.createRepo({ owner: opts.github.owner, name, description: opts.github.description, private: opts.github.private });
+      if (!opts.github.clone) return { created };
+      await git.clone(created.cloneUrl, dir);
+      let { warning } = await git.createRepo(dir, { branch, ...texts });
+      if (!warning) await git.ops.push(dir).catch((e) => { warning = `Created ${created.slug}, but pushing the first commit failed: ${e.message}`; });
+      return { ...(await openRepo(dir)), created, warning };
+    }
+    const { warning } = await git.createRepo(dir, { branch, ...texts });
+    return { ...(await openRepo(dir)), warning };
   });
+  handle('init:templates', () => hosting.initTemplates());
+  handle('init:accounts', () => hosting.accounts());
   handle('repo:clone', async (url, dest, opts) => {
     await git.clone(url, dest, {
       depth: opts?.depth, submodules: !!opts?.submodules, sparse: Array.isArray(opts?.sparse) ? opts.sparse : null,

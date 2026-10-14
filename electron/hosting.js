@@ -308,6 +308,46 @@ function templates(repo) {
   return out.filter((t, i) => out.findIndex((x) => x.name.toLowerCase() === t.name.toLowerCase()) === i);
 }
 
+// The Init form's .gitignore and license templates, from GitHub's public
+// API (the same ones github.com offers for a new repository).
+async function initTemplates() {
+  const [gitignore, licenses] = await Promise.all([request('/gitignore/templates'), request('/licenses?per_page=100')]);
+  return {
+    gitignore: (gitignore.body ?? []).filter((n) => typeof n === 'string'),
+    licenses: (licenses.body ?? []).map((l) => ({ key: l.key, name: l.name })).filter((l) => l.key),
+  };
+}
+
+const TEMPLATE_NAME = /^[\w.+-]{1,100}$/;
+// The texts of the chosen templates (either may be empty).
+async function templateTexts({ gitignore, license } = {}) {
+  if (gitignore && !TEMPLATE_NAME.test(gitignore)) throw new Error('Invalid .gitignore template');
+  if (license && !TEMPLATE_NAME.test(license)) throw new Error('Invalid license');
+  const [g, l] = await Promise.all([
+    gitignore ? request(`/gitignore/templates/${encodeURIComponent(gitignore)}`) : null,
+    license ? request(`/licenses/${encodeURIComponent(license)}`) : null,
+  ]);
+  return { gitignore: g?.body?.source ?? '', license: l?.body?.body ?? '' };
+}
+
+// Where a new GitHub repository can go: the signed-in user and their organizations.
+async function accounts() {
+  const { token: tok } = await token();
+  if (!tok) return { login: null, orgs: [] };
+  const [me, orgs] = await Promise.all([user(), pages('/user/orgs?per_page=100').catch(() => [])]);
+  return { login: me, orgs: orgs.map((o) => o.login).filter(Boolean) };
+}
+
+// A new, empty repository on GitHub for `owner` (the user or an organization).
+async function createRepo({ owner, name, description, private: priv } = {}) {
+  if (!/^[\w.-]{1,100}$/.test(String(name ?? '')) || /^\.+$/.test(name)) throw new Error('Repository names may use letters, digits, ".", "-" and "_"');
+  const me = await user();
+  if (!me) throw new Error('Connect GitHub in Preferences > Integrations to do this.');
+  const path = !owner || owner === me ? '/user/repos' : `/orgs/${encodeURIComponent(owner)}/repos`;
+  const { body } = await request(path, { method: 'POST', body: { name, description: String(description ?? '').slice(0, 350), private: Boolean(priv) } });
+  return { url: body.html_url, cloneUrl: body.clone_url, slug: body.full_name };
+}
+
 // Connect to GitHub. With a client secret, the
 // browser asks the user to authorize and GitHub sends it back to Git Octa
 // (a one-off server on 127.0.0.1, with PKCE). GitHub still wants the secret
@@ -466,4 +506,4 @@ async function status() {
   }
 }
 
-module.exports = { list, call, templates, status, resetToken, slugOf, token, connectStart, connectWait, connectCancel, credential, API };
+module.exports = { list, call, templates, initTemplates, templateTexts, accounts, createRepo, status, resetToken, slugOf, token, connectStart, connectWait, connectCancel, credential, API };

@@ -5,7 +5,7 @@ import path from 'node:path';
 import assert from 'node:assert/strict';
 const require = createRequire(import.meta.url);
 const APP = process.argv[2] ?? path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
-const { ops, init, clone, toplevel, setOptions, setSsh, setIdentity, setEncoding, keepSubmodulesUpdated, setGitPath, findGits, gitVersion, versionAtLeast } = require(APP + '/electron/git.js');
+const { ops, init, createRepo, fillLicense, clone, toplevel, setOptions, setSsh, setIdentity, setEncoding, keepSubmodulesUpdated, setGitPath, findGits, gitVersion, versionAtLeast } = require(APP + '/electron/git.js');
 const { layoutGraph, withStashes, pinnedChain, refOwners, labelIds, ownedBy } = await import(APP + '/src/graph.js');
 const { parseDiff, hunkPatch, linesPatch, revertPatch } = await import(APP + '/src/diff.js');
 const { langFor, highlightLines, markHtml, highlightHunk } = await import(APP + '/src/highlight.js');
@@ -1471,6 +1471,34 @@ try {
     assert.deepEqual(await ops.smartBranches(r), [], 'nothing on a detached HEAD');
   }
   ok('Smart Branch Visibility picks the branch, its upstream and its base (pull request target, start point, default branch)');
+
+  {
+    // The Init form: branch, README / LICENSE.md / .gitignore, "Initial commit".
+    const r = path.join(tmp, 'created', 'my-app');
+    const sh = (cwd, ...a) => require('node:child_process').execFileSync('git', a, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
+    const out = await createRepo(r, { branch: 'trunk', gitignore: 'node_modules/\n', license: 'Copyright (c) [year] [fullname]\n' });
+    assert.deepEqual(out, {});
+    assert.equal(sh(r, 'branch', '--show-current'), 'trunk');
+    assert.equal(sh(r, 'log', '--format=%s'), 'Initial commit');
+    assert.deepEqual(sh(r, 'ls-files').split('\n').sort(), ['.gitignore', 'LICENSE.md', 'README.md']);
+    assert.equal(fs.readFileSync(path.join(r, 'README.md'), 'utf8'), '# my-app\n');
+    assert.equal(fs.readFileSync(path.join(r, 'LICENSE.md'), 'utf8'), `Copyright (c) ${new Date().getFullYear()} Test User\n`);
+    await assert.rejects(() => createRepo(r, {}), /already a Git repository/);
+    await assert.rejects(() => createRepo(path.join(tmp, 'created', 'bad'), { branch: 'bad..name' }), /not a valid branch name/);
+    assert.ok(!fs.existsSync(path.join(tmp, 'created', 'bad')), 'nothing is created for an invalid branch');
+    // An empty clone (a repository just made on GitHub) gets its first commit
+    // on the chosen branch; an existing README is kept.
+    const bare = path.join(tmp, 'created', 'empty.git');
+    sh(tmp, 'init', '-q', '--bare', bare);
+    const cl = path.join(tmp, 'created', 'cloned');
+    sh(tmp, 'clone', '-q', bare, cl);
+    write(cl, 'README.md', 'mine\n');
+    assert.deepEqual(await createRepo(cl, { branch: 'dev' }), {});
+    assert.equal(sh(cl, 'branch', '--show-current'), 'dev');
+    assert.equal(fs.readFileSync(path.join(cl, 'README.md'), 'utf8'), 'mine\n');
+    assert.equal(fillLicense('[yyyy] [username] <[email]>', { name: 'Ada', email: 'a@x' }), `${new Date().getFullYear()} Ada <a@x>`);
+  }
+  ok('create a repository: default branch, README / LICENSE.md / .gitignore committed, empty clones too; invalid branch and existing repositories refused');
 
   await assert.rejects(async () => ops.checkout(top, '--orphan'), /Invalid name/);
   await assert.rejects(async () => ops.readFile(top, '../../etc/passwd'), /outside/);
