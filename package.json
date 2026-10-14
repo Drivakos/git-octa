@@ -41,6 +41,7 @@
       "electron/**",
       "dist/**",
       "assets/icon.png",
+      "assets/icon-light.png",
       "package.json"
     ],
     "asarUnpack": [

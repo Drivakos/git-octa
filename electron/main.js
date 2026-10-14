@@ -476,6 +476,11 @@ app.whenReady().then(async () => {
     if (w.isMinimized()) w.restore();
     w.show(); w.focus();
   });
+  // Preferences > UI: the window/taskbar icon follows the chosen logo.
+  ipcMain.on('window:icon', (e, variant) => {
+    const w = BrowserWindow.fromWebContents(e.sender);
+    if (w) w.setIcon(path.join(__dirname, '..', 'assets', variant === 'light' ? 'icon-light.png' : 'icon.png'));
+  });
 
   // Preferences. Only these sections can be written from the page.
   const prefs = async () => ({ ...ai.describe(), tools: settings.get().tools, general: settings.get().general, ssh: settings.get().ssh, credentialHelpers: await git.credentialHelpers() });

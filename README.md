@@ -1,4 +1,4 @@
-<img src="assets/icon.png" alt="" width="96" align="right" />
+<picture><source media="(prefers-color-scheme: light)" srcset="assets/icon-light.png" /><img src="assets/icon.png" alt="" width="96" align="right" /></picture>
 
 # Git Octa
 

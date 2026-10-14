@@ -575,6 +575,13 @@ function Ui({ ui }) {
           <option value="system">Sync with system</option>
         </select>
       </Row>
+      <Row label="Logo">
+        <select value={ui.logo} onChange={(e) => ui.setLogo(e.target.value)} data-test="logo">
+          <option value="system">Sync with system</option>
+          <option value="dark">Dark</option>
+          <option value="light">Light</option>
+        </select>
+      </Row>
       <Row label="Notification Location">
         <select value={ui.toastPosition} onChange={(e) => ui.setToastPosition(e.target.value)} data-test="toast-position">
           <option value="top-left">Top Left</option>

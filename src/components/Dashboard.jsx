@@ -2,7 +2,8 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import * as api from '../api.js';
 import Icon from '../icons.jsx';
 import { relTime } from '../util.js';
-import logo from '../logo.png';
+import logoDark from '../logo.png';
+import logoLight from '../logo-light.png';
 
 // The new-tab page: a "Repositories" column with Open /
 // Clone / Create, a search box (Ctrl+Alt+F; ↑/↓ pick a result, Enter opens
@@ -99,7 +100,7 @@ function RepoGroup({ id, title, repos, home, summaries, summary, favorites, alia
   );
 }
 
-export default function Dashboard({ recent, favorites, setFavorites, aliases = {}, busy, onOpen, onOpenPath, onOpenInNewTab, onClone, onInit, onRemoveRecent, onOpenPrefs, onMenu, toast, prefsEpoch }) {
+export default function Dashboard({ recent, favorites, setFavorites, aliases = {}, busy, onOpen, onOpenPath, onOpenInNewTab, onClone, onInit, onRemoveRecent, onOpenPrefs, onMenu, toast, prefsEpoch, logo = 'dark' }) {
   const [summaries, setSummaries] = useState({});
   const [home, setHome] = useState('');
   const [query, setQuery] = useState('');
@@ -233,7 +234,7 @@ export default function Dashboard({ recent, favorites, setFavorites, aliases = {
       <div className="dash-inner">
         <section className="dash-repos">
           <div className="dash-brand">
-            <img className="brand-mark" src={logo} alt="" />
+            <img className="brand-mark" src={logo === 'light' ? logoLight : logoDark} alt="" />
             <div>
               <h1>Git Octa</h1>
               <p className="muted">A local Git client for public and private repositories.</p>

@@ -44,6 +44,7 @@ contextBridge.exposeInMainWorld('octa', {
   detectTools: () => ipcRenderer.invoke('tools:detect'),
   systemFonts: () => ipcRenderer.invoke('fonts:list'),
   focusWindow: () => ipcRenderer.send('window:focus'),
+  setIcon: (variant) => ipcRenderer.send('window:icon', variant),
   openRepoInEditor: (repo) => ipcRenderer.invoke('app:openRepoInEditor', repo),
   setGitExecutable: (p) => ipcRenderer.invoke('gitexe:set', p),
   browseGitExecutable: () => ipcRenderer.invoke('gitexe:browse'),

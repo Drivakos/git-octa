@@ -143,6 +143,11 @@ export default function App() {
   // Preferences > UI Customization.
   const [initialsOnly, setInitialsOnly] = useState(() => load('initialsOnly', false));
   const [toastPosition, setToastPosition] = useState(() => load('toastPosition', 'bottom-right'));
+  // The app logo: 'dark' (white octopus on black), 'light' (the inverse) or
+  // 'system' to follow the OS colour scheme.
+  const [logo, setLogo] = useState(() => load('logo', 'system'));
+  const [systemLight, setSystemLight] = useState(() => window.matchMedia('(prefers-color-scheme: light)').matches);
+  const logoVariant = logo === 'system' ? (systemLight ? 'light' : 'dark') : logo;
   // Preferences > Notifications: results also go to the desktop while the
   // window isn't focused.
   const [desktopNotifications, setDesktopNotifications] = useState(() => load('desktopNotifications', false));
@@ -259,6 +264,14 @@ export default function App() {
     media.addEventListener('change', apply);
     return () => media.removeEventListener('change', apply);
   }, [theme]);
+  useEffect(() => {
+    const media = window.matchMedia('(prefers-color-scheme: light)');
+    const apply = () => setSystemLight(media.matches);
+    media.addEventListener('change', apply);
+    return () => media.removeEventListener('change', apply);
+  }, []);
+  useEffect(() => save('logo', logo), [logo]);
+  useEffect(() => { window.octa.setIcon(logoVariant); }, [logoVariant]);
   useEffect(() => { api.version().then(setVersion).catch(() => {}); }, []);
   const setZoom = (z) => setZoomState(Math.round(Math.min(2, Math.max(0.5, z)) * 10) / 10);
 
@@ -2330,7 +2343,7 @@ export default function App() {
   };
   const ui = {
     theme, setTheme, columns, setColumns, gravatar, toggleGravatar, githubAvatars, setGithubAvatars, sidebarCollapsed, setSidebarCollapsed,
-    initialsOnly, setInitialsOnly, toastPosition, setToastPosition, desktopNotifications, setDesktopNotifications, toolbarLabels, setToolbarLabels, spellcheck, setSpellcheck,
+    initialsOnly, setInitialsOnly, toastPosition, setToastPosition, logo, setLogo, desktopNotifications, setDesktopNotifications, toolbarLabels, setToolbarLabels, spellcheck, setSpellcheck,
     dateFormats, setDateFormats: (patch) => setDateFormats((d) => ({ ...d, ...patch })),
     autoFetch, setAutoFetch, conflictDetection, setConflictDetection, pushAfterCommit, setPushAfterCommit,
     commitLoading, setCommitLoading: (patch) => {
@@ -3038,6 +3051,7 @@ export default function App() {
           onOpenPrefs={setPrefs}
           toast={toast}
           prefsEpoch={prefsEpoch}
+          logo={logoVariant}
         />
       )}
       <StatusBar busy={busy} zoom={zoom} setZoom={setZoom} version={version} repo={repo} />
