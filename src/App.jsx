@@ -653,6 +653,7 @@ export default function App() {
 
     fetch: () => run('Fetching…', () => api.git('fetch'), 'Fetched all remotes').then((ok) => { if (ok && githubRemotes) loadHosting(); return ok; }),
     pull: async (mode = pullMode) => {
+      if (status?.oid && !status.branch) { toast(`${PULL_MODES[mode]} is not available when in a detached HEAD state`, 'error'); return false; }
       // Offer to add a remote or pick an upstream first.
       if (status?.branch && !status.upstream) {
         if (!refs?.remotes.length) {
@@ -1697,6 +1698,8 @@ export default function App() {
       if (ok) run('Discarding…', () => api.git('discardAll'), 'Discarded unstaged changes');
     },
     applyPatch: (patch, opts) => run('Applying…', () => api.git('applyPatch', patch, opts)),
+    // "Revert This Hunk" on a commit's diff.
+    revertHunk: (patch) => run('Reverting hunk…', () => api.git('applyPatch', patch, { cached: false, reverse: true }), 'Hunk reverted in the working copy'),
     discardHunk: async (patch, what = 'this hunk') => {
       if (await dialogs.confirm({ title: 'Discard changes', message: `Discard ${what} from the working copy? This cannot be undone.`, confirmLabel: 'Discard', danger: true })) {
         run('Discarding…', () => api.git('applyPatch', patch, { cached: false, reverse: true }));
@@ -2143,6 +2146,7 @@ export default function App() {
       C('Preferences', () => setPrefs('general'), { keys: 'Ctrl+,', keywords: 'settings options' }),
       C('AI Preferences', () => setPrefs('ai'), { keywords: 'api key openai anthropic claude gemini ollama' }),
       C('Switch Theme', null, { list: async () => themes, keywords: 'dark light' }),
+      C('Toggle Syntax Highlighting', () => setEditor((e) => ({ ...e, syntaxHighlighting: e.syntaxHighlighting === false })), { keywords: 'colors code language' }),
       C('Keyboard Shortcuts', shortcutsSheet, { keys: 'Ctrl+/' }),
       C('Toggle Left Panel', () => setSidebarCollapsed((v) => !v), { keys: 'Ctrl+J' }),
       C('Zoom In', () => setZoom(zoom + 0.1), { keys: 'Ctrl+=' }),
@@ -2647,6 +2651,7 @@ export default function App() {
           '-',
           ...Object.entries(PULL_MODES).map(([mode, label]) => ({
             label: `${mode === pullMode ? '✓ ' : ' '}${label}`,
+            disabled: !!status?.oid && !status.branch,
             onClick: () => { setPullMode(mode); act.pull(mode); },
           })),
         ],
@@ -2904,7 +2909,8 @@ export default function App() {
               )}
               {diff ? (
                 <DiffView key={encoding} encoding={encoding} encodings={ENCODINGS} onEncoding={act.setEncoding} spec={diff} refreshKey={diff.kind === 'wip' ? status : null} onClose={() => setDiff(null)} act={act}
-                  view={diffView} setView={setDiffView} wrap={diffWrap} setWrap={setDiffWrap} ignoreWs={ignoreWs} setIgnoreWs={setIgnoreWs} onSelectSha={selectSha} />
+                  view={diffView} setView={setDiffView} wrap={diffWrap} setWrap={setDiffWrap} ignoreWs={ignoreWs} setIgnoreWs={setIgnoreWs} onSelectSha={selectSha}
+                  syntax={editor.syntaxHighlighting !== false} />
               ) : data ? (
                 <Graph
                   log={data.graphLog}

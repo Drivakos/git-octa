@@ -7,7 +7,8 @@ const require = createRequire(import.meta.url);
 const APP = process.argv[2] ?? path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
 const { ops, init, clone, toplevel, setOptions, setSsh, setIdentity, setEncoding, keepSubmodulesUpdated, setGitPath, findGits, gitVersion, versionAtLeast } = require(APP + '/electron/git.js');
 const { layoutGraph, withStashes, pinnedChain } = await import(APP + '/src/graph.js');
-const { parseDiff, hunkPatch, linesPatch } = await import(APP + '/src/diff.js');
+const { parseDiff, hunkPatch, linesPatch, revertPatch } = await import(APP + '/src/diff.js');
+const { langFor, highlightLines, markHtml, highlightHunk } = await import(APP + '/src/highlight.js');
 const { parseDiff3, compose, conflictCount, emptyPicks } = await import(APP + '/src/merge.js');
 const { combinedRange, planRebase, planMove } = await import(APP + '/src/multi.js');
 
@@ -1332,6 +1333,57 @@ try {
     assert.notEqual(pinned[0], 0);
   }
   ok('pinning a branch to the left puts its first-parent line in the first column');
+
+  {
+    // "Revert This Hunk": a commit's hunk applied in reverse to the working copy.
+    const r = path.join(tmp, 'revert');
+    await init(r);
+    const g = (...a) => require('node:child_process').execFileSync('git', a, { cwd: r, encoding: 'utf8' });
+    const lines = (n, edit = {}) => Array.from({ length: n }, (_, i) => edit[i + 1] ?? `line ${i + 1}`).join('\n') + '\n';
+    write(r, 'two hunks.txt', lines(30));
+    write(r, 'old-name.txt', lines(5));
+    write(r, 'gone.txt', 'keep me\n');
+    g('add', '-A'); g('commit', '-qm', 'base');
+    write(r, 'two hunks.txt', lines(30, { 2: 'line 2 changed', 28: 'line 28 changed' }));
+    g('mv', 'old-name.txt', 'new-name.txt'); write(r, 'new-name.txt', lines(5, { 3: 'line 3 changed' }));
+    write(r, 'added.txt', 'new file\n');
+    g('rm', '-q', 'gone.txt');
+    g('add', '-A'); g('commit', '-qm', 'change');
+    const sha = g('rev-parse', 'HEAD').trim();
+    const revert = async (file, status, hunk = 0, orig) => {
+      const [f] = parseDiff(await ops.commitFileDiff(r, sha, file, orig));
+      await ops.applyPatch(r, revertPatch(f, f.hunks[hunk], status, file), { cached: false, reverse: true });
+    };
+    await revert('two hunks.txt', 'M', 1);
+    assert.equal(fs.readFileSync(path.join(r, 'two hunks.txt'), 'utf8'), lines(30, { 2: 'line 2 changed' }));
+    await revert('new-name.txt', 'R', 0, 'old-name.txt');
+    assert.equal(fs.readFileSync(path.join(r, 'new-name.txt'), 'utf8'), lines(5));
+    assert.ok(!fs.existsSync(path.join(r, 'old-name.txt')), 'the rename is not undone');
+    await revert('added.txt', 'A');
+    assert.equal(fs.readFileSync(path.join(r, 'added.txt'), 'utf8'), '');
+    await revert('gone.txt', 'D');
+    assert.equal(fs.readFileSync(path.join(r, 'gone.txt'), 'utf8'), 'keep me\n');
+    assert.match(revertPatch({ header: [] }, { header: '@@ -1 +1 @@', lines: [] }, 'M', 'a"b.txt'), /^diff --git "a\/a\\"b.txt" "b\/a\\"b.txt"$/m);
+  }
+  ok('revert one hunk of a commit in the working copy: modified, renamed, added and deleted files');
+
+  {
+    // Syntax highlighting: one HTML string per line, spans re-opened across
+    // lines, changed-word marks kept outside highlight.js's tags.
+    assert.equal(langFor('src/App.jsx'), 'javascript');
+    assert.equal(langFor('Dockerfile'), 'dockerfile');
+    assert.equal(langFor('notes.unknownext'), null);
+    const html = highlightLines(['const a = 1; /* one', 'two */ let b = "<x>";'], 'javascript');
+    assert.equal(html.length, 2);
+    assert.match(html[0], /^<span class="hljs-keyword">const<\/span>/);
+    assert.match(html[1], /^<span class="hljs-comment">two \*\/<\/span>/);
+    assert.ok(html[1].includes('&quot;&lt;x&gt;&quot;'), 'text is escaped');
+    assert.equal(markHtml('<span class="k">let</span> ab', [2, 5]), '<span class="k">le<span class="word">t</span></span><span class="word"> a</span>b');
+    const hunk = highlightHunk([{ t: 'ctx', text: '/* c' }, { t: 'del', text: 'old */' }, { t: 'add', text: 'x */' }], 'javascript');
+    assert.ok(hunk.every((l) => l.html.includes('hljs-comment')), 'each side coloured as its own text');
+    assert.equal(highlightLines(['a'.repeat(5000)], 'javascript'), null);
+  }
+  ok('syntax highlighting: languages by file name, lines split with open spans, word marks, each diff side apart, long lines skipped');
 
   await assert.rejects(async () => ops.checkout(top, '--orphan'), /Invalid name/);
   await assert.rejects(async () => ops.readFile(top, '../../etc/passwd'), /outside/);

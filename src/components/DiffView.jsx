@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import * as api from '../api.js';
-import { hunkPatch, linesPatch, parseDiff } from '../diff.js';
+import { hunkPatch, linesPatch, parseDiff, revertPatch } from '../diff.js';
+import { highlightHunk, highlightLines, langFor, markHtml } from '../highlight.js';
 import Icon from '../icons.jsx';
 import { hue, relTime, short, splitPath } from '../util.js';
 import Avatar from './Avatar.jsx';
@@ -54,7 +55,10 @@ function pairs(lines) {
   return out;
 }
 
+// `html` is the line coloured by its language (highlight.js output, so the
+// text in it is already escaped).
 function Code({ line }) {
+  if (line.html) return <span dangerouslySetInnerHTML={{ __html: line.mark ? markHtml(line.html, line.mark) : line.html }} />;
   if (!line.mark) return line.text || ' ';
   const [from, to] = line.mark;
   return <>{line.text.slice(0, from)}<span className="word">{line.text.slice(from, to)}</span>{line.text.slice(to)}</>;
@@ -205,7 +209,7 @@ function useDiffText(spec, context, refreshKey, ignoreWs) {
 // File View: the whole file as it is after the change (the
 // working copy, the index or the commit; before it, for a deletion). The
 // working copy can be edited and saved here ("Edit This File").
-function FileContent({ spec, refreshKey, act }) {
+function FileContent({ spec, refreshKey, act, lang }) {
   // undefined while loading; null when that version doesn't exist.
   const [file, setFile] = useState(undefined);
   const [error, setError] = useState(null);
@@ -228,6 +232,9 @@ function FileContent({ spec, refreshKey, act }) {
     api.git('fileText', where, path).then((f) => live && setFile(f)).catch((e) => live && setError(e.message));
     return () => { live = false; };
   }, [spec, refreshKey, where, path]);
+  const text = file?.binary || file?.tooLarge ? null : file?.text;
+  const lines = useMemo(() => (text == null ? [] : text.replace(/\n$/, '').split('\n')), [text]);
+  const colored = useMemo(() => highlightLines(lines, lang), [lines, lang]);
   const save = async () => {
     if (draft == null || saving) return;
     setSaving(true);
@@ -242,7 +249,6 @@ function FileContent({ spec, refreshKey, act }) {
   if (file === null) return <p className="muted pad">This version of the file doesn't exist.</p>;
   if (file.binary) return <BinaryContent spec={spec} refreshKey={refreshKey} />;
   if (file.tooLarge) return <p className="muted pad">This file is too large to show ({bytes(file.size)}).</p>;
-  const lines = file.text.replace(/\n$/, '').split('\n');
   return (
     <div className="file-view">
       <div className="file-view-bar">
@@ -268,7 +274,7 @@ function FileContent({ spec, refreshKey, act }) {
         <table className="diff-table file-lines">
           <tbody>
             {lines.map((l, i) => (
-              <tr key={i} className="ctx"><td className="ln">{i + 1}</td><td className="code">{l || ' '}</td></tr>
+              <tr key={i} className="ctx"><td className="ln">{i + 1}</td><td className="code"><Code line={{ text: l, html: colored?.[i] }} /></td></tr>
             ))}
           </tbody>
         </table>
@@ -284,11 +290,13 @@ function modeChange(file) {
   return old && next ? [old, next] : null;
 }
 
-function DiffContent({ spec, view, refreshKey, act, hunkRefs, ignoreWs }) {
+function DiffContent({ spec, view, refreshKey, act, hunkRefs, ignoreWs, lang }) {
   const [showLarge, setShowLarge] = useState(false);
   const [text, error] = useDiffText(spec, view === 'inline' ? FULL_FILE : 3, refreshKey, ignoreWs);
   useEffect(() => setShowLarge(false), [spec]);
   const files = useMemo(() => (text == null || (text.length > LARGE && !showLarge) ? [] : parseDiff(text)), [text, showLarge]);
+  // Each hunk's numbered lines, coloured by the file's language.
+  const shown = useMemo(() => files.map((f) => f.hunks.map((h) => highlightHunk(numbered(h), lang))), [files, lang]);
   const wip = spec.kind === 'wip';
   // Selected lines, within a single hunk: { key: 'file:hunk', lines: Set, anchor }
   const [sel, setSel] = useState(null);
@@ -310,7 +318,15 @@ function DiffContent({ spec, view, refreshKey, act, hunkRefs, ignoreWs }) {
   });
 
   const hunkButtons = (file, hunk, key) => {
-    if (!wip || spec.mode === 'untracked' || view === 'inline' || ignoreWs) return null;
+    if (view === 'inline' || ignoreWs) return null;
+    // "Revert This Hunk": apply its inverse to the working copy.
+    if (spec.kind === 'commit' || spec.kind === 'range') {
+      return (
+        <button className="btn-outline" title="Apply the inverse of this hunk to your working directory" data-test="revert-hunk"
+          onClick={() => act.revertHunk(revertPatch(file, hunk, spec.status, spec.path))}>Revert Hunk</button>
+      );
+    }
+    if (!wip || spec.mode === 'untracked') return null;
     const picked = sel?.key === key ? sel.lines : null;
     if (picked) {
       const n = `${picked.size} line${picked.size === 1 ? '' : 's'}`;
@@ -359,7 +375,7 @@ function DiffContent({ spec, view, refreshKey, act, hunkRefs, ignoreWs }) {
           )}
           {view === 'inline' ? (
             <div className="hunk inline" ref={(el) => el && hunkRefs?.current.push(el)}>
-              {file.hunks.map((h, hi) => <UnifiedLines key={hi} lines={numbered(h)} />)}
+              {file.hunks.map((h, hi) => <UnifiedLines key={hi} lines={shown[fi][hi]} />)}
             </div>
           ) : (
             file.hunks.map((h, hi) => (
@@ -368,8 +384,8 @@ function DiffContent({ spec, view, refreshKey, act, hunkRefs, ignoreWs }) {
                   <span className="mono">{h.header}</span>
                   <span className="hunk-actions">{hunkButtons(file, h, `${fi}:${hi}`)}</span>
                 </div>
-                {view === 'split' ? <SplitLines lines={numbered(h)} /> : (
-                  <UnifiedLines lines={numbered(h)} selected={sel?.key === `${fi}:${hi}` ? sel.lines : null}
+                {view === 'split' ? <SplitLines lines={shown[fi][hi]} /> : (
+                  <UnifiedLines lines={shown[fi][hi]} selected={sel?.key === `${fi}:${hi}` ? sel.lines : null}
                     onPick={linesEnabled ? pick(`${fi}:${hi}`, h) : null} />
                 )}
               </div>
@@ -381,7 +397,7 @@ function DiffContent({ spec, view, refreshKey, act, hunkRefs, ignoreWs }) {
   );
 }
 
-function BlameContent({ spec, refreshKey, onSelectSha }) {
+function BlameContent({ spec, refreshKey, onSelectSha, lang }) {
   const [data, setData] = useState(null);
   const [error, setError] = useState(null);
   useEffect(() => {
@@ -392,6 +408,7 @@ function BlameContent({ spec, refreshKey, onSelectSha }) {
     api.git('blame', spec.path, rev).then((d) => live && setData(d)).catch((e) => live && setError(e.message));
     return () => { live = false; };
   }, [spec, refreshKey]);
+  const colored = useMemo(() => (data ? highlightLines(data.lines.map((l) => l.text), lang) : null), [data, lang]);
   if (error) return <p className="error-text pad">{/no such path|no such ref|does not exist/i.test(error) ? 'This file has no history to blame yet.' : error}</p>;
   if (!data) return <p className="muted pad">Loading…</p>;
   return (
@@ -416,7 +433,7 @@ function BlameContent({ spec, refreshKey, onSelectSha }) {
                 )}
               </td>
               <td className="ln">{i + 1}</td>
-              <td className="code">{l.text || ' '}</td>
+              <td className="code"><Code line={{ text: l.text, html: colored?.[i] }} /></td>
             </tr>
           );
         })}
@@ -425,7 +442,7 @@ function BlameContent({ spec, refreshKey, onSelectSha }) {
   );
 }
 
-function HistoryContent({ spec, view, act, ignoreWs }) {
+function HistoryContent({ spec, view, act, ignoreWs, lang }) {
   const [list, setList] = useState(null);
   const [error, setError] = useState(null);
   const [picked, setPicked] = useState(null);
@@ -440,7 +457,7 @@ function HistoryContent({ spec, view, act, ignoreWs }) {
     }).catch((e) => live && setError(e.message));
     return () => { live = false; };
   }, [spec.path]);
-  const commitSpec = useMemo(() => (picked ? { kind: 'commit', sha: picked.sha, path: picked.path, orig: picked.orig } : null), [picked]);
+  const commitSpec = useMemo(() => (picked ? { kind: 'commit', sha: picked.sha, path: picked.path, orig: picked.orig, status: picked.status } : null), [picked]);
   if (error) return <p className="error-text pad">{error}</p>;
   if (!list) return <p className="muted pad">Loading…</p>;
   if (!list.length) return <p className="muted pad">This file has no commits yet.</p>;
@@ -458,14 +475,14 @@ function HistoryContent({ spec, view, act, ignoreWs }) {
           </button>
         ))}
       </div>
-      <div className="history-diff">{commitSpec && (view === 'file' ? <FileContent spec={commitSpec} act={act} /> : <DiffContent spec={commitSpec} view={view} act={act} ignoreWs={ignoreWs} />)}</div>
+      <div className="history-diff">{commitSpec && (view === 'file' ? <FileContent spec={commitSpec} act={act} lang={lang} /> : <DiffContent spec={commitSpec} view={view} act={act} ignoreWs={ignoreWs} lang={lang} />)}</div>
     </div>
   );
 }
 
 const VIEWS = [['hunk', 'viewHunk', 'Hunk View'], ['inline', 'viewInline', 'Inline View'], ['split', 'viewSplit', 'Split View'], ['file', 'fileView', 'File View']];
 
-export default function DiffView({ spec, refreshKey, onClose, act, view, setView, wrap, setWrap, ignoreWs = false, setIgnoreWs, onSelectSha, encoding = 'utf-8', encodings = [], onEncoding }) {
+export default function DiffView({ spec, refreshKey, onClose, act, view, setView, wrap, setWrap, ignoreWs = false, setIgnoreWs, onSelectSha, encoding = 'utf-8', encodings = [], onEncoding, syntax = true }) {
   // A spec may open straight into Blame or History (the command palette does),
   // or into the File View to edit the file (`edit`), without changing the
   // view the other diffs use.
@@ -479,6 +496,7 @@ export default function DiffView({ spec, refreshKey, onClose, act, view, setView
   useEffect(() => { setMode(spec.initialMode ?? 'diff'); setHunkIndex(-1); }, [spec]);
 
   const wip = spec.kind === 'wip';
+  const lang = syntax ? langFor(spec.path) : null;
   const [dir, base] = splitPath(spec.path);
   const status = spec.mode === 'untracked' ? 'A' : spec.orig ? 'R' : spec.status ?? 'M';
 
@@ -552,10 +570,10 @@ export default function DiffView({ spec, refreshKey, onClose, act, view, setView
         </span>
       </div>
       <div className={`diff-body ${wrap ? 'wrap' : 'nowrap'} ${mode === 'history' ? 'no-scroll' : ''}`}>
-        {mode === 'diff' && shownView === 'file' && <FileContent spec={spec} refreshKey={refreshKey} act={act} />}
-        {mode === 'diff' && shownView !== 'file' && <DiffContent spec={spec} view={shownView} refreshKey={refreshKey} act={act} hunkRefs={hunkRefs} ignoreWs={ignoreWs} />}
-        {mode === 'blame' && <BlameContent spec={spec} refreshKey={refreshKey} onSelectSha={onSelectSha} />}
-        {mode === 'history' && <HistoryContent spec={spec} view={shownView} act={act} ignoreWs={ignoreWs} />}
+        {mode === 'diff' && shownView === 'file' && <FileContent spec={spec} refreshKey={refreshKey} act={act} lang={lang} />}
+        {mode === 'diff' && shownView !== 'file' && <DiffContent spec={spec} view={shownView} refreshKey={refreshKey} act={act} hunkRefs={hunkRefs} ignoreWs={ignoreWs} lang={lang} />}
+        {mode === 'blame' && <BlameContent spec={spec} refreshKey={refreshKey} onSelectSha={onSelectSha} lang={lang} />}
+        {mode === 'history' && <HistoryContent spec={spec} view={shownView} act={act} ignoreWs={ignoreWs} lang={lang} />}
       </div>
     </div>
   );

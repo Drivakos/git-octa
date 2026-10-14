@@ -684,6 +684,7 @@ function Editor({ ui }) {
           <option value="crlf">CRLF</option>
         </select>
       </Row>
+      <Row label="Syntax Highlighting" help="Colour code in diffs, File View and Blame by the file's language.">{box(ui.editor.syntaxHighlighting !== false, (v) => set({ syntaxHighlighting: v }), 'syntax-highlighting')}</Row>
       <Row label="Show Line Numbers">{box(ui.editor.lineNumbers !== false, (v) => set({ lineNumbers: v }), 'line-numbers')}</Row>
       <Row label="Word Wrap">{box(ui.diffWrap, ui.setDiffWrap, 'word-wrap')}</Row>
       <Row label="Default Diff View">

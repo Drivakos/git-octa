@@ -353,6 +353,60 @@ await waitFor(`$t('.toast', 'Rebased irb')`, 'rebased');
 if (gitc(demo, 'log', '--format=%s', '-2') !== 'r2\nPlain subject') throw new Error('r1 should be dropped: ' + gitc(demo, 'log', '--format=%s', '-2'));
 ok('interactive rebase: arrow keys pick the row, D drops it');
 
+// --- tenth round (T45–T48): syntax highlighting, Revert Hunk, Expand / Collapse All, detached HEAD ---
+const js = (a, b) => ['// greeting', `const top = '${a}';`, ...Array.from({ length: 20 }, (_, i) => `let v${i} = ${i};`), `function bottom() { return '${b}'; }`, ''].join('\n');
+fs.mkdirSync(path.join(demo, 'web'), { recursive: true });
+fs.writeFileSync(path.join(demo, 'web', 'hello.js'), js('a', 'b')); gitc(demo, 'add', 'web/hello.js'); gitc(demo, 'commit', '-qm', 'Add hello.js');
+fs.writeFileSync(path.join(demo, 'web', 'hello.js'), js('A', 'B')); gitc(demo, 'commit', '-qam', 'Change hello.js');
+await refreshNow();
+await waitFor(rowOf('Change hello.js'), 'hello.js commit');
+await run(`${rowOf('Change hello.js')}.click()`);
+await waitFor(`$t('.file-row', 'hello.js')`, 'hello.js in the commit');
+await run(`$click('.file-row', 'hello.js')`);
+await waitFor(`$all('.hunk').length === 2 && document.querySelector('.diff-view .code .hljs-keyword') && $all('[data-test=revert-hunk]').length === 2`, 'coloured commit diff with Revert Hunk');
+await shot('b05-syntax');
+await key('P', { ctrl: true, shift: true });
+await waitFor(`document.querySelector('.palette')`, 'palette');
+await run(`$type('.palette-input input', 'Toggle Syntax')`);
+await run(`$all('.palette-item').find((b) => b.querySelector('.palette-label').textContent === 'Toggle Syntax Highlighting').click()`);
+await waitFor(`$all('.hunk').length === 2 && !document.querySelector('.diff-view .code .hljs-keyword')`, 'highlighting off');
+await key('P', { ctrl: true, shift: true });
+await waitFor(`document.querySelector('.palette')`, 'palette');
+await run(`$type('.palette-input input', 'Toggle Syntax')`);
+await run(`$all('.palette-item').find((b) => b.querySelector('.palette-label').textContent === 'Toggle Syntax Highlighting').click()`);
+await waitFor(`document.querySelector('.diff-view .code .hljs-keyword')`, 'highlighting on again');
+ok('syntax highlighting in a commit diff, toggled from the command palette');
+
+await run(`$all('[data-test=revert-hunk]')[1].click()`);
+await waitFor(`$t('.toast', 'Hunk reverted in the working copy')`, 'hunk reverted');
+if (fs.readFileSync(path.join(demo, 'web', 'hello.js'), 'utf8') !== js('A', 'b')) throw new Error('only the second hunk should be reverted');
+gitc(demo, 'checkout', '--', 'web/hello.js');
+ok('Revert Hunk on a commit diff undoes just that hunk in the working copy');
+
+await run(`$click('.seg button', 'Tree')`);
+await waitFor(`$t('[data-test=tree-toggle-all]', 'Collapse All') && $t('.file-row', 'hello.js')`, 'tree with Collapse All');
+await run(`$click('[data-test=tree-toggle-all]')`);
+await waitFor(`$t('[data-test=tree-toggle-all]', 'Expand All') && !$t('.file-row', 'hello.js')`, 'all folders collapsed');
+await run(`$click('[data-test=tree-toggle-all]')`);
+await waitFor(`$t('[data-test=tree-toggle-all]', 'Collapse All') && $t('.file-row', 'hello.js')`, 'all folders expanded');
+await run(`$click('.seg button', 'Path')`);
+await run(`document.querySelector('.diff-view .icon-btn[title="Close (Esc)"]').click()`);
+ok('tree view: Collapse All / Expand All');
+
+gitc(demo, 'checkout', '-q', '--detach');
+await refreshNow();
+await run(`$click('.graph-row.wip')`);
+await waitFor(`document.querySelector('[data-test=detached-warning]') && $tool('Pull').querySelector('.tool-btn').disabled && $tool('Push').querySelector('.tool-btn').disabled`, 'detached HEAD warning, push and pull off');
+if (await run(`return $tool('Pull').querySelector('.tool-btn').title`) !== 'Pull is not available when in a detached HEAD state') throw new Error('pull tooltip');
+if (await run(`return $tool('Pull').querySelector('.tool-caret').disabled`)) throw new Error('the pull menu (Fetch All) should stay available');
+gitc(demo, 'checkout', '-q', 'irb');
+gitc(demo, 'push', '-q', '-u', 'mirror', 'irb');
+await refreshNow();
+await waitFor(`!document.querySelector('[data-test=detached-warning]') && !$tool('Pull').querySelector('.tool-btn').disabled`, 'back on a branch');
+await run(`$tool('Pull').querySelector('.tool-btn').click()`);
+await waitFor(`$t('.toast', 'Pull complete')`, 'toolbar Pull pulls');
+ok('detached HEAD: warning in the commit panel, Push and Pull disabled with tooltips (pull menu kept); the toolbar Pull button pulls');
+
 const real = errors.filter((e) => !/Electron Security Warning|DevTools/.test(e));
 if (real.length) { console.log('renderer errors:\n' + real.join('\n')); process.exit(1); }
 ok('no renderer errors or warnings');

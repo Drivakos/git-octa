@@ -258,6 +258,12 @@ export default function WipPanel({ status, act, activeDiff, onOpenDiff, onEditCo
         <div className="commit-tabs">
           <span className="commit-tab active"><Icon name="commit" size={14} /> Commit</span>
         </div>
+        {status.oid && !status.branch && !op && (
+          <div className="detached-warning" data-test="detached-warning">
+            <strong><Icon name="warning" size={13} /> You are in a detached HEAD state</strong>
+            <span>If you checkout another branch or commit, you might lose any commits created in a detached HEAD state.</span>
+          </div>
+        )}
         <label className="check">
           <input type="checkbox" checked={amend} disabled={!status.oid} onChange={(e) => toggleAmend(e.target.checked)} />
           Amend previous commit

@@ -113,8 +113,24 @@ export default function FileList({ files, mode, isActive, onOpen, onClose, actio
         rows.push(<FileRow key={f.path} file={f} label={name} depth={depth} active={isActive?.(f)} picked={picked(f)} onClick={click(f)} actions={actionsFor?.(f)} onContext={onContext} pinnedActions={pinnedActions} />);
       }
     };
-    walk(buildTree(files), 0, '');
-    return rows;
+    const tree = buildTree(files);
+    walk(tree, 0, '');
+    // The tree header: "Collapse All" when every folder is open,
+    // otherwise "Expand All".
+    const dirs = [];
+    const collect = (node, prefix) => {
+      for (const [name, child] of node.dirs) { dirs.push(prefix + name); collect(child, `${prefix}${name}/`); }
+    };
+    collect(tree, '');
+    if (!dirs.length) return rows;
+    const expanded = dirs.every((d) => !closed[d]);
+    return [
+      <div key="tree-header" className="file-list-header">
+        <button className="link" data-test="tree-toggle-all"
+          onClick={() => setClosed(expanded ? Object.fromEntries(dirs.map((d) => [d, true])) : {})}>{expanded ? 'Collapse All' : 'Expand All'}</button>
+      </div>,
+      ...rows,
+    ];
   }
   return files.map((f) => {
     const [dir, base] = splitPath(f.path);

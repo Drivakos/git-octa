@@ -1,7 +1,7 @@
 import Icon from '../icons.jsx';
 import { short } from '../util.js';
 
-function Tool({ icon, label, onClick, disabled, badge, caret, onCaret, title }) {
+function Tool({ icon, label, onClick, disabled, badge, caret, onCaret, title, caretDisabled = disabled }) {
   return (
     <div className={`tool ${disabled ? 'disabled' : ''}`}>
       <span className="tool-label">{label}</span>
@@ -11,7 +11,7 @@ function Tool({ icon, label, onClick, disabled, badge, caret, onCaret, title }) 
           {badge > 0 && <span className="badge">{badge}</span>}
         </button>
         {caret && (
-          <button className="tool-caret" onClick={onCaret} disabled={disabled} title={`${label} options`}>
+          <button className="tool-caret" onClick={onCaret} disabled={caretDisabled} title={`${label} options`}>
             <Icon name="caret" size={12} />
           </button>
         )}
@@ -24,6 +24,9 @@ export default function Toolbar({ repo, status, stashes, busy, history, act, onR
   const dirty = status && (status.staged.length || status.unstaged.length || status.untracked.length);
   const head = status?.branch ?? (status?.oid ? `HEAD ${short(status.oid)}` : 'no commits');
   const off = !!busy;
+  // Push and Pull are disabled on a detached HEAD (the pull menu's
+  // Fetch All still works).
+  const detached = !!status?.oid && !status.branch;
   return (
     <header className={`toolbar ${showLabels ? '' : 'no-labels'}`}>
       <div className="tb-left">
@@ -45,8 +48,10 @@ export default function Toolbar({ repo, status, stashes, busy, history, act, onR
         <Tool icon="redo" label="Redo" onClick={act.redo} disabled={off || !history.redo}
           title={history.redo ? `Redo ${history.redo} (Ctrl+Shift+Z)` : 'Nothing to redo'} />
         <span className="tool-gap" />
-        <Tool icon="pull" label="Pull" onClick={act.pull} disabled={off} badge={status?.behind} caret onCaret={onPullMenu} />
-        <Tool icon="push" label="Push" onClick={act.push} disabled={off || !status?.branch} badge={status?.ahead} />
+        <Tool icon="pull" label="Pull" onClick={() => act.pull()} disabled={off || detached} caretDisabled={off} badge={status?.behind} caret onCaret={onPullMenu}
+          title={detached ? 'Pull is not available when in a detached HEAD state' : undefined} />
+        <Tool icon="push" label="Push" onClick={act.push} disabled={off || !status?.branch} badge={status?.ahead}
+          title={detached ? 'Push is not available when in a detached HEAD state' : undefined} />
         <Tool icon="branch" label="Branch" onClick={() => act.createBranch()} disabled={off || !status?.oid} />
         <Tool icon="stash" label="Stash" onClick={act.stash} disabled={off || !dirty} />
         <Tool icon="pop" label="Pop" onClick={act.pop} disabled={off || !stashes?.length} />
