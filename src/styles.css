@@ -1308,3 +1308,11 @@ select option { background: var(--bg-panel); color: var(--text); }
 .dash-options { display: flex; align-items: center; gap: 14px; margin-bottom: 10px; }
 .dash-options .dash-search { flex: 1; margin-bottom: 0; }
 .init-where { margin-bottom: 12px; }
+/* Submodule panel: its state, and the commits checked out / recorded */
+.sm-status { display: flex; align-items: flex-start; gap: 6px; margin: 8px 0; padding: 6px 8px; border-radius: var(--radius); font-size: 12px; background: var(--bg-input); }
+.sm-status .icon { flex: none; margin-top: 1px; }
+.sm-status.ok { color: var(--green); }
+.sm-status.warn { color: var(--warn); }
+.sm-status.bad { color: var(--red); }
+.sm-commit { padding: 6px 8px; margin-bottom: 8px; border: 1px solid var(--border-soft); border-radius: var(--radius); display: flex; flex-direction: column; gap: 3px; }
+.sm-commit-title { font-size: 12px; color: var(--text-dim); }

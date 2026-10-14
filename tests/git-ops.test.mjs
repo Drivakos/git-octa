@@ -1524,6 +1524,59 @@ try {
   }
   ok('clone one branch, history since a date and custom flags (quoted values); bad dates, branches and "--" refused');
 
+  {
+    // Submodule panel: state, URL, discard, commit, delete.
+    const sh = (cwd, ...a) => require('node:child_process').execFileSync('git', a, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
+    const lib = path.join(tmp, 'sm-lib');
+    await init(lib);
+    write(lib, 'a.txt', 'a\n'); sh(lib, 'add', '-A'); sh(lib, 'commit', '-qm', 'lib one');
+    const one = sh(lib, 'rev-parse', 'HEAD');
+    write(lib, 'b.txt', 'b\n'); sh(lib, 'add', '-A'); sh(lib, 'commit', '-qm', 'lib two');
+    const r = path.join(tmp, 'sm-parent');
+    await init(r);
+    write(r, 'x.txt', 'x\n'); sh(r, 'add', '-A'); sh(r, 'commit', '-qm', 'base');
+    sh(r, '-c', 'protocol.file.allow=always', 'submodule', 'add', '-q', lib, 'deps/lib');
+    let info = await ops.submoduleInfo(r, 'deps/lib');
+    assert.ok(info.isNew && !info.isUninitialized && !info.isOutOfSync && !info.isDirty, 'added, not committed');
+    assert.equal(info.name, 'deps/lib');
+    assert.equal(info.url, lib);
+    await ops.submoduleCommit(r, 'deps/lib', 'Pin lib');
+    assert.equal(sh(r, 'log', '-1', '--format=%B'), 'Pin lib\nAdded submodule deps/lib');
+    info = await ops.submoduleInfo(r, 'deps/lib');
+    assert.ok(!info.isNew && !info.isOutOfSync && info.headCommit.subject === 'lib two');
+
+    // Out of sync and dirty, then discarded back to the recorded commit.
+    const dir = path.join(r, 'deps/lib');
+    sh(dir, 'checkout', '-q', one);
+    write(dir, 'a.txt', 'changed\n'); write(dir, 'junk.txt', 'junk\n');
+    info = await ops.submoduleInfo(r, 'deps/lib');
+    assert.ok(info.isOutOfSync && info.isDirty);
+    assert.equal(info.recordedCommit.subject, 'lib two');
+    assert.equal(info.headCommit.subject, 'lib one');
+    await ops.submoduleReset(r, 'deps/lib');
+    info = await ops.submoduleInfo(r, 'deps/lib');
+    assert.ok(!info.isOutOfSync && !info.isDirty && !fs.existsSync(path.join(dir, 'junk.txt')));
+
+    // A new commit checked out is committed as "Updated submodule".
+    sh(dir, 'checkout', '-q', one);
+    await ops.submoduleCommit(r, 'deps/lib');
+    assert.equal(sh(r, 'log', '-1', '--format=%B'), 'Updated submodule deps/lib');
+    assert.equal(sh(r, 'ls-tree', 'HEAD', 'deps/lib').split(/\s+/)[2], one);
+
+    await ops.submoduleSetUrl(r, 'deps/lib', 'https://example.com/lib.git');
+    assert.equal((await ops.submoduleInfo(r, 'deps/lib')).url, 'https://example.com/lib.git');
+    sh(r, 'commit', '-qam', 'url');
+
+    write(r, 'other.txt', 'staged elsewhere\n'); sh(r, 'add', 'other.txt');
+    await ops.submoduleRemove(r, 'deps/lib', true);
+    assert.equal(sh(r, 'log', '-1', '--format=%s'), 'Removed submodule deps/lib');
+    assert.deepEqual(sh(r, 'show', '--name-only', '--format=', 'HEAD').split('\n').sort(), ['.gitmodules', 'deps/lib']);
+    assert.equal(sh(r, 'diff', '--cached', '--name-only'), 'other.txt', 'other staged changes stay out of that commit');
+    assert.ok(!fs.existsSync(dir) && !fs.existsSync(path.join(r, '.git', 'modules', 'deps', 'lib')));
+    assert.deepEqual(await ops.submodules(r), []);
+  }
+  ok('submodule panel: new / out of sync / dirty states, commit the pointer, discard changes, edit URL, delete and commit only that');
+
   await assert.rejects(async () => ops.checkout(top, '--orphan'), /Invalid name/);
   await assert.rejects(async () => ops.readFile(top, '../../etc/passwd'), /outside/);
   await assert.rejects(() => ops.createBranch(top, 'bad..name', undefined, false), /not a valid branch name/);

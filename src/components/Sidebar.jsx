@@ -441,7 +441,8 @@ export default function Sidebar({ refs, refView = { hide: [], solo: [] }, submod
             action={{ title: 'Add a new submodule', onClick: act.addSubmodule }}>
             {submodules.length === 0 && <div className="side-empty">No submodules. Use + to add one.</div>}
             {submodules.map((m) => (
-              <div key={m.path} className="side-item" title={`${m.path} @ ${m.sha.slice(0, 7)}`}
+              <div key={m.path} className={`side-item ${selection?.type === 'submodule' && selection.path === m.path ? 'selected' : ''}`} title={`${m.path} @ ${m.sha.slice(0, 7)}`}
+                onClick={() => act.selectSubmodule(m.path)}
                 onDoubleClick={() => m.state !== 'uninitialized' && act.openSubmodule(m.path)} onContextMenu={(e) => menus.submodule(e, m)}>
                 <span className="item-check" />
                 <span className="item-name">{m.path}</span>

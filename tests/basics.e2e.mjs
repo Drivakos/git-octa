@@ -660,6 +660,47 @@ ok('clone: Shallow Clone with Branch to clone, Since date (invalid and future da
 }
 ok('editor: a file changed on disk since editing started asks to overwrite or discard; staging with unsaved edits asks to save first or stage what is saved');
 
+// --- T54: the submodule panel ---
+{
+  const chooseBtn = async (label) => {
+    const b = `$all('.modal .dialog-actions button').find((b) => b.textContent === ${JSON.stringify(label)})`;
+    await waitFor(b, `dialog button ${label}`);
+    await run(`${b}.click()`);
+  };
+  gitc(demo, 'submodule', 'add', '-q', path.join(fixture, 'fresh'), 'deps/fresh');
+  await refreshNow();
+  const item = `$all('.side-item').find((e) => e.querySelector('.item-name')?.textContent === 'deps/fresh')`;
+  const subHead = `$all('.side-head').find((h) => h.querySelector('.side-title')?.textContent === 'Submodules')`;
+  await waitFor(subHead, 'submodules section');
+  if (!(await run(`return ${subHead}.parentElement.classList.contains('open')`))) await run(`${subHead}.click()`);
+  await waitFor(item, 'submodule listed');
+  await run(`${item}.click()`);
+  const statusText = `(document.querySelector('[data-test=submodule-status]')?.textContent ?? '')`;
+  const smUrl = gitc(demo, 'config', '-f', '.gitmodules', 'submodule.deps/fresh.url');
+  await waitFor(`${statusText}.includes('added and initialized but not committed') && document.querySelector('[data-test=submodule-url]').value === ${JSON.stringify(smUrl)}`, 'new submodule panel');
+  await shot('b15-submodule-new');
+  await run(`$click('[data-test=submodule-panel] button', 'Commit Changes')`);
+  await waitFor(`$t('.toast', 'Committed deps/fresh') && ${statusText}.includes('in-sync with your repository (demo)')`, 'submodule committed');
+  if (gitc(demo, 'log', '-1', '--format=%B') !== 'Added submodule deps/fresh') throw new Error('submodule commit message');
+  fs.writeFileSync(path.join(demo, 'deps/fresh/junk.txt'), 'junk\n');
+  await refreshNow();
+  await run(`document.querySelector('[data-test=submodule-panel] .icon-btn[title=Refresh]').click()`);
+  await waitFor(`${statusText}.includes('uncommitted changes in this submodule')`, 'dirty submodule');
+  await run(`$click('[data-test=submodule-panel] button', 'Discard Submodule Changes')`);
+  await chooseBtn('Discard');
+  await waitFor(`$t('.toast', 'Discarded changes in deps/fresh') && ${statusText}.includes('in-sync')`, 'discarded');
+  if (fs.existsSync(path.join(demo, 'deps/fresh/junk.txt'))) throw new Error('untracked file left');
+  await run(`$type('[data-test=submodule-url]', 'https://example.com/fresh.git'); $click('[data-test=submodule-panel] button', 'Save')`);
+  await waitFor(`$t('.toast', 'deps/fresh now points to https://example.com/fresh.git')`, 'URL saved');
+  if (gitc(demo, 'config', '-f', '.gitmodules', 'submodule.deps/fresh.url') !== 'https://example.com/fresh.git') throw new Error('url in .gitmodules');
+  gitc(demo, 'commit', '-qam', 'url');
+  await run(`$click('[data-test=submodule-panel] button', 'Delete this submodule')`);
+  await chooseBtn('Delete and Commit');
+  await waitFor(`$t('.toast', 'Deleted deps/fresh') && !${item} && !document.querySelector('[data-test=submodule-panel]')`, 'submodule deleted');
+  if (gitc(demo, 'log', '-1', '--format=%s') !== 'Removed submodule deps/fresh' || fs.existsSync(path.join(demo, 'deps/fresh'))) throw new Error('deleted and committed');
+}
+ok('submodule panel: status line, commit the new submodule, discard its changes, edit its URL, delete and commit');
+
 // --- a failed auto-fetch marks the Remote section ---
 // Auto-fetch runs every N minutes; minutes become a second here.
 await run(`window.__setInterval ??= window.setInterval; window.setInterval = (f, ms, ...a) => window.__setInterval(f, ms === 60000 ? 1000 : ms, ...a)`);

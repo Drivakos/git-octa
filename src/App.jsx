@@ -16,6 +16,7 @@ import Picker from './components/Picker.jsx';
 import StatusBar from './components/StatusBar.jsx';
 import CloneDialog from './components/CloneDialog.jsx';
 import InitDialog from './components/InitDialog.jsx';
+import SubmodulePanel from './components/SubmodulePanel.jsx';
 import ConflictEditor from './components/ConflictEditor.jsx';
 import RebaseEditor from './components/RebaseEditor.jsx';
 import Composer from './components/Composer.jsx';
@@ -1713,6 +1714,31 @@ export default function App() {
     unshallow: () => run('Fetching full history…', () => api.git('unshallow'), 'Fetched the full history'),
     updateSubmodules: (paths) => run('Updating submodules…', () => api.git('submoduleUpdate', paths), paths?.length === 1 ? `Updated ${paths[0]}` : 'Submodules updated'),
     openSubmodule: (p) => openPath(`${repoPath}/${p}`),
+    selectSubmodule: (p) => { setSelection({ type: 'submodule', path: p }); setDiff(null); },
+    submoduleSetUrl: (m, url) => run('Updating submodule…', () => api.git('submoduleSetUrl', m.path, url), `${m.name} now points to ${url}`),
+    submoduleReset: async (m) => {
+      const ok = await dialogs.confirm({
+        title: 'Discard Submodule Changes',
+        message: `Check out the commit this repository records for ${m.name} and discard its uncommitted changes and untracked files? This cannot be undone.`,
+        confirmLabel: 'Discard', danger: true,
+      });
+      if (ok) run('Discarding submodule changes…', () => api.git('submoduleReset', m.path), `Discarded changes in ${m.name}`);
+    },
+    // The pending summary (the "// WIP" text) leads the commit message.
+    submoduleCommit: async (m) => {
+      const others = (status?.staged ?? []).filter((f) => f.path !== m.path && f.path !== '.gitmodules');
+      if (others.length && !(await dialogs.confirm({ title: 'Commit Changes', message: 'You already have staged changes, would you like to commit these too?', confirmLabel: 'Yes' }))) return;
+      if (await run('Committing…', () => api.git('submoduleCommit', m.path, wipMessage), `Committed ${m.name}`)) setWipMessage('');
+    },
+    submoduleRemove: async (m) => {
+      const choice = await dialogs.choose({
+        title: 'Delete this submodule',
+        message: `This is a destructive operation, are you sure you want to delete "${m.name}"? Its folder and local copy are removed.`,
+        choices: [{ label: 'Delete', value: 'delete', danger: true }, { label: 'Delete and Commit', value: 'commit', danger: true }],
+      });
+      if (!choice) return;
+      if (await run('Deleting submodule…', () => api.git('submoduleRemove', m.path, choice === 'commit'), `Deleted ${m.name}`)) setSelection({ type: 'wip' });
+    },
     openWorktree: (p) => openPath(p),
     // With no branch or commit: a new branch from HEAD ("Add a new worktree").
     createWorktree: async (branch, start = branch ? undefined : status?.oid) => {
@@ -2595,6 +2621,9 @@ export default function App() {
     submodule: (e, m) => openMenu(e, [
       { label: m.state === 'uninitialized' ? 'Initialize and update' : 'Update to recorded commit', onClick: () => act.updateSubmodules([m.path]) },
       { label: 'Open submodule', onClick: () => act.openSubmodule(m.path), disabled: m.state === 'uninitialized' },
+      { label: 'Edit Submodule', onClick: () => act.selectSubmodule(m.path) },
+      { label: 'Discard Submodule Changes', onClick: () => act.submoduleReset({ path: m.path, name: m.path }), disabled: m.state === 'uninitialized' },
+      { label: 'Delete this submodule', onClick: () => act.submoduleRemove({ path: m.path, name: m.path }), danger: true },
       '-',
       { label: 'Update all submodules', onClick: () => act.updateSubmodules() },
       { label: 'Copy path', onClick: () => act.copy(m.path) },
@@ -3120,6 +3149,9 @@ export default function App() {
                   fileView={fileView} setFileView={setFileView} />
               )}
               {selection.type === 'stash' && !stash && <div className="panel"><p className="muted pad">That stash no longer exists.</p></div>}
+              {selection.type === 'submodule' && (
+                <SubmodulePanel path={selection.path} repoName={repo?.name ?? ''} refreshKey={data} act={act} onClose={() => setSelection({ type: 'wip' })} />
+              )}
               {selection.type === 'pr' && hostingRepo && (
                 <PullRequestPanel key={`${selection.remote}#${selection.number}`} repo={hostingRepo} number={selection.number} act={act}
                   inGraph={(sha) => !!data?.log.some((c) => c.sha === sha)} onSelectSha={selectSha} onClose={() => setSelection({ type: 'wip' })}

@@ -119,6 +119,9 @@ middle and the commit panel on the right.
   rebase), push (sets upstream on first push, offers force-with-lease when
   rejected), add / remove remotes, delete remote branches
 - Stashes: stash (incl. untracked), apply, pop, delete, view contents
+- Submodules: add, initialize, update, open; a panel with the submodule's
+  state (in sync, out of sync, uncommitted changes, not initialized), its
+  URL, Commit Changes, Discard Submodule Changes and Delete
 - Name your work on the graph's `// WIP` row (it is also the commit summary):
   Stash uses that name in one click and Pop / Apply put it back. Click a
   stash's message to reword it in place
