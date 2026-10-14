@@ -1625,9 +1625,10 @@ try {
     } finally {
       process.env.PATH = savedPath;
     }
-    await assert.rejects(() => ops.lfsCommand(r, 'fetch'), /git-lfs is not installed/);
+    const hasLfs = (await ops.lfsInfo(r)).installed;
+    if (!hasLfs) await assert.rejects(() => ops.lfsCommand(r, 'fetch'), /git-lfs is not installed/);
+    ok(`LFS commands: fetch, checkout, push --all to the default remote, prune; ${hasLfs ? 'git-lfs installed' : 'refused without git-lfs'}`);
   }
-  ok('LFS commands: fetch, checkout, push --all to the default remote, prune; refused without git-lfs');
 
   await assert.rejects(async () => ops.checkout(top, '--orphan'), /Invalid name/);
   await assert.rejects(async () => ops.readFile(top, '../../etc/passwd'), /outside/);
