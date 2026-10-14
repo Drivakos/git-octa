@@ -2253,6 +2253,36 @@ export default function App() {
       else toast('Open a changed file first, then press Ctrl+D to see it in the external diff tool');
     } };
 
+  // The application menu (File, Edit, View, Help) sends commands here.
+  const menuRef = useRef({});
+  menuRef.current = {
+    newTab: addTab, closeTab: keysRef.current.closeTab, reopenTab, tabsList: keysRef.current.tabsList,
+    clone: repoActions.clone, init: repoActions.init, open: repoActions.open, repoList: () => paletteRef.current('repo'),
+    editor: act.openRepoInEditor, terminal: act.terminal, fileManager: () => act.showInFolder(),
+    preferences: keysRef.current.prefs, palette: () => paletteRef.current(), shortcuts: shortcutsSheet,
+    // In a text box these edit the text; elsewhere they undo Git actions.
+    undo: () => (/^(INPUT|TEXTAREA)$/.test(document.activeElement?.tagName) ? document.execCommand('undo') : repoRef.current && act.undo()),
+    redo: () => (/^(INPUT|TEXTAREA)$/.test(document.activeElement?.tagName) ? document.execCommand('redo') : repoRef.current && act.redo()),
+    zoomIn: () => setZoom(zoom + 0.1), zoomOut: () => setZoom(zoom - 0.1), zoomReset: () => setZoom(1),
+    nextTab: () => activate(tabs[(tabs.indexOf(activeTab) + 1) % tabs.length].id),
+    previousTab: () => activate(tabs[(tabs.indexOf(activeTab) - 1 + tabs.length) % tabs.length].id),
+    toggleLeft: keysRef.current.toggleLeft, toggleDetails: keysRef.current.toggleDetails,
+    tab: (i) => { if (tabs[i]) activate(tabs[i].id); }, favorite: keysRef.current.openFavorite,
+  };
+  // "tab:2", "favorite:0": a command with an index.
+  useEffect(() => window.octa.onMenu((cmd) => {
+    const [name, n] = cmd.split(':');
+    if (/^(editor|terminal|fileManager|toggleLeft|toggleDetails)$/.test(name) && !repoRef.current) return;
+    const fn = menuRef.current[name];
+    if (fn) { if (n === undefined) fn(); else fn(Number(n)); }
+  }), []);
+  useEffect(() => {
+    window.octa.menuState({
+      repo: !!repoPath, left: !sidebarCollapsed, details: !detailsHidden, reopen: closedTabs.current.length > 0,
+      favorites: favorites.map((p) => ({ path: p, name: aliasOf(p) })),
+    });
+  }, [repoPath, sidebarCollapsed, detailsHidden, favorites, tabs, aliases]);
+
   const toggleGravatar = async (on) => {
     if (!on) { setGravatar(false); return; }
     const ok = await dialogs.confirm({

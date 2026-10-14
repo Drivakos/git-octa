@@ -10,6 +10,7 @@ const settings = require('./settings');
 const ai = require('./ai');
 const avatars = require('./avatars');
 const hosting = require('./hosting');
+const menu = require('./menu');
 
 // Lets tests (or a second profile) keep app data apart from the default.
 if (process.env.GITOCTA_USER_DATA) app.setPath('userData', process.env.GITOCTA_USER_DATA);
@@ -35,7 +36,6 @@ function createWindow() {
     title: 'Git Octa',
     icon: path.join(__dirname, '..', 'assets', 'icon.png'),
     backgroundColor: '#1c1e23',
-    autoHideMenuBar: true,
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'),
       contextIsolation: true,
@@ -51,6 +51,7 @@ function createWindow() {
   if (process.env.GITOCTA_DEBUG) {
     win.webContents.on('console-message', (e) => console.log(`[renderer:${e.level}] ${e.message}`));
   }
+  menu.init(win);
   win.loadFile(path.join(__dirname, '..', 'dist', 'index.html'));
   win.on('closed', () => { win = null; });
 }
@@ -455,6 +456,7 @@ app.whenReady().then(async () => {
     return next;
   });
   handle('hosting:connectCancel', () => hosting.connectCancel());
+  ipcMain.on('menu:state', (_e, next) => menu.update(next));
   ipcMain.on('askpass:reply', (_e, id, value) => askpass.reply(id, value));
   // A desktop notification was clicked: bring the window forward.
   ipcMain.on('window:focus', (e) => {
