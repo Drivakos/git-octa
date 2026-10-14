@@ -464,7 +464,8 @@ export default function Sidebar({ refs, refView = { hide: [], solo: [] }, submod
           </Section>
         )}
         {lfs?.patterns.length > 0 && (
-          <Section id="lfs" icon="cloud" title="LFS" count={lfs.patterns.length} collapsed={collapsed.lfs} toggle={toggle}>
+          <Section id="lfs" icon="cloud" title="LFS" count={lfs.patterns.length} collapsed={collapsed.lfs} toggle={toggle}
+            action={{ title: 'Add tracking pattern', onClick: act.lfsAddPattern }} onContext={(e) => menus.lfsPattern(e, null)}>
             {!lfs.installed && <div className="side-empty warn-text" title="Install git-lfs to download LFS files">git-lfs is not installed; LFS files are pointers</div>}
             {lfs.patterns.map((p) => (
               <div key={p} className="side-item" title={`${p} is stored in Git LFS`} onContextMenu={(e) => menus.lfsPattern(e, p)}>

@@ -1138,6 +1138,19 @@ const ops = {
     return git(repo, ['lfs', 'pull']);
   },
 
+  // The LFS section's commands: 'fetch' (download, no checkout),
+  // 'checkout' (fill in downloaded files), 'push' (every LFS file to the
+  // default remote) and 'prune' (delete old local copies).
+  async lfsCommand(repo, command) {
+    if (!['fetch', 'checkout', 'push', 'prune'].includes(command)) throw new Error(`Unknown LFS command: ${command}`);
+    if (!(await ops.lfsInfo(repo)).installed) throw new Error('git-lfs is not installed. Install it from https://git-lfs.com first.');
+    if (command !== 'push') return git(repo, ['lfs', command]);
+    const remotes = (await ops.remotes(repo)).map((r) => r.name);
+    const remote = remotes.includes('origin') ? 'origin' : remotes[0];
+    if (!remote) throw new Error('This repository has no remotes. Add one from the sidebar first.');
+    return git(repo, ['lfs', 'push', '--all', name(remote)]);
+  },
+
   // { initialized, master, develop, prefix: { feature, release, hotfix }, versionTag }
   async gitflowConfig(repo) {
     const out = await git(repo, ['config', '--get-regexp', '^gitflow\\.'], { okCodes: [0, 1] });

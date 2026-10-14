@@ -119,6 +119,9 @@ middle and the commit panel on the right.
   rebase), push (sets upstream on first push, offers force-with-lease when
   rejected), add / remove remotes, delete remote branches
 - Stashes: stash (incl. untracked), apply, pop, delete, view contents
+- Git LFS: track a file, an extension or a folder from the file menu, or a
+  pattern; fetch, pull, push, checkout and prune from the LFS section, which
+  also opens .gitattributes in the editor
 - Submodules: add, initialize, update, open; a panel with the submodule's
   state (in sync, out of sync, uncommitted changes, not initialized), its
   URL, Commit Changes, Discard Submodule Changes and Delete

@@ -1604,6 +1604,31 @@ try {
   }
   ok('worktrees: lock with a reason and unlock, prune missing ones, force-remove a locked one');
 
+  {
+    // LFS commands, against a stand-in git-lfs that records its arguments.
+    const r = path.join(tmp, 'lfs-cmds');
+    await init(r);
+    const bin = path.join(tmp, 'lfs-bin');
+    const log = path.join(tmp, 'lfs.log');
+    fs.mkdirSync(bin);
+    fs.writeFileSync(path.join(bin, 'git-lfs'), '#!/bin/sh\necho "$@" >> "$LFS_LOG"\n[ "$1" = version ] && echo "git-lfs/3.5.1 (stub)"\nexit 0\n', { mode: 0o755 });
+    const savedPath = process.env.PATH;
+    process.env.PATH = `${bin}${path.delimiter}${savedPath}`;
+    process.env.LFS_LOG = log;
+    try {
+      await assert.rejects(() => ops.lfsCommand(r, 'push'), /no remotes/);
+      require('node:child_process').execFileSync('git', ['remote', 'add', 'upstream', 'https://example.com/x.git'], { cwd: r });
+      for (const c of ['fetch', 'checkout', 'push', 'prune']) await ops.lfsCommand(r, c);
+      await assert.rejects(() => ops.lfsCommand(r, 'smudge'), /Unknown LFS command/);
+      const calls = fs.readFileSync(log, 'utf8').split('\n').filter((l) => l && l !== 'version');
+      assert.deepEqual(calls, ['fetch', 'checkout', 'push --all upstream', 'prune']);
+    } finally {
+      process.env.PATH = savedPath;
+    }
+    await assert.rejects(() => ops.lfsCommand(r, 'fetch'), /git-lfs is not installed/);
+  }
+  ok('LFS commands: fetch, checkout, push --all to the default remote, prune; refused without git-lfs');
+
   await assert.rejects(async () => ops.checkout(top, '--orphan'), /Invalid name/);
   await assert.rejects(async () => ops.readFile(top, '../../etc/passwd'), /outside/);
   await assert.rejects(() => ops.createBranch(top, 'bad..name', undefined, false), /not a valid branch name/);

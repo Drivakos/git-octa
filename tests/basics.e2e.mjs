@@ -739,6 +739,43 @@ ok('submodule panel: status line, commit the new submodule, discard its changes,
 }
 ok('worktree menu: lock with a reason / unlock, open in a new tab, prune a missing one, remove and delete the branch locally and on the remote');
 
+// --- T56: LFS menus ---
+{
+  fs.mkdirSync(path.join(demo, 'assets'), { recursive: true });
+  fs.writeFileSync(path.join(demo, 'assets', 'logo.bin'), 'binary\n');
+  await run(`$click('.graph-row.wip')`);
+  await refreshNow();
+  await waitFor(`$t('.file-row', 'assets/')`, 'new folder listed');
+  await run(`$ctx($t('.file-row', 'assets/'))`);
+  await clickMenu('Track with Git LFS');
+  await clickMenu("Track all files in 'assets/'");
+  await waitFor(`$t('.toast', 'Git LFS now tracks assets/**')`, 'folder tracked');
+  if (!fs.readFileSync(path.join(demo, '.gitattributes'), 'utf8').includes('assets/** filter=lfs diff=lfs merge=lfs -text')) throw new Error('.gitattributes line');
+  await refreshNow();
+  const lfsHead = `$all('.side-head').find((h) => h.querySelector('.side-title')?.textContent === 'LFS')`;
+  await waitFor(lfsHead, 'LFS section');
+  await run(`${lfsHead}.querySelector('.side-action').click()`);
+  await prompt(['*.psd']);
+  await waitFor(`$t('.toast', 'Git LFS now tracks *.psd')`, 'pattern added');
+  await run(`$ctx(${lfsHead})`);
+  for (const item of ['Fetch all LFS files', 'Pull all LFS files', 'Push all LFS files', 'Checkout all LFS files', 'Prune local LFS repository', 'View .gitattributes in editor']) {
+    await waitFor(menuItem(item), `menu item ${item}`);
+  }
+  await shot('b16-lfs-menu');
+  await clickMenu('Fetch all LFS files');
+  await waitFor(`$t('.toast', 'git-lfs is not installed')`, 'LFS command needs git-lfs');
+  await run(`$ctx(${lfsHead})`);
+  await clickMenu('View .gitattributes in editor');
+  await waitFor(`document.querySelector('[data-test=file-editor]')?.value.includes('*.psd filter=lfs')`, '.gitattributes in the editor');
+  await run(`document.querySelector('.file-view-bar button')?.click()`);
+  await run(`document.querySelector('.diff-view .icon-btn[title="Close (Esc)"]')?.click()`);
+  fs.rmSync(path.join(demo, 'assets'), { recursive: true, force: true });
+  fs.rmSync(path.join(demo, '.gitattributes'), { force: true });
+  await refreshNow();
+  await waitFor(`!${lfsHead}`, 'LFS section gone');
+}
+ok('LFS: track a folder from the file menu, add a pattern from the section, LFS commands and View .gitattributes in its menu');
+
 // --- a failed auto-fetch marks the Remote section ---
 // Auto-fetch runs every N minutes; minutes become a second here.
 await run(`window.__setInterval ??= window.setInterval; window.setInterval = (f, ms, ...a) => window.__setInterval(f, ms === 60000 ? 1000 : ms, ...a)`);

@@ -1697,6 +1697,14 @@ export default function App() {
       }
     },
     lfsPull: () => run('Pulling LFS files…', () => api.git('lfsPull'), 'LFS files downloaded'),
+    lfsCommand: (command) => run(`LFS ${command}…`, () => api.git('lfsCommand', command), {
+      fetch: 'LFS fetched successfully', checkout: 'LFS checkout successful', push: 'LFS pushed successfully', prune: 'LFS pruned successfully',
+    }[command]),
+    lfsAddPattern: async () => {
+      const r = await dialogs.prompt({ title: 'Add tracking pattern', submitLabel: 'Track', fields: [{ name: 'pattern', label: 'Pattern', placeholder: 'Enter a pattern (e.g., *.zip)' }] });
+      const pattern = r?.pattern.trim();
+      if (pattern) act.lfsTrack(pattern);
+    },
     // Preferences > Encoding, also picked from the diff header.
     setEncoding: async (enc) => {
       try {
@@ -2662,10 +2670,17 @@ export default function App() {
       { label: 'Update all submodules', onClick: () => act.updateSubmodules() },
       { label: 'Copy path', onClick: () => act.copy(m.path) },
     ]),
+    // The LFS section (`p` is a pattern when the click was on one).
     lfsPattern: (e, p) => openMenu(e, [
-      { label: 'Pull LFS files', onClick: act.lfsPull },
+      { label: 'Fetch all LFS files', onClick: () => act.lfsCommand('fetch') },
+      { label: 'Pull all LFS files', onClick: act.lfsPull },
+      { label: 'Push all LFS files', onClick: () => act.lfsCommand('push') },
+      { label: 'Checkout all LFS files', onClick: () => act.lfsCommand('checkout') },
+      { label: 'Prune local LFS repository', onClick: () => act.lfsCommand('prune') },
       '-',
-      { label: `Stop tracking ${p}`, onClick: () => act.lfsUntrack(p), danger: true },
+      { label: 'Add tracking pattern…', onClick: act.lfsAddPattern },
+      { label: 'View .gitattributes in editor', onClick: () => act.editFile('.gitattributes') },
+      ...(p ? ['-', { label: `Stop tracking ${p}`, onClick: () => act.lfsUntrack(p), danger: true }] : []),
     ]),
     worktree: (e, w) => {
       const upstream = w.branch && refs?.local.find((b) => b.name === w.branch)?.upstream;
@@ -2775,6 +2790,7 @@ export default function App() {
           submenu: [
             { label: `Track '${f.path}'`, onClick: () => act.lfsTrack(f.path.replace(/ /g, '[[:space:]]')) },
             ...(ext ? [{ label: `Track all .${ext} files`, onClick: () => act.lfsTrack(`*.${ext}`) }] : []),
+            ...(dir ? [{ label: `Track all files in '${dir}/'`, onClick: () => act.lfsTrack(`${dir.replace(/ /g, '[[:space:]]')}/**`) }] : []),
           ],
         },
         {
