@@ -144,10 +144,8 @@ export default function App() {
   const [initialsOnly, setInitialsOnly] = useState(() => load('initialsOnly', false));
   const [toastPosition, setToastPosition] = useState(() => load('toastPosition', 'bottom-right'));
   // The app logo: 'dark' (white octopus on black), 'light' (the inverse) or
-  // 'system' to follow the OS colour scheme.
-  const [logo, setLogo] = useState(() => load('logo', 'system'));
-  const [systemLight, setSystemLight] = useState(() => window.matchMedia('(prefers-color-scheme: light)').matches);
-  const logoVariant = logo === 'system' ? (systemLight ? 'light' : 'dark') : logo;
+  // 'theme' to match the app theme (which may itself follow the system).
+  const [logo, setLogo] = useState(() => load('logo', 'theme'));
   // Preferences > Notifications: results also go to the desktop while the
   // window isn't focused.
   const [desktopNotifications, setDesktopNotifications] = useState(() => load('desktopNotifications', false));
@@ -185,6 +183,7 @@ export default function App() {
   const [editRequest, setEditRequest] = useState(0);
   const [zoom, setZoomState] = useState(() => load('zoom', 1));
   const [theme, setTheme] = useState(() => load('theme', 'dark'));
+  const [systemLight, setSystemLight] = useState(() => window.matchMedia('(prefers-color-scheme: light)').matches);
   const [version, setVersion] = useState('');
   const [, setHistoryTick] = useState(0);
   const histories = useRef(new Map());
@@ -255,21 +254,18 @@ export default function App() {
   useEffect(() => save('commitLoading', commitLoading), [commitLoading]);
   useEffect(() => { if (!diff) setSidebarOpen(false); }, [diff]);
   useEffect(() => { window.octa.setZoom(zoom); save('zoom', zoom); }, [zoom]);
-  useEffect(() => {
-    save('theme', theme);
-    const media = window.matchMedia('(prefers-color-scheme: light)');
-    const apply = () => { document.documentElement.dataset.theme = theme === 'system' ? (media.matches ? 'light' : 'dark') : theme; };
-    apply();
-    if (theme !== 'system') return undefined;
-    media.addEventListener('change', apply);
-    return () => media.removeEventListener('change', apply);
-  }, [theme]);
+  // The window chrome (title bar, menu bar) follows the theme too; that also
+  // drives prefers-color-scheme, which reports the OS again once it's 'system'.
+  useEffect(() => { save('theme', theme); window.octa.setTheme(theme); }, [theme]);
   useEffect(() => {
     const media = window.matchMedia('(prefers-color-scheme: light)');
     const apply = () => setSystemLight(media.matches);
     media.addEventListener('change', apply);
     return () => media.removeEventListener('change', apply);
   }, []);
+  const appliedTheme = theme === 'system' ? (systemLight ? 'light' : 'dark') : theme;
+  const logoVariant = logo === 'dark' || logo === 'light' ? logo : appliedTheme;
+  useEffect(() => { document.documentElement.dataset.theme = appliedTheme; }, [appliedTheme]);
   useEffect(() => save('logo', logo), [logo]);
   useEffect(() => { window.octa.setIcon(logoVariant); }, [logoVariant]);
   useEffect(() => { api.version().then(setVersion).catch(() => {}); }, []);

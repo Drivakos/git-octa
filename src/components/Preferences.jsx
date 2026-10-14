@@ -576,8 +576,8 @@ function Ui({ ui }) {
         </select>
       </Row>
       <Row label="Logo">
-        <select value={ui.logo} onChange={(e) => ui.setLogo(e.target.value)} data-test="logo">
-          <option value="system">Sync with system</option>
+        <select value={ui.logo === 'dark' || ui.logo === 'light' ? ui.logo : 'theme'} onChange={(e) => ui.setLogo(e.target.value)} data-test="logo">
+          <option value="theme">Match theme</option>
           <option value="dark">Dark</option>
           <option value="light">Light</option>
         </select>

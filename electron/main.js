@@ -1,4 +1,4 @@
-const { app, BrowserWindow, ipcMain, dialog, clipboard, shell } = require('electron');
+const { app, BrowserWindow, ipcMain, dialog, clipboard, shell, nativeTheme } = require('electron');
 const { spawn, spawnSync } = require('node:child_process');
 const fs = require('node:fs');
 const os = require('node:os');
@@ -475,6 +475,10 @@ app.whenReady().then(async () => {
     if (!w) return;
     if (w.isMinimized()) w.restore();
     w.show(); w.focus();
+  });
+  // Preferences > UI: native window chrome follows the app theme.
+  ipcMain.on('window:theme', (_e, theme) => {
+    if (['dark', 'light', 'system'].includes(theme)) nativeTheme.themeSource = theme;
   });
   // Preferences > UI: the window/taskbar icon follows the chosen logo.
   ipcMain.on('window:icon', (e, variant) => {
