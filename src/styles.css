@@ -335,6 +335,7 @@ code, .mono { font-family: var(--mono); font-size: 12px; }
 .side-head:hover { background: var(--bg-hover); }
 .side-head > .icon:first-child { color: var(--muted); }
 .side-title { flex: 1; }
+.side-warning { display: inline-flex; color: var(--red); }
 .side-action { visibility: hidden; }
 .side-head:hover .side-action { visibility: visible; }
 .count { font-size: 12px; color: var(--muted); font-weight: 400; min-width: 14px; text-align: right; }
@@ -734,6 +735,7 @@ kbd { font-family: var(--mono); font-size: 11px; padding: 1px 6px; border: 1px s
 }
 .rail-btn:hover:not(:disabled) { color: var(--text); background: var(--bg-hover); }
 .rail-btn.expand { padding: 4px 0 8px; }
+.rail-btn.warning, .rail-btn.warning:hover:not(:disabled) { color: var(--red); }
 
 /* commit message column: summary then dimmed description */
 .msg-desc { color: var(--muted); margin-left: 10px; }

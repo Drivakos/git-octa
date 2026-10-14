@@ -154,6 +154,15 @@ export default function App() {
   // Dates are formatted while rendering, so the settings apply before children render.
   setDateConfig(dateFormats);
   const [autoFetch, setAutoFetch] = useState(() => load('autoFetch', 0));
+  // Remotes whose auto-fetch failed: the app then shows a warning on the
+  // Remote section. Any later successful fetch or pull of the remote clears it.
+  const [fetchFailed, setFetchFailed] = useState({});
+  const noteFetch = useCallback((fetched = [], failed = []) => setFetchFailed((prev) => {
+    const next = { ...prev };
+    for (const r of fetched) delete next[r];
+    for (const r of failed) next[r] = true;
+    return next;
+  }), []);
   // Conflict Prevention for all repositories (each can also turn it off).
   const [conflictDetection, setConflictDetection] = useState(() => load('conflictDetection', true));
   // Preferences > General: how many commits the graph loads, and whether it
@@ -402,14 +411,22 @@ export default function App() {
   useEffect(() => { if (prefsEpoch && githubRemotes) loadHosting(); }, [prefsEpoch]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Auto-fetch every `autoFetch` minutes. It never prompts for credentials
-  // and stays silent on failure; the Fetch button reports errors.
+  // and stays silent on failure, only marking the remotes that failed; the
+  // Fetch button reports errors.
   useEffect(() => {
     if (!repoPath || !autoFetch) return undefined;
     const timer = setInterval(() => {
-      if (repoRef.current === repoPath) api.git('fetch', true).then(() => { refresh(); if (githubRemotes) loadHosting(); }).catch(() => {});
+      if (repoRef.current !== repoPath) return;
+      api.git('fetch', true).then((r) => {
+        if (repoRef.current !== repoPath) return;
+        noteFetch(r.fetched, r.failed.map((f) => f.remote));
+        refresh();
+        if (githubRemotes) loadHosting();
+      }).catch(() => {});
     }, autoFetch * 60000);
     return () => clearInterval(timer);
-  }, [repoPath, autoFetch, refresh, githubRemotes, loadHosting]);
+  }, [repoPath, autoFetch, refresh, githubRemotes, loadHosting, noteFetch]);
+  useEffect(() => setFetchFailed({}), [repoPath]);
 
   // Credentials for private repos: git/ssh ask, we show a dialog.
   useEffect(() => window.octa.onAskpass(async (id, prompt) => {
@@ -612,6 +629,13 @@ export default function App() {
 
   const status = data?.status;
   const refs = data?.refs;
+  // Forget removed (or renamed) remotes.
+  useEffect(() => {
+    if (!refs) return;
+    const names = new Set(refs.remotes.map((r) => r.name));
+    setFetchFailed((prev) => (Object.keys(prev).every((n) => names.has(n)) ? prev : Object.fromEntries(Object.keys(prev).filter((n) => names.has(n)).map((n) => [n, true]))));
+  }, [refs]);
+  const remoteFetchFailed = !!refs?.remotes.some((r) => fetchFailed[r.name]);
   const defaultRemote = () => {
     const names = refs?.remotes.map((r) => r.name) ?? [];
     return names.includes('origin') ? 'origin' : names[0];
@@ -651,7 +675,11 @@ export default function App() {
       }
     },
 
-    fetch: () => run('Fetching…', () => api.git('fetch'), 'Fetched all remotes').then((ok) => { if (ok && githubRemotes) loadHosting(); return ok; }),
+    fetch: () => run('Fetching…', async () => {
+      const r = await api.git('fetch');
+      noteFetch(r.fetched);
+      if (r.failed.length) throw new Error(r.failed.map((f) => `Fetch failed for '${f.remote}': ${f.error}`).join('\n\n'));
+    }, 'Fetched all remotes').then((ok) => { if (ok && githubRemotes) loadHosting(); return ok; }),
     pull: async (mode = pullMode) => {
       if (status?.oid && !status.branch) { toast(`${PULL_MODES[mode]} is not available when in a detached HEAD state`, 'error'); return false; }
       // Offer to add a remote or pick an upstream first.
@@ -663,7 +691,11 @@ export default function App() {
         }
         if (!(await act.setUpstream(status.branch))) return false;
       }
-      return run(`${PULL_MODES[mode]}…`, () => api.git('pull', mode), 'Pull complete');
+      const ok = await run(`${PULL_MODES[mode]}…`, () => api.git('pull', mode), 'Pull complete');
+      // The pull fetched the upstream's remote.
+      const remote = refs?.remote.find((b) => b.name === status?.upstream)?.remote;
+      if (ok && remote) noteFetch([remote]);
+      return ok;
     },
     push: async () => {
       setBusy('Pushing…');
@@ -1546,7 +1578,7 @@ export default function App() {
         if (!(await run(`Adding remote ${remote}…`, () => api.git('addRemote', remote, pr.head.cloneUrl), `Added remote ${remote}`))) return;
       }
       const name = `${remote}/${pr.head.ref}`;
-      if (!refs?.remote.some((b) => b.name === name) && !(await run(`Fetching ${remote}…`, () => api.git('fetchRemote', remote)))) return;
+      if (!refs?.remote.some((b) => b.name === name) && !(await run(`Fetching ${remote}…`, async () => { await api.git('fetchRemote', remote); noteFetch([remote]); }))) return;
       await act.checkoutRemote({ name, remote, branch: pr.head.ref });
     },
     issueBranch: async (issue) => {
@@ -1632,7 +1664,7 @@ export default function App() {
         refresh();
       }
     },
-    fetchRemote: (name) => run(`Fetching ${name}…`, () => api.git('fetchRemote', name), `Fetched ${name}`),
+    fetchRemote: (name) => run(`Fetching ${name}…`, async () => { await api.git('fetchRemote', name); noteFetch([name]); }, `Fetched ${name}`),
     pushTo: (remote, branch, dest = branch) => run(`Pushing ${branch} to ${remote}/${dest}…`, () => api.git('pushTo', remote, branch, dest), `Pushed ${branch} to ${remote}/${dest}`),
     // Edit Remote: a pull URL and, if it differs, a push URL.
     editRemote: async (r) => {
@@ -2874,6 +2906,7 @@ export default function App() {
               repoPath={repoPath}
               stashes={data?.stashes}
               hosting={hosting}
+              fetchFailed={remoteFetchFailed}
               selection={selection}
               onSelectPullRequest={act.selectPullRequest}
               onSelectIssue={act.selectIssue}

@@ -11,12 +11,17 @@ function Count({ value }) {
   return <span className="count">{n === all ? n : <><b>{n}</b>/<span>{all}</span></>}</span>;
 }
 
-function Section({ id, icon, title, count, collapsed, toggle, action, onContext, children }) {
+// The warning in place of the Remote section's icon.
+const FETCH_FAILED = 'Autofetch failed. Fetch manually for more information.';
+
+function Section({ id, icon, warning, title, count, collapsed, toggle, action, onContext, children }) {
   return (
     <section className={`side-section ${collapsed ? '' : 'open'}`}>
       <div className="side-head" onClick={() => toggle(id)} onContextMenu={onContext}>
         <Icon name="chevron" size={12} className={collapsed ? '' : 'rot90'} />
-        <Icon name={icon} size={14} />
+        {warning ? (
+          <span className="side-warning" title={warning} data-test={`${id}-warning`}><Icon name="warning" size={14} /></span>
+        ) : <Icon name={icon} size={14} />}
         <span className="side-title">{title}</span>
         {action && (
           <button className="icon-btn tiny side-action" title={action.title} onClick={(e) => { e.stopPropagation(); if (collapsed) toggle(id); action.onClick(e); }}>
@@ -31,10 +36,10 @@ function Section({ id, icon, title, count, collapsed, toggle, action, onContext,
 }
 
 // The left panel collapses to an icon strip while a file is open.
-function Rail({ refs, stashes, hosting, onExpand }) {
+function Rail({ refs, stashes, hosting, fetchFailed, onExpand }) {
   const items = [
     ['laptop', 'Local', refs.local.length],
-    ['cloud', 'Remote', refs.remote.length],
+    fetchFailed ? ['warning', 'Remote', refs.remote.length, FETCH_FAILED] : ['cloud', 'Remote', refs.remote.length],
     ['tag', 'Tags', refs.tags.length],
     ['stash', 'Stashes', stashes?.length ?? 0],
     ...(hosting?.remotes.length ? [
@@ -45,8 +50,8 @@ function Rail({ refs, stashes, hosting, onExpand }) {
   return (
     <aside className="sidebar rail">
       <button className="rail-btn expand" title="Show the left panel" onClick={onExpand}><Icon name="chevron" size={14} /></button>
-      {items.map(([icon, title, count]) => (
-        <button key={title} className="rail-btn" title={title} onClick={onExpand}>
+      {items.map(([icon, title, count, warning]) => (
+        <button key={title} className={`rail-btn ${warning ? 'warning' : ''}`} title={warning ?? title} onClick={onExpand}>
           <Icon name={icon} size={16} />
           <span>{count}</span>
         </button>
@@ -186,7 +191,7 @@ function HostingSection({ kind, hosting, loading, collapsed, toggle, act, menus,
 // bottom of the panel.
 const DEFAULT_COLLAPSED = { pullRequests: true, issues: true, tags: true, submodules: true };
 
-export default function Sidebar({ refs, refView = { hide: [], solo: [] }, submodules = [], worktrees = [], lfs, gitflow, sparse, repoPath, stashes, hosting, selection, onSelectSha, onSelectPullRequest, onSelectIssue, onSelectStash, act, menus, compact, onExpand, onCollapse }) {
+export default function Sidebar({ refs, refView = { hide: [], solo: [] }, submodules = [], worktrees = [], lfs, gitflow, sparse, repoPath, stashes, hosting, fetchFailed, selection, onSelectSha, onSelectPullRequest, onSelectIssue, onSelectStash, act, menus, compact, onExpand, onCollapse }) {
   const [q, setQ] = useState('');
   const [collapsed, setCollapsed] = useState(DEFAULT_COLLAPSED);
   // Local branches picked with Ctrl/Shift+click, for
@@ -206,7 +211,7 @@ export default function Sidebar({ refs, refView = { hide: [], solo: [] }, submod
   }, []);
 
   if (!refs) return <aside className={`sidebar ${compact ? 'rail' : ''}`} />;
-  if (compact) return <Rail refs={refs} stashes={stashes} hosting={hosting} onExpand={onExpand} />;
+  if (compact) return <Rail refs={refs} stashes={stashes} hosting={hosting} fetchFailed={fetchFailed} onExpand={onExpand} />;
 
   const match = (s) => !q || s.toLowerCase().includes(q.toLowerCase());
   const local = refs.local.filter((b) => match(b.name));
@@ -367,7 +372,7 @@ export default function Sidebar({ refs, refView = { hide: [], solo: [] }, submod
             onFolderMenu={(e, folder, items) => menus.branchFolder(e, folder, items)} />
         </Section>
 
-        <Section id="remote" icon="cloud" title="Remote" count={ratio(remote.length, refs.remote.length)} collapsed={collapsed.remote} toggle={toggle}
+        <Section id="remote" icon="cloud" warning={fetchFailed ? FETCH_FAILED : null} title="Remote" count={ratio(remote.length, refs.remote.length)} collapsed={collapsed.remote} toggle={toggle}
           action={{ title: 'Add remote', onClick: act.addRemote }}>
           {refs.remotes.map((r) => {
             const branches = remote.filter((b) => b.remote === r.name);

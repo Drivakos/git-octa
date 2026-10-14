@@ -407,6 +407,47 @@ await run(`$tool('Pull').querySelector('.tool-btn').click()`);
 await waitFor(`$t('.toast', 'Pull complete')`, 'toolbar Pull pulls');
 ok('detached HEAD: warning in the commit panel, Push and Pull disabled with tooltips (pull menu kept); the toolbar Pull button pulls');
 
+// --- a failed auto-fetch marks the Remote section ---
+// Auto-fetch runs every N minutes; minutes become a second here.
+await run(`window.__setInterval ??= window.setInterval; window.setInterval = (f, ms, ...a) => window.__setInterval(f, ms === 60000 ? 1000 : ms, ...a)`);
+const setAutoFetch = async (n) => {
+  await run(`$prefs()`);
+  await waitFor(`$all('.pref-nav').find((b) => b.textContent.trim() === 'General')`, 'preferences');
+  await run(`$all('.pref-nav').find((b) => b.textContent.trim() === 'General').click()`);
+  await waitFor(`$t('.pref-row', 'Auto-Fetch Interval')`, 'general preferences');
+  await run(`$type($t('.pref-row', 'Auto-Fetch Interval').querySelector('input'), '${n}')`);
+  await run(`$click('.pref-exit')`);
+  await waitFor(`!document.querySelector('.prefs')`, 'preferences closed');
+};
+const warning = `document.querySelector('[data-test=remote-warning]')`;
+gitc(demo, 'remote', 'add', 'broken', path.join(fixture, 'missing.git'));
+await refreshNow();
+await waitFor(`$t('.side-item.group', 'broken')`, 'broken remote listed');
+if (await run(`return !!${warning}`)) throw new Error('no warning before an auto-fetch');
+await setAutoFetch(1);
+await waitFor(warning, 'warning after a failed auto-fetch');
+if (await run(`return ${warning}.title`) !== 'Autofetch failed. Fetch manually for more information.') throw new Error('warning tooltip');
+if (await run(`return !!$t('.toast', 'broken')`)) throw new Error('auto-fetch should not toast');
+await shot('b06-autofetch-failed');
+await setAutoFetch(0);
+await sleep(1500);
+await keyX('l', { ctrl: true });
+await waitFor(`$t('.toast', "Fetch failed for 'broken'")`, 'manual fetch reports the error');
+if (!(await run(`return !!${warning}`))) throw new Error('a failed manual fetch keeps the warning');
+gitc(demo, 'remote', 'set-url', 'broken', path.join(fixture, 'private.git'));
+await keyX('l', { ctrl: true });
+await waitFor(`$t('.toast', 'Fetched all remotes') && !${warning}`, 'a successful fetch clears the warning');
+gitc(demo, 'remote', 'set-url', 'broken', path.join(fixture, 'missing.git'));
+await setAutoFetch(1);
+await waitFor(warning, 'warning again');
+await setAutoFetch(0);
+await sleep(1500);
+gitc(demo, 'remote', 'remove', 'broken');
+await refreshNow();
+await waitFor(`!$t('.side-item.group', 'broken') && !${warning}`, 'removing the remote clears the warning');
+await run(`window.setInterval = window.__setInterval`);
+ok('auto-fetch failure: red warning with tooltip on the Remote section and no toast; Fetch All reports it, a successful fetch or removing the remote clears it');
+
 const real = errors.filter((e) => !/Electron Security Warning|DevTools/.test(e));
 if (real.length) { console.log('renderer errors:\n' + real.join('\n')); process.exit(1); }
 ok('no renderer errors or warnings');

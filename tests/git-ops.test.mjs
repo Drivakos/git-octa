@@ -857,6 +857,17 @@ try {
     assert.ok((await ops.refs(t)).remote.some((r) => r.name === 'origin/gone'));
     setOptions({ prune: true }); await ops.fetch(t);
     assert.ok(!(await ops.refs(t)).remote.some((r) => r.name === 'origin/gone'));
+    // fetch goes remote by remote and reports which failed (skipFetchAll is skipped)
+    await run(t, 'remote', 'add', 'broken', path.join(tmp, 'missing.git'));
+    await run(t, 'remote', 'add', 'skipped', path.join(tmp, 'missing.git'));
+    await run(t, 'config', 'remote.skipped.skipFetchAll', 'true');
+    let fr = await ops.fetch(t, true);
+    assert.deepEqual(fr.fetched, ['origin']);
+    assert.deepEqual(fr.failed.map((f) => f.remote), ['broken']);
+    assert.ok(fr.failed[0].error.length > 0);
+    await run(t, 'remote', 'remove', 'broken'); await run(t, 'remote', 'remove', 'skipped');
+    fr = await ops.fetch(t);
+    assert.deepEqual(fr, { fetched: ['origin'], failed: [] });
     // Show All Commits: limit 0 loads every commit
     assert.equal((await ops.log(t, 1)).length, 1);
     const stashIndexes = (await run(t, 'log', '-g', '--format=%P', 'refs/stash')).split('\n').map((l) => l.split(' ')[1]).filter(Boolean);

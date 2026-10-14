@@ -1726,10 +1726,26 @@ const ops = {
     return parts.join('');
   },
 
-  // `quiet` (auto-fetch) never asks for credentials; it just fails.
-  fetch(repo, quiet) {
-    const env = quiet ? { GIT_ASKPASS: 'false', SSH_ASKPASS: 'false', SSH_ASKPASS_REQUIRE: 'force' } : undefined;
-    return git(repo, ['fetch', '--all', ...pruneArg()], { env });
+  // Fetch each remote in turn, like `git fetch --all` (which skips remotes
+  // with remote.<name>.skipFetchAll), but noting which ones failed: the app
+  // marks the Remote section when an auto-fetch of a remote fails. `quiet`
+  // (auto-fetch) never asks for credentials; it just fails.
+  // Resolves { fetched: [name], failed: [{ remote, error }] }.
+  async fetch(repo, quiet) {
+    const remotes = (await git(repo, ['remote'])).split('\n').filter(Boolean);
+    const skip = (await git(repo, ['config', '--bool', '--get-regexp', '^remote\\..*\\.skipfetchall$'], { okCodes: [0, 1] }))
+      .split('\n').filter((l) => l.endsWith(' true')).map((l) => l.slice('remote.'.length, -'.skipfetchall true'.length));
+    const fetched = [];
+    const failed = [];
+    for (const r of remotes.filter((r) => !skip.includes(r))) {
+      try {
+        await git(repo, ['fetch', ...pruneArg(), r], { env: quiet ? QUIET : undefined });
+        fetched.push(r);
+      } catch (e) {
+        failed.push({ remote: r, error: e.message });
+      }
+    }
+    return { fetched, failed };
   },
 
   // mode: 'ff' (fast-forward if possible, else merge), 'ff-only', 'rebase'
