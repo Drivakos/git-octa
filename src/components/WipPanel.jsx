@@ -27,10 +27,9 @@ function Group({ title, open, setOpen, action, children, tone }) {
 
 // `summary` and `body` live in App: the summary is also the "// WIP" message
 // on the graph's WIP row, and Stash uses both as the stash's message.
-export default function WipPanel({ status, act, activeDiff, onOpenDiff, onEditConflict, onConflictMenu, onFileMenu, onFolderMenu, authors = [], signing, fileView, setFileView, pushAfterCommit, setPushAfterCommit, repoPath, prefsEpoch, summary, setSummary, body, setBody }) {
+export default function WipPanel({ status, act, activeDiff, onOpenDiff, onEditConflict, onConflictMenu, onFileMenu, onFolderMenu, signing, fileView, setFileView, pushAfterCommit, setPushAfterCommit, repoPath, prefsEpoch, summary, setSummary, body, setBody }) {
   const [amend, setAmend] = useState(false);
   const [skipHooks, setSkipHooks] = useState(false);
-  const [coauthors, setCoauthors] = useState('');
   // Follows "Sign Commits by Default" (commit.gpgsign) until changed here.
   const [sign, setSign] = useState(!!signing?.signCommits);
   useEffect(() => setSign(!!signing?.signCommits), [signing?.signCommits]);
@@ -150,15 +149,13 @@ export default function WipPanel({ status, act, activeDiff, onOpenDiff, onEditCo
     const stageFirst = all === true && !amend && unstaged.length > 0;
     if (!(canCommit || (stageFirst && summary.trim() && !conflicted.length))) return;
     if (stageFirst && !(await act.stageAll())) return;
-    const trailers = coauthors.split(',').map((c) => c.trim()).filter(Boolean).map((c) => `Co-authored-by: ${c}`);
     // Preferences > Commit > Remove comments from commit messages.
     const strip = (t) => (repoPrefs.stripComments ? t.split('\n').filter((l) => !l.startsWith('#')).join('\n') : t).trim();
-    const message = [strip(summary), strip(body), trailers.join('\n')].filter(Boolean).join('\n\n');
+    const message = [strip(summary), strip(body)].filter(Boolean).join('\n\n');
     if (await act.commit(message, amend, pushAfterCommit, skipHooks, sign)) {
       fillTemplate(template);
       setAmend(false);
       setSkipHooks(!!repoPrefs.skipHooks);
-      setCoauthors('');
     }
   };
 
@@ -297,9 +294,6 @@ export default function WipPanel({ status, act, activeDiff, onOpenDiff, onEditCo
                 <input type="checkbox" checked={sign} onChange={(e) => setSign(e.target.checked)} />
                 Sign commit ({signing?.format === 'ssh' ? 'SSH' : 'GPG'})
               </label>
-              <input className="coauthors" list="octa-authors" placeholder="Co-authors: Name <email>, …" value={coauthors}
-                spellCheck={false} onChange={(e) => setCoauthors(e.target.value)} />
-              <datalist id="octa-authors">{authors.map((a) => <option key={a} value={a} />)}</datalist>
             </>
           )}
         </div>

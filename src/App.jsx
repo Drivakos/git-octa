@@ -2798,7 +2798,6 @@ export default function App() {
   } : refs;
   const avatarSources = useMemo(() => ({ github: githubAvatars, gravatar, initials: initialsOnly, repo: repoPath }), [githubAvatars, gravatar, initialsOnly, repoPath]);
   // Co-author suggestions: everyone who has committed here.
-  const authors = [...new Set((data?.log ?? []).map((c) => `${c.author} <${c.email}>`))];
 
   return (
     <AvatarContext.Provider value={avatarSources}>
@@ -2923,7 +2922,7 @@ export default function App() {
             </main>
             <aside className="right">
               {selection.type === 'wip' && (
-                <WipPanel status={status} act={act} activeDiff={diff} onOpenDiff={setDiff} onEditConflict={editConflict} onConflictMenu={menus.conflict} onFileMenu={menus.wipFile} onFolderMenu={menus.wipFolder} authors={authors} signing={data?.signing}
+                <WipPanel status={status} act={act} activeDiff={diff} onOpenDiff={setDiff} onEditConflict={editConflict} onConflictMenu={menus.conflict} onFileMenu={menus.wipFile} onFolderMenu={menus.wipFolder} signing={data?.signing}
                   fileView={fileView} setFileView={setFileView} pushAfterCommit={pushAfterCommit} setPushAfterCommit={setPushAfterCommit} repoPath={repoPath} prefsEpoch={prefsEpoch}
                   summary={wipMessage} setSummary={setWipMessage} body={wipBody} setBody={setWipBody} />
               )}

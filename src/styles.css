@@ -855,7 +855,6 @@ tr.del .word, td.del .word { background: var(--del-word); }
 .side-item.current .item-check { color: var(--green); }
 .side-item .item-check { color: var(--muted); }
 
-.commit-options .coauthors { width: 100%; margin-top: 4px; font-size: 12px; }
 
 /* interactive rebase */
 .modal > .rebase-editor { padding: 0 22px 18px; }
