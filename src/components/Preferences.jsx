@@ -622,6 +622,12 @@ function Ui({ ui }) {
         <Check checked={ui.githubAvatars} onChange={ui.setGithubAvatars}>Show GitHub profile pictures</Check>
         <Check checked={ui.gravatar} onChange={ui.toggleGravatar}>Show Gravatar profile pictures</Check>
       </Row>
+      <Row label="Branch visibility in commit graph" help="Smart shows the checked-out branch, its upstream and the branch it is based on (its pull request's target, the branch it was created from, or the default branch), and follows you as you switch branches.">
+        <select value={ui.smartBranches ? 'smart' : 'all'} onChange={(e) => ui.setSmartBranches(e.target.value === 'smart')} data-test="branch-visibility">
+          <option value="all">All</option>
+          <option value="smart">Smart Branch Visibility</option>
+        </select>
+      </Row>
       <Row label="Show branches and tags in graph">{box(cols.refs, (v) => setCol('refs', v), 'col-refs')}</Row>
       <Row label="Show commit author in graph">{box(cols.author, (v) => setCol('author', v))}</Row>
       <Row label="Show commit date/time in graph">{box(cols.date, (v) => setCol('date', v), 'col-date')}</Row>

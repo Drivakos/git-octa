@@ -1447,6 +1447,31 @@ try {
   }
   ok('Changes column stats (merges, binary files, unknown shas) and the labels each graph row belongs to');
 
+  {
+    // Smart Branch Visibility: the branch, its upstream and its base.
+    const origin = path.join(tmp, 'smart-origin.git');
+    const r = path.join(tmp, 'smart');
+    const sh = (cwd, ...a) => require('node:child_process').execFileSync('git', a, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
+    sh(tmp, 'init', '-q', '--bare', '-b', 'main', origin);
+    sh(tmp, 'clone', '-q', origin, r);
+    write(r, 'a.txt', 'a\n'); sh(r, 'add', '-A'); sh(r, 'commit', '-qm', 'one');
+    sh(r, 'push', '-q', '-u', 'origin', 'main');
+    sh(r, 'remote', 'set-head', 'origin', 'main');
+    sh(r, 'branch', 'develop'); sh(r, 'push', '-q', 'origin', 'develop');
+    sh(r, 'switch', '-qc', 'feature', 'main'); sh(r, 'push', '-q', '-u', 'origin', 'feature');
+    sh(r, 'branch', 'other', 'main');
+    const sorted = async (...a) => (await ops.smartBranches(r, ...a)).sort();
+    assert.deepEqual(await sorted(), ['refs/heads/feature', 'refs/remotes/origin/feature', 'refs/remotes/origin/main'], 'created from main: its upstream');
+    assert.deepEqual(await sorted('develop'), ['refs/heads/feature', 'refs/remotes/origin/develop', 'refs/remotes/origin/feature'], 'a pull request\'s target comes first');
+    sh(r, 'switch', '-q', 'main');
+    assert.deepEqual(await sorted(), ['refs/heads/main', 'refs/remotes/origin/main'], 'the default branch and the local branches tracking it');
+    sh(r, 'switch', '-qc', 'from-sha', sh(r, 'rev-parse', 'HEAD'));
+    assert.deepEqual(await sorted(), ['refs/heads/from-sha', 'refs/heads/main', 'refs/remotes/origin/main'], 'no base branch: the default branch');
+    sh(r, 'switch', '-q', '--detach');
+    assert.deepEqual(await ops.smartBranches(r), [], 'nothing on a detached HEAD');
+  }
+  ok('Smart Branch Visibility picks the branch, its upstream and its base (pull request target, start point, default branch)');
+
   await assert.rejects(async () => ops.checkout(top, '--orphan'), /Invalid name/);
   await assert.rejects(async () => ops.readFile(top, '../../etc/passwd'), /outside/);
   await assert.rejects(() => ops.createBranch(top, 'bad..name', undefined, false), /not a valid branch name/);

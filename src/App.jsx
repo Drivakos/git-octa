@@ -117,6 +117,10 @@ export default function App() {
   const [columns, setColumns] = useState(() => ({ ...DEFAULT_COLUMNS, ...load('columns', {}) }));
   // Hovering a label dims the rows of other branches; hovering or selecting
   // a commit without labels shows its branch's label, faded (ghost).
+  // "Smart Branch Visibility": the graph solos the checked-out branch, its
+  // upstream and its base, following HEAD. Changing which branches are shown
+  // by hand turns it off.
+  const [smartBranches, setSmartBranches] = useState(() => load('smartBranches', false));
   const [graphHover, setGraphHover] = useState(() => ({ highlightRows: true, ghostRefs: true, ...load('graphHover', {}) }));
   // The Changes column's numbers by sha (null: none to show). A sha names the
   // same commit in any repository, so one cache serves every tab.
@@ -245,6 +249,7 @@ export default function App() {
   }, [tabs, activeId, rememberTabs]);
   useEffect(() => save('columns', columns), [columns]);
   useEffect(() => save('graphHover', graphHover), [graphHover]);
+  useEffect(() => save('smartBranches', smartBranches), [smartBranches]);
   useEffect(() => save('fileView', fileView), [fileView]);
   useEffect(() => save('diffView', diffView), [diffView]);
   useEffect(() => save('diffWrap', diffWrap), [diffWrap]);
@@ -361,6 +366,12 @@ export default function App() {
     refresh();
   };
 
+  // Showing or hiding branches by hand: Smart Branch Visibility stops.
+  const pickRefs = (fn) => {
+    if (refViewRef.current.smart) setSmartBranches(false);
+    setRefView((v) => ({ ...fn(v), smart: false }));
+  };
+
   // Switching tabs (or restoring them at startup) opens that repository.
   useEffect(() => {
     refViewRef.current = { hide: [], solo: [], ...load(`refView:${repoPath}`, {}) };
@@ -442,6 +453,29 @@ export default function App() {
   }, [repoPath, githubRemotes, loadHosting]);
   // A token saved in Preferences > Integrations applies on leaving them.
   useEffect(() => { if (prefsEpoch && githubRemotes) loadHosting(); }, [prefsEpoch]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Smart Branch Visibility: solo the branches it picks whenever HEAD, the
+  // branches or the current branch's pull request change. Turned off, it
+  // drops the solo it made (in this repository when it is opened).
+  const headBranch = data?.status.branch ?? null;
+  const prBase = (headBranch && hosting?.remotes?.flatMap((r) => r.pulls ?? []).find((p) => p.head?.ref === headBranch)?.base?.ref) || null;
+  const branchNames = data ? [...data.refs.local.map((b) => `${b.name}>${b.upstream ?? ''}`), ...data.refs.remote.map((b) => b.name)].join('\n') : '';
+  useEffect(() => {
+    if (!repoPath || !branchNames) return undefined;
+    if (!smartBranches) {
+      if (refViewRef.current.smart) setRefView(() => ({ hide: [], solo: [], smart: false }));
+      return undefined;
+    }
+    if (!headBranch) return undefined;
+    let stale = false;
+    api.git('smartBranches', prBase).then((list) => {
+      const v = refViewRef.current;
+      if (stale || repoRef.current !== repoPath || !list.length) return;
+      if (v.smart && !v.hide.length && v.solo.length === list.length && list.every((r) => v.solo.includes(r))) return;
+      setRefView(() => ({ hide: [], solo: list, smart: true }));
+    }).catch(() => {});
+    return () => { stale = true; };
+  }, [smartBranches, repoPath, headBranch, prBase, branchNames]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Auto-fetch every `autoFetch` minutes. It never prompts for credentials
   // and stays silent on failure, only marking the remotes that failed; the
@@ -1265,12 +1299,12 @@ export default function App() {
     toggleHideTags: () => setRefView((v) => ({ ...v, hideTags: !v.hideTags })),
     toggleHideStashes: () => setRefView((v) => ({ ...v, hideStashes: !v.hideStashes })),
     // Hide, show or solo several branches at once (full ref names).
-    hideRefs: (list, hide) => setRefView((v) => ({
+    hideRefs: (list, hide) => pickRefs((v) => ({
       ...v,
       hide: hide ? [...new Set([...v.hide, ...list])] : v.hide.filter((r) => !list.includes(r)),
       solo: v.solo.filter((r) => !list.includes(r)),
     })),
-    soloRefs: (list, solo) => setRefView((v) => ({
+    soloRefs: (list, solo) => pickRefs((v) => ({
       ...v,
       hide: v.hide.filter((r) => !list.includes(r)),
       solo: solo ? [...new Set([...v.solo, ...list])] : v.solo.filter((r) => !list.includes(r)),
@@ -1623,15 +1657,16 @@ export default function App() {
       if (r?.name.trim()) act.doCreateBranch(r.name.trim(), undefined, true);
     },
     // Hide / solo: the graph leaves branches out or shows only some.
-    toggleHide: (ref) => setRefView((v) => ({
+    toggleHide: (ref) => pickRefs((v) => ({
       hide: v.hide.includes(ref) ? v.hide.filter((r) => r !== ref) : [...v.hide, ref],
       solo: v.solo.filter((r) => r !== ref),
     })),
-    toggleSolo: (ref) => setRefView((v) => ({
+    toggleSolo: (ref) => pickRefs((v) => ({
       hide: v.hide.filter((r) => r !== ref),
       solo: v.solo.includes(ref) ? v.solo.filter((r) => r !== ref) : [...v.solo, ref],
     })),
-    showAllRefs: () => setRefView(() => ({ hide: [], solo: [] })),
+    showAllRefs: () => pickRefs(() => ({ hide: [], solo: [] })),
+    toggleSmartBranches: () => setSmartBranches((on) => !on),
     lfsTrack: (pattern) => run('Tracking with LFS…', () => api.git('lfsTrack', pattern), `Git LFS now tracks ${pattern} (see .gitattributes)`),
     lfsUntrack: async (pattern) => {
       if (await dialogs.confirm({ title: 'Stop tracking with LFS', message: `Remove ${pattern} from Git LFS tracking in .gitattributes? Files already committed stay in LFS.`, confirmLabel: 'Untrack' })) {
@@ -2362,7 +2397,7 @@ export default function App() {
     if (ok) setGravatar(true);
   };
   const ui = {
-    theme, setTheme, columns, setColumns, graphHover, setGraphHover: (patch) => setGraphHover((g) => ({ ...g, ...patch })), gravatar, toggleGravatar, githubAvatars, setGithubAvatars, sidebarCollapsed, setSidebarCollapsed,
+    theme, setTheme, columns, setColumns, smartBranches, setSmartBranches, graphHover, setGraphHover: (patch) => setGraphHover((g) => ({ ...g, ...patch })), gravatar, toggleGravatar, githubAvatars, setGithubAvatars, sidebarCollapsed, setSidebarCollapsed,
     initialsOnly, setInitialsOnly, toastPosition, setToastPosition, logo, setLogo, desktopNotifications, setDesktopNotifications, toolbarLabels, setToolbarLabels, spellcheck, setSpellcheck,
     dateFormats, setDateFormats: (patch) => setDateFormats((d) => ({ ...d, ...patch })),
     autoFetch, setAutoFetch, conflictDetection, setConflictDetection, pushAfterCommit, setPushAfterCommit,
@@ -2732,6 +2767,7 @@ export default function App() {
         label: `${columns.compactGraph ? '✓ ' : ' '}Compact Graph Column`,
         onClick: () => setColumns((c) => ({ ...c, compactGraph: !c.compactGraph })),
       },
+      { label: `${smartBranches ? '✓ ' : ' '}Smart Branch Visibility`, onClick: act.toggleSmartBranches },
       '-',
       { label: 'Reset columns to default layout', onClick: () => setColumns({ ...DEFAULT_COLUMNS }) },
       { label: 'Reset columns to compact layout', onClick: () => setColumns({ ...COMPACT_COLUMNS }) },

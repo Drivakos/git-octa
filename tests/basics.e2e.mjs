@@ -464,6 +464,42 @@ if (await run(`return !!document.querySelector('.graph-row.ref-dim')`)) throw ne
 await run(`${headRow}.querySelector('.c-refs .ref-label.current').dispatchEvent(new MouseEvent('mouseout', { bubbles: true, relatedTarget: document.body }))`);
 ok('hovering a branch label dims other branches\' rows; a selected commit shows its branch as a ghost label; both can be turned off');
 
+// --- T50: Smart Branch Visibility ---
+const smartList = () => run(`return (await window.octa.git('smartBranches', ${JSON.stringify(demo)}, null)).data`);
+// Every branch label in the graph is one Smart Branch Visibility picked.
+const labelsPicked = async () => {
+  const want = (await smartList()).map((r) => r.replace(/^refs\/(heads|remotes)\//, ''));
+  const names = await run(`return $all('.graph-row .c-refs > .ref-label:not(.tag) .ref-name').map((e) => e.textContent)`);
+  return names.length > 0 && names.every((n) => want.includes(n)) && want.every((n) => n.includes('/') || names.includes(n));
+};
+const smartOn = `$t('.viewing', 'Smart Branches')`;
+await columnsMenu('Smart Branch Visibility');
+await waitFor(smartOn, 'smart branches on');
+for (let i = 0; i < 40 && !(await labelsPicked()); i++) await sleep(250);
+if (!(await labelsPicked())) throw new Error('graph labels should be the picked branches');
+await shot('b11-smart-branches');
+gitc(demo, 'checkout', '-q', 'main');
+await refreshNow();
+await waitFor(`${smartOn} && $t('.graph-row .c-refs .ref-label.current', 'main')`, 'smart branches follow HEAD');
+for (let i = 0; i < 40 && !(await labelsPicked()); i++) await sleep(250);
+if (!(await labelsPicked())) throw new Error('picked branches after switching');
+const eyeOf = (name) => `$all('.side-item').find((e) => e.querySelector('.item-name')?.textContent === ${JSON.stringify(name)} && e.querySelector('.ref-view button:not(:disabled)'))`;
+await run(`${eyeOf('experiment')}.querySelector('.ref-view button').click()`);
+await waitFor(`!${smartOn} && $t('.viewing', 'Soloing')`, 'a manual change turns smart branches off');
+await run(`$prefs()`);
+await waitFor(`$all('.pref-nav').find((b) => b.textContent.trim() === 'UI Customization')`, 'preferences');
+await run(`$all('.pref-nav').find((b) => b.textContent.trim() === 'UI Customization').click()`);
+await waitFor(`document.querySelector('[data-test=branch-visibility]')?.value === 'all'`, 'branch visibility shows All');
+await run(`$select('[data-test=branch-visibility]', 'smart')`);
+await run(`$click('.pref-exit')`);
+await waitFor(smartOn, 'smart branches on from Preferences');
+await run(`$click('.viewing .show-all')`);
+await waitFor(`$t('.viewing', 'Viewing') && !$t('.viewing', 'Soloing')`, 'Turn Off shows every branch');
+gitc(demo, 'checkout', '-q', 'irb');
+await refreshNow();
+await waitFor(`$t('.graph-row .c-refs .ref-label.current', 'irb')`, 'back on irb');
+ok('Smart Branch Visibility: the graph shows the branch, its upstream and base, follows HEAD, stops on a manual change; toggled from the column menu, Preferences and Turn Off');
+
 // --- a failed auto-fetch marks the Remote section ---
 // Auto-fetch runs every N minutes; minutes become a second here.
 await run(`window.__setInterval ??= window.setInterval; window.setInterval = (f, ms, ...a) => window.__setInterval(f, ms === 60000 ? 1000 : ms, ...a)`);

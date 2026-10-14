@@ -696,6 +696,93 @@ const ops = {
     return stats;
   },
 
+  // "Smart Branch Visibility": the branches worth showing next to the
+  // checked-out one (full ref names). That is the branch and its upstream,
+  // plus its base: the target of its open pull request (`prBase`), else the
+  // branch it was created from, else the default branch with the local
+  // branches tracking it. Empty on a detached HEAD.
+  async smartBranches(repo, prBase) {
+    const head = (await git(repo, ['symbolic-ref', '--quiet', 'HEAD'], { okCodes: [0, 1] })).trim();
+    if (!head.startsWith('refs/heads/')) return [];
+    const [out, remotes] = await Promise.all([
+      git(repo, ['for-each-ref', '--format=%(refname)%1f%(upstream)%1f%(symref)', 'refs/heads', 'refs/remotes']),
+      ops.remotes(repo),
+    ]);
+    const upstream = new Map();
+    for (const line of out.split('\n').filter(Boolean)) {
+      const [ref, up, symref] = line.split('\x1f');
+      if (!symref) upstream.set(ref, up);
+    }
+    const names = remotes.map((r) => r.name).sort((a, b) => b.length - a.length);
+    // refs/remotes/<remote>/<branch> -> [remote, branch]
+    const split = (ref) => {
+      const rest = ref.slice('refs/remotes/'.length);
+      const remote = names.find((n) => rest.startsWith(`${n}/`));
+      return remote ? [remote, rest.slice(remote.length + 1)] : [null, rest];
+    };
+    const isRemote = (ref) => ref?.startsWith('refs/remotes/');
+    const headRemote = isRemote(upstream.get(head)) ? split(upstream.get(head))[0] : null;
+    // A branch name to a ref: `<remote>/<name>`, else the local branch (or
+    // the head's remote's branch), else any branch of that name.
+    const resolve = (name) => {
+      if (!name) return null;
+      if (upstream.has(`refs/remotes/${name}`)) return `refs/remotes/${name}`;
+      let local = null;
+      let remote = null;
+      for (const ref of upstream.keys()) {
+        if (isRemote(ref)) {
+          const [r, branch] = split(ref);
+          if (branch !== name) continue;
+          if (headRemote && r === headRemote) return ref;
+          remote ??= ref;
+        } else if (ref === `refs/heads/${name}`) {
+          if (!headRemote) return ref;
+          local = ref;
+        }
+      }
+      return local ?? remote;
+    };
+
+    let base = prBase ? resolve(prBase) : null;
+    if (!base) {
+      const reflog = await git(repo, ['log', '-g', '--format=%gs', head], { okCodes: [0, 128] });
+      const created = /^branch: Created from (.+)$/m.exec(reflog)?.[1]?.trim();
+      base = [`refs/heads/${created}`, `refs/remotes/${created}`].find((r) => created && upstream.has(r)) ?? null;
+    }
+    if (base === head) base = null;
+
+    const shown = new Set();
+    const add = (ref) => { if (ref && upstream.has(ref)) shown.add(ref); };
+    // A local branch counts through its upstream; one without stands for itself.
+    const addBranch = (ref) => { if (upstream.get(ref)) add(upstream.get(ref)); else add(ref); };
+    add(head);
+    add(upstream.get(head));
+    if (base) {
+      if (isRemote(base)) add(base); else addBranch(base);
+      return [...shown];
+    }
+
+    // The default branch: the remote's (origin's first), then
+    // init.defaultBranch, then main or master.
+    const target = async (remote) => (await git(repo, ['symbolic-ref', '--quiet', `refs/remotes/${remote}/HEAD`], { okCodes: [0, 1, 128] })).trim();
+    const remote = remotes.find((x) => x.name === 'origin') ?? remotes[0];
+    let def = remote ? await target(remote.name) : '';
+    if (!def) {
+      const configured = (await git(repo, ['config', '--get', 'init.defaultBranch'], { okCodes: [0, 1] })).trim();
+      def = [configured, 'main', 'master'].map((n) => n && `refs/heads/${n}`).find((r) => r && upstream.has(r)) ?? '';
+    }
+    if (!def) return [...shown];
+    const defRef = upstream.has(def) ? def : resolve(def.replace(/^refs\/(heads|remotes)\//, ''));
+    if (isRemote(defRef)) {
+      add(defRef);
+      for (const [ref, up] of upstream) if (up === defRef) add(ref);
+    } else if (defRef) {
+      add(defRef);
+      add(upstream.get(defRef));
+    }
+    return [...shown];
+  },
+
   async remotes(repo) {
     const out = await git(repo, ['remote', '-v']);
     const map = new Map();

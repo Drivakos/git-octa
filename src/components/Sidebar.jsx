@@ -231,7 +231,7 @@ export default function Sidebar({ refs, refView = { hide: [], solo: [] }, submod
   ];
   const soloing = refView.solo.length > 0;
   const shown = q ? local.length + remote.length + tags.length + stashList.length : allRefs.filter(([r, current]) => !isDimmed(r, current)).length;
-  const status = soloing ? ['Soloing', 'Stop Soloing', act.showAllRefs] : q ? ['Filtering', 'Clear filter', () => setQ('')] : ['Viewing', 'Show All', act.showAllRefs];
+  const status = refView.smart && soloing ? ['Smart Branches', 'Turn Off', act.toggleSmartBranches] : soloing ? ['Soloing', 'Stop Soloing', act.showAllRefs] : q ? ['Filtering', 'Clear filter', () => setQ('')] : ['Viewing', 'Show All', act.showAllRefs];
 
   // Branches and tags drag onto each other, and onto the graph's labels.
   const dnd = (ref) => ({ ...dragSource(ref), ...dropTarget(ref, menus.refDrop) });
