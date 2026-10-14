@@ -666,6 +666,36 @@ const ops = {
     });
   },
 
+  // The graph's Changes column: files changed and lines added / deleted per
+  // commit, against its first parent (a stash against the commit it was made
+  // on). Binary files count as changed with no lines.
+  async commitStats(repo, shas) {
+    const list = [...new Set((Array.isArray(shas) ? shas : []).filter((s) => typeof s === 'string' && /^[0-9a-f]{40,64}$/.test(s)))].slice(0, 500);
+    if (!list.length) return {};
+    const walk = (revs) => git(repo, ['log', '--stdin', '--no-walk=unsorted', '--numstat', '--diff-merges=first-parent', '--format=%x1e%H', '--'], { input: `${revs.join('\n')}\n` });
+    // A commit that is gone (history rewritten since the graph loaded) fails
+    // the whole walk; walk again without it.
+    const out = await walk(list).catch(async () => {
+      const known = await git(repo, ['cat-file', '--batch-check=%(objectname) %(objecttype)'], { input: `${list.join('\n')}\n` });
+      const commits = known.split('\n').filter((l) => l.endsWith(' commit')).map((l) => l.split(' ')[0]);
+      return commits.length ? walk(commits) : '';
+    });
+    const stats = {};
+    for (const rec of out.split('\x1e').filter(Boolean)) {
+      const [hash, ...lines] = rec.split('\n');
+      const s = { files: 0, additions: 0, deletions: 0 };
+      for (const line of lines) {
+        const m = /^(\d+|-)\t(\d+|-)\t/.exec(line);
+        if (!m) continue;
+        s.files++;
+        s.additions += Number(m[1]) || 0;
+        s.deletions += Number(m[2]) || 0;
+      }
+      stats[hash.trim()] = s;
+    }
+    return stats;
+  },
+
   async remotes(repo) {
     const out = await git(repo, ['remote', '-v']);
     const map = new Map();

@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 const require = createRequire(import.meta.url);
 const APP = process.argv[2] ?? path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
 const { ops, init, clone, toplevel, setOptions, setSsh, setIdentity, setEncoding, keepSubmodulesUpdated, setGitPath, findGits, gitVersion, versionAtLeast } = require(APP + '/electron/git.js');
-const { layoutGraph, withStashes, pinnedChain } = await import(APP + '/src/graph.js');
+const { layoutGraph, withStashes, pinnedChain, refOwners, labelIds, ownedBy } = await import(APP + '/src/graph.js');
 const { parseDiff, hunkPatch, linesPatch, revertPatch } = await import(APP + '/src/diff.js');
 const { langFor, highlightLines, markHtml, highlightHunk } = await import(APP + '/src/highlight.js');
 const { parseDiff3, compose, conflictCount, emptyPicks } = await import(APP + '/src/merge.js');
@@ -1395,6 +1395,57 @@ try {
     assert.equal(highlightLines(['a'.repeat(5000)], 'javascript'), null);
   }
   ok('syntax highlighting: languages by file name, lines split with open spans, word marks, each diff side apart, long lines skipped');
+
+  {
+    // The Changes column: files and lines per commit, a merge against its
+    // first parent, binary files with no lines, unknown shas left out.
+    const r = path.join(tmp, 'stats');
+    await init(r);
+    const g = (...a) => require('node:child_process').execFileSync('git', a, { cwd: r, encoding: 'utf8' }).trim();
+    write(r, 'a.txt', 'one\ntwo\nthree\n');
+    g('add', '-A'); g('commit', '-qm', 'root');
+    const root = g('rev-parse', 'HEAD');
+    const base = g('symbolic-ref', '--short', 'HEAD');
+    write(r, 'a.txt', 'one\nTWO\nthree\nfour\n');
+    fs.writeFileSync(path.join(r, 'pic.bin'), Buffer.from([0, 1, 2, 0, 255]));
+    g('add', '-A'); g('commit', '-qm', 'edit');
+    const edit = g('rev-parse', 'HEAD');
+    g('switch', '-qc', 'side', root);
+    write(r, 'b.txt', 'b\n');
+    g('add', '-A'); g('commit', '-qm', 'side');
+    g('switch', '-q', base); g('merge', '-q', '--no-edit', 'side');
+    const merge = g('rev-parse', 'HEAD');
+    const stats = await ops.commitStats(r, [root, edit, merge, 'f'.repeat(40), '--all']);
+    assert.deepEqual(stats[root], { files: 1, additions: 3, deletions: 0 });
+    assert.deepEqual(stats[edit], { files: 2, additions: 2, deletions: 1 });
+    assert.deepEqual(stats[merge], { files: 1, additions: 1, deletions: 0 });
+    assert.equal(Object.keys(stats).length, 3);
+    assert.deepEqual(await ops.commitStats(r, []), {});
+
+    // Which labels each row belongs to: a branch's first-parent line, until
+    // a row another branch already reached; tags don't pass down.
+    const c = (sha, parents) => ({ sha, parents });
+    const commits = [c('m', ['h', 's']), c('s', ['b']), c('h', ['t']), c('t', ['b']), c('b', [])];
+    const L = (name, extra) => ({ key: name, name, remotes: [], ...extra });
+    const main = L('main', { local: { name: 'main' }, remotes: [{ name: 'origin/main' }] });
+    const side = L('side', { local: { name: 'side' } });
+    const tag = L('v1', { tag: { name: 'v1' } });
+    const owners = refOwners(commits, new Map([['m', [main]], ['s', [side]], ['t', [tag]]]));
+    assert.equal(owners.get('h').inherited, owners.get('m').own);
+    assert.equal(owners.get('t').inherited[0].name, 'main', 'a tagged row keeps its branch');
+    assert.equal(owners.get('b').inherited[0].name, 'side', 'between two children it is the first parent of, the newer wins');
+    const ids = labelIds(main);
+    assert.deepEqual(ids, ['h:main', 'r:origin/main']);
+    assert.ok(['m', 'h', 't'].every((sha) => ownedBy(owners.get(sha), ids, false)));
+    assert.ok(!ownedBy(owners.get('s'), ids, false) && !ownedBy(owners.get('b'), ids, false));
+    // A commit prefers the child it is the first parent of, however new the other.
+    const fp = refOwners([c('A', ['q', 'p']), c('B', ['p']), c('q', ['p']), c('p', [])], new Map([['A', [L('feat')]], ['B', [L('main2')]]]));
+    assert.equal(fp.get('p').inherited[0].name, 'main2');
+    assert.equal(fp.get('q').inherited[0].name, 'feat');
+    assert.ok(ownedBy(owners.get('t'), labelIds(tag), true) && !ownedBy(owners.get('h'), labelIds(tag), true), 'a tag highlights its own row');
+    assert.ok(ownedBy(owners.get('m'), ['r:origin/main'], false), 'a remote branch matches the label it shares');
+  }
+  ok('Changes column stats (merges, binary files, unknown shas) and the labels each graph row belongs to');
 
   await assert.rejects(async () => ops.checkout(top, '--orphan'), /Invalid name/);
   await assert.rejects(async () => ops.readFile(top, '../../etc/passwd'), /outside/);

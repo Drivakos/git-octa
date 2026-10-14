@@ -7,7 +7,7 @@ import Dashboard from './components/Dashboard.jsx';
 import TabBar from './components/TabBar.jsx';
 import Toolbar from './components/Toolbar.jsx';
 import Sidebar from './components/Sidebar.jsx';
-import Graph, { DEFAULT_COLUMNS } from './components/Graph.jsx';
+import Graph, { COMPACT_COLUMNS, DEFAULT_COLUMNS } from './components/Graph.jsx';
 import WipPanel from './components/WipPanel.jsx';
 import CommitPanel from './components/CommitPanel.jsx';
 import DiffView from './components/DiffView.jsx';
@@ -115,6 +115,13 @@ export default function App() {
   // Commit search over the whole history: { q, list: [{ sha, index }] }.
   const [historyHits, setHistoryHits] = useState(null);
   const [columns, setColumns] = useState(() => ({ ...DEFAULT_COLUMNS, ...load('columns', {}) }));
+  // Hovering a label dims the rows of other branches; hovering or selecting
+  // a commit without labels shows its branch's label, faded (ghost).
+  const [graphHover, setGraphHover] = useState(() => ({ highlightRows: true, ghostRefs: true, ...load('graphHover', {}) }));
+  // The Changes column's numbers by sha (null: none to show). A sha names the
+  // same commit in any repository, so one cache serves every tab.
+  const [commitStats, setCommitStats] = useState({});
+  const statsPending = useRef(new Set());
   const [fileView, setFileView] = useState(() => load('fileView', 'path'));
   const [diffView, setDiffView] = useState(() => load('diffView', 'hunk'));
   const [diffWrap, setDiffWrap] = useState(() => load('diffWrap', true));
@@ -217,10 +224,27 @@ export default function App() {
     return next === (m[repoPath] ?? '') ? m : { ...m, [repoPath]: next };
   }), [repoPath]);
 
+  // Loads the Changes column for the graph's rows on screen.
+  const needStats = useCallback((shas) => {
+    const want = shas.filter((sha) => !statsPending.current.has(sha));
+    if (!want.length) return;
+    want.forEach((sha) => statsPending.current.add(sha));
+    // A failed read leaves those rows empty instead of asking again.
+    const store = (found) => setCommitStats((prev) => {
+      const next = { ...prev };
+      for (const sha of want) next[sha] = found[sha] ?? null;
+      return next;
+    });
+    api.git('commitStats', want)
+      .then(store, () => store({}))
+      .finally(() => want.forEach((sha) => statsPending.current.delete(sha)));
+  }, []);
+
   useEffect(() => {
     if (rememberTabs) save('tabs', { paths: tabs.filter((t) => t.path).map((t) => t.path), active: Math.max(0, tabs.filter((t) => t.path).findIndex((t) => t.id === activeId)) });
   }, [tabs, activeId, rememberTabs]);
   useEffect(() => save('columns', columns), [columns]);
+  useEffect(() => save('graphHover', graphHover), [graphHover]);
   useEffect(() => save('fileView', fileView), [fileView]);
   useEffect(() => save('diffView', diffView), [diffView]);
   useEffect(() => save('diffWrap', diffWrap), [diffWrap]);
@@ -2338,7 +2362,7 @@ export default function App() {
     if (ok) setGravatar(true);
   };
   const ui = {
-    theme, setTheme, columns, setColumns, gravatar, toggleGravatar, githubAvatars, setGithubAvatars, sidebarCollapsed, setSidebarCollapsed,
+    theme, setTheme, columns, setColumns, graphHover, setGraphHover: (patch) => setGraphHover((g) => ({ ...g, ...patch })), gravatar, toggleGravatar, githubAvatars, setGithubAvatars, sidebarCollapsed, setSidebarCollapsed,
     initialsOnly, setInitialsOnly, toastPosition, setToastPosition, logo, setLogo, desktopNotifications, setDesktopNotifications, toolbarLabels, setToolbarLabels, spellcheck, setSpellcheck,
     dateFormats, setDateFormats: (patch) => setDateFormats((d) => ({ ...d, ...patch })),
     autoFetch, setAutoFetch, conflictDetection, setConflictDetection, pushAfterCommit, setPushAfterCommit,
@@ -2699,10 +2723,18 @@ export default function App() {
       });
     },
     columns: (e) => menuBelow(e, [
-      ...[['refs', 'Branch / Tag'], ['graph', 'Graph'], ['message', 'Commit message'], ['author', 'Author'], ['date', 'Date / Time'], ['sha', 'SHA']].map(([key, label]) => ({
+      ...[['refs', 'Branch / Tag'], ['graph', 'Graph'], ['message', 'Commit message'], ['author', 'Author'], ['changes', 'Changes'], ['date', 'Date / Time'], ['sha', 'SHA']].map(([key, label]) => ({
         label: `${{ ...DEFAULT_COLUMNS, ...columns }[key] ? '✓ ' : ' '}${label}`,
         onClick: () => setColumns((c) => ({ ...c, [key]: !{ ...DEFAULT_COLUMNS, ...c }[key] })),
       })),
+      '-',
+      {
+        label: `${columns.compactGraph ? '✓ ' : ' '}Compact Graph Column`,
+        onClick: () => setColumns((c) => ({ ...c, compactGraph: !c.compactGraph })),
+      },
+      '-',
+      { label: 'Reset columns to default layout', onClick: () => setColumns({ ...DEFAULT_COLUMNS }) },
+      { label: 'Reset columns to compact layout', onClick: () => setColumns({ ...COMPACT_COLUMNS }) },
     ]),
   };
 
@@ -2968,6 +3000,10 @@ export default function App() {
                   search={searchOpen ? search : ''}
                   columns={columns}
                   onColumnsMenu={menus.columns}
+                  stats={commitStats}
+                  onNeedStats={needStats}
+                  highlightRows={graphHover.highlightRows}
+                  ghostRefs={graphHover.ghostRefs}
                   wipCounts={wipCounts}
                   wipMessage={wipMessage}
                   onWipMessage={setWipMessage}

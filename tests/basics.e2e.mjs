@@ -407,6 +407,63 @@ await run(`$tool('Pull').querySelector('.tool-btn').click()`);
 await waitFor(`$t('.toast', 'Pull complete')`, 'toolbar Pull pulls');
 ok('detached HEAD: warning in the commit panel, Push and Pull disabled with tooltips (pull menu kept); the toolbar Pull button pulls');
 
+// --- T49: Changes column, compact layout, row highlight and ghost labels ---
+const headRow = `$all('.graph-row').find((r) => r.querySelector('.c-refs .ref-label.current'))`;
+const columnsMenu = async (item) => {
+  const find = `$all('.context-menu button').find((b) => b.textContent.replace(/^[✓\\s]+/, '').startsWith(${JSON.stringify(item)}))`;
+  await run(`$click('.header-gear')`);
+  await waitFor(find, `columns menu ${item}`);
+  await run(`${find}.click()`);
+};
+await columnsMenu('Changes');
+await waitFor(`${headRow}?.querySelector('.c-changes .changes-files')`, 'changes column filled');
+{
+  const lines = gitc(demo, 'diff', '--numstat', 'HEAD^', 'HEAD').split('\n').filter(Boolean).map((l) => l.split('\t'));
+  const sum = (i) => lines.reduce((n, l) => n + (Number(l[i]) || 0), 0);
+  const want = [`${lines.length} files changed`, sum(0) && `${sum(0)} lines added`, sum(1) && `${sum(1)} lines deleted`].filter(Boolean).join(', ');
+  const got = await run(`return ${headRow}.querySelector('.c-changes').title`);
+  if (got !== want) throw new Error(`changes tooltip: ${got} (expected ${want})`);
+}
+await shot('b07-changes-column');
+const graphW = () => run(`return document.querySelector('.graph-header .c-graph').getBoundingClientRect().width`);
+const wide = await graphW();
+await columnsMenu('Compact Graph Column');
+await waitFor(`document.querySelector('.graph-header .c-graph').getBoundingClientRect().width < ${wide}`, 'narrower graph column');
+await columnsMenu('Compact Graph Column');
+await waitFor(`document.querySelector('.graph-header .c-graph').getBoundingClientRect().width === ${wide}`, 'graph column back');
+await columnsMenu('Reset columns to compact layout');
+await waitFor(`document.querySelector('.ref-label.icon-only') && document.querySelector('.c-author.compact .avatar, .c-author.compact img, .c-author.compact span') && document.querySelector('.graph-header .c-sha') && document.querySelector('.graph-header .c-date')`, 'compact layout');
+await shot('b08-compact-layout');
+await columnsMenu('Reset columns to default layout');
+await waitFor(`!document.querySelector('.ref-label.icon-only') && !document.querySelector('.graph-header .c-changes') && !document.querySelector('.graph-header .c-sha')`, 'default layout');
+ok('graph columns: Changes column with the commit\'s numbers, Compact Graph Column, reset to compact and default layouts');
+
+// Hovering the current branch's label dims rows of other branches.
+await run(`${headRow}.querySelector('.c-refs .ref-label.current').dispatchEvent(new MouseEvent('mouseover', { bubbles: true, relatedTarget: document.body }))`);
+await waitFor(`document.querySelector('.graph-row.ref-dim') && !${headRow}.classList.contains('ref-dim')`, 'other branches dimmed');
+await shot('b09-branch-highlight');
+await run(`${headRow}.querySelector('.c-refs .ref-label.current').dispatchEvent(new MouseEvent('mouseout', { bubbles: true, relatedTarget: document.body }))`);
+await waitFor(`!document.querySelector('.graph-row.ref-dim')`, 'highlight cleared');
+// A commit without labels shows its branch's label, faded, once selected.
+const plain = `$all('.graph-row').find((r) => r.querySelector('.ghost-refs'))`;
+await waitFor(plain, 'a commit with a ghost label');
+if (await run(`return getComputedStyle(${plain}.querySelector('.ghost-refs')).display`) !== 'none') throw new Error('ghost label shown before hover or select');
+await run(`${plain}.click()`);
+await waitFor(`$all('.graph-row.selected .ghost-refs').some((g) => getComputedStyle(g).display === 'flex' && g.querySelector('.ref-label.ghost .ref-name'))`, 'ghost label on the selected commit');
+await shot('b10-ghost-label');
+await run(`$prefs()`);
+await waitFor(`$all('.pref-nav').find((b) => b.textContent.trim() === 'UI Customization')`, 'preferences');
+await run(`$all('.pref-nav').find((b) => b.textContent.trim() === 'UI Customization').click()`);
+await waitFor(`document.querySelector('[data-test=ghost-refs]')`, 'UI preferences');
+await run(`document.querySelector('[data-test=ghost-refs]').click(); document.querySelector('[data-test=highlight-rows]').click()`);
+await run(`$click('.pref-exit')`);
+await waitFor(`!document.querySelector('.prefs') && !document.querySelector('.ghost-refs')`, 'ghost labels off');
+await run(`${headRow}.querySelector('.c-refs .ref-label.current').dispatchEvent(new MouseEvent('mouseover', { bubbles: true, relatedTarget: document.body }))`);
+await sleep(300);
+if (await run(`return !!document.querySelector('.graph-row.ref-dim')`)) throw new Error('row highlight should be off');
+await run(`${headRow}.querySelector('.c-refs .ref-label.current').dispatchEvent(new MouseEvent('mouseout', { bubbles: true, relatedTarget: document.body }))`);
+ok('hovering a branch label dims other branches\' rows; a selected commit shows its branch as a ghost label; both can be turned off');
+
 // --- a failed auto-fetch marks the Remote section ---
 // Auto-fetch runs every N minutes; minutes become a second here.
 await run(`window.__setInterval ??= window.setInterval; window.setInterval = (f, ms, ...a) => window.__setInterval(f, ms === 60000 ? 1000 : ms, ...a)`);

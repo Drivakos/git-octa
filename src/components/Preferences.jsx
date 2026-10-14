@@ -634,7 +634,11 @@ function Ui({ ui }) {
         </select>
       </Row>
       <Row label="Show commit sha in graph">{box(cols.sha, (v) => setCol('sha', v))}</Row>
+      <Row label="Show commit changes in graph" help="Files changed and lines added / deleted by each commit.">{box(cols.changes, (v) => setCol('changes', v), 'col-changes')}</Row>
       <Row label="Show commit tree in graph">{box(cols.graph, (v) => setCol('graph', v))}</Row>
+      <Row label="Compact graph column">{box(cols.compactGraph, (v) => setCol('compactGraph', v), 'col-compact-graph')}</Row>
+      <Row label="Highlight associated rows when hovering over a branch">{box(ui.graphHover.highlightRows, (v) => ui.setGraphHover({ highlightRows: v }), 'highlight-rows')}</Row>
+      <Row label="Show ghost branch/tag when hovering over or selecting a commit">{box(ui.graphHover.ghostRefs, (v) => ui.setGraphHover({ ghostRefs: v }), 'ghost-refs')}</Row>
       <Row label="Show the left panel">{box(!ui.sidebarCollapsed, (v) => ui.setSidebarCollapsed(!v))}</Row>
       <Row label="Zoom">
         <select value={ui.zoom} onChange={(e) => ui.setZoom(Number(e.target.value))}>

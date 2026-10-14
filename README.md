@@ -83,7 +83,10 @@ middle and the commit panel on the right.
 - Tabs: several repositories open at once; tabs are restored on restart (Ctrl+T new tab)
 - Open, clone (HTTPS or SSH, public or private) and init repositories; recent list
 - Commit graph: lane-coloured branch/tag labels joined to their commit, avatar
-  nodes, a `// WIP` node linked to HEAD, optional Author / Date / SHA columns
+  nodes, a `// WIP` node linked to HEAD, optional Author / Changes / Date / SHA
+  columns, a compact graph column and layout. Hovering a branch label dims the
+  other branches' rows; a commit without labels shows its branch's label, faded,
+  while hovered or selected
 - Commit search (Ctrl+F) by message, author or SHA
 - Working copy: unstaged / staged lists (Path or Tree view), stage / unstage /
   discard per file or per hunk, stage all, discard all, commit with summary

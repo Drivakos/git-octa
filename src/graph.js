@@ -141,3 +141,45 @@ export function layoutGraph(commits, pinned) {
   });
   return { rows, maxCols };
 }
+
+// The labels a commit belongs to, for highlighting a branch's rows and the
+// ghost label. A commit with a branch label belongs to its own labels. Any
+// other commit takes them from one child, preferring a child it is the first
+// parent of, then the newest such child, so a branch's labels run down its
+// first-parent line until they meet a commit another branch already reached.
+// Tags don't pass down: a tagged commit passes on its branch's labels.
+// `labels` maps a sha to its label list; returns sha -> { own, inherited }.
+export function refOwners(commits, labels) {
+  const owners = new Map();
+  const pending = new Map(); // parent sha -> { n, list }
+  for (const c of commits) {
+    const own = labels.get(c.sha)?.length ? labels.get(c.sha) : null;
+    const inherited = pending.get(c.sha)?.list ?? null;
+    pending.delete(c.sha);
+    owners.set(c.sha, { own, inherited });
+    const list = own?.some((l) => !l.tag) ? own : inherited;
+    if (!list) continue;
+    c.parents.forEach((p, n) => {
+      const cur = pending.get(p);
+      if (!cur || n < cur.n) pending.set(p, { n, list });
+    });
+  }
+  return owners;
+}
+
+// What a label stands for: its local branch, remote branches and tag.
+export const labelIds = (l) => [
+  ...(l.local ? [`h:${l.local.name}`] : []),
+  ...l.remotes.map((r) => `r:${r.name}`),
+  ...(l.tag ? [`t:${l.tag.name}`] : []),
+  ...(l.head ? ['HEAD'] : []),
+];
+
+// Whether a row belongs to the hovered label (`ids` from labelIds). A row
+// that has only tags counts as its branch's when a branch is hovered.
+export function ownedBy(owner, ids, hoveredTag) {
+  if (!owner) return false;
+  const tagsOnly = owner.own?.every((l) => l.tag);
+  const list = owner.own && (!tagsOnly || hoveredTag) ? owner.own : owner.inherited;
+  return !!list?.some((l) => labelIds(l).some((id) => ids.includes(id)));
+}
