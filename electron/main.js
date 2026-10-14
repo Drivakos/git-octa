@@ -15,6 +15,17 @@ const menu = require('./menu');
 // Lets tests (or a second profile) keep app data apart from the default.
 if (process.env.GITOCTA_USER_DATA) app.setPath('userData', process.env.GITOCTA_USER_DATA);
 
+// The app used to be called Git Octa: carry its data over once, before
+// anything is written to the new folder.
+else {
+  const now = app.getPath('userData');
+  const old = path.join(app.getPath('appData'), 'Git Octa');
+  const used = ['settings.json', 'recent.json', 'Local Storage'].some((f) => fs.existsSync(path.join(now, f)));
+  if (!used && fs.existsSync(old)) {
+    try { fs.cpSync(old, now, { recursive: true, filter: (src) => !path.basename(src).startsWith('Singleton') }); } catch { /* start afresh */ }
+  }
+}
+
 // Apps started from the Dock or Finder get launchd's short PATH; add the
 // Homebrew and MacPorts folders so git, gh and editors installed there run.
 if (process.platform === 'darwin') {

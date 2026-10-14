@@ -31,7 +31,7 @@
   },
   "desktopName": "git-octa.desktop",
   "build": {
-    "appId": "io.github.drivakos.gitocta",
+    "appId": "com.gitocta.app",
     "productName": "Git Octa",
     "directories": {
       "output": "release",

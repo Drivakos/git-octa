@@ -162,8 +162,8 @@ git config --global credential.helper libsecret   # or: store, cache
 Preferences ▸ Integrations connects a GitHub account. It is used for the Pull
 Requests and GitHub Issues sections and, when git asks for a github.com
 username or password over HTTPS, it answers with the connected token instead
-of showing a prompt. Git Octa talks to GitHub directly; there is no Git
-Octa server.
+of showing a prompt. Git Octa talks to GitHub directly; there is no Git Octa
+server.
 
 - **Connect to GitHub** signs in through the browser:
   GitHub asks you to authorize Git Octa, then sends the browser back to

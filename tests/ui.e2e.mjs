@@ -1315,7 +1315,7 @@ ok('command palette: Switch Theme sub-list, History (Ctrl+Shift+H) opens a file\
       if (req.url === '/login/device/code') return json(200, { device_code: 'octa-device', user_code: 'WDJB-MJHT', verification_uri: 'http://127.0.0.1:9473/login/device', expires_in: 900, interval: 0.2 });
       if (req.url === '/login/oauth/access_token') {
         // Pending until the second poll, as while the user is still on GitHub.
-        return json(200, writes.filter((x) => x.url === req.url).length < 2 ? { error: 'authorization_pending' } : { access_token: 'gho_fktest', token_type: 'bearer', scope: 'repo' });
+        return json(200, writes.filter((x) => x.url === req.url).length < 2 ? { error: 'authorization_pending' } : { access_token: 'gho_octatest', token_type: 'bearer', scope: 'repo' });
       }
       return json(req.method === 'DELETE' ? 204 : 200, req.method === 'DELETE' ? undefined : {});
     }
@@ -1337,7 +1337,7 @@ ok('command palette: Switch Theme sub-list, History (Ctrl+Shift+H) opens a file\
     if (req.url === `/repos/ada/demo/commits/${loginSha}/status`) return json(200, { statuses: [] });
     if (req.url === '/repos/ada/demo/issues/4') return json(200, { number: 4, title: 'Login fails', html_url: 'https://github.com/ada/demo/issues/4', user: { login: 'bob' }, assignees: [{ login: 'ada' }], labels: [{ name: 'bug' }], state: 'open', body: 'It fails', body_html: '<p>It fails</p>', created_at: '2026-01-01T00:00:00Z' });
     if (req.url.startsWith('/repos/ada/demo/issues/4/comments')) return json(200, []);
-    if (req.url === '/user') return json(200, req.headers.authorization === 'Bearer gho_fktest' ? { login: 'ada', name: 'Ada Lovelace' } : { login: 'ada' });
+    if (req.url === '/user') return json(200, req.headers.authorization === 'Bearer gho_octatest' ? { login: 'ada', name: 'Ada Lovelace' } : { login: 'ada' });
     if (req.url.startsWith('/repos/ada/demo/pulls?')) {
       return json(200, [
         pr(1, 'Add login page', 'ada', { ref: 'feature/login', sha: loginSha, repo: 'ada/demo' }),
