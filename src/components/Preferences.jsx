@@ -894,8 +894,12 @@ function Conflicts({ repo, ui, toast, setSection }) {
   // Show which target branch the current rules pick.
   useEffect(() => {
     if (!s) return;
+    let live = true;
     setFound(undefined);
-    api.git('conflictCheck', rulesKey ? rulesKey.split('\n') : []).then(setFound).catch((e) => setFound({ error: e.message }));
+    // A check for the previous rules can finish after this one; drop it.
+    api.git('conflictCheck', rulesKey ? rulesKey.split('\n') : [])
+      .then((r) => live && setFound(r)).catch((e) => live && setFound({ error: e.message }));
+    return () => { live = false; };
   }, [s, rulesKey]);
   if (!s) return null;
   const save = (patch) => api.setRepoSettings({ ...s, conflict: { ...conf, ...patch } }, repo.path)

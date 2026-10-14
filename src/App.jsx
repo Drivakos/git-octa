@@ -2855,7 +2855,7 @@ export default function App() {
             }}
           >
             <ConflictDetection repoPath={repoPath} status={status} refs={refs} enabled={conflictDetection} busy={busy} prefsEpoch={prefsEpoch}
-              onResolve={act.resolveTarget} onSelectSha={selectSha} onOpenPrefs={setPrefs} toast={toast} />
+              onResolve={act.resolveTarget} onSelectSha={selectSha} onOpenPrefs={setPrefs} />
           </Toolbar>
           <div className={`main ${(diff && !sidebarOpen) || sidebarCollapsed ? 'compact' : ''} ${detailsHidden ? 'no-details' : ''}`}>
             <Sidebar

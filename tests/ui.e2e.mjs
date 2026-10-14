@@ -923,12 +923,12 @@ ok('command palette: Switch Theme sub-list, History (Ctrl+Shift+H) opens a file\
   gitc(demo, 'fetch', '-q', 'cp');
   await waitFor(`$all('.tool.cd.conflict').length && $tool('Conflicts').querySelector('.badge')?.textContent === '1'`, 'conflict detected');
   await run(`$tool('Conflicts').querySelector('.tool-btn').click()`);
-  await waitFor(`$t('.cd-title', 'Conflict detected with target branch') && $t('.cd-branch', 'Merge target') && $t('.cd-head', 'View and Resolve')`, 'conflict popover');
+  await waitFor(`$t('.cd-title', 'Conflict Detected with Merge Target') && $t('.cd-explain', 'will cause conflicts') && $t('.cd-explain .branch-pill.from', 'cp/${main}')`, 'conflict popover');
   await run(`$click('.cd-files-toggle')`);
   await waitFor(`$t('.cd-files li', 'README.md')`, 'conflicting files');
   await shot('24-conflict-prevention');
   const options = await run(`return $all('.cd-option').map((b) => b.textContent.trim())`);
-  if (!options.includes(`Rebase topic onto cp/${main}`) || !options.includes(`Merge cp/${main} into topic`) || !options.some((o) => o.includes('Stop detecting conflicts with remote cp'))) throw new Error('options ' + options);
+  if (options.join('|') !== `Rebase onto cp/${main}|Merge cp/${main} into this branch|Set target branches in settings`) throw new Error('options ' + options);
   if (gitc(demo, 'status', '--porcelain')) throw new Error('the check touched the working tree');
   await run(`$click('.cd-option', 'Merge cp/')`);
   await waitFor(`$t('.wip-title', 'Merge conflicts detected') && $t('.file-row', 'README.md') && !$all('.tool.cd').length`, 'merge stops on the predicted conflict');
@@ -937,11 +937,12 @@ ok('command palette: Switch Theme sub-list, History (Ctrl+Shift+H) opens a file\
   await run(`$click('.modal button', 'Abort')`);
   await waitFor(`$all('.tool.cd.conflict').length`, 'warning back after abort');
   await run(`$tool('Conflicts').querySelector('.tool-btn').click()`);
-  await waitFor(`$t('.cd-option', 'Stop detecting conflicts with remote')`, 'popover again');
-  await run(`$click('.cd-option', 'Stop detecting conflicts with remote')`);
-  await waitFor(`$t('.toast', 'Stopped detecting conflicts with cp') && !$all('.tool.cd').length`, 'remote excluded');
-  await openPrefs('Conflict Prevention');
-  await waitFor(`$t('.pref-row', 'Target branches')?.querySelector('textarea')?.value === '!cp/**' && $t('.pref-row', 'No branch matches these rules')`, 'rules in preferences');
+  await waitFor(`$t('.cd-option', 'Set target branches in settings')`, 'popover again');
+  await run(`$click('.cd-option', 'Set target branches in settings')`);
+  await waitFor(`$t('.pref-row', 'Target branches')?.querySelector('textarea')`, 'conflict preferences');
+  await run(`$type($t('.pref-row', 'Target branches').querySelector('textarea'), '!cp/**')`);
+  await run(`$t('.pref-row', 'Target branches').querySelector('textarea').dispatchEvent(new FocusEvent('focusout', { bubbles: true }))`);
+  await waitFor(`$t('.pref-row', 'No branch matches these rules')`, 'remote excluded in preferences');
   await shot('25-conflict-prefs');
   await run(`const t = $t('.pref-row', 'Target branches').querySelector('textarea'); $type(t, ''); t.dispatchEvent(new FocusEvent('focusout', { bubbles: true }))`);
   await waitFor(`$t('.pref-row', 'Current target')?.textContent.includes('cp/${main}') && $t('.pref-row', '1 conflicting file')`, 'target found again');
@@ -952,7 +953,7 @@ ok('command palette: Switch Theme sub-list, History (Ctrl+Shift+H) opens a file\
   // back on the starting branch, with local branches as possible targets now that cp is gone
   await waitFor(`$all('.tb-big')[1]?.textContent === ${JSON.stringify(startBranch)} && !$all('.tool.cd .tool-btn').some((b) => b.title.includes('cp/'))`, 'cp no longer a target');
   if (await run(`return $all('.tb-left .tool.cd').length !== $all('.tool.cd').length`)) throw new Error('conflict indicator is not next to the branch');
-  ok('conflict prevention: target found from the reflog, warning with the conflicting file once the target moves, Merge from the popover hits that conflict, "Stop detecting conflicts with remote" writes a !cp/** rule shown in Preferences');
+  ok('conflict prevention: target found from the reflog, warning with the conflicting file once the target moves, Merge from the popover hits that conflict, "Set target branches in settings" opens the rules');
 }
 
 // Preferences > UI Customization options
