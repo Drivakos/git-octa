@@ -1,4 +1,5 @@
-// GitHub profile pictures for commit authors and co-authors:
+// GitHub profile pictures for commit authors and co-authors, found from
+// their email addresses:
 // - GitHub noreply emails ("123+user@users.noreply.github.com") map straight
 //   to the account's avatar.
 // - Other emails, when the repository has a github.com remote: GitHub's

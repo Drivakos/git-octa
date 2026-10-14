@@ -250,7 +250,8 @@ function autostashHint(e) {
 }
 
 // For operations without `--autostash` (cherry-pick, revert): when local
-// changes block `fn`, stash them, run it again and restore them.
+// changes block `fn`, stash them, run it again and restore them
+// ("Auto stash before cherry pick of ...").
 async function withAutoStash(repo, message, fn) {
   try {
     return await fn();
@@ -305,7 +306,7 @@ function signHint(e) {
   throw e;
 }
 
-// What git's %G? letters mean.
+// What git's %G? letters mean, in words.
 const VERIFICATION = {
   G: 'Verification completed successfully',
   B: 'Verification failed because the signature was invalid',
@@ -487,7 +488,7 @@ function parseNameStatus(out) {
 }
 
 // Which multi-step operation (merge, rebase, ...) is in progress, and the
-// name to show for it: "Merging <from> into <into>".
+// names shown for it: "Merging <from> into <into>".
 async function operationState(repo, st) {
   const gitPath = async (p) => path.resolve(repo, (await git(repo, ['rev-parse', '--git-path', p])).trim());
   const read = (p) => fs.readFile(p, 'utf8').then((t) => t.trim()).catch(() => '');
@@ -577,8 +578,8 @@ async function baseCandidates(repo, branch, rules) {
   return { all: refs, list, upstream };
 }
 
-// The branch the current one will most likely be merged into.
-// Trust the reflog's "branch: Created from X" (unless the branch was reset
+// The branch the current one will most likely be merged into. First
+// trust the reflog's "branch: Created from X" (unless the branch was reset
 // since), then git's own guess, `%(is-base:HEAD)`, then the remote's default
 // branch. The default branch itself (main) and any branch left without a
 // target are compared with their upstream: a pull that would conflict.
@@ -638,8 +639,8 @@ async function graphRevs(repo, view = {}) {
   return { which, stashIndexes };
 }
 
-// Leading/trailing whitespace changes left out of a diff (as in
-// "Ignore Leading/Trailing Whitespace").
+// Leading/trailing whitespace changes left out of a diff
+// ("Ignore Leading/Trailing Whitespace").
 const wsArgs = (ignoreWs) => (ignoreWs ? ['--ignore-space-change'] : []);
 const unifiedArg = (context) => `-U${Math.max(0, Math.min(Number(context) || 3, 1e6))}`;
 // Files shown whole in the File View and edited in the app.
@@ -1295,7 +1296,7 @@ const ops = {
     return git(repo, ['commit', '--amend', '--only', '-F', '-'], { input: message });
   },
 
-  // Reword any commit on the checked-out branch (click-to-edit
+  // Reword any commit on the checked-out branch (the click-to-edit
   // message). HEAD is amended; an older commit is reworded by replaying the
   // commits after it, which keep their trees. Returns the reworded commit's
   // new sha.
@@ -1537,7 +1538,7 @@ const ops = {
 
   // `squash` (Preferences > Commit > Merge Behavior): stage the branch's
   // changes without a merge commit; you commit them yourself. `noFf` always
-  // makes a merge commit, like the "Merge X into Y" item (the
+  // makes a merge commit, as "Merge X into Y" does (the menu's
   // "Fast-forward" item is the other choice).
   merge(repo, ref, squash, noFf) {
     return git(repo, ['merge', ...(squash ? ['--squash'] : ['--no-edit', ...(noFf ? ['--no-ff'] : [])]), '--autostash', name(ref)]).catch(autostashHint);
@@ -1727,8 +1728,8 @@ const ops = {
   },
 
   // Fetch each remote in turn, like `git fetch --all` (which skips remotes
-  // with remote.<name>.skipFetchAll), but noting which ones failed: the app
-  // marks the Remote section when an auto-fetch of a remote fails. `quiet`
+  // with remote.<name>.skipFetchAll), but noting which ones failed: the
+  // Remote section shows a warning when an auto-fetch of a remote fails. `quiet`
   // (auto-fetch) never asks for credentials; it just fails.
   // Resolves { fetched: [name], failed: [{ remote, error }] }.
   async fetch(repo, quiet) {
@@ -1997,7 +1998,7 @@ const ops = {
     return git(repo, ['tag', '-d', name(tag)]);
   },
 
-  // "Annotate {0}": a lightweight tag becomes an annotated one
+  // "Annotate <tag>": a lightweight tag becomes an annotated one
   // on the same commit.
   async annotateTag(repo, tag, message, sign) {
     name(tag);

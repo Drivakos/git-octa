@@ -9,7 +9,7 @@ import { ENCODINGS } from '../encodings.js';
 // app-wide sections, then a "Repo-Specific Preferences" group for the open
 // repository. Each page is a column of setting rows (label, control, help).
 
-// In this order.
+// The app-wide sections, in order.
 const APP_SECTIONS = [
   ['general', 'General', 'gear'],
   ['profile', 'Profiles', 'user'],
@@ -33,7 +33,7 @@ const REPO_SECTIONS = [
   ['sparse', 'Sparse Checkout', 'layers'],
 ];
 
-// One-click custom instructions under each AI feature.
+// One-click custom instructions, offered under each AI feature.
 const SNIPPETS = {
   global: [
     ['Respond in <language>', 'Respond in <language>.'],
@@ -935,8 +935,8 @@ function Conflicts({ repo, ui, toast, setSection }) {
   );
 }
 
-// The Experimental page. Git Octa always runs the git executable,
-// so what's left to choose is which
+// The Experimental page. Git Octa always runs the git executable, so
+// what's left to choose is which
 // git: one found on this machine, or any other binary.
 function Experimental({ toast }) {
   const [info, setInfo] = useState(null);
@@ -1114,7 +1114,7 @@ export default function Preferences({ section, setSection, onClose, repo, ui, ac
       <Icon name={icon} size={18} /> {label}
     </button>
   );
-  // The current profile, shown above the sections.
+  // The current profile shows above the sections.
   const [profiles, setProfiles] = useState(null);
   const [profilesEpoch, setProfilesEpoch] = useState(0);
   useEffect(() => { api.profilesGet().then(setProfiles).catch(() => setProfiles(null)); }, [profilesEpoch]);

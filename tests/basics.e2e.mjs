@@ -71,7 +71,7 @@ await run(`
   document.hasFocus = () => true;
 `);
 
-// Everyday basics.
+// Everyday basics: tags, remotes, files, folders, search and more.
 // Run: bash tests/run-ui.sh basics.e2e.mjs
 const demo = path.join(fixture, 'demo');
 const main = gitc(demo, 'symbolic-ref', '--short', 'HEAD');

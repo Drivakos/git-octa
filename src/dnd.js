@@ -8,7 +8,7 @@
 const TYPE = 'application/x-git-octa-ref';
 let dragged = null;
 
-// A drop is offered only when one side is a local branch (or both are
+// A drop is only offered when one side is a local branch (or both are
 // remote branches, for a pull request), on different commits.
 export function canDrop(from, to) {
   if (!from || !to || from === to || from.sha === to.sha) return false;

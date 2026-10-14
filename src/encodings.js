@@ -1,5 +1,5 @@
 // Preferences > Encoding: the encodings a repository's files can be read in
-// (names TextDecoder understands), with familiar labels.
+// (names TextDecoder understands), with their labels.
 export const ENCODINGS = [
   ['utf-8', 'UTF-8'],
   ['windows-1252', 'Western (Windows 1252)'],

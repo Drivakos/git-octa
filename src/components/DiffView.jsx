@@ -137,7 +137,7 @@ function ImagePane({ title, blob, type }) {
   );
 }
 
-// Image diff: old and new side by side, or the new image laid
+// The image diff: old and new side by side, or the new image laid
 // over the old one in "difference" mode, where unchanged pixels turn black.
 function ImageDiff({ old, next, type }) {
   const [overlay, setOverlay] = useState(false);
@@ -529,7 +529,7 @@ export default function DiffView({ spec, refreshKey, onClose, act, view, setView
         </span>
         <span className="pill">{wip ? MODE_LABEL[spec.mode] : spec.label}</span>
         <span className="grow" />
-        {/* Encoding picker: how this repository's files are read. */}
+        {/* The encoding picker: how this repository's files are read. */}
         <select className="encoding" value={encoding} onChange={(e) => onEncoding?.(e.target.value)} title="File encoding for this repository" data-test="diff-encoding">
           {encodings.map(([id, label]) => <option key={id} value={id}>{label.replace(/^.*\((.*)\)$/, '$1')}</option>)}
         </select>

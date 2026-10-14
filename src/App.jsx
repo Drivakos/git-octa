@@ -33,7 +33,7 @@ import { planMove, planRebase } from './multi.js';
 import { setEol } from './eol.js';
 import { ENCODINGS } from './encodings.js';
 
-// The default key bindings.
+// The keyboard shortcuts, as Ctrl+/ lists them.
 const SHORTCUTS = [
   ['Ctrl+Shift+P', 'Command palette'],
   ['Ctrl+Shift+O', 'Open a repository'],
@@ -154,7 +154,7 @@ export default function App() {
   // Dates are formatted while rendering, so the settings apply before children render.
   setDateConfig(dateFormats);
   const [autoFetch, setAutoFetch] = useState(() => load('autoFetch', 0));
-  // Remotes whose auto-fetch failed: the app then shows a warning on the
+  // Remotes whose auto-fetch failed: they put a warning on the
   // Remote section. Any later successful fetch or pull of the remote clears it.
   const [fetchFailed, setFetchFailed] = useState({});
   const noteFetch = useCallback((fetched = [], failed = []) => setFetchFailed((prev) => {
@@ -471,7 +471,7 @@ export default function App() {
       return { tabs: next, active: next.some((t) => t.id === s.active) ? s.active : next[next.length - 1].id };
     });
   };
-  // "Rename tab": the repository's alias, shown on the tab, the
+  // "Rename tab": a repository alias, shown on the tab, the
   // dashboard and the repository picker.
   const renameTab = async (t) => {
     const r = await dialogs.prompt({
@@ -585,7 +585,7 @@ export default function App() {
     return true;
   };
 
-  // Check out, offering familiar "stash, check out, reapply" when
+  // Check out, offering "stash, check out, reapply" when
   // local changes would be overwritten. `auto` (double-clicks) does it
   // without asking.
   const smartCheckout = async (target, doCheckout, auto = false) => {
@@ -879,7 +879,7 @@ export default function App() {
       if (await run('Deleting stash…', () => api.git('stashDrop', s.ref), 'Stash deleted')) setSelection({ type: 'wip' });
     },
 
-    // Ask for the name inline, in the graph's branch column.
+    // The name is asked for inline, in the graph's branch column.
     createBranch: (start) => {
       setDiff(null);
       const wipVisible = !start && status && (status.staged.length || status.unstaged.length || status.untracked.length || status.conflicted.length);
@@ -921,7 +921,7 @@ export default function App() {
           (before, after) => ({ undo: () => goTo(before), redo: () => goTo(after) }));
       }
     },
-    // "Merge X into Y" always makes a merge commit (its
+    // "Merge X into Y" always makes a merge commit (the menu's
     // "Fast-forward" item is the other choice), and starts right away, with
     // no confirmation. For `into` other than the checked-out branch it merges
     // there and comes back (git.mergeInto).
@@ -977,8 +977,8 @@ export default function App() {
         run(`Rebasing ${cur} onto ${label}…`, () => api.git('rebase', onto, other), `Rebased ${cur} onto ${label}`);
       }
     },
-    // With `ontoSha`, the commits after `base` move onto it (as in
-    // "Interactive Rebase onto X > N selected commits").
+    // With `ontoSha`, the commits after `base` move onto it
+    // ("Interactive Rebase onto X > N selected commits").
     interactiveRebase: async (base, onto, branch = status?.branch, ontoSha) => {
       const name = branch ?? cur;
       const other = branch && branch !== status?.branch ? branch : undefined;
@@ -1568,7 +1568,7 @@ export default function App() {
       act.saveHostingFilters(kind, next);
     },
     // Check out a pull request's branch: from the remote it lives on, or, for
-    // a fork, after adding that fork as a remote.
+    // a fork, after adding that fork as a remote named after its owner.
     checkoutPullRequest: async (pr, repo) => {
       const headSlug = (pr.head.repo ?? repo.slug).toLowerCase();
       let remote = refs?.remotes.find((r) => slugOf(r.url)?.toLowerCase() === headSlug)?.name;
@@ -1976,7 +1976,7 @@ export default function App() {
       { label: 'Hard - discard all changes', onClick: () => act.reset(sha, 'hard'), danger: true },
     ],
   });
-  // The commit part of the menus, shared by rows and branch labels.
+  // The commit part of the context menus, shared by rows and branch labels.
   const commitItems = (c, { withCheckout = true } = {}) => {
     const isHead = c.sha === status?.oid;
     return [
@@ -2110,7 +2110,7 @@ export default function App() {
     return groups.filter((g) => g.length).flatMap((g, i) => (i ? ['-', ...g] : g));
   };
 
-  // --- command palette (fuzzy finder) -----------------------
+  // --- command palette (fuzzy finder) -----------------------------------
 
   const showWip = () => { setSelection({ type: 'wip' }); setDiff(null); };
   // The WIP panel owns the message box, so it's driven through events.
@@ -2444,7 +2444,7 @@ export default function App() {
         { label: n === 1 ? `Delete 1 branch in folder "${folder}"` : `Delete ${n} branches in folder "${folder}"`, onClick: () => act.deleteBranches(list, folder), danger: true, disabled: !n },
       ]);
     },
-    // A folder in the working copy's tree view (Folder menu).
+    // A folder in the working copy's tree view (the Folder menu).
     wipFolder: (e, folder, files, mode) => {
       const paths = files.map((f) => f.path);
       if (mode === 'conflicted') {
@@ -2465,7 +2465,7 @@ export default function App() {
         { label: 'Copy folder path', onClick: () => act.copy(folder) },
       ]);
     },
-    // A repository tab (tab menu).
+    // A repository tab (the tab menu).
     tab: (e, t) => {
       const i = tabs.findIndex((x) => x.id === t.id);
       openMenu(e, [
@@ -2787,7 +2787,7 @@ export default function App() {
     const last = rewordChain[rewordChain.length - 1];
     return last && commitOf(last).parents[0] === sha ? rewordChain.length : 0;
   };
-  // Rebase onto from a graph selection: several commits
+  // Rebase onto, from a graph selection: several commits
   // selected that are exactly the newest ones on HEAD's chain (before the
   // first merge), including the dragged branch's tip. They move onto the
   // target; `oldParent` is the commit below the oldest of them.
@@ -2801,7 +2801,7 @@ export default function App() {
     return { oldParent, moved };
   };
   // Whether rebasing `from` onto `onto` replays at least one commit and no
-  // merge commits, as required before offering an interactive
+  // merge commits, as needed before offering an interactive
   // rebase. Judged from the loaded graph; past it, the editor checks.
   const rebasable = (from, onto) => {
     if (status?.operation || !from || !onto) return false;

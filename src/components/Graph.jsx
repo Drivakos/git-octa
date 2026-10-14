@@ -16,7 +16,7 @@ const ELBOW = 8;
 const lx = (j) => j * LANE + LANE / 2 + 6;
 
 // A line from (x1, y1) along y to the node's row, then across to x2, with
-// a rounded corner, joining a column to a node in another one.
+// a rounded corner: how a column joins a node in another one.
 function elbow(x1, y1, x2, y2) {
   const dir = x2 > x1 ? 1 : -1;
   const down = y2 > y1 ? 1 : -1;
@@ -62,7 +62,7 @@ function GraphCell({ row, commit, width, isHead, hasRefs }) {
 
   return (
     <svg className="graph-cell" width={width} height={ROW}>
-      {/* a lane-coloured band from the node to its message */}
+      {/* the lane-coloured band from the node to its message */}
       <rect x={cx} y={4} width={Math.max(0, width - cx)} height={ROW - 8} fill={color} opacity={commit.sha === WIP || commit.stash ? 0.1 : 0.16} />
       {hasRefs && <line x1={0} y1={mid} x2={cx - NODE_R} y2={mid} stroke={color} strokeWidth="1.5" />}
       <g fill="none" strokeWidth="2">{paths}</g>
@@ -71,7 +71,7 @@ function GraphCell({ row, commit, width, isHead, hasRefs }) {
   );
 }
 
-// Group refs on one commit into familiar labels: a local branch and
+// Group refs on one commit into labels: a local branch and
 // remote branches with the same name share one label.
 function buildLabels(refs, status) {
   const map = new Map();
@@ -112,7 +112,7 @@ function InlineInput({ initial, placeholder, color, onSubmit, onCancel }) {
   );
 }
 
-// Upstream indicator: how far a local branch is ahead of /
+// The upstream indicator: how far a local branch is ahead of /
 // behind its upstream. Double-click pulls or pushes.
 function TrackIndicator({ label, onTrack }) {
   const t = trackCounts(label.local?.track);
@@ -167,7 +167,7 @@ function RefLabels({ labels, color, onContext, onCheckout, onTrack, onRefDrop, r
   );
 }
 
-// Hover list: every label on the commit at full width, over the
+// The hover list: every label on the commit at full width, over the
 // graph. Double-click one to check it out.
 function RefPopover({ hover, onEnter, onLeave, onContext, onCheckout, onTrack, onRefDrop }) {
   const { labels, color, rect } = hover;

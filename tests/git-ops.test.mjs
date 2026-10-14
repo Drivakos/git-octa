@@ -175,7 +175,7 @@ try {
   await ops.checkout(top, branchName);
   ok('revert, hard reset, detached checkout, push refuses detached');
 
-  // --- pull and conflict handling ---------------------
+  // --- pull and conflict handling ---------------------------------------
   const commitAll = async (r, m) => { await ops.stageAll(r); await ops.commit(r, m, false); };
   const read = (r, f) => fs.readFileSync(path.join(r, f), 'utf8');
   const up2 = path.join(tmp, 'up2.git');
@@ -1007,7 +1007,7 @@ try {
   {
     // GitHub pull requests and issues against a mock API: GitHub remotes
     // (one per repository), paging, a private repository's error, and
-    // The default filters.
+    // the default filters.
     const { slugOf, defaultPullRequestFilters, defaultIssueFilters, matches, parseQuery, issueBranchName } = await import(APP + '/src/hosting.js');
     const pr = (number, author, extra = {}) => ({
       number, title: `PR ${number}`, html_url: `https://github.com/ada/demo/pull/${number}`, user: { login: author }, assignees: [], requested_reviewers: [], labels: [], draft: false,

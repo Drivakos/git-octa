@@ -1,6 +1,6 @@
 // Three-way merge model for the conflict editor. `parseDiff3` turns
 // `git merge-file --diff3` output into segments; `compose` builds the output
-// file from the lines picked on each side.
+// file from the lines picked on each side, for the merge tool.
 
 const OPEN = /^<{7}(?: |$)/;
 const BASE = /^\|{7}(?: |$)/;

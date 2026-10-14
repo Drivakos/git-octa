@@ -5,8 +5,8 @@ import { formatDate } from '../datefmt.js';
 import { issueBranchName } from '../hosting.js';
 import FileList, { ViewToggle } from './FileList.jsx';
 
-// Pull request and issue views (the right panel, in place of
-// the commit details) and the Create Pull Request panel, for GitHub.
+// The pull request and issue views (the right panel, in place of
+// the commit details) and its Create Pull Request panel, for GitHub.
 
 const when = (iso) => (iso ? formatDate(Date.parse(iso) / 1000, 'dateTime') : '');
 

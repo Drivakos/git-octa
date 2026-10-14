@@ -4,14 +4,14 @@ import { trackCounts } from '../util.js';
 import { defaultIssueFilters, defaultPullRequestFilters, matches, slugOf } from '../hosting.js';
 import { dragSource, dropTarget } from '../dnd.js';
 
-// Ref count: one number, or "shown/all" while they differ.
+// A ref count: one number, or "shown/all" while they differ.
 function Count({ value }) {
   if (value == null) return null;
   const [n, all] = Array.isArray(value) ? value : [value, value];
   return <span className="count">{n === all ? n : <><b>{n}</b>/<span>{all}</span></>}</span>;
 }
 
-// The warning in place of the Remote section's icon.
+// The warning shown in place of the Remote section's icon.
 const FETCH_FAILED = 'Autofetch failed. Fetch manually for more information.';
 
 function Section({ id, icon, warning, title, count, collapsed, toggle, action, onContext, children }) {

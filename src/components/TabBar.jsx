@@ -1,6 +1,6 @@
 import Icon from '../icons.jsx';
 
-// `aliases` are the repository aliases (Rename tab), by path.
+// `aliases` are repository aliases (Rename tab), by path.
 export default function TabBar({ tabs, activeId, onActivate, onClose, onNew, onOpen, onSettings, onContext, onTabsList, aliases = {} }) {
   return (
     <div className="tabbar">

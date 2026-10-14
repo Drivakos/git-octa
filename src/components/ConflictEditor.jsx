@@ -6,7 +6,7 @@ import { withEol } from '../eol.js';
 const MARKERS = /^(<{7}|={7}|>{7})( |$)/m;
 const show = (line) => line.replace(/\r?\n$/, '') || ' ';
 
-// familiar merge tool: A (current) and B (incoming) side by side,
+// The merge tool: A (current) and B (incoming) side by side,
 // click lines or "Take all" per conflict, and the output below is built from
 // what was taken. The output can also be edited directly.
 export default function ConflictEditor({ path, segments, labels, close, onExternal }) {

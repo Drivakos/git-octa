@@ -10,7 +10,7 @@ import FileList, { ViewToggle, countByKind } from './FileList.jsx';
 const when = (sec) => formatDate(sec, 'dateTime');
 
 // Click-to-edit message box, for commits on the checked-out branch (see
-// `rewordable` in App) and for stashes. Editing shows:
+// `rewordable` in App) and for stashes. Editing shows the
 // summary with a character count and AI button, description, then
 // Update Message / Cancel Amend. `single` (stashes) has no description.
 const SUMMARY_LIMIT = 72;
@@ -24,7 +24,7 @@ function MessageBox({ message, editable, onSave, onGenerate, single, editRequest
   const [body, setBody] = useState(description);
   const [generating, setGenerating] = useState(false);
   const area = useRef(null);
-  // The grip under the box: drag to resize the description.
+  // A grip under the box: drag to resize the description.
   const grip = (e) => {
     const el = area.current;
     if (!el) return;

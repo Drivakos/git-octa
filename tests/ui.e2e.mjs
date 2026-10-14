@@ -235,14 +235,14 @@ await waitFor(`$t('.side-item.folder', 'feature') && $all('.side-item').some((e)
 
 await run(`$ctx($t('.graph-scroll .graph-row', 'Commit number 2'))`);
 const menuItems = await run(`return $all('.context-menu .menu-item').map((b) => b.textContent)`);
-// Past the first merge below HEAD, there's no interactive rebase.
+// Past the first merge below HEAD there is no interactive rebase.
 const expected = ['Checkout this commit', 'Create branch here', 'Create worktree from this commit', 'Create tag here', 'Create annotated tag here', 'Cherry pick commit', `Rebase ${main} onto this commit`, `Reset ${main} to this commit`, 'Revert commit', 'Copy commit sha', 'Create patch from commit'];
 if (JSON.stringify(menuItems) !== JSON.stringify(expected)) throw new Error('commit menu: ' + JSON.stringify(menuItems));
 await run(`$click('.context-menu .menu-item', 'Reset ${main} to this commit')`);
 await waitFor(`$t('.context-menu.nested .menu-item', 'Mixed - keep working copy but reset index')`, 'reset submenu');
 await shot('07b-reset-submenu');
 await key('Escape');
-ok('commit menu order, with Reset ▸ Soft / Mixed / Hard submenu');
+ok('commit menu in the expected order, with Reset ▸ Soft / Mixed / Hard submenu');
 
 // interactive rebase panel: commits newest first, squashing the oldest is refused
 await run(`$ctx($all('.graph-scroll .graph-row').find((r) => r.textContent.includes("Merge branch 'feature/login'")))`);
@@ -956,7 +956,7 @@ ok('command palette: Switch Theme sub-list, History (Ctrl+Shift+H) opens a file\
   ok('conflict prevention: target found from the reflog, warning with the conflicting file once the target moves, Merge from the popover hits that conflict, "Set target branches in settings" opens the rules');
 }
 
-// Preferences > UI Customization options
+// Preferences > UI Customization
 {
   await openPrefs('UI Customization');
   await waitFor(`document.querySelector('[data-test=toast-position]') && $t('.pref-sub', 'Date/Time')`, 'ui page');
@@ -989,7 +989,7 @@ ok('command palette: Switch Theme sub-list, History (Ctrl+Shift+H) opens a file\
   ok('UI Customization: notification location, date locale + formats with live preview (graph and commit panel use them), toolbar labels, graph columns and description mode');
 }
 
-// Preferences > General options
+// Preferences > General
 {
   await openPrefs('General');
   await waitFor(`document.querySelector('[data-test=auto-prune]') && $t('.pref-label', 'Initial Commits in Graph') && $t('.pref-label', 'Usernames and Passwords')`, 'general page');

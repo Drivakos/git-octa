@@ -308,7 +308,7 @@ function templates(repo) {
   return out.filter((t, i) => out.findIndex((x) => x.name.toLowerCase() === t.name.toLowerCase()) === i);
 }
 
-// Connect to GitHub. With a client secret this is the browser flow: the
+// Connect to GitHub. With a client secret, the
 // browser asks the user to authorize and GitHub sends it back to Git Octa
 // (a one-off server on 127.0.0.1, with PKCE). GitHub still wants the secret
 // for that exchange, so without one it falls back to the device flow: enter a

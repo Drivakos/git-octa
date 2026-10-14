@@ -75,10 +75,10 @@ GITOCTA_APP_BIN=release/linux-unpacked/git-octa npm run test:ui
 
 ## Features
 
-The layout: repo tabs, a toolbar with `repository › branch`
-pickers and Undo / Redo / Pull / Push / Branch / Stash / Pop / Terminal / Search,
-the branch panel on the left, the commit graph in the middle and the commit
-panel on the right.
+The layout: repo tabs, a toolbar with
+`repository › branch` pickers and Undo / Redo / Pull / Push / Branch / Stash /
+Pop / Terminal / Search, the branch panel on the left, the commit graph in the
+middle and the commit panel on the right.
 
 - Tabs: several repositories open at once; tabs are restored on restart (Ctrl+T new tab)
 - Open, clone (HTTPS or SSH, public or private) and init repositories; recent list
@@ -92,7 +92,7 @@ panel on the right.
   highlighting, next/previous change, word wrap, Open File
 - Blame (who changed each line) and file History (every commit touching a file)
 - Click the HEAD commit's message to reword it; "Push after committing" option
-- Right-click menus, incl. Reset ▸ Soft / Mixed / Hard,
+- Right-click menus with Reset ▸ Soft / Mixed / Hard,
   Rebase onto, Fast-forward, Set Upstream, Create patch from commit
 - Branches are created and renamed inline in the graph's branch column
 - Conflicts: "Merging X into Y" view, Take current / Take incoming, Mark
@@ -177,9 +177,8 @@ Octa server.
 
 ### Setting up "Connect to GitHub"
 
-Browser sign-in needs a GitHub OAuth app. A sign-in normally finishes on
-a server that holds the app's secret; Git Octa has no server, so
-the app does the exchange itself.
+Browser sign-in needs a GitHub OAuth app. Git Octa has no server, so the
+app exchanges the code for a token itself.
 
 1. Create an OAuth app at <https://github.com/settings/applications/new>.
    Set the **Authorization callback URL** to `http://127.0.0.1/callback`

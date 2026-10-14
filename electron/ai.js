@@ -66,7 +66,8 @@ const PROVIDERS = {
   },
 };
 
-// Writing prompts. Each takes the inputs below and asks for a tagged answer.
+// Writing prompts. Each gets the diff and some repository context and asks
+// for the answer between tags.
 const TEMPLATES = {
   commitMessage: `Write a git commit message for the change below.
 

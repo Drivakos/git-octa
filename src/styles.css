@@ -1,4 +1,4 @@
-/* Theme tokens. Dark values follow Dark (defaultThemes/dark.jsonc):
+/* Theme tokens. Dark theme:
    app #1C1E23, panels 5% lighter per level, white text at 75/60/40%,
    blue #4D88FF for hover (10%) and selection (20%). */
 :root {
@@ -93,7 +93,7 @@
   color-scheme: dark;
 }
 
-/* Light (defaultThemes/light.jsonc): #fcfcfc app, #f3f3f3 panels,
+/* Light theme: #fcfcfc app, #f3f3f3 panels,
    black text at 75/60/40%, darker red and green. */
 :root[data-theme='light'] {
   --bg: #fcfcfc;

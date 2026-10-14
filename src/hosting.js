@@ -10,7 +10,7 @@ export function slugOf(url) {
   return m ? `${m[1]}/${m[2]}` : null;
 }
 
-// Defaults: "my" filters only when the user is known.
+// The defaults: "my" filters only when it knows who you are.
 export function defaultPullRequestFilters(login) {
   const me = login && (/\s/.test(login) ? `"${login}"` : login);
   return [
