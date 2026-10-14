@@ -215,6 +215,12 @@ function FileContent({ spec, refreshKey, act, lang }) {
   const [error, setError] = useState(null);
   const [draft, setDraft] = useState(null);
   const [saving, setSaving] = useState(false);
+  // The file as it was when editing started: if it is different on disk at
+  // save time, something else changed it.
+  const base = useRef(null);
+  const draftRef = useRef(null);
+  draftRef.current = draft;
+  const startEdit = (text) => { base.current = text; setDraft(text); };
   const [from, to] = versions(spec);
   const where = to ?? from;
   const editable = where === 'worktree';
@@ -224,7 +230,7 @@ function FileContent({ spec, refreshKey, act, lang }) {
   const autoEdit = useRef(false);
   useEffect(() => { setDraft(null); setFile(undefined); autoEdit.current = !!spec.edit; }, [spec]);
   useEffect(() => {
-    if (autoEdit.current && editable && file?.text != null) { autoEdit.current = false; setDraft(file.text); }
+    if (autoEdit.current && editable && file?.text != null) { autoEdit.current = false; startEdit(file.text); }
   }, [file, editable]);
   useEffect(() => {
     let live = true;
@@ -235,15 +241,35 @@ function FileContent({ spec, refreshKey, act, lang }) {
   const text = file?.binary || file?.tooLarge ? null : file?.text;
   const lines = useMemo(() => (text == null ? [] : text.replace(/\n$/, '').split('\n')), [text]);
   const colored = useMemo(() => highlightLines(lines, lang), [lines, lang]);
+  // Resolves true once saved (or nothing to save), false when not saved.
   const save = async () => {
-    if (draft == null || saving) return;
+    const text = draftRef.current;
+    if (text == null) return true;
+    if (saving) return false;
     setSaving(true);
     try {
-      if (await act.saveFile(path, draft)) setDraft(null);
+      const disk = await api.git('fileText', 'worktree', path).catch(() => null);
+      if (disk && !disk.binary && !disk.tooLarge && disk.text !== base.current) {
+        const choice = await act.askOverwrite(path);
+        if (choice === 'discard') { setDraft(null); return false; }
+        if (choice !== 'overwrite') return false;
+      }
+      if (!(await act.saveFile(path, text))) return false;
+      setDraft(null);
+      return true;
     } finally {
       setSaving(false);
     }
   };
+  // Staging this file while it has unsaved edits asks first (see act.stage).
+  const saveRef = useRef(save);
+  saveRef.current = save;
+  useEffect(() => {
+    if (draft == null) return undefined;
+    const entry = { path, dirty: () => draftRef.current != null && draftRef.current !== base.current, save: () => saveRef.current() };
+    act.trackEditor?.(entry);
+    return () => act.trackEditor?.(null, entry);
+  }, [draft != null, path]); // eslint-disable-line react-hooks/exhaustive-deps
   if (error) return <p className="error-text pad">{error}</p>;
   if (file === undefined) return <p className="muted pad">Loading…</p>;
   if (file === null) return <p className="muted pad">This version of the file doesn't exist.</p>;
@@ -254,7 +280,7 @@ function FileContent({ spec, refreshKey, act, lang }) {
       <div className="file-view-bar">
         <span className="muted small">{editable ? (draft != null ? 'Editing the working copy' : 'Working copy') : `${lines.length} lines`}</span>
         <span className="grow" />
-        {editable && draft == null && <button className="btn-outline" onClick={() => setDraft(file.text)}><Icon name="pen" size={13} /> Edit This File</button>}
+        {editable && draft == null && <button className="btn-outline" onClick={() => startEdit(file.text)}><Icon name="pen" size={13} /> Edit This File</button>}
         {draft != null && (
           <>
             <button className="btn-outline" onClick={() => setDraft(null)}>Cancel</button>

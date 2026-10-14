@@ -367,6 +367,21 @@ export default function App() {
     refresh();
   };
 
+  // Staging a file (or everything) while File View has unsaved edits to it:
+  // save first, stage what is on disk, or cancel (false).
+  const editorRef = useRef(null);
+  const settleEditor = async (paths) => {
+    const e = editorRef.current;
+    if (!e?.dirty() || (paths && !paths.includes(e.path))) return true;
+    const choice = await dialogs.choose({
+      title: `Unsaved changes in ${e.path}`,
+      message: 'Do you want to save your changes before staging, or only stage what\'s already saved to the disk?',
+      choices: [{ label: 'Stage saved changes only', value: 'saved' }, { label: 'Save and stage', value: 'save', primary: true }],
+    });
+    if (choice === 'save') return e.save();
+    return choice === 'saved';
+  };
+
   // Showing or hiding branches by hand: Smart Branch Visibility stops.
   const pickRefs = (fn) => {
     if (refViewRef.current.smart) setSmartBranches(false);
@@ -1766,9 +1781,17 @@ export default function App() {
       }
     },
 
-    stage: (paths) => run('Staging…', () => api.git('stage', paths)),
+    stage: async (paths) => (await settleEditor(paths)) && run('Staging…', () => api.git('stage', paths)),
     unstage: (paths) => run('Unstaging…', () => api.git('unstage', paths)),
-    stageAll: () => run('Staging…', () => api.git('stageAll')),
+    stageAll: async () => (await settleEditor(null)) && run('Staging…', () => api.git('stageAll')),
+    // The file being edited in File View: { path, dirty(), save() }.
+    trackEditor: (entry, old) => { if (entry || editorRef.current === old) editorRef.current = entry; },
+    // Saving a file that changed on disk since editing started.
+    askOverwrite: (path) => dialogs.choose({
+      title: `Save ${path}?`,
+      message: `The file has been modified outside of Git Octa. Do you want to discard your changes, or overwrite the file?`,
+      choices: [{ label: 'Discard these changes', value: 'discard' }, { label: 'Save and overwrite', value: 'overwrite', primary: true }],
+    }),
     unstageAll: () => run('Unstaging…', () => api.git('unstageAll')),
     discard: async (f) => {
       const untracked = f.status === '?';
