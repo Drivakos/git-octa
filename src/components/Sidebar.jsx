@@ -19,7 +19,7 @@ function Section({ id, icon, title, count, collapsed, toggle, action, onContext,
         <Icon name={icon} size={14} />
         <span className="side-title">{title}</span>
         {action && (
-          <button className="icon-btn tiny side-action" title={action.title} onClick={(e) => { e.stopPropagation(); action.onClick(e); }}>
+          <button className="icon-btn tiny side-action" title={action.title} onClick={(e) => { e.stopPropagation(); if (collapsed) toggle(id); action.onClick(e); }}>
             <Icon name="plus" size={13} />
           </button>
         )}
@@ -73,6 +73,12 @@ function ViewToggle({ refname, current, refView, act }) {
       )}
     </span>
   );
+}
+
+// A remote's badge: GitHub's mark for github.com remotes, else its initial.
+function RemoteAvatar({ name, url, github }) {
+  if (github || slugOf(url)) return <span className="remote-avatar github"><Icon name="github" size={12} /></span>;
+  return <span className="remote-avatar">{name[0]?.toUpperCase()}</span>;
 }
 
 const FLOW_KINDS = [['feature', 'Feature'], ['release', 'Release'], ['hotfix', 'Hotfix'], ['support', 'Support']];
@@ -162,7 +168,7 @@ function HostingSection({ kind, hosting, loading, collapsed, toggle, act, menus,
                 <div key={r.remote}>
                   <div className="side-item group nested-group" title={r.slug} onClick={() => toggle(rkey)}>
                     <Icon name="chevron" size={11} className={collapsed[rkey] ? '' : 'rot90'} />
-                    <span className="remote-avatar">{r.remote[0]?.toUpperCase()}</span>
+                    <RemoteAvatar name={r.remote} github />
                     <span className="item-name">{r.remote}</span>
                   </div>
                   {!collapsed[rkey] && r.items.map((it) => row(it, r))}
@@ -176,9 +182,13 @@ function HostingSection({ kind, hosting, loading, collapsed, toggle, act, menus,
   );
 }
 
+// The panel opens with the ref sections expanded and the rest folded at the
+// bottom of the panel.
+const DEFAULT_COLLAPSED = { pullRequests: true, issues: true, tags: true, submodules: true };
+
 export default function Sidebar({ refs, refView = { hide: [], solo: [] }, submodules = [], worktrees = [], lfs, gitflow, sparse, repoPath, stashes, hosting, selection, onSelectSha, onSelectPullRequest, onSelectIssue, onSelectStash, act, menus, compact, onExpand, onCollapse }) {
   const [q, setQ] = useState('');
-  const [collapsed, setCollapsed] = useState({ tags: true });
+  const [collapsed, setCollapsed] = useState(DEFAULT_COLLAPSED);
   // Local branches picked with Ctrl/Shift+click, for
   // "Delete {0} local branches" and the like.
   const [picked, setPicked] = useState([]);
@@ -367,7 +377,7 @@ export default function Sidebar({ refs, refView = { hide: [], solo: [] }, submod
               <div key={r.name}>
                 <div className="side-item group" title={r.url} onClick={() => toggle(key)} onContextMenu={(e) => menus.remote(e, r)}>
                   <Icon name="chevron" size={11} className={collapsed[key] ? '' : 'rot90'} />
-                  <span className="remote-avatar">{r.name[0]?.toUpperCase()}</span>
+                  <RemoteAvatar name={r.name} url={r.url} />
                   <span className="item-name">{r.name}</span>
                 </div>
                 {!collapsed[key] && (

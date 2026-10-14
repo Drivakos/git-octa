@@ -1358,6 +1358,9 @@ ok('command palette: Switch Theme sub-list, History (Ctrl+Shift+H) opens a file\
   const section = (title) => `$all('.side-section').find((s) => s.querySelector('.side-title')?.textContent === '${title}')`;
   const groups = (title) => run(`return [...${section(title)}.querySelectorAll('.side-item.group')].filter((g) => !g.classList.contains('nested-group')).map((g) => g.querySelector('.item-name').textContent + ' ' + g.querySelector('.track').textContent)`);
   await waitFor(`${section('Pull Requests')}?.querySelector('.side-head .count')?.textContent === '3'`, 'pull requests section');
+  // Both start folded at the bottom of the panel.
+  assert(await run(`return !${section('Pull Requests')}.classList.contains('open') && !${section('GitHub Issues')}.classList.contains('open')`), 'hosting sections start collapsed');
+  await run(`${section('Pull Requests')}.querySelector('.side-head').click(); ${section('GitHub Issues')}.querySelector('.side-head').click()`);
   assert(JSON.stringify(await groups('Pull Requests')) === JSON.stringify(['My Pull Requests 1', 'Assigned To Me 1', 'Awaiting My Review 1', 'All Pull Requests 3']), 'default pull request filters: ' + await groups('Pull Requests'));
   await waitFor(`${section('GitHub Issues')}?.querySelector('.side-head .count')?.textContent === '2'`, 'issues section');
   assert(JSON.stringify(await groups('GitHub Issues')) === JSON.stringify(['All Open Issues 2', 'My Open Issues 1']), 'default issue filters: ' + await groups('GitHub Issues'));

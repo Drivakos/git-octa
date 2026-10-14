@@ -299,8 +299,12 @@ code, .mono { font-family: var(--mono); font-size: 12px; }
 .side-filter { position: relative; }
 .side-filter input { width: 100%; padding: 4px 26px 4px 8px; font-size: 12px; background: var(--bg-input); }
 .side-filter .icon { position: absolute; right: 8px; top: 7px; color: var(--muted); }
-.side-scroll { flex: 1; overflow-y: auto; padding-bottom: 20px; }
-.side-section { border-bottom: 1px solid var(--border-soft); }
+.side-scroll { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; }
+/* The panel: expanded sections share the height and scroll on their
+   own, so the folded ones stack at the bottom */
+.side-section { border-bottom: 1px solid var(--border-soft); flex: none; display: flex; flex-direction: column; }
+.side-section.open { flex: 1 1 auto; min-height: 72px; }
+.side-section.open > .side-items { flex: 1; min-height: 0; overflow-y: auto; }
 .side-head {
   display: flex; align-items: center; gap: 7px; padding: 8px 12px; cursor: pointer;
   font-size: 12px; text-transform: uppercase; letter-spacing: 0.04em; color: var(--text-dim); font-weight: 600;
@@ -328,6 +332,7 @@ code, .mono { font-family: var(--mono); font-size: 12px; }
   width: 16px; height: 16px; border-radius: 3px; background: #3b5566; color: #fff; font-size: 10px; font-weight: 700;
   display: inline-grid; place-items: center; flex: none;
 }
+.remote-avatar.github { background: none; color: var(--muted); }
 .item-name { flex: 1; overflow: hidden; text-overflow: ellipsis; }
 .track { display: inline-flex; align-items: center; gap: 1px; font-size: 11px; color: var(--muted); }
 .side-empty { padding: 4px 18px; color: var(--muted); font-size: 12px; }
