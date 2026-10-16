@@ -1,8 +1,12 @@
-import { useEffect, useRef, useState } from 'react';
+import { createContext, useContext, useEffect, useRef, useState } from 'react';
 import Icon from '../icons.jsx';
 import { trackCounts } from '../util.js';
 import { defaultIssueFilters, defaultPullRequestFilters, matches, slugOf } from '../hosting.js';
 import { dragSource, dropTarget } from '../dnd.js';
+import ResizeTop, { useSizes } from './ResizeTop.jsx';
+
+// Heights the user dragged open sections to.
+const Sizes = createContext({ sizes: {}, setSize: () => {} });
 
 // A ref count: one number, or "shown/all" while they differ.
 function Count({ value }) {
@@ -15,8 +19,11 @@ function Count({ value }) {
 const FETCH_FAILED = 'Autofetch failed. Fetch manually for more information.';
 
 function Section({ id, icon, warning, title, count, collapsed, toggle, action, onContext, children }) {
+  const { sizes, setSize } = useContext(Sizes);
+  const height = collapsed ? undefined : sizes[id];
   return (
-    <section className={`side-section ${collapsed ? '' : 'open'}`}>
+    <section className={`side-section ${collapsed ? '' : 'open'} ${height ? 'sized' : ''}`} style={height ? { flexBasis: height } : undefined}>
+      {!collapsed && <ResizeTop min={72} onResize={(h) => setSize(id, h)} />}
       <div className="side-head" onClick={() => toggle(id)} onContextMenu={onContext}>
         <Icon name="chevron" size={12} className={collapsed ? '' : 'rot90'} />
         {warning ? (
@@ -201,6 +208,7 @@ export default function Sidebar({ refs, refView = { hide: [], solo: [] }, submod
   useEffect(() => { setPicked([]); }, [repoPath]);
   const filterRef = useRef(null);
   const toggle = (id) => setCollapsed((c) => ({ ...c, [id]: !c[id] }));
+  const [sizes, setSize] = useSizes('sideSizes');
 
   useEffect(() => {
     const onKey = (e) => {
@@ -332,6 +340,7 @@ export default function Sidebar({ refs, refView = { hide: [], solo: [] }, submod
           <Icon name="search" size={13} />
         </div>
       </div>
+      <Sizes.Provider value={{ sizes, setSize }}>
       <div className="side-scroll">
         {gitflow?.initialized && (
           <Section id="gitflow" icon="branch" title="Gitflow" collapsed={collapsed.gitflow} toggle={toggle}
@@ -476,6 +485,7 @@ export default function Sidebar({ refs, refView = { hide: [], solo: [] }, submod
           </Section>
         )}
       </div>
+      </Sizes.Provider>
     </aside>
   );
 }

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import * as api from '../api.js';
 import Icon from '../icons.jsx';
 import FileList, { ViewToggle } from './FileList.jsx';
+import ResizeTop, { useSizes } from './ResizeTop.jsx';
 
 const OP_LABEL = { merge: 'Merge', 'cherry-pick': 'Cherry-pick', revert: 'Revert', rebase: 'Rebase' };
 // "Merging <from> into <into>".
@@ -10,9 +11,11 @@ const OP_PHRASE = {
 };
 const SUMMARY_LIMIT = 72;
 
-function Group({ title, open, setOpen, action, children, tone }) {
+function Group({ title, open, setOpen, action, children, tone, height, onResize }) {
+  const sized = open && height;
   return (
-    <div className={`file-group ${open ? 'grow' : ''}`}>
+    <div className={`file-group ${open ? 'grow' : ''} ${sized ? 'sized' : ''}`} style={sized ? { flexBasis: height } : undefined}>
+      {open && onResize && <ResizeTop onResize={onResize} />}
       <div className={`group-head ${tone ?? ''}`}>
         <button className="group-toggle" onClick={() => setOpen(!open)}>
           <Icon name="caret" size={12} className={open ? '' : 'rot-90'} />
@@ -33,7 +36,8 @@ export default function WipPanel({ status, act, activeDiff, onOpenDiff, onEditCo
   // Follows "Sign Commits by Default" (commit.gpgsign) until changed here.
   const [sign, setSign] = useState(!!signing?.signCommits);
   useEffect(() => setSign(!!signing?.signCommits), [signing?.signCommits]);
-  const [open, setOpen] = useState({ unstaged: true, staged: true, conflicted: true, options: true });
+  const [open, setOpen] = useState({ unstaged: true, staged: true, conflicted: true, options: false });
+  const [sizes, setSize] = useSizes('wipSizes');
   const [sortAZ, setSortAZ] = useState(false);
   // Selected files (Ctrl/Shift+click), in one group at a time.
   const [sel, setSel] = useState({ group: null, paths: new Set() });
@@ -228,6 +232,7 @@ export default function WipPanel({ status, act, activeDiff, onOpenDiff, onEditCo
       )}
 
       <Group title={`Unstaged Files (${unstaged.length})`} open={open.unstaged} setOpen={toggle('unstaged')}
+        height={sizes.unstaged} onResize={conflicted.length > 0 ? (h) => setSize('unstaged', h) : undefined}
         action={unstaged.length > 0 && <button className="btn-outline green" onClick={act.stageAll}>Stage All Changes</button>}>
         {selectionBar('unstaged')}
         <FileList files={unstaged} mode={fileView} isActive={(f) => isActive(f.status === '?' ? 'untracked' : 'unstaged')(f)} {...selectProps('unstaged')}
@@ -242,6 +247,7 @@ export default function WipPanel({ status, act, activeDiff, onOpenDiff, onEditCo
       </Group>
 
       <Group title={`Staged Files (${staged.length})`} open={open.staged} setOpen={toggle('staged')}
+        height={sizes.staged} onResize={(h) => setSize('staged', h)}
         action={staged.length > 0 && <button className="btn-outline red" onClick={act.unstageAll}>Unstage All Changes</button>}>
         {selectionBar('staged')}
         <FileList files={staged} mode={fileView} isActive={isActive('staged')} {...selectProps('staged')}
@@ -254,7 +260,8 @@ export default function WipPanel({ status, act, activeDiff, onOpenDiff, onEditCo
             : { label: 'Unstage File', kind: 'red', onClick: () => act.unstage([f.path]) }]} />
       </Group>
 
-      <div className="commit-box">
+      <div className={`commit-box ${sizes.commit ? 'sized' : ''}`} style={sizes.commit ? { flexBasis: sizes.commit } : undefined}>
+        <ResizeTop min={160} onResize={(h) => setSize('commit', h)} />
         <div className="commit-tabs">
           <span className="commit-tab active"><Icon name="commit" size={14} /> Commit</span>
         </div>

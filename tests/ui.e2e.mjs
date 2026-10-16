@@ -64,6 +64,8 @@ await run(`
   window.$type = (el, value) => { if (typeof el === 'string') el = document.querySelector(el); const proto = el.tagName === 'TEXTAREA' ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype; Object.getOwnPropertyDescriptor(proto, 'value').set.call(el, value); el.dispatchEvent(new Event('input', { bubbles: true })); };
   window.$prefs = (section) => { if (!document.querySelector('.prefs')) $all('.tab-icon-btn').find((b) => b.title === 'Preferences').click(); return true; };
   window.$select = (el, value) => { if (typeof el === 'string') el = document.querySelector(el); Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set.call(el, value); el.dispatchEvent(new Event('change', { bubbles: true })); };
+  // Commit options start collapsed; expand them before reading them.
+  window.$commitOptions = () => { if (!document.querySelector('.commit-options .check')) $click('.commit-options .group-toggle'); return true; };
   window.$enter = (el) => el.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
   window.$ctx = (el) => { const r = el.getBoundingClientRect(); el.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, clientX: r.left + 300, clientY: r.top + 10 })); };
   // The app re-reads the working copy every few seconds while its window
@@ -466,7 +468,7 @@ await waitFor(`$t('.group-head', 'Unstaged Files (1)')`, 'new file detected', 10
 await run(`$click('.btn-outline', 'Stage All Changes')`);
 await waitFor(`$t('.group-head', 'Staged Files (1)')`, 'staged');
 await run(`$type('.summary', 'Push over authenticated HTTP')`);
-await run(`$t('.commit-options label', 'Push after committing').querySelector('input').click()`);
+await run(`$commitOptions(); $t('.commit-options label', 'Push after committing').querySelector('input').click()`);
 await waitFor(`document.querySelector('.commit-btn').textContent.includes('Commit Changes to 1 File and Push')`, 'and Push label');
 await shot('10b-commit-and-push');
 await run(`$click('.commit-btn')`);
@@ -514,11 +516,11 @@ await run(`$click('.modal button[type=submit]')`);
 await waitFor(`$t('.toast', 'Saved commit signing settings for this repository')`, 'signing saved');
 await run(`$click('.pref-exit')`);
 if (gitc(demo, 'config', 'gpg.format') !== 'ssh' || gitc(demo, 'config', 'commit.gpgsign') !== 'true') throw new Error('signing config not written');
-await waitFor(`$t('.commit-options .check', 'Sign commit (SSH)')?.querySelector('input').checked`, 'sign commit on by default');
+await waitFor(`$commitOptions() && $t('.commit-options .check', 'Sign commit (SSH)')?.querySelector('input').checked`, 'sign commit on by default');
 fs.writeFileSync(path.join(demo, 'signed.txt'), 'signed\n'); gitc(demo, 'add', 'signed.txt');
 await waitFor(`$t('.file-row', 'signed.txt')`, 'staged file');
 await waitFor(`!document.querySelector('.toast')`, 'earlier toasts gone', 15000);
-await run(`const push = $t('.commit-options label', 'Push after committing').querySelector('input'); if (push.checked) push.click();`);
+await run(`$commitOptions(); const push = $t('.commit-options label', 'Push after committing').querySelector('input'); if (push.checked) push.click();`);
 await run(`$type('.summary', 'Signed from Git Octa'); $click('.commit-btn')`);
 await waitFor(`$all('.graph-scroll .msg-text')[0]?.textContent === 'Signed from Git Octa' || document.querySelector('.toast.error')`, 'signed commit');
 const signError = await run(`return document.querySelector('.toast.error')?.textContent`);
@@ -571,7 +573,7 @@ ok(`Commit Signing page (global): GPG format, program, key list, Generate new GP
 for (const n of ['m1', 'm2', 'm3']) fs.writeFileSync(path.join(demo, `${n}.txt`), `${n}\n`);
 await run(`$click('.graph-row.wip')`);
 await waitFor(`$t('.file-row', 'm3.txt')`, 'new files listed', 10000);
-await waitFor(`$t('.commit-options .check', 'Sign commit (GPG)') && !$t('.commit-options .check', 'Sign commit').querySelector('input').checked`, 'signing settings removed', 10000);
+await waitFor(`$commitOptions() && $t('.commit-options .check', 'Sign commit (GPG)') && !$t('.commit-options .check', 'Sign commit').querySelector('input').checked`, 'signing settings removed', 10000);
 const clickRow = (name, mods) => run(`$t('.file-row', '${name}').dispatchEvent(new MouseEvent('click', { bubbles: true, ${mods} }))`);
 await clickRow('m1.txt', 'ctrlKey: true'); await clickRow('m3.txt', 'ctrlKey: true');
 await waitFor(`$t('.selection-bar', '2 files selected') && $all('.file-row.picked').length === 2`, 'two files selected');
