@@ -1612,8 +1612,9 @@ test("github: pull requests and issues per repository, paging, errors per reposi
     // GitHub pull requests and issues against a mock API: GitHub remotes
     // (one per repository), paging, a private repository's error, and
     // the default filters.
-    const { slugOf, defaultPullRequestFilters, defaultIssueFilters, matches, parseQuery, issueBranchName } =
-      await import(APP + '/src/hosting.js');
+    const { defaultPullRequestFilters, defaultIssueFilters, matches, parseQuery, issueBranchName } = await import(
+      APP + '/src/hosting.js'
+    );
     const pr = (number, author, extra = {}) => ({
       number,
       title: `PR ${number}`,
@@ -1789,6 +1790,9 @@ test("github: pull requests and issues per repository, paging, errors per reposi
     process.env.GH_TOKEN = 'test-token';
     delete process.env.GITHUB_TOKEN;
     const hosting = require(APP + '/electron/hosting.js');
+    // Signing in is the GitHub provider's own (it takes where to save the token).
+    const github = require(APP + '/electron/hosting/github.js');
+    const { slugOf } = github;
     try {
       const gh = path.join(tmp, 'gh');
       await init(gh);
@@ -1829,22 +1833,23 @@ test("github: pull requests and issues per repository, paging, errors per reposi
       });
       assert.ok(seen.every((s) => s.startsWith('Bearer test-token ')));
 
+      // The defaults use @me: the signed-in account on the remote's host.
       const byFilter = (filters, items, kind) =>
         Object.fromEntries(
-          filters.map((f) => [f.name, items.filter((it) => matches(it, f.query, kind)).map((it) => it.number)]),
+          filters.map((f) => [f.name, items.filter((it) => matches(it, f.query, kind, 'ada')).map((it) => it.number)]),
         );
-      assert.deepEqual(byFilter(defaultPullRequestFilters('ada'), origin.pulls, 'pr'), {
+      assert.deepEqual(byFilter(defaultPullRequestFilters(true), origin.pulls, 'pr'), {
         'My Pull Requests': [1],
         'Assigned To Me': [3],
         'Awaiting My Review': [2],
         'All Pull Requests': [1, 2, 3],
       });
-      assert.deepEqual(byFilter(defaultIssueFilters('ada'), origin.issues, 'issue'), {
+      assert.deepEqual(byFilter(defaultIssueFilters(true), origin.issues, 'issue'), {
         'All Open Issues': [4, 5],
         'My Open Issues': [4],
       });
       assert.deepEqual(
-        defaultPullRequestFilters(null).map((f) => f.name),
+        defaultPullRequestFilters(false).map((f) => f.name),
         ['All Pull Requests'],
       );
       assert.deepEqual(
@@ -1861,7 +1866,7 @@ test("github: pull requests and issues per repository, paging, errors per reposi
       assert.equal(issueBranchName({ number: 12, title: 'Fix: the Login bug!' }), '12-fix-the-login-bug');
 
       // The right panel's pull request view, and what it can do.
-      const detail = await hosting.call(gh, 'pullRequest', 'ada/demo', 2);
+      const detail = await hosting.call(gh, 'pullRequest', 'origin', 2);
       assert.equal(detail.state, 'open');
       assert.equal(detail.html, '<p>Fixes <strong>it</strong></p><script>alert(1)</script>'); // sanitized in the page
       assert.deepEqual(detail.stats, { commits: 2, additions: 3, deletions: 1, files: 2 });
@@ -1886,8 +1891,8 @@ test("github: pull requests and issues per repository, paging, errors per reposi
           ['lint', 'failure'],
         ],
       );
-      assert.equal((await hosting.call(gh, 'comment', 'ada/demo', 2, 'Looks good')).body, 'Looks good');
-      await hosting.call(gh, 'merge', 'ada/demo', 2, {
+      assert.equal((await hosting.call(gh, 'comment', 'origin', 2, 'Looks good')).body, 'Looks good');
+      await hosting.call(gh, 'merge', 'origin', 2, {
         method: 'squash',
         title: 'Fix crash (#2)',
         message: '',
@@ -1901,7 +1906,7 @@ test("github: pull requests and issues per repository, paging, errors per reposi
           body: { merge_method: 'squash', sha: 'a'.repeat(40), commit_title: 'Fix crash (#2)', commit_message: '' },
         },
       );
-      const created = await hosting.call(gh, 'createPullRequest', 'ada/demo', {
+      const created = await hosting.call(gh, 'createPullRequest', 'origin', {
         head: 'bob:fix',
         base: 'main',
         title: 'Fix',
@@ -1924,14 +1929,11 @@ test("github: pull requests and issues per repository, paging, errors per reposi
         labels: ['bug'],
       });
       await assert.rejects(
-        () => hosting.call(gh, 'pullRequest', 'evil/repo', 1),
-        /not one of this repository's GitHub remotes/,
+        () => hosting.call(gh, 'pullRequest', 'lab', 1),
+        /not one of this repository's hosted remotes/,
       );
-      await assert.rejects(() => hosting.call(gh, 'nope', 'ada/demo'), /Unknown GitHub action/);
-      await assert.rejects(
-        () => hosting.call(gh, 'merge', 'ada/demo', 2, { method: 'octopus' }),
-        /Unknown merge method/,
-      );
+      await assert.rejects(() => hosting.call(gh, 'nope', 'origin'), /Unknown GitHub action/);
+      await assert.rejects(() => hosting.call(gh, 'merge', 'origin', 2, { method: 'octopus' }), /Unknown merge method/);
       fs.mkdirSync(path.join(gh, '.github', 'PULL_REQUEST_TEMPLATE'), { recursive: true });
       write(gh, '.github/pull_request_template.md', '## What\n');
       write(gh, '.github/PULL_REQUEST_TEMPLATE/bug.md', '## Bug\n');
@@ -1948,7 +1950,7 @@ test("github: pull requests and issues per repository, paging, errors per reposi
       const save = (t) => {
         saved = t;
       };
-      let start = await hosting.connectStart();
+      let start = await github.connectStart();
       assert.equal(start.mode, 'browser');
       let auth = new URL(start.uri);
       assert.equal(auth.pathname, '/login/oauth/authorize');
@@ -1965,21 +1967,21 @@ test("github: pull requests and issues per repository, paging, errors per reposi
       );
       const page = await fetch(`${back}?code=octa-code&state=${auth.searchParams.get('state')}`);
       assert.ok((await page.text()).includes('Git Octa is connected to GitHub'));
-      await hosting.connectWait(save);
+      await github.connectWait(save);
       assert.equal(saved, 'gho_browser');
       await assert.rejects(() => fetch(String(back)), 'the callback server closes afterwards');
 
       // Denied in the browser, and cancelled while waiting.
-      start = await hosting.connectStart();
+      start = await github.connectStart();
       auth = new URL(start.uri);
-      const denied = assert.rejects(hosting.connectWait(save), /denied/);
+      const denied = assert.rejects(github.connectWait(save), /denied/);
       await fetch(
         `${auth.searchParams.get('redirect_uri')}?error=access_denied&state=${auth.searchParams.get('state')}`,
       );
       await denied;
-      start = await hosting.connectStart();
-      const cancelled = hosting.connectWait(save);
-      hosting.connectCancel();
+      start = await github.connectStart();
+      const cancelled = github.connectWait(save);
+      github.connectCancel();
       assert.equal(await cancelled, null);
       await assert.rejects(
         () => fetch(new URL(start.uri).searchParams.get('redirect_uri')),
@@ -1988,12 +1990,12 @@ test("github: pull requests and issues per repository, paging, errors per reposi
 
       // Without a client secret: GitHub's device flow (a code to enter on GitHub).
       process.env.GITOCTA_GITHUB_CLIENT_SECRET = '';
-      start = await hosting.connectStart();
+      start = await github.connectStart();
       assert.deepEqual([start.mode, start.userCode], ['device', 'ABCD-EFGH']);
-      await hosting.connectWait(save);
+      await github.connectWait(save);
       assert.equal(saved, 'gho_device');
       process.env.GITOCTA_GITHUB_CLIENT_ID = '';
-      await assert.rejects(() => hosting.connectStart(), /not set up/);
+      await assert.rejects(() => github.connectStart(), /not set up/);
     } finally {
       server.close();
       delete process.env.GH_TOKEN;
