@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import * as api from './api.js';
-import { ignorePattern, short } from './util.js';
+import { short } from './util.js';
 import { setDateConfig } from './datefmt.js';
 import { load, save, usePersistedState } from './storage.js';
 import { useDialogs } from './components/Dialogs.jsx';
@@ -8,7 +8,7 @@ import Dashboard from './components/Dashboard.jsx';
 import TabBar from './components/TabBar.jsx';
 import Toolbar from './components/Toolbar.jsx';
 import Sidebar from './components/Sidebar.jsx';
-import Graph, { COMPACT_COLUMNS, DEFAULT_COLUMNS } from './components/Graph.jsx';
+import Graph, { DEFAULT_COLUMNS } from './components/Graph.jsx';
 import WipPanel from './components/WipPanel.jsx';
 import CommitPanel from './components/CommitPanel.jsx';
 import DiffView from './components/DiffView.jsx';
@@ -26,14 +26,13 @@ import CommandPalette from './components/CommandPalette.jsx';
 import ConflictDetection from './components/ConflictDetection.jsx';
 import { CreatePullRequest, IssuePanel, PullRequestPanel } from './components/HostingPanels.jsx';
 import { AvatarContext } from './components/Avatar.jsx';
-import { slugOf } from './hosting.js';
 import { conflictCount, parseDiff3 } from './merge.js';
 import { setEol } from './eol.js';
 import { ENCODINGS } from './encodings.js';
 import commitActions from './actions/commits.jsx';
 import branchActions from './actions/branches.jsx';
 import tagActions from './actions/tags.js';
-import remoteActions, { PULL_MODES } from './actions/remotes.js';
+import remoteActions from './actions/remotes.js';
 import stashActions from './actions/stash.js';
 import fileActions from './actions/files.js';
 import conflictActions from './actions/conflicts.js';
@@ -45,6 +44,11 @@ import gitflowActions from './actions/gitflow.js';
 import submoduleActions from './actions/submodules.js';
 import worktreeActions from './actions/worktrees.js';
 import systemActions from './actions/system.js';
+import refMenus from './menus/refs.js';
+import commitMenus from './menus/commits.js';
+import fileMenus from './menus/files.js';
+import repoMenus from './menus/repo.js';
+import hostingMenus from './menus/hosting.js';
 
 // The keyboard shortcuts, as Ctrl+/ lists them.
 const SHORTCUTS = [
@@ -96,6 +100,8 @@ const ACTIONS = [
   worktreeActions,
   systemActions,
 ];
+
+const MENUS = [refMenus, commitMenus, fileMenus, repoMenus, hostingMenus];
 
 let tabSeq = 0;
 const newTab = (path = null) => ({ id: `t${++tabSeq}`, path, name: path ? path.split('/').pop() : null });
@@ -1819,666 +1825,6 @@ export default function App() {
     setZoom,
   };
 
-  const menus = {
-    commit: (e, c) =>
-      selection.type === 'commits' && selection.shas.includes(c.sha)
-        ? menus.commits(e, selectedCommits)
-        : openMenu(e, [
-            ...commitItems(c),
-            '-',
-            { label: 'Copy commit sha', onClick: () => act.copy(c.sha) },
-            { label: 'Create patch from commit', onClick: () => act.createPatch(c) },
-          ]),
-    commits: (e, list) =>
-      openMenu(e, [
-        { label: `${list.length} selected commits`, disabled: true },
-        '-',
-        { label: `Cherry pick ${list.length} commits`, onClick: () => act.cherryPickMany(list) },
-        { label: `Revert ${list.length} commits`, onClick: () => act.revertMany(list) },
-        { label: `Squash ${list.length} commits`, onClick: () => act.rebaseSelection(list, 'squash') },
-        { label: `Drop ${list.length} commits`, onClick: () => act.rebaseSelection(list, 'drop'), danger: true },
-        { label: `Move ${list.length} commits up`, onClick: () => act.moveCommits(list, 'up') },
-        { label: `Move ${list.length} commits down`, onClick: () => act.moveCommits(list, 'down') },
-        ...(regroupable(list)
-          ? [{ label: `Regroup ${list.length} commits with AI`, onClick: () => act.regroup(list) }]
-          : []),
-        '-',
-        { label: 'Create patch from commits', onClick: () => act.createPatches(list) },
-        { label: 'Copy commit shas', onClick: () => act.copy(list.map((c) => c.sha).join('\n')) },
-      ]),
-    local: (e, b) => openMenu(e, branchItems(b.name, b.sha, { current: b.current })),
-    remoteBranch: (e, b) => openMenu(e, branchItems(b.name, b.sha, { remote: b })),
-    remote: (e, r) =>
-      openMenu(e, [
-        { label: `Fetch ${r.name}`, onClick: () => act.fetchRemote(r.name) },
-        { label: `Edit ${r.name}`, onClick: () => act.editRemote(r) },
-        { label: 'Copy remote url', onClick: () => act.copy(r.url) },
-        '-',
-        { label: `Remove ${r.name}`, onClick: () => act.removeRemote(r.name), danger: true },
-      ]),
-    // The tag menu.
-    tag: (e, t) => {
-      const remotes = refs?.remotes.map((r) => r.name) ?? [];
-      openMenu(e, [
-        {
-          label: `Checkout the commit at ${t.name}`,
-          onClick: () => act.checkoutTag(t),
-          disabled: t.sha === status?.oid && !status?.branch,
-        },
-        { label: 'Create branch here', onClick: () => act.createBranch(t.sha) },
-        ...(t.annotated ? [] : [{ label: `Annotate ${t.name}`, onClick: () => act.annotateTag(t) }]),
-        '-',
-        remotes.length > 1
-          ? {
-              label: 'Push tag to remote',
-              submenu: [
-                ...remotes.map((r) => ({ label: r, onClick: () => act.pushTagTo(t.name, r) })),
-                '-',
-                { label: 'All remotes', onClick: () => act.pushTagAll(t.name) },
-              ],
-            }
-          : {
-              label: `Push ${t.name} to ${remotes[0] ?? 'remote'}`,
-              onClick: () => act.pushTagTo(t.name, remotes[0]),
-              disabled: !remotes.length,
-            },
-        '-',
-        { label: `Delete ${t.name} locally`, onClick: () => act.deleteTag(t.name), danger: true },
-        ...(remotes.length
-          ? [
-              {
-                label: 'Delete tag from remote',
-                submenu: [
-                  ...remotes.map((r) => ({
-                    label: `Delete ${t.name} from ${r}`,
-                    onClick: () => act.deleteRemoteTag(t.name, r),
-                    danger: true,
-                  })),
-                  ...(remotes.length > 1
-                    ? [
-                        '-',
-                        {
-                          label: `Delete ${t.name} from all remotes`,
-                          onClick: () => act.deleteRemoteTag(t.name),
-                          danger: true,
-                        },
-                      ]
-                    : []),
-                ],
-              },
-            ]
-          : []),
-        '-',
-        { label: refView.hideTags ? 'Show all tags' : 'Hide all tags', onClick: act.toggleHideTags },
-        { label: 'Copy tag name', onClick: () => act.copy(t.name) },
-        { label: 'Copy commit sha', onClick: () => act.copy(t.sha) },
-      ]);
-    },
-    tagSection: (e) =>
-      openMenu(e, [
-        { label: refView.hideTags ? 'Show all tags' : 'Hide all tags', onClick: act.toggleHideTags },
-        { label: 'Create tag at HEAD', onClick: () => act.createTag(), disabled: !status?.oid },
-      ]),
-    stashSection: (e) =>
-      openMenu(e, [
-        { label: refView.hideStashes ? 'Show all stashes' : 'Hide all stashes', onClick: act.toggleHideStashes },
-      ]),
-    // The Local header: hide or show every local branch at once.
-    localSection: (e) => {
-      const all = refs?.local.filter((b) => !b.current).map((b) => `refs/heads/${b.name}`) ?? [];
-      const anyHidden = all.some((r) => refView.hide.includes(r));
-      openMenu(e, [
-        {
-          label: 'Hide all local branches',
-          onClick: () => act.hideRefs(all, true),
-          disabled: !all.length || all.every((r) => refView.hide.includes(r)),
-        },
-        { label: 'Show all local branches', onClick: () => act.hideRefs(all, false), disabled: !anyHidden },
-      ]);
-    },
-    // Several local branches picked in the left panel.
-    locals: (e, list) => {
-      const refsOf = list.map((b) => `refs/heads/${b.name}`);
-      const allHidden = refsOf.every((r) => refView.hide.includes(r));
-      const allSolo = refsOf.every((r) => refView.solo.includes(r));
-      openMenu(e, [
-        { label: `${list.length} branches selected`, disabled: true },
-        '-',
-        {
-          label: allHidden ? `Show ${list.length} branches` : `Hide ${list.length} branches`,
-          onClick: () =>
-            act.hideRefs(
-              refsOf.filter((r, i) => !list[i].current),
-              !allHidden,
-            ),
-        },
-        {
-          label: allSolo ? `Stop soloing ${list.length} branches` : `Solo ${list.length} branches`,
-          onClick: () => act.soloRefs(refsOf, !allSolo),
-        },
-        '-',
-        {
-          label: `Delete ${list.filter((b) => !b.current).length} local branches`,
-          onClick: () => act.deleteBranches(list),
-          danger: true,
-          disabled: list.every((b) => b.current),
-        },
-        '-',
-        { label: 'Copy branch names', onClick: () => act.copy(list.map((b) => b.name).join('\n')) },
-      ]);
-    },
-    // A branch folder ("feature/") in the left panel.
-    branchFolder: (e, folder, list) => {
-      const n = list.filter((b) => !b.current).length;
-      const refsOf = list.map((b) => `refs/heads/${b.name}`);
-      const allHidden = refsOf.every((r, i) => list[i].current || refView.hide.includes(r));
-      openMenu(e, [
-        {
-          label: allHidden ? `Show ${list.length} branches` : `Hide ${list.length} branches`,
-          onClick: () =>
-            act.hideRefs(
-              refsOf.filter((r, i) => !list[i].current),
-              !allHidden,
-            ),
-        },
-        { label: `Solo ${list.length} branches`, onClick: () => act.soloRefs(refsOf, true) },
-        '-',
-        {
-          label: n === 1 ? `Delete 1 branch in folder "${folder}"` : `Delete ${n} branches in folder "${folder}"`,
-          onClick: () => act.deleteBranches(list, folder),
-          danger: true,
-          disabled: !n,
-        },
-      ]);
-    },
-    // A folder in the working copy's tree view (the Folder menu).
-    wipFolder: (e, folder, files, mode) => {
-      const paths = files.map((f) => f.path);
-      if (mode === 'conflicted') {
-        return openMenu(e, [
-          { label: 'Mark all resolved', onClick: () => act.markResolved(paths) },
-          '-',
-          { label: 'Copy folder path', onClick: () => act.copy(folder) },
-        ]);
-      }
-      return openMenu(e, [
-        mode === 'staged'
-          ? { label: 'Unstage folder', onClick: () => act.unstage(paths) }
-          : { label: 'Stage folder', onClick: () => act.stage(paths) },
-        ...(mode === 'staged'
-          ? []
-          : [{ label: 'Discard all changes in folder', onClick: () => act.discardFiles(files), danger: true }]),
-        { label: 'Stash folder', onClick: () => act.stashFiles(paths) },
-        ...(mode === 'staged'
-          ? []
-          : [
-              {
-                label: `Ignore all files in '${folder}/'`,
-                onClick: () => act.ignore(files[0], `${ignorePattern(folder)}/`),
-              },
-            ]),
-        '-',
-        {
-          label: 'Create Patch from changes in directory',
-          onClick: () => act.folderPatch(folder, paths, mode === 'staged'),
-        },
-        { label: 'Create a file in this folder', onClick: () => act.createFile(folder) },
-        '-',
-        { label: 'Open folder', onClick: () => act.showInFolder(folder) },
-        { label: 'Copy folder path', onClick: () => act.copy(folder) },
-      ]);
-    },
-    // A repository tab (the tab menu).
-    tab: (e, t) => {
-      const i = tabs.findIndex((x) => x.id === t.id);
-      openMenu(e, [
-        { label: 'Close tab', onClick: () => closeTab(t.id) },
-        {
-          label: 'Close other tabs',
-          onClick: () => closeTabs(tabs.filter((x) => x.id !== t.id).map((x) => x.id)),
-          disabled: tabs.length < 2,
-        },
-        {
-          label: 'Close tabs to the right',
-          onClick: () => closeTabs(tabs.slice(i + 1).map((x) => x.id)),
-          disabled: i === tabs.length - 1,
-        },
-        '-',
-        { label: 'Rename tab', onClick: () => renameTab(t), disabled: !t.path },
-        { label: 'Reopen Closed Tab', onClick: reopenTab, disabled: !closedTabs.current.length, keys: 'Ctrl+Shift+T' },
-        '-',
-        { label: 'New tab', onClick: addTab, keys: 'Ctrl+T' },
-        ...(t.path ? [{ label: 'Copy repository path', onClick: () => act.copy(t.path) }] : []),
-      ]);
-    },
-    sparse: (e) =>
-      openMenu(e, [
-        { label: 'Edit sparse checkout paths', onClick: act.sparseEdit },
-        { label: 'Reapply sparse checkout', onClick: act.sparseReapply },
-        '-',
-        { label: 'Disable sparse checkout', onClick: act.sparseDisable, danger: true },
-      ]),
-    gitflow: (e) =>
-      openMenu(e, [
-        { label: 'Start Feature', onClick: () => act.gitflowStart('feature') },
-        { label: 'Start Release', onClick: () => act.gitflowStart('release') },
-        { label: 'Start Hotfix', onClick: () => act.gitflowStart('hotfix') },
-        { label: 'Start Support', onClick: () => act.gitflowStart('support') },
-        '-',
-        { label: 'Update Gitflow Config…', onClick: act.gitflowInit },
-      ]),
-    submodule: (e, m) =>
-      openMenu(e, [
-        {
-          label: m.state === 'uninitialized' ? 'Initialize and update' : 'Update to recorded commit',
-          onClick: () => act.updateSubmodules([m.path]),
-        },
-        { label: 'Open submodule', onClick: () => act.openSubmodule(m.path), disabled: m.state === 'uninitialized' },
-        { label: 'Edit Submodule', onClick: () => act.selectSubmodule(m.path) },
-        {
-          label: 'Discard Submodule Changes',
-          onClick: () => act.submoduleReset({ path: m.path, name: m.path }),
-          disabled: m.state === 'uninitialized',
-        },
-        {
-          label: 'Delete this submodule',
-          onClick: () => act.submoduleRemove({ path: m.path, name: m.path }),
-          danger: true,
-        },
-        '-',
-        { label: 'Update all submodules', onClick: () => act.updateSubmodules() },
-        { label: 'Copy path', onClick: () => act.copy(m.path) },
-      ]),
-    // The LFS section (`p` is a pattern when the click was on one).
-    lfsPattern: (e, p) =>
-      openMenu(e, [
-        { label: 'Fetch all LFS files', onClick: () => act.lfsCommand('fetch') },
-        { label: 'Pull all LFS files', onClick: act.lfsPull },
-        { label: 'Push all LFS files', onClick: () => act.lfsCommand('push') },
-        { label: 'Checkout all LFS files', onClick: () => act.lfsCommand('checkout') },
-        { label: 'Prune local LFS repository', onClick: () => act.lfsCommand('prune') },
-        '-',
-        { label: 'Add tracking pattern…', onClick: act.lfsAddPattern },
-        { label: 'View .gitattributes in editor', onClick: () => act.editFile('.gitattributes') },
-        ...(p ? ['-', { label: `Stop tracking ${p}`, onClick: () => act.lfsUntrack(p), danger: true }] : []),
-      ]),
-    worktree: (e, w) => {
-      const upstream = w.branch && refs?.local.find((b) => b.name === w.branch)?.upstream;
-      openMenu(e, [
-        ...(w.prunable || w.path === repoPath
-          ? []
-          : [
-              { label: 'Open worktree', onClick: () => act.openWorktree(w.path) },
-              { label: 'Open worktree in new tab', onClick: () => openInNewTab([w.path]) },
-            ]),
-        { label: 'Copy path', onClick: () => act.copy(w.path) },
-        ...(w.main
-          ? []
-          : [
-              '-',
-              w.locked
-                ? { label: 'Unlock this worktree', onClick: () => act.unlockWorktree(w) }
-                : { label: 'Lock this worktree', onClick: () => act.lockWorktree(w) },
-              ...(w.prunable ? [{ label: 'Prune worktrees', onClick: act.pruneWorktrees }] : []),
-              '-',
-              { label: 'Remove worktree', onClick: () => act.removeWorktree(w), danger: true },
-              ...(w.branch
-                ? [
-                    {
-                      label: 'Remove worktree and delete branch',
-                      onClick: () => act.removeWorktree(w, 'local'),
-                      danger: true,
-                    },
-                  ]
-                : []),
-              ...(w.branch && upstream
-                ? [
-                    {
-                      label: 'Remove worktree and delete branch (local and remote)',
-                      onClick: () => act.removeWorktree(w, 'remote'),
-                      danger: true,
-                    },
-                  ]
-                : []),
-            ]),
-      ]);
-    },
-    // The pull request and issue menus.
-    pullRequest: (e, pr, repo) => {
-      const headSlug = (pr.head.repo ?? repo.slug).toLowerCase();
-      const known = refs?.remotes.some((r) => slugOf(r.url)?.toLowerCase() === headSlug);
-      openMenu(e, [
-        { label: `View pull request #${pr.number} on GitHub`, onClick: () => act.openUrl(pr.url) },
-        { label: `Copy link for pull request #${pr.number}`, onClick: () => act.copy(pr.url) },
-        '-',
-        {
-          label: `Go to ${pr.head.ref} in graph`,
-          disabled: !data?.log.some((c) => c.sha === pr.head.sha),
-          onClick: () => selectSha(pr.head.sha),
-        },
-        {
-          label: known ? `Checkout ${pr.head.ref}` : `Add remote and checkout ${pr.head.ref}`,
-          onClick: () => act.checkoutPullRequest(pr, repo),
-        },
-      ]);
-    },
-    issue: (e, issue) =>
-      openMenu(e, [
-        { label: `View issue #${issue.number} in browser`, onClick: () => act.openUrl(issue.url) },
-        { label: 'Copy issue link', onClick: () => act.copy(issue.url) },
-        '-',
-        { label: 'Create a Branch for This Issue', onClick: () => act.issueBranch(issue) },
-      ]),
-    hostingFilter: (e, kind, filters, f) => {
-      const i = filters.findIndex((x) => x.id === f.id);
-      openMenu(e, [
-        { label: 'Edit this filter', onClick: () => act.editHostingFilter(kind, filters, f) },
-        { label: 'Move this filter up', disabled: i === 0, onClick: () => act.moveHostingFilter(kind, filters, f, -1) },
-        {
-          label: 'Move this filter down',
-          disabled: i === filters.length - 1,
-          onClick: () => act.moveHostingFilter(kind, filters, f, 1),
-        },
-        '-',
-        { label: 'Remove this filter', danger: true, onClick: () => act.removeHostingFilter(kind, filters, f) },
-      ]);
-    },
-    stash: (e, s) =>
-      openMenu(e, [
-        { label: 'Apply stash', onClick: () => act.stashApply(s) },
-        { label: 'Pop stash', onClick: () => act.stashPop(s) },
-        { label: 'Edit stash message', onClick: () => act.stashRename(s) },
-        '-',
-        { label: 'Delete stash', onClick: () => act.stashDrop(s), danger: true },
-      ]),
-    // A ref dropped onto another: the drag-and-drop menu.
-    refDrop: async (e, from, to) => {
-      const at = { x: e.clientX, y: e.clientY };
-      const base = await api.git('mergeBase', to.sha, from.sha).catch(() => null);
-      const items = refDropItems(from, to, base);
-      if (items.length) setMenu({ ...at, items });
-    },
-    label: (e, l) => {
-      if (l.local) return menus.local(e, l.local);
-      if (l.remotes.length) return menus.remoteBranch(e, l.remotes[0]);
-      if (l.tag) return menus.tag(e, l.tag);
-      if (l.head && status?.oid) return menus.commit(e, commitOf(status.oid));
-      return undefined;
-    },
-    conflict: (e, f) =>
-      openMenu(e, [
-        isDeleteConflict(f)
-          ? { label: 'Keep modified version or delete…', onClick: () => resolveDeleted(f) }
-          : { label: 'Open in merge editor', onClick: () => editConflict(f.path) },
-        ...(isDeleteConflict(f)
-          ? []
-          : [{ label: 'Open in external merge tool', onClick: () => openMergeTool(f.path) }]),
-        { label: `Take current (${status?.operationInto ?? 'ours'})`, onClick: () => act.resolveOurs(f.path) },
-        { label: `Take incoming (${status?.operationFrom ?? 'theirs'})`, onClick: () => act.resolveTheirs(f.path) },
-        { label: 'Mark resolved', onClick: () => act.markResolved([f.path]) },
-      ]),
-    wipFile: (e, f, mode, files = [f]) => {
-      if (files.length > 1) {
-        const paths = files.map((x) => x.path);
-        const n = `${files.length} files`;
-        return openMenu(e, [
-          { label: `${files.length} files selected`, disabled: true },
-          '-',
-          mode === 'staged'
-            ? { label: `Unstage ${n}`, onClick: () => act.unstage(paths) }
-            : { label: `Stage ${n}`, onClick: () => act.stage(paths) },
-          ...(mode === 'staged'
-            ? []
-            : [{ label: `Discard changes to ${n}`, onClick: () => act.discardFiles(files), danger: true }]),
-          { label: `Stash ${n}`, onClick: () => act.stashFiles(paths) },
-          { label: `Ignore ${n}`, onClick: () => act.ignoreFiles(files) },
-          '-',
-          { label: 'Copy file paths', onClick: () => act.copy(paths.join('\n')) },
-        ]);
-      }
-      const dir = f.path.includes('/') ? f.path.slice(0, f.path.lastIndexOf('/')) : null;
-      const ext = /\.([^./]+)$/.exec(f.path)?.[1];
-      openMenu(e, [
-        mode === 'staged'
-          ? { label: 'Unstage', onClick: () => act.unstage([f.path]) }
-          : { label: 'Stage', onClick: () => act.stage([f.path]) },
-        ...(mode === 'staged' ? [] : [{ label: 'Discard changes', onClick: () => act.discard(f), danger: true }]),
-        { label: 'Stash file', onClick: () => act.stashFiles([f.path]) },
-        '-',
-        {
-          label: 'Track with Git LFS',
-          submenu: [
-            { label: `Track '${f.path}'`, onClick: () => act.lfsTrack(f.path.replace(/ /g, '[[:space:]]')) },
-            ...(ext ? [{ label: `Track all .${ext} files`, onClick: () => act.lfsTrack(`*.${ext}`) }] : []),
-            ...(dir
-              ? [
-                  {
-                    label: `Track all files in '${dir}/'`,
-                    onClick: () => act.lfsTrack(`${dir.replace(/ /g, '[[:space:]]')}/**`),
-                  },
-                ]
-              : []),
-          ],
-        },
-        {
-          label: 'Ignore',
-          submenu: [
-            { label: `Ignore '${f.path}'`, onClick: () => act.ignore(f, ignorePattern(f.path)) },
-            ...(ext ? [{ label: `Ignore all .${ext} files`, onClick: () => act.ignore(f, `*.${ext}`) }] : []),
-            ...(dir
-              ? [{ label: `Ignore all files in '${dir}/'`, onClick: () => act.ignore(f, `${ignorePattern(dir)}/`) }]
-              : []),
-          ],
-        },
-        '-',
-        {
-          label: 'Open in external diff tool',
-          onClick: () => act.difftool(f.path, mode),
-          disabled: mode === 'untracked' || f.status === '?',
-          keys: 'Ctrl+D',
-        },
-        { label: 'Open file', onClick: () => act.openFile(f.path) },
-        { label: 'Edit file', onClick: () => act.editFile(f.path), disabled: f.status === 'D' },
-        { label: 'Show in folder', onClick: () => act.showInFolder(f.path), disabled: f.status === 'D' },
-        '-',
-        { label: 'Copy file path', onClick: () => act.copy(f.path) },
-        {
-          label: 'Copy file contents to clipboard',
-          onClick: () => act.copyFileContents(f.path, mode === 'staged' ? 'index' : 'worktree'),
-          disabled: f.status === 'D',
-        },
-        ...(f.status === 'D'
-          ? []
-          : ['-', { label: 'Delete file', onClick: () => act.deleteFile(f.path), danger: true }]),
-      ]);
-    },
-    commitFile: (e, f, { sha, stash, files = [f], folder }) =>
-      openMenu(
-        e,
-        folder
-          ? [
-              ...(stash
-                ? [
-                    {
-                      label: 'Apply stashed folder',
-                      onClick: () =>
-                        run(
-                          'Applying files…',
-                          async () => {
-                            for (const x of files.filter((y) => y.status !== 'D'))
-                              await api.git('stashApplyFile', stash.ref, x.path);
-                          },
-                          `Applied ${folder}/ from ${stash.ref}`,
-                        ),
-                    },
-                  ]
-                : [
-                    {
-                      label: 'Restore folder from this commit',
-                      onClick: () =>
-                        act.restoreFiles(
-                          sha,
-                          files.filter((x) => x.status !== 'D').map((x) => x.path),
-                        ),
-                    },
-                  ]),
-              '-',
-              { label: 'Open folder', onClick: () => act.showInFolder(folder) },
-              { label: 'Copy folder path', onClick: () => act.copy(folder) },
-            ]
-          : files.length > 1
-            ? [
-                { label: `${files.length} files selected`, disabled: true },
-                '-',
-                ...(stash
-                  ? [
-                      {
-                        label: `Apply ${files.length} stashed files`,
-                        onClick: () =>
-                          run(
-                            'Applying files…',
-                            async () => {
-                              for (const x of files.filter((y) => y.status !== 'D'))
-                                await api.git('stashApplyFile', stash.ref, x.path);
-                            },
-                            `Applied ${files.length} files from ${stash.ref}`,
-                          ),
-                      },
-                    ]
-                  : [
-                      {
-                        label: 'Restore selected files from this commit',
-                        onClick: () =>
-                          act.restoreFiles(
-                            sha,
-                            files.filter((x) => x.status !== 'D').map((x) => x.path),
-                          ),
-                      },
-                    ]),
-                '-',
-                { label: 'Copy file paths', onClick: () => act.copy(files.map((x) => x.path).join('\n')) },
-              ]
-            : [
-                ...(stash
-                  ? [
-                      {
-                        label: 'Apply stashed file',
-                        onClick: () => act.stashApplyFile(stash, f.path),
-                        disabled: f.status === 'D',
-                      },
-                    ]
-                  : [
-                      {
-                        label: 'Restore file from this commit',
-                        onClick: () => act.restoreFile(sha, f.path),
-                        disabled: f.status === 'D',
-                      },
-                      {
-                        label: 'Compare with working copy',
-                        onClick: () =>
-                          setDiff({
-                            kind: 'compare',
-                            sha,
-                            path: f.path,
-                            status: f.status,
-                            label: `${short(sha)} ↔ working copy`,
-                          }),
-                      },
-                    ]),
-                '-',
-                { label: 'Open in external diff tool', onClick: () => act.difftool(f.path, sha), keys: 'Ctrl+D' },
-                { label: 'Open file', onClick: () => act.openFile(f.path), disabled: f.status === 'D' },
-                { label: 'Show in folder', onClick: () => act.showInFolder(f.path), disabled: f.status === 'D' },
-                '-',
-                { label: 'Copy file path', onClick: () => act.copy(f.path) },
-                {
-                  label: 'Copy file contents to clipboard',
-                  onClick: () => act.copyFileContents(f.path, sha),
-                  disabled: f.status === 'D',
-                },
-              ],
-      ),
-    // The repository picker: Favorites (Ctrl+Alt+1…9), Recently
-    // opened, and "View all repositories" (the dashboard, in a new tab).
-    repo: (e) =>
-      menuBelow(e, [
-        ...(favorites.length ? [{ label: 'Favorites', disabled: true }] : []),
-        ...favorites.map((p, i) => ({
-          label: `${p === repoPath ? '✓ ' : ''}${aliasOf(p)}`,
-          onClick: () => openPath(p),
-          keys: i < 9 ? `Ctrl+Alt+${i + 1}` : undefined,
-          disabled: p === repoPath,
-        })),
-        ...(favorites.length ? ['-'] : []),
-        ...(recent.some((p) => p !== repoPath && !favorites.includes(p))
-          ? [{ label: 'Recently opened', disabled: true }]
-          : []),
-        ...recent
-          .filter((p) => p !== repoPath && !favorites.includes(p))
-          .slice(0, 10)
-          .map((p) => ({ label: aliasOf(p), onClick: () => openPath(p) })),
-        { label: 'View all repositories', onClick: addTab },
-        '-',
-        { label: 'Open repository…', onClick: repoActions.open },
-        { label: 'Clone repository…', onClick: repoActions.clone },
-        { label: 'Init repository…', onClick: repoActions.init },
-        '-',
-        { label: data?.gitflow?.initialized ? 'Gitflow settings…' : 'Initialize Gitflow…', onClick: act.gitflowInit },
-        {
-          label: data?.sparse?.enabled ? 'Edit sparse checkout paths…' : 'Enable sparse checkout…',
-          onClick: act.sparseEdit,
-        },
-        '-',
-        { label: 'Open in external editor', onClick: act.openRepoInEditor },
-        { label: 'Copy repository path', onClick: () => act.copy(repoPath) },
-      ]),
-    pull: (e) => {
-      const r = e.currentTarget.closest('.tool').getBoundingClientRect();
-      setMenu({
-        x: r.left,
-        y: r.bottom + 4,
-        items: [
-          { label: 'Fetch All', onClick: act.fetch },
-          ...(status?.shallow ? [{ label: 'Fetch full history (unshallow)', onClick: act.unshallow }] : []),
-          ...(data?.lfs?.patterns.length ? [{ label: 'Pull LFS files', onClick: act.lfsPull }] : []),
-          '-',
-          ...Object.entries(PULL_MODES).map(([mode, label]) => ({
-            label: `${mode === pullMode ? '✓ ' : ' '}${label}`,
-            disabled: !!status?.oid && !status.branch,
-            onClick: () => {
-              setPullMode(mode);
-              act.pull(mode);
-            },
-          })),
-        ],
-      });
-    },
-    columns: (e) =>
-      menuBelow(e, [
-        ...[
-          ['refs', 'Branch / Tag'],
-          ['graph', 'Graph'],
-          ['message', 'Commit message'],
-          ['author', 'Author'],
-          ['changes', 'Changes'],
-          ['date', 'Date / Time'],
-          ['sha', 'SHA'],
-        ].map(([key, label]) => ({
-          label: `${{ ...DEFAULT_COLUMNS, ...columns }[key] ? '✓ ' : ' '}${label}`,
-          onClick: () => setColumns((c) => ({ ...c, [key]: !{ ...DEFAULT_COLUMNS, ...c }[key] })),
-        })),
-        '-',
-        {
-          label: `${columns.compactGraph ? '✓ ' : ' '}Compact Graph Column`,
-          onClick: () => setColumns((c) => ({ ...c, compactGraph: !c.compactGraph })),
-        },
-        { label: `${smartBranches ? '✓ ' : ' '}Smart Branch Visibility`, onClick: act.toggleSmartBranches },
-        '-',
-        { label: 'Reset columns to default layout', onClick: () => setColumns({ ...DEFAULT_COLUMNS }) },
-        { label: 'Reset columns to compact layout', onClick: () => setColumns({ ...COMPACT_COLUMNS }) },
-      ]),
-  };
-
   const openBranchPicker = (e) => {
     const r = e.currentTarget.getBoundingClientRect();
     setPicker({
@@ -2686,6 +2032,55 @@ export default function App() {
     [githubAvatars, gravatar, initialsOnly, repoPath],
   );
   // Co-author suggestions: everyone who has committed here.
+
+  // The context menus, from the modules in src/menus. Built last, as they use
+  // values derived above; `menus` is filled in place for the same reason as `act`.
+  const menus = {};
+  const menuCtx = {
+    menus,
+    act,
+    addTab,
+    aliasOf,
+    branchItems,
+    closeTab,
+    closeTabs,
+    closedTabs,
+    columns,
+    commitItems,
+    commitOf,
+    data,
+    editConflict,
+    favorites,
+    isDeleteConflict,
+    menuBelow,
+    openInNewTab,
+    openMenu,
+    openMergeTool,
+    openPath,
+    pullMode,
+    recent,
+    refDropItems,
+    refView,
+    refs,
+    regroupable,
+    renameTab,
+    reopenTab,
+    repoActions,
+    repoPath,
+    resolveDeleted,
+    run,
+    selectSha,
+    selectedCommits,
+    selection,
+    setColumns,
+    setDiff,
+    setMenu,
+    setPullMode,
+    smartBranches,
+    status,
+    tabs,
+  };
+  for (const build of MENUS) Object.assign(menus, build(menuCtx));
 
   return (
     <AvatarContext.Provider value={avatarSources}>

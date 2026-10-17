@@ -227,7 +227,8 @@ token is the way in.
 - `electron/git.js` – every git operation the UI can run (argument-validated, no shell)
 - `electron/askpass-server.js`, `electron/askpass.js` – credential prompts
 - `electron/hosting.js` – GitHub API: pull requests, issues, sign-in
-- `src/` – React UI (`App.jsx` holds state and actions; `graph.js` lays out lanes)
+- `src/` – React UI (`App.jsx` holds state; `graph.js` lays out lanes)
+- `src/actions/` – git actions by domain, `src/menus/` – context menus; both are built from a `ctx` that `App.jsx` passes on each render
 
 ## Tests
 

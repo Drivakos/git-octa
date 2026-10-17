@@ -14,7 +14,7 @@ export default [
   // The renderer, bundled by Vite.
   {
     files: ['src/**/*.{js,jsx}'],
-    ignores: ['src/actions/**'],
+    ignores: ['src/actions/**', 'src/menus/**'],
     languageOptions: {
       globals: globals.browser,
       parserOptions: { ecmaFeatures: { jsx: true } },
@@ -29,7 +29,7 @@ export default [
   // `status` and `history` would hide a name missing from it, so only
   // `window` is allowed.
   {
-    files: ['src/actions/**/*.{js,jsx}'],
+    files: ['src/actions/**/*.{js,jsx}', 'src/menus/**/*.{js,jsx}'],
     languageOptions: {
       globals: { window: 'readonly' },
       parserOptions: { ecmaFeatures: { jsx: true } },
