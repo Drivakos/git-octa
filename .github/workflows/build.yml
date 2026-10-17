@@ -35,9 +35,13 @@ jobs:
         if: matrix.platform == 'linux'
         run: sudo apt-get update && sudo apt-get install -y rpm
       - run: npm ci
-      - name: Test the git layer
+      # Both gits users can pick: the one on PATH and the one bundled with Git Octa.
+      - name: Test the git layer (system git)
         if: matrix.platform == 'linux'
         run: npm run test:git
+      - name: Test the git layer (bundled git)
+        if: matrix.platform == 'linux'
+        run: npm run test:git:bundled
       - run: npm run dist:${{ matrix.platform }}
       # Only releases and manual runs keep the installers, so branch and PR
       # builds don't fill the artifact storage quota.
