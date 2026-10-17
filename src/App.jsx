@@ -50,39 +50,7 @@ import fileMenus from './menus/files.js';
 import repoMenus from './menus/repo.js';
 import hostingMenus from './menus/hosting.js';
 import menuItems from './menus/items.js';
-
-// The keyboard shortcuts, as Ctrl+/ lists them.
-const SHORTCUTS = [
-  ['Ctrl+Shift+P', 'Command palette'],
-  ['Ctrl+Shift+O', 'Open a repository'],
-  ['Ctrl+Shift+H', 'File history'],
-  ['Ctrl+T / Ctrl+W', 'New tab / close tab'],
-  ['Ctrl+Shift+T', 'Reopen closed tab'],
-  ['Ctrl+,', 'Preferences'],
-  ['Ctrl+F', 'Search commits'],
-  ['Ctrl+L', 'Fetch'],
-  ['Ctrl+D', 'Open the file in the external diff tool'],
-  ['Ctrl+B', 'Create branch'],
-  ['Ctrl+Shift+S', 'Stage all changes'],
-  ['Ctrl+Shift+U', 'Unstage all changes'],
-  ['Ctrl+Shift+M', 'Focus the commit message'],
-  ['Ctrl+Enter', 'Commit (in the message box)'],
-  ['Ctrl+Shift+Enter', 'Stage all changes and commit (in the message box)'],
-  ['S / U', 'Stage / unstage the open file'],
-  ['Ctrl+Z / Ctrl+Y', 'Undo / redo'],
-  ['Ctrl+J', 'Toggle the left panel'],
-  ['Ctrl+K', 'Toggle the commit details panel'],
-  ['↑ ↓ / K J', 'Previous / next commit in the graph'],
-  ['Shift+↑ ↓ / Shift+K J', 'Child / parent of the selected commit'],
-  ['Ctrl+Home / Ctrl+End', 'First / last commit in the graph'],
-  ['Ctrl+Shift+A', 'Tabs list'],
-  ['Ctrl+Alt+1 … 9', 'Open favorite repository 1 to 9'],
-  ['Ctrl+S', 'Save (merge editor, file editor)'],
-  ['P R S F D', 'Pick, reword, squash, fixup, drop (interactive rebase)'],
-  ['Ctrl+= / Ctrl+- / Ctrl+0', 'Zoom in / out / reset'],
-  ['Ctrl+/', 'This list'],
-  ['Esc', 'Close the open view'],
-];
+import appCommands from './commands.jsx';
 
 const ACTIONS = [
   commitActions,
@@ -1053,6 +1021,11 @@ export default function App() {
 
   const actRef = useRef(act);
   actRef.current = act;
+  // Handlers for the keyboard, the application menu and the palette; set on
+  // every render from src/commands.jsx.
+  const keysRef = useRef({});
+  const menuRef = useRef({});
+  const paletteRef = useRef(null);
   useEffect(() => {
     const onKey = (e) => {
       const typing = /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName);
@@ -1179,335 +1152,6 @@ export default function App() {
 
   // --- command palette (fuzzy finder) -----------------------------------
 
-  const showWip = () => {
-    setSelection({ type: 'wip' });
-    setDiff(null);
-  };
-  // The WIP panel owns the message box, so it's driven through events.
-  const wipEvent = (name) => {
-    showWip();
-    setTimeout(() => window.dispatchEvent(new Event(name)), 50);
-  };
-  const reopenTab = () => {
-    const p = closedTabs.current.pop();
-    if (p) openPath(p);
-  };
-  const shortcutsSheet = () =>
-    dialogs.custom(
-      ({ close }) => (
-        <div className="modal-body shortcuts">
-          <h3>Keyboard shortcuts</h3>
-          <table>
-            <tbody>
-              {SHORTCUTS.map(([k, label]) => (
-                <tr key={k}>
-                  <td>
-                    <kbd>{k}</kbd>
-                  </td>
-                  <td>{label}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-          <div className="dialog-actions">
-            <button onClick={() => close(null)}>Close</button>
-          </div>
-        </div>
-      ),
-      { wide: true },
-    );
-
-  const fileList = async (prefix, placeholder, open) => {
-    const files = await api.git('trackedFiles');
-    return {
-      prefix,
-      placeholder,
-      items: files.map((f) => ({
-        id: f,
-        label: f.split('/').pop(),
-        detail: f.includes('/') ? f.slice(0, f.lastIndexOf('/')) : '',
-        keywords: f,
-        run: () => open(f),
-      })),
-    };
-  };
-  const openFileMode = (path, initialMode) => {
-    if (!status?.oid) return;
-    setSelection({ type: 'commit', sha: status.oid });
-    setDiff({ kind: 'commit', sha: status.oid, path, status: 'M', initialMode });
-  };
-
-  // The tabs list (Ctrl+Shift+A): open tabs, then recently closed.
-  const tabsList = () => ({
-    prefix: 'Tabs',
-    placeholder: 'Search Tabs',
-    items: [
-      ...tabs.map((t) => ({
-        id: t.id,
-        label: t.path ? aliasOf(t.path) : 'New tab',
-        detail: t.id === activeTab.id ? 'Open Tabs · current' : 'Open Tabs',
-        keywords: t.path ?? 'new tab',
-        run: () => activate(t.id),
-      })),
-      ...[...closedTabs.current]
-        .reverse()
-        .filter((p) => !tabs.some((t) => t.path === p))
-        .map((p) => ({
-          id: `closed:${p}`,
-          label: aliasOf(p),
-          detail: 'Closed Recently',
-          keywords: p,
-          run: () => {
-            closedTabs.current = closedTabs.current.filter((x) => x !== p);
-            openPath(p);
-          },
-        })),
-    ],
-  });
-
-  const paletteRoot = (start) => {
-    const C = (label, run, extra = {}) => ({ label, run, ...extra });
-    const repoOpen = {
-      prefix: 'Open Repo',
-      placeholder: 'Search for a repository to open',
-      items: [
-        ...recent.map((p) => ({ id: p, label: p.split('/').pop(), detail: p, keywords: p, run: () => openPath(p) })),
-        C('Browse for a repository…', repoActions.open),
-      ],
-    };
-    const themes = {
-      prefix: 'Theme',
-      placeholder: 'Search for a theme to switch to',
-      items: [
-        ['dark', 'Dark'],
-        ['light', 'Light'],
-        ['system', 'Follow system'],
-      ].map(([v, label]) => ({ label: `${theme === v ? '✓ ' : ''}${label}`, keywords: label, run: () => setTheme(v) })),
-    };
-    const items = [
-      C('Open Repo', null, { list: async () => repoOpen, keys: 'Ctrl+Shift+O' }),
-      C('Clone Repository', repoActions.clone),
-      C('Create Repository', repoActions.init),
-      C('New Tab', addTab, { keys: 'Ctrl+T' }),
-      C('Tabs List', () => setPalette(tabsList()), { keys: 'Ctrl+Shift+A', keywords: 'search tabs' }),
-      C('Close Tab', () => closeTab(activeTab.id), { keys: 'Ctrl+W' }),
-      ...(closedTabs.current.length ? [C('Reopen Closed Tab', reopenTab, { keys: 'Ctrl+Shift+T' })] : []),
-      C('Preferences', () => setPrefs('general'), { keys: 'Ctrl+,', keywords: 'settings options' }),
-      C('AI Preferences', () => setPrefs('ai'), { keywords: 'api key openai anthropic claude gemini ollama' }),
-      C('Switch Theme', null, { list: async () => themes, keywords: 'dark light' }),
-      C(
-        'Toggle Syntax Highlighting',
-        () => setEditor((e) => ({ ...e, syntaxHighlighting: e.syntaxHighlighting === false })),
-        { keywords: 'colors code language' },
-      ),
-      C('Keyboard Shortcuts', shortcutsSheet, { keys: 'Ctrl+/' }),
-      C('Toggle Left Panel', () => setSidebarCollapsed((v) => !v), { keys: 'Ctrl+J' }),
-      C('Zoom In', () => setZoom(zoom + 0.1), { keys: 'Ctrl+=' }),
-      C('Zoom Out', () => setZoom(zoom - 0.1), { keys: 'Ctrl+-' }),
-      C('Reset Zoom', () => setZoom(1), { keys: 'Ctrl+0' }),
-    ];
-    if (repoPath && data) {
-      const branches = (title, prefix, run) => ({
-        prefix,
-        placeholder: title,
-        items: [
-          ...refs.local
-            .filter((b) => !b.current)
-            .map((b) => ({ id: `l:${b.name}`, label: b.name, detail: 'local', run: () => run(b.name, b) })),
-          ...refs.remote
-            .filter((b) => !b.name.endsWith('/HEAD'))
-            .map((b) => ({ id: `r:${b.name}`, label: b.name, detail: 'remote', run: () => run(b.name, b, true) })),
-        ],
-      });
-      items.push(
-        C('Fetch', act.fetch, { keys: 'Ctrl+L' }),
-        C('Pull', () => act.pull()),
-        C('Push', act.push),
-        C('Create Branch', () => act.createBranch(), { keys: 'Ctrl+B' }),
-        C('Checkout', null, {
-          list: async () =>
-            branches('Search for a branch to check out', 'Checkout', (n, b, remote) =>
-              remote ? act.checkoutRemote({ name: n, branch: n.slice(n.indexOf('/') + 1) }) : act.checkout(n),
-            ),
-          keywords: 'switch branch',
-        }),
-        C('Merge into current branch', null, {
-          list: async () => branches('Search for a branch to merge', 'Merge', (n) => act.merge(n)),
-        }),
-        C('Stash Changes', act.stash),
-        C('Pop Stash', act.pop),
-        C('Stage All Changes', () => act.stageAll(), { keys: 'Ctrl+Shift+S' }),
-        C('Unstage All Changes', () => act.unstageAll(), { keys: 'Ctrl+Shift+U' }),
-        C('Discard All Changes', act.discardAll),
-        C('View Working Directory Changes', showWip, { keywords: 'wip' }),
-        C('Focus Commit Message', () => wipEvent('octa:focus-commit'), { keys: 'Ctrl+Shift+M' }),
-        C('Generate Commit Message with AI', () => wipEvent('octa:ai-commit'), {
-          keywords: 'chatgpt openai claude anthropic ai',
-        }),
-        C(
-          'Search Commits',
-          () => {
-            setSearchOpen(true);
-            setTimeout(() => searchRef.current?.focus(), 0);
-          },
-          { keys: 'Ctrl+F' },
-        ),
-        C('Undo', act.undo, { keys: 'Ctrl+Z' }),
-        C('Redo', act.redo, { keys: 'Ctrl+Y' }),
-        C('History', null, {
-          list: () => fileList('History', 'Search for a file to view its history', (f) => openFileMode(f, 'history')),
-          keys: 'Ctrl+Shift+H',
-          keywords: 'file log',
-        }),
-        C('Blame', null, {
-          list: () =>
-            fileList('Blame', 'Search for a file to view who changed each line', (f) => openFileMode(f, 'blame')),
-        }),
-        C('Open File', null, {
-          list: () => fileList('Open File', 'Search for a file to open', (f) => act.openFile(f)),
-        }),
-        C('Edit File', null, {
-          list: () => fileList('Edit File', 'Search for a file to edit', (f) => act.editFile(f)),
-        }),
-        C('Create File', () => act.createFile(), { keywords: 'create new file' }),
-        C('Delete File', null, {
-          list: () => fileList('Delete File', 'Search for a file to delete', (f) => act.deleteFile(f)),
-        }),
-        C('Create Tag', () => act.createTag()),
-        C('Create Annotated Tag', () => act.createTag(undefined, true)),
-        C('Add Submodule', act.addSubmodule),
-        C('Add Worktree', () => act.createWorktree()),
-        C('Open in File Manager', () => act.showInFolder(), { keywords: 'folder explorer finder' }),
-        C(refView.hideTags ? 'Show All Tags' : 'Hide All Tags', act.toggleHideTags),
-        C(refView.hideStashes ? 'Show All Stashes' : 'Hide All Stashes', act.toggleHideStashes),
-        C('Toggle Commit Details Panel', () => setDetailsHidden((v) => !v), { keys: 'Ctrl+K' }),
-        C('Open in Terminal', act.terminal),
-        C('Add Remote', act.addRemote),
-        C('Configure Commit Signing', act.signing, { keywords: 'gpg ssh' }),
-        C(data.gitflow?.initialized ? 'Gitflow Settings' : 'Initialize Gitflow', act.gitflowInit),
-      );
-    }
-    const root = { placeholder: 'Search for commands and actions (e.g., Open Repo)', items };
-    if (start === 'repo') return { ...repoOpen, items: repoOpen.items };
-    return root;
-  };
-  const openPalette = async (start) => {
-    if (start === 'history') {
-      if (!repoPath || !data) return;
-      try {
-        setPalette(
-          await fileList('History', 'Search for a file to view its history', (f) => openFileMode(f, 'history')),
-        );
-      } catch (e) {
-        toast(e.message, 'error');
-      }
-      return;
-    }
-    setPalette(paletteRoot(start));
-  };
-  const paletteRef = useRef(openPalette);
-  paletteRef.current = openPalette;
-
-  // Up/Down (or J/K) in the graph.
-  const stepGraph = (delta) => {
-    if (!data || diff) return;
-    const rows = [...(wipCounts ? ['wip'] : []), ...data.log.map((c) => c.sha)];
-    const cur = selection.type === 'wip' ? 'wip' : selection.type === 'commit' ? selection.sha : null;
-    const next = rows[Math.max(0, Math.min(rows.length - 1, (cur ? rows.indexOf(cur) : -1) + delta))];
-    if (!next || next === cur) return;
-    if (next === 'wip') showWip();
-    else selectSha(next);
-  };
-  // Shift+Up/Down: the selected commit's child / first parent.
-  const stepTopo = (delta) => {
-    if (!data || diff || selection.type !== 'commit') return;
-    const c = data.log.find((x) => x.sha === selection.sha);
-    if (!c) return;
-    const next =
-      delta > 0
-        ? c.parents[0]
-        : (data.log.find((x) => x.parents[0] === c.sha)?.sha ?? data.log.find((x) => x.parents.includes(c.sha))?.sha);
-    if (next && data.log.some((x) => x.sha === next)) selectSha(next);
-    else if (delta < 0 && wipCounts && c.sha === status?.oid) showWip();
-  };
-  // Ctrl+Home / Ctrl+End: the first / last row of the graph.
-  const edgeGraph = (dir) => {
-    if (!data || diff) return;
-    if (dir < 0 && wipCounts) {
-      showWip();
-      return;
-    }
-    const c = dir < 0 ? data.log[0] : data.log[data.log.length - 1];
-    if (c) selectSha(c.sha);
-  };
-  const keysRef = useRef({});
-  keysRef.current = {
-    stepGraph,
-    stepTopo,
-    edgeGraph,
-    reopenTab,
-    shortcutsSheet,
-    closeTab: () => closeTab(activeTab.id),
-    wipEvent,
-    toggleLeft: () => setSidebarCollapsed((v) => !v),
-    prefs: () => setPrefs((p) => p ?? 'general'),
-    toggleDetails: () => setDetailsHidden((v) => !v),
-    tabsList: () => setPalette(tabsList()),
-    openFavorite: (i) => {
-      if (favorites[i]) openPath(favorites[i]);
-    },
-    stageKey: (k, e) => {
-      if (diff?.kind !== 'wip') return;
-      e.preventDefault();
-      if (k === 's' && diff.mode !== 'staged') act.stage([diff.path]);
-      if (k === 'u' && diff.mode === 'staged') act.unstage([diff.path]);
-    },
-    // Ctrl+D: the open diff, else nothing.
-    diffTool: () => {
-      if (diff?.kind === 'wip' && diff.mode !== 'untracked') act.difftool(diff.path, diff.mode);
-      else if (diff?.kind === 'commit' && diff.sha) act.difftool(diff.path, diff.sha);
-      else toast('Open a changed file first, then press Ctrl+D to see it in the external diff tool');
-    },
-  };
-
-  // The application menu (File, Edit, View, Help) sends commands here.
-  const menuRef = useRef({});
-  menuRef.current = {
-    newTab: addTab,
-    closeTab: keysRef.current.closeTab,
-    reopenTab,
-    tabsList: keysRef.current.tabsList,
-    clone: repoActions.clone,
-    init: repoActions.init,
-    open: repoActions.open,
-    repoList: () => paletteRef.current('repo'),
-    editor: act.openRepoInEditor,
-    terminal: act.terminal,
-    fileManager: () => act.showInFolder(),
-    preferences: keysRef.current.prefs,
-    palette: () => paletteRef.current(),
-    shortcuts: shortcutsSheet,
-    // In a text box these edit the text; elsewhere they undo Git actions.
-    undo: () =>
-      /^(INPUT|TEXTAREA)$/.test(document.activeElement?.tagName)
-        ? document.execCommand('undo')
-        : repoRef.current && act.undo(),
-    redo: () =>
-      /^(INPUT|TEXTAREA)$/.test(document.activeElement?.tagName)
-        ? document.execCommand('redo')
-        : repoRef.current && act.redo(),
-    zoomIn: () => setZoom(zoom + 0.1),
-    zoomOut: () => setZoom(zoom - 0.1),
-    zoomReset: () => setZoom(1),
-    nextTab: () => activate(tabs[(tabs.indexOf(activeTab) + 1) % tabs.length].id),
-    previousTab: () => activate(tabs[(tabs.indexOf(activeTab) - 1 + tabs.length) % tabs.length].id),
-    toggleLeft: keysRef.current.toggleLeft,
-    toggleDetails: keysRef.current.toggleDetails,
-    tab: (i) => {
-      if (tabs[i]) activate(tabs[i].id);
-    },
-    favorite: keysRef.current.openFavorite,
-  };
   // "tab:2", "favorite:0": a command with an index.
   useEffect(
     () =>
@@ -1812,6 +1456,51 @@ export default function App() {
 
   // The context menus, from the modules in src/menus. Built last, as they use
   // values derived above; `menus` is filled in place for the same reason as `act`.
+  const commandCtx = {
+    act,
+    activate,
+    activeTab,
+    addTab,
+    aliasOf,
+    closeTab,
+    closedTabs,
+    data,
+    dialogs,
+    diff,
+    favorites,
+    openPath,
+    paletteRef,
+    recent,
+    refView,
+    refs,
+    repoActions,
+    repoPath,
+    repoRef,
+    searchRef,
+    selectSha,
+    selection,
+    setDetailsHidden,
+    setDiff,
+    setEditor,
+    setPalette,
+    setPrefs,
+    setSearchOpen,
+    setSelection,
+    setSidebarCollapsed,
+    setTheme,
+    setZoom,
+    status,
+    tabs,
+    theme,
+    toast,
+    wipCounts,
+    zoom,
+  };
+  const { keys, appMenu, openPalette, reopenTab, tabsList } = appCommands(commandCtx);
+  keysRef.current = keys;
+  menuRef.current = appMenu;
+  paletteRef.current = openPalette;
+
   const itemCtx = {
     act,
     commitOf,

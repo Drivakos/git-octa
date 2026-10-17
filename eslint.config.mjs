@@ -3,6 +3,18 @@ import globals from 'globals';
 import reactHooks from 'eslint-plugin-react-hooks';
 import prettier from 'eslint-config-prettier';
 
+// Browser globals that are easy to mistake for local names.
+// prettier-ignore
+const CONFUSING_GLOBALS = [
+  'addEventListener', 'blur', 'close', 'closed', 'confirm', 'defaultStatus', 'defaultstatus', 'event',
+  'external', 'find', 'focus', 'frameElement', 'frames', 'history', 'innerHeight', 'innerWidth', 'length',
+  'location', 'locationbar', 'menubar', 'moveBy', 'moveTo', 'name', 'onblur', 'onerror', 'onfocus', 'onload',
+  'onresize', 'onunload', 'open', 'opener', 'opera', 'outerHeight', 'outerWidth', 'pageXOffset',
+  'pageYOffset', 'parent', 'print', 'removeEventListener', 'resizeBy', 'resizeTo', 'screen', 'screenLeft',
+  'screenTop', 'screenX', 'screenY', 'scroll', 'scrollbars', 'scrollBy', 'scrollTo', 'scrollX', 'scrollY',
+  'self', 'status', 'statusbar', 'stop', 'toolbar', 'top',
+];
+
 export default [
   { ignores: ['dist/', 'release/', 'vendor/', 'tests/.out/'] },
   js.configs.recommended,
@@ -21,6 +33,9 @@ export default [
     },
     plugins: { 'react-hooks': reactHooks },
     rules: {
+      // Browser globals that read like ordinary variables (window.status,
+      // window.history…): a name missing from a ctx would silently resolve to one.
+      'no-restricted-globals': ['error', ...CONFUSING_GLOBALS],
       'react-hooks/rules-of-hooks': 'error',
       'react-hooks/exhaustive-deps': 'warn',
     },
