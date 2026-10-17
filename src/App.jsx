@@ -54,6 +54,8 @@ import appCommands from './commands.jsx';
 import useShortcuts from './hooks/useShortcuts.js';
 import useTheme from './hooks/useTheme.js';
 import useToasts from './hooks/useToasts.js';
+import useHosting from './hooks/useHosting.js';
+import useAutoFetch from './hooks/useAutoFetch.js';
 
 const ACTIONS = [
   commitActions,
@@ -164,19 +166,6 @@ export default function App() {
   // Dates are formatted while rendering, so the settings apply before children render.
   setDateConfig(dateFormats);
   const [autoFetch, setAutoFetch] = usePersistedState('autoFetch', 0);
-  // Remotes whose auto-fetch failed: they put a warning on the
-  // Remote section. Any later successful fetch or pull of the remote clears it.
-  const [fetchFailed, setFetchFailed] = useState({});
-  const noteFetch = useCallback(
-    (fetched = [], failed = []) =>
-      setFetchFailed((prev) => {
-        const next = { ...prev };
-        for (const r of fetched) delete next[r];
-        for (const r of failed) next[r] = true;
-        return next;
-      }),
-    [],
-  );
   // Conflict Prevention for all repositories (each can also turn it off).
   const [conflictDetection, setConflictDetection] = usePersistedState('conflictDetection', true);
   // Preferences > General: how many commits the graph loads, and whether it
@@ -486,46 +475,12 @@ export default function App() {
     return () => clearTimeout(timer);
   }, [search, searchOpen, repoPath]);
 
-  // GitHub pull requests and issues for the left panel, with the repository's
-  // saved filters (null: the defaults). Reloaded when the GitHub
-  // remotes change, after fetches and every five minutes.
-  const [hosting, setHosting] = useState(null);
-  // The Create Pull Request panel: { branch } while open.
-  const [creatingPr, setCreatingPr] = useState(null);
-  const hostingSeq = useRef(0);
-  const githubRemotes =
-    data?.refs.remotes
-      .filter((r) => /github\.com[:/]/i.test(r.url))
-      .map((r) => `${r.name} ${r.url}`)
-      .join('\n') ?? '';
-  const loadHosting = useCallback(async () => {
-    const path = repoRef.current;
-    if (!path) return;
-    const seq = ++hostingSeq.current;
-    const [list, saved] = await Promise.all([
-      api.hostingList().catch((e) => ({ remotes: [], error: e.message })),
-      api.repoSettings(path).catch(() => ({})),
-    ]);
-    if (repoRef.current === path && seq === hostingSeq.current) {
-      setHosting({
-        ...list,
-        prFilters: saved.pullRequests?.filters ?? null,
-        issueFilters: saved.issues?.filters ?? null,
-      });
-    }
-  }, []);
-  useEffect(() => {
-    setHosting(null);
-    setCreatingPr(null);
-    if (!githubRemotes) return undefined;
-    loadHosting();
-    const timer = setInterval(loadHosting, 5 * 60000);
-    return () => clearInterval(timer);
-  }, [repoPath, githubRemotes, loadHosting]);
-  // A token saved in Preferences > Integrations applies on leaving them.
-  useEffect(() => {
-    if (prefsEpoch && githubRemotes) loadHosting();
-  }, [prefsEpoch]); // eslint-disable-line react-hooks/exhaustive-deps
+  const { hosting, setHosting, creatingPr, setCreatingPr, githubRemotes, loadHosting } = useHosting({
+    data,
+    repoPath,
+    repoRef,
+    prefsEpoch,
+  });
 
   // Smart Branch Visibility: solo the branches it picks whenever HEAD, the
   // branches or the current branch's pull request change. Turned off, it
@@ -562,29 +517,15 @@ export default function App() {
     };
   }, [smartBranches, repoPath, headBranch, prBase, branchNames]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // Auto-fetch every `autoFetch` minutes. It never prompts for credentials
-  // and stays silent on failure, only marking the remotes that failed; the
-  // Fetch button reports errors.
-  useEffect(() => {
-    if (!repoPath || !autoFetch) return undefined;
-    const timer = setInterval(() => {
-      if (repoRef.current !== repoPath) return;
-      api
-        .git('fetch', true)
-        .then((r) => {
-          if (repoRef.current !== repoPath) return;
-          noteFetch(
-            r.fetched,
-            r.failed.map((f) => f.remote),
-          );
-          refresh();
-          if (githubRemotes) loadHosting();
-        })
-        .catch(() => {});
-    }, autoFetch * 60000);
-    return () => clearInterval(timer);
-  }, [repoPath, autoFetch, refresh, githubRemotes, loadHosting, noteFetch]);
-  useEffect(() => setFetchFailed({}), [repoPath]);
+  const { noteFetch, remoteFetchFailed } = useAutoFetch({
+    autoFetch,
+    repoPath,
+    repoRef,
+    refs: data?.refs,
+    refresh,
+    githubRemotes,
+    loadHosting,
+  });
 
   // Credentials for private repos: git/ssh ask, we show a dialog.
   useEffect(
@@ -823,21 +764,6 @@ export default function App() {
 
   const status = data?.status;
   const refs = data?.refs;
-  // Forget removed (or renamed) remotes.
-  useEffect(() => {
-    if (!refs) return;
-    const names = new Set(refs.remotes.map((r) => r.name));
-    setFetchFailed((prev) =>
-      Object.keys(prev).every((n) => names.has(n))
-        ? prev
-        : Object.fromEntries(
-            Object.keys(prev)
-              .filter((n) => names.has(n))
-              .map((n) => [n, true]),
-          ),
-    );
-  }, [refs]);
-  const remoteFetchFailed = !!refs?.remotes.some((r) => fetchFailed[r.name]);
   const defaultRemote = () => {
     const names = refs?.remotes.map((r) => r.name) ?? [];
     return names.includes('origin') ? 'origin' : names[0];
