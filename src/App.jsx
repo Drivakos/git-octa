@@ -51,7 +51,9 @@ import repoMenus from './menus/repo.js';
 import hostingMenus from './menus/hosting.js';
 import menuItems from './menus/items.js';
 import appCommands from './commands.jsx';
-import useShortcuts from './useShortcuts.js';
+import useShortcuts from './hooks/useShortcuts.js';
+import useTheme from './hooks/useTheme.js';
+import useToasts from './hooks/useToasts.js';
 
 const ACTIONS = [
   commitActions,
@@ -94,7 +96,6 @@ export default function App() {
   const [busy, setBusy] = useState(null);
   const [menu, setMenu] = useState(null);
   const [picker, setPicker] = useState(null);
-  const [toasts, setToasts] = useState([]);
   const [searchOpen, setSearchOpen] = useState(false);
   const [search, setSearch] = useState('');
   // Commit search over the whole history: { q, list: [{ sha, index }] }.
@@ -148,14 +149,9 @@ export default function App() {
   // Preferences > UI Customization.
   const [initialsOnly, setInitialsOnly] = usePersistedState('initialsOnly', false);
   const [toastPosition, setToastPosition] = usePersistedState('toastPosition', 'bottom-right');
-  // The app logo: 'dark' (white octopus on black), 'light' (the inverse) or
-  // 'theme' to match the app theme (which may itself follow the system).
-  const [logo, setLogo] = usePersistedState('logo', 'theme');
   // Preferences > Notifications: results also go to the desktop while the
   // window isn't focused.
   const [desktopNotifications, setDesktopNotifications] = usePersistedState('desktopNotifications', false);
-  const notifyRef = useRef(desktopNotifications);
-  notifyRef.current = desktopNotifications;
   const [toolbarLabels, setToolbarLabels] = usePersistedState('toolbarLabels', true);
   const [spellcheck, setSpellcheck] = usePersistedState('spellcheck', true);
   const [dateFormats, setDateFormats] = usePersistedState('dateFormats', {
@@ -201,8 +197,6 @@ export default function App() {
   const [inline, setInline] = useState(null);
   const [editRequest, setEditRequest] = useState(0);
   const [zoom, setZoomState] = usePersistedState('zoom', 1);
-  const [theme, setTheme] = usePersistedState('theme', 'dark');
-  const [systemLight, setSystemLight] = useState(() => window.matchMedia('(prefers-color-scheme: light)').matches);
   const [version, setVersion] = useState('');
   const [, setHistoryTick] = useState(0);
   const histories = useRef(new Map());
@@ -297,25 +291,7 @@ export default function App() {
   useEffect(() => {
     window.octa.setZoom(zoom);
   }, [zoom]);
-  // The window chrome (title bar, menu bar) follows the theme too; that also
-  // drives prefers-color-scheme, which reports the OS again once it's 'system'.
-  useEffect(() => {
-    window.octa.setTheme(theme);
-  }, [theme]);
-  useEffect(() => {
-    const media = window.matchMedia('(prefers-color-scheme: light)');
-    const apply = () => setSystemLight(media.matches);
-    media.addEventListener('change', apply);
-    return () => media.removeEventListener('change', apply);
-  }, []);
-  const appliedTheme = theme === 'system' ? (systemLight ? 'light' : 'dark') : theme;
-  const logoVariant = logo === 'dark' || logo === 'light' ? logo : appliedTheme;
-  useEffect(() => {
-    document.documentElement.dataset.theme = appliedTheme;
-  }, [appliedTheme]);
-  useEffect(() => {
-    window.octa.setIcon(logoVariant);
-  }, [logoVariant]);
+  const { theme, setTheme, logo, setLogo, logoVariant } = useTheme();
   useEffect(() => {
     api
       .version()
@@ -326,19 +302,7 @@ export default function App() {
 
   // --- feedback --------------------------------------------------------
 
-  const dismissToast = useCallback((id) => setToasts((t) => t.filter((x) => x.id !== id)), []);
-  const toast = useCallback(
-    (text, kind = 'info') => {
-      const id = Math.random();
-      setToasts((t) => [...t.slice(-4), { id, text, kind }]);
-      if (notifyRef.current && kind !== 'info' && !document.hasFocus() && typeof Notification === 'function') {
-        const n = new Notification(kind === 'error' ? 'Git Octa: something went wrong' : 'Git Octa', { body: text });
-        n.onclick = () => window.octa.focusWindow();
-      }
-      setTimeout(() => dismissToast(id), kind === 'error' ? 10000 : 3500);
-    },
-    [dismissToast],
-  );
+  const { toasts, toast, dismissToast } = useToasts(desktopNotifications);
 
   // --- loading ---------------------------------------------------------
 
