@@ -1,0 +1,18 @@
+{
+  // `npm run typecheck`: the IPC contract (electron/ipc.d.ts) checked against
+  // the files marked // @ts-check: main.js's handlers, the preload bridge and
+  // src/api.js. Other files are read for their types but not checked.
+  "compilerOptions": {
+    "allowJs": true,
+    "checkJs": false,
+    "noEmit": true,
+    "target": "es2023",
+    "module": "preserve",
+    "moduleResolution": "bundler",
+    "lib": ["es2023", "dom"],
+    "types": ["node"],
+    "skipLibCheck": true,
+    "resolveJsonModule": true
+  },
+  "files": ["electron/ipc.d.ts", "src/global.d.ts", "electron/main.js", "electron/preload.js", "src/api.js"]
+}

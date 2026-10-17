@@ -251,12 +251,18 @@ other are grouped in a chain, so name the chain to run them:
 node --test --test-name-pattern="Smart Branch" tests/git-ops.test.mjs
 ```
 
-Before committing, lint and format the code (CI checks both):
+Before committing, lint, format and type-check the code (CI checks all three):
 
 ```bash
-npm run lint    # ESLint, including the React hooks rules
-npm run format  # Prettier
+npm run lint       # ESLint, including the React hooks rules
+npm run format     # Prettier
+npm run typecheck  # the IPC contract
 ```
+
+`electron/ipc.d.ts` lists every IPC channel and its arguments. `npm run
+typecheck` checks main.js's handlers, the preload bridge and `src/api.js`
+against it, and the git suite checks that every channel has a handler and
+that every operation the renderer names exists.
 
 The UI suite builds a demo repo and a password-protected local git server under
 `tests/.out/`. It runs the app with its own data folder, global git config, GPG

@@ -1,3 +1,4 @@
+// @ts-check
 // Renderer-side wrapper around the preload bridge. Every call resolves with
 // the data or throws an Error carrying git's own message.
 let repoPath = null;
@@ -11,6 +12,7 @@ async function unwrap(promise) {
   return r.data;
 }
 
+/** @param {keyof import('../electron/git/ops').Ops} op @param {unknown[]} args */
 export const git = (op, ...args) => unwrap(window.octa.git(op, repoPath, ...args));
 export const cancelGit = () => unwrap(window.octa.cancelGit());
 export const pickDir = (title) => unwrap(window.octa.pickDir(title));

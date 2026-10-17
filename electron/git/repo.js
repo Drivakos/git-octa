@@ -132,6 +132,12 @@ function splitFlags(text) {
 
 // `branch` clones just that branch; `since` (YYYY-MM-DD) limits history by
 // date as `depth` does by count; `flags` are more `git clone` options.
+/**
+ * @param {string} url
+ * @param {string} dest
+ * @param {{ depth?: number, since?: string, branch?: string, flags?: string, submodules?: boolean,
+ *   sparse?: string[], sparseCone?: boolean, blobless?: boolean }} [opts]
+ */
 async function clone(url, dest, { depth, since, branch, flags, submodules, sparse, sparseCone = true, blobless } = {}) {
   if (typeof url !== 'string' || !url.trim() || url.startsWith('-')) throw new Error('Enter a repository URL');
   if (typeof dest !== 'string' || !path.isAbsolute(dest)) throw new Error('Choose a destination folder');

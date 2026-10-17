@@ -34,6 +34,9 @@ jobs:
       - name: Check formatting
         if: runner.os == 'Linux'
         run: npm run format:check
+      - name: Check the IPC contract
+        if: runner.os == 'Linux'
+        run: npm run typecheck
       # Both gits users can pick: the one on PATH and the one bundled with Git Octa.
       - name: Test the git layer (system git)
         run: npm run test:git

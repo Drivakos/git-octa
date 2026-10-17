@@ -18,6 +18,7 @@
     "test:git:bundled": "node scripts/fetch-git.mjs && GITOCTA_TEST_GIT=bundled node --test tests/git-ops.test.mjs",
     "test:ui": "vite build && bash tests/run-ui.sh && bash tests/run-ui.sh basics.e2e.mjs",
     "lint": "eslint . --max-warnings 0",
+    "typecheck": "tsc -p jsconfig.json",
     "format": "prettier --write \"**/*.{js,jsx,mjs,css}\"",
     "format:check": "prettier --check \"**/*.{js,jsx,mjs,css}\"",
     "dist": "vite build && node scripts/fetch-git.mjs --all-arches && electron-builder --publish never",
@@ -39,6 +40,7 @@
     "prettier": "^3.9.9",
     "react": "^19.3.0",
     "react-dom": "^19.3.0",
+    "typescript": "^5.9.3",
     "vite": "^8.3.4"
   },
   "desktopName": "git-octa.desktop",

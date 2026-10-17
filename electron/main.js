@@ -1,3 +1,4 @@
+// @ts-check
 const { app, BrowserWindow, ipcMain, dialog, clipboard, shell, nativeTheme } = require('electron');
 const { spawn, spawnSync } = require('node:child_process');
 const fs = require('node:fs');
@@ -59,15 +60,41 @@ function createWindow() {
 }
 
 // Every handler returns { ok, data } / { ok, error } so error messages
-// survive the IPC boundary intact.
+// survive the IPC boundary intact. Channels and their arguments are listed in
+// ipc.d.ts.
+/**
+ * @template {keyof import('./ipc').Invoke} K
+ * @param {K} channel
+ * @param {(...args: import('./ipc').Invoke[K]) => unknown} fn
+ */
 function handle(channel, fn) {
   ipcMain.handle(channel, async (_event, ...args) => {
     try {
-      return { ok: true, data: await fn(...args) };
+      return { ok: true, data: await fn(.../** @type {import('./ipc').Invoke[K]} */ (args)) };
     } catch (e) {
       return { ok: false, error: e?.message || String(e) };
     }
   });
+}
+
+/**
+ * Messages to the renderer, typed by ipc.d.ts.
+ * @template {keyof import('./ipc').Events} K
+ * @param {K} channel
+ * @param {import('./ipc').Events[K]} args
+ */
+function emit(channel, ...args) {
+  win?.webContents.send(channel, ...args);
+}
+
+/**
+ * Renderer messages that need no reply.
+ * @template {keyof import('./ipc').Send} K
+ * @param {K} channel
+ * @param {(event: Electron.IpcMainEvent, ...args: import('./ipc').Send[K]) => void} fn
+ */
+function listen(channel, fn) {
+  ipcMain.on(channel, (event, ...args) => fn(event, .../** @type {import('./ipc').Send[K]} */ (args)));
 }
 
 function closeWatcher() {
@@ -81,7 +108,7 @@ function watchGitDir(dir) {
   const changed = (_evt, file) => {
     if (file && (file.startsWith('objects') || file.endsWith('.lock'))) return;
     clearTimeout(timer);
-    timer = setTimeout(() => win?.webContents.send('repo:changed'), 250);
+    timer = setTimeout(() => emit('repo:changed'), 250);
   };
   // The recursive watcher can miss files that git renames into place (it
   // may report only "config.lock"), so the top level (config, HEAD, index,
@@ -408,7 +435,7 @@ app.whenReady().then(async () => {
   });
   // A push, pull, fetch or clone the user started can wait on a hung ssh or
   // credential helper; the status bar offers Cancel while one runs.
-  git.onNetworkChange((count) => win?.webContents.send('git:network', count));
+  git.onNetworkChange((count) => emit('git:network', count));
   handle('git:cancel', () => git.cancel());
   handle('repo:pickDir', async (title) => {
     const r = await dialog.showOpenDialog(win, { title, properties: ['openDirectory', 'createDirectory'] });
@@ -547,10 +574,10 @@ app.whenReady().then(async () => {
     return next;
   });
   handle('hosting:connectCancel', () => hosting.connectCancel());
-  ipcMain.on('menu:state', (_e, next) => menu.update(next));
-  ipcMain.on('askpass:reply', (_e, id, value) => askpass.reply(id, value));
+  listen('menu:state', (_e, next) => menu.update(next));
+  listen('askpass:reply', (_e, id, value) => askpass.reply(id, value));
   // A desktop notification was clicked: bring the window forward.
-  ipcMain.on('window:focus', (e) => {
+  listen('window:focus', (e) => {
     const w = BrowserWindow.fromWebContents(e.sender);
     if (!w) return;
     if (w.isMinimized()) w.restore();
@@ -558,11 +585,11 @@ app.whenReady().then(async () => {
     w.focus();
   });
   // Preferences > UI: native window chrome follows the app theme.
-  ipcMain.on('window:theme', (_e, theme) => {
+  listen('window:theme', (_e, theme) => {
     if (['dark', 'light', 'system'].includes(theme)) nativeTheme.themeSource = theme;
   });
   // Preferences > UI: the window/taskbar icon follows the chosen logo.
-  ipcMain.on('window:icon', (e, variant) => {
+  listen('window:icon', (e, variant) => {
     const w = BrowserWindow.fromWebContents(e.sender);
     if (w) w.setIcon(path.join(__dirname, '..', 'assets', variant === 'light' ? 'icon-light.png' : 'icon.png'));
   });

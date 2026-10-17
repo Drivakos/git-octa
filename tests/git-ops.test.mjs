@@ -2717,6 +2717,47 @@ test('a hung background fetch times out and a fetch the user started can be canc
   assert.equal(await leftover(), '', 'cancelling also stops the ssh git started');
 });
 
+// The renderer names operations as strings (api.git('status')); typecheck
+// can't see those calls, so check every name against `ops`.
+test('every operation the renderer calls exists', () => {
+  const sources = [];
+  const walk = (dir) => {
+    for (const f of fs.readdirSync(dir, { withFileTypes: true })) {
+      const p = path.join(dir, f.name);
+      if (f.isDirectory()) walk(p);
+      else if (/\.jsx?$/.test(f.name)) sources.push(p);
+    }
+  };
+  walk(path.join(APP, 'src'));
+  const called = new Set();
+  for (const file of sources) {
+    const text = fs.readFileSync(file, 'utf8');
+    for (const m of text.matchAll(/\bapi\s*\.git\(\s*'(\w+)'/g)) called.add(m[1]);
+    assert.doesNotMatch(
+      text,
+      /\bapi\s*\.git\((?!\s*')/,
+      `${path.relative(APP, file)} names an operation that isn't a literal`,
+    );
+  }
+  assert.ok(called.size > 100, `found ${called.size} operations`);
+  assert.deepEqual(
+    [...called].filter((op) => !Object.hasOwn(ops, op)),
+    [],
+  );
+});
+
+test('every IPC channel in electron/ipc.d.ts is handled in main.js, and no other', () => {
+  const contract = fs.readFileSync(path.join(APP, 'electron/ipc.d.ts'), 'utf8');
+  const main = fs.readFileSync(path.join(APP, 'electron/main.js'), 'utf8');
+  const keys = (name) => {
+    const body = new RegExp(`export interface ${name} \\{([^}]*)\\}`).exec(contract)[1];
+    return [...body.matchAll(/^\s*'?([\w:]+)'?:/gm)].map((m) => m[1]).sort();
+  };
+  const calls = (fn) => [...main.matchAll(new RegExp(`\\b${fn}\\('([\\w:]+)'`, 'g'))].map((m) => m[1]).sort();
+  assert.deepEqual(calls('handle'), keys('Invoke'));
+  assert.deepEqual(calls('listen'), keys('Send'));
+});
+
 test('rejects option-injection names, path escapes, invalid branch names', async () => {
   const repo = path.join(tmp, 'validation');
   await init(repo);

@@ -1,0 +1,108 @@
+// The IPC contract between the renderer and the main process: each channel
+// and the arguments it carries. main.js's handlers, the preload bridge and
+// src/api.js are checked against it with `npm run typecheck`.
+import type { Ops } from './git/ops';
+import type { clone } from './git/repo';
+
+type Repo = string;
+type Dir = string;
+
+/** The Init dialog. With `github`, the repository is created on GitHub first.
+ * main.js checks every field, so all are optional here. */
+export interface CreateOptions {
+  name?: string;
+  parent?: Dir;
+  branch?: string;
+  gitignore?: string;
+  license?: string;
+  github?: { owner: string; description?: string; private?: boolean; clone?: boolean };
+}
+
+/** ipcRenderer.invoke → handle() in main.js. */
+export interface Invoke {
+  git: [op: keyof Ops, repo: Repo, ...args: unknown[]];
+  'git:cancel': [];
+  'repo:pickDir': [title: string];
+  'repo:open': [dir: Dir];
+  'repo:create': [opts?: CreateOptions];
+  'init:templates': [];
+  'init:accounts': [];
+  'repo:clone': [url: string, dest: Dir, opts?: Parameters<typeof clone>[2]];
+  'repo:close': [repo: Repo];
+  'app:terminal': [repo: Repo];
+  'app:version': [];
+  'app:openFile': [repo: Repo, file: string];
+  'app:savePatch': [text: string, name: string];
+  'app:showInFolder': [repo: Repo, file: string];
+  'app:openRepoInEditor': [repo: Repo];
+  'app:home': [];
+  'app:copy': [text: string];
+  'recent:list': [];
+  'recent:remove': [dir: Dir];
+  'avatar:github': [repo: Repo, email: string];
+  'hosting:list': [repo: Repo];
+  'hosting:call': [repo: Repo, action: string, slug: string, ...args: unknown[]];
+  'hosting:templates': [repo: Repo];
+  'hosting:status': [];
+  'hosting:setToken': [value: string];
+  'hosting:connectStart': [];
+  'hosting:connectWait': [];
+  'hosting:connectCancel': [];
+  'dash:favorites': [];
+  'dash:toggleFavorite': [dir: Dir];
+  'dash:summary': [dir: Dir];
+  'dash:fetch': [dir: Dir];
+  'dash:pull': [dir: Dir];
+  'dash:openFolder': [dir: Dir];
+  'dash:terminal': [dir: Dir];
+  'dash:editor': [dir: Dir];
+  'settings:get': [];
+  'settings:update': [patch: object];
+  'settings:repo': [repo: Repo];
+  'settings:setRepo': [repo: Repo, value: object];
+  'gitexe:get': [];
+  'gitexe:set': [path: string];
+  'gitexe:browse': [];
+  'tools:detect': [];
+  'fonts:list': [];
+  'gitconfig:get': [];
+  'gitconfig:set': [key: string, value: string];
+  'ssh:generate': [];
+  'ssh:browse': [kind: string];
+  'ssh:publicKey': [];
+  'profiles:get': [];
+  'profiles:save': [profiles: object];
+  'dialog:folder': [title: string, defaultPath?: string];
+  'signing:get': [];
+  'signing:set': [values: object];
+  'signing:keys': [format: string];
+  'signing:generate': [passphrase?: string];
+  'signing:publicKey': [];
+  'signing:browse': [kind: string];
+  'ai:setKey': [provider: string, key: string];
+  'ai:test': [provider: string];
+  'ai:models': [provider: string];
+  'ai:commitMessage': [repo: Repo, amend?: boolean | string];
+  'ai:stashMessage': [repo: Repo];
+  'ai:regroup': [repo: Repo, newest: string, oldest?: string];
+}
+
+/** ipcRenderer.send → ipcMain.on() in main.js (no reply). */
+export interface Send {
+  'menu:state': [state: object];
+  'askpass:reply': [id: number, value: string | null];
+  'window:focus': [];
+  'window:theme': [theme: 'dark' | 'light' | 'system'];
+  'window:icon': [variant: string];
+}
+
+/** webContents.send in the main process → the renderer. */
+export interface Events {
+  'menu:command': [cmd: string];
+  'repo:changed': [];
+  'askpass:prompt': [id: number, prompt: string];
+  'git:network': [count: number];
+}
+
+/** What every handle() resolves with, so error messages survive IPC. */
+export type Result = { ok: true; data: any } | { ok: false; error: string };

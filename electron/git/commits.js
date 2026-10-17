@@ -284,6 +284,7 @@ module.exports = {
   // when amending, HEAD's changes plus the staged ones), the branch name, and
   // the last 5 messages on the main branch, overall and by the current user.
   // `amend` may also be a commit sha, to describe that commit.
+  /** @param {string} repo @param {boolean | string} [amend] */
   async aiCommitContext(repo, amend = false) {
     const head = await hasHead(repo);
     let base = [];
