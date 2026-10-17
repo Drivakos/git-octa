@@ -4,7 +4,16 @@
 // electron/git/; this file puts them together and is what main.js loads.
 const ops = require('./git/ops');
 const { cancel, cancelAll, onNetworkChange, setEnv, setSsh, setIdentity, setGitPath } = require('./git/run');
-const { bundledGit, BUNDLED, gitVersion, findGits, sshVersion, versionAtLeast, GIT_MINIMUM } = require('./git/run');
+const {
+  bundledGit,
+  BUNDLED,
+  gitVersion,
+  findGits,
+  linkSystemConfig,
+  sshVersion,
+  versionAtLeast,
+  GIT_MINIMUM,
+} = require('./git/run');
 const { setEncoding } = require('./git/encoding');
 const { setOptions, keepSubmodulesUpdated } = require('./git/shared');
 const repo = require('./git/repo');
@@ -48,6 +57,7 @@ module.exports = {
   BUNDLED,
   gitVersion,
   findGits,
+  linkSystemConfig,
   sshVersion,
   versionAtLeast,
   GIT_MINIMUM,

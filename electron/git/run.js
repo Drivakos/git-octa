@@ -231,6 +231,49 @@ function bundledEnv(dir) {
   return env;
 }
 
+// The bundled git reads only its own system config (and /etc/gitconfig), so
+// settings in the system config of the git the user runs in the terminal,
+// such as credential.helper=osxkeychain in Homebrew's /opt/homebrew/etc/gitconfig
+// or Xcode's built-in one, would be lost: saved HTTPS passwords asked for
+// again. Write a system config into `dir` that includes both and point the
+// bundled git at it. Windows isn't covered.
+async function linkSystemConfig(dir) {
+  const b = bundledGit();
+  if (!b || process.platform === 'win32' || process.env.GIT_CONFIG_NOSYSTEM) return;
+  const own = b.env.GIT_CONFIG_SYSTEM;
+  const found = [];
+  for (const d of (process.env.PATH ?? '').split(path.delimiter).filter(Boolean)) {
+    const real = await fs.realpath(path.join(d, 'git')).catch(() => null);
+    if (!real || real.startsWith(b.dir + path.sep)) continue;
+    // Without Xcode or its Command Line Tools, Apple's git stub offers to install them.
+    if (real === '/usr/bin/git' && spawnSync('xcode-select', ['-p']).status !== 0) break;
+    // Only the top file of each scope: files it includes come in with it.
+    const env = { ...process.env, GIT_CONFIG_GLOBAL: '/dev/null' };
+    const top = (scope, list) =>
+      list
+        .find((l) => l.startsWith(`${scope}\tfile:`))
+        ?.split('\t')[1]
+        .slice(5);
+    const list = (
+      await run(real, os.homedir(), ['config', '--list', '--show-scope', '--show-origin', '--name-only'], {
+        env,
+      }).catch(() => '')
+    ).split('\n');
+    const system = (await run(real, os.homedir(), ['var', 'GIT_CONFIG_SYSTEM'], { env }).catch(() => '')).trim();
+    for (const f of [existsSync(system) ? system : top('system', list), top('unknown', list)])
+      if (f && path.isAbsolute(f) && f !== own && f !== '/etc/gitconfig' && !found.includes(f)) found.push(f);
+    break;
+  }
+  if (!found.length) return;
+  const quote = (f) => `"${f.replace(/\\/g, '\\\\').replace(/"/g, '\\"')}"`;
+  const file = path.join(dir, 'bundled-git.gitconfig');
+  await fs.writeFile(
+    file,
+    `# Written by Git Octa at startup: the bundled git's system config, then the terminal git's.\n[include]\n${[own, ...found].map((f) => `\tpath = ${quote(f)}\n`).join('')}`,
+  );
+  b.env.GIT_CONFIG_SYSTEM = file;
+}
+
 // The bundled git on Windows puts its own MSYS ssh first on PATH, which can't
 // reach the Windows OpenSSH agent (or 1Password's); use Windows' ssh instead
 // when it's installed.
@@ -341,5 +384,6 @@ module.exports = {
   versionAtLeast,
   gitVersion,
   findGits,
+  linkSystemConfig,
   sshVersion,
 };

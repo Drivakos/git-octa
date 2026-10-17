@@ -27,6 +27,7 @@ const {
   findGits,
   gitVersion,
   versionAtLeast,
+  linkSystemConfig,
 } = require(APP + '/electron/git.js');
 const { layoutGraph, withStashes, pinnedChain, refOwners, labelIds, ownedBy } = await import(APP + '/src/graph.js');
 const { parseDiff, hunkPatch, linesPatch, revertPatch } = await import(APP + '/src/diff.js');
@@ -1413,6 +1414,38 @@ test('the bundled git is found in vendor/git once fetched', (t) => {
   const vendor = path.join(APP, 'vendor', 'git', `${process.platform}-${process.arch}`);
   if (!fs.existsSync(vendor)) return t.skip('no vendor/git for this platform (npm run fetch-git)');
   assert.equal(bundledGit()?.dir, vendor);
+});
+
+test("the bundled git also reads the system config of the terminal's git (a credential helper there keeps working), its includes once", async (t) => {
+  const b = bundledGit();
+  if (!b) return t.skip('no vendor/git for this platform (npm run fetch-git)');
+  const dir = fs.mkdtempSync(path.join(tmp, 'syscfg-'));
+  write(dir, 'included.gitconfig', '[octa]\n\ttest = included\n');
+  write(
+    dir,
+    'system.gitconfig',
+    `[credential]\n\thelper = octa-test-helper\n[include]\n\tpath = ${path.join(dir, 'included.gitconfig')}\n`,
+  );
+  const bin = path.join(dir, 'bin');
+  fs.mkdirSync(bin);
+  const real = (await sh('sh', ['-c', 'command -v git'])).trim();
+  write(bin, 'git', `#!/bin/sh\nGIT_CONFIG_SYSTEM=${path.join(dir, 'system.gitconfig')} exec ${real} "$@"\n`);
+  fs.chmodSync(path.join(bin, 'git'), 0o755);
+  const saved = { PATH: process.env.PATH, NOSYSTEM: process.env.GIT_CONFIG_NOSYSTEM, system: b.env.GIT_CONFIG_SYSTEM };
+  try {
+    process.env.PATH = `${bin}${path.delimiter}${process.env.PATH}`;
+    delete process.env.GIT_CONFIG_NOSYSTEM;
+    await linkSystemConfig(dir);
+    assert.equal(b.env.GIT_CONFIG_SYSTEM, path.join(dir, 'bundled-git.gitconfig'));
+    const cfg = (...a) =>
+      sh(b.bin, ['config', '--system', '--includes', ...a], b.env).then((o) => o.trim().split('\n'));
+    assert.deepEqual(await cfg('--get-all', 'credential.helper'), ['manager', 'octa-test-helper']);
+    assert.deepEqual(await cfg('--get-all', 'octa.test'), ['included']);
+  } finally {
+    process.env.PATH = saved.PATH;
+    if (saved.NOSYSTEM !== undefined) process.env.GIT_CONFIG_NOSYSTEM = saved.NOSYSTEM;
+    b.env.GIT_CONFIG_SYSTEM = saved.system;
+  }
 });
 
 test('git executable: other installs are found with their versions, a chosen binary runs every command, versions compare numerically', async () => {

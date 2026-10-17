@@ -401,6 +401,7 @@ app.whenReady().then(async () => {
   // Up to 0.4 the regroup instructions were saved as instructions.recompose.
   const legacyRegroup = settings.get().ai.instructions.recompose;
   if (legacyRegroup) settings.update({ ai: { instructions: { regroup: legacyRegroup, recompose: '' } } });
+  await git.linkSystemConfig(app.getPath('userData')).catch(() => {});
   // A git chosen in Preferences that has since gone away falls back to PATH.
   const chosenGit = settings.get().git.executable;
   if (chosenGit === git.BUNDLED || (chosenGit && (await git.gitVersion(chosenGit)))) git.setGitPath(chosenGit);
