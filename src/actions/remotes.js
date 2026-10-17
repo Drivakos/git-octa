@@ -70,18 +70,29 @@ export default function remoteActions(ctx) {
         await api.git('push');
         toast('Push complete', 'success');
       } catch (e) {
-        if (REJECTED.test(e.message)) {
-          setBusy(null);
-          const force = await dialogs.confirm({
-            title: 'Push rejected',
-            message: `The remote has commits you don't have.\n\nPull first, or force push (with lease) to overwrite the remote branch.\n\n${e.message}`,
-            confirmLabel: 'Force push',
-            danger: true,
-          });
-          if (force) await run('Force pushing…', () => api.git('push', true), 'Force push complete');
-        } else {
+        setBusy(REJECTED.test(e.message) ? 'Checking the remote branch…' : null);
+        const info = REJECTED.test(e.message) ? await api.git('pushCheck').catch(() => null) : null;
+        setBusy(null);
+        // Nothing missing from the branch: the rejection is about something else (a hook, a protected branch).
+        if (!info?.sha || info.count === 0) {
           toast(e.message, e.message === 'Cancelled' ? 'info' : 'error');
+          return;
         }
+        const n = info.count === 1 ? '1 commit' : `${info.count} commits`;
+        const by = info.authors.length ? ` by ${info.authors.join(', ')}` : '';
+        const message =
+          info.count === null
+            ? `${info.label} has changed. Pull first, or force push to replace it with your branch.`
+            : info.rewritten
+              ? `${info.branch} was rewritten (amend, rebase or reset). ${info.label} still has ${n} from before the rewrite.\n\nForce push replaces ${info.label} with your branch.`
+              : `${info.label} has ${n}${by} that your branch doesn't have.\n\nPull first to keep them. Force push removes them from ${info.label}.`;
+        const force = await dialogs.confirm({
+          title: 'Push rejected',
+          message,
+          confirmLabel: 'Force push',
+          danger: true,
+        });
+        if (force) await run('Force pushing…', () => api.git('push', info.sha), 'Force push complete');
       } finally {
         setBusy(null);
         refresh();

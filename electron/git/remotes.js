@@ -3,7 +3,36 @@
 const ops = require('./ops');
 const { git } = require('./run');
 const { autostashHint, pruneArg, quietRun } = require('./shared');
-const { name } = require('./validate');
+const { name, sha } = require('./validate');
+
+// Where push() sends the current branch: its push remote and, when that's the
+// upstream's remote, the upstream branch; otherwise the same name. A branch
+// with no upstream goes to origin (or the only remote) and gets one.
+async function pushTarget(repo) {
+  const st = await ops.status(repo);
+  if (!st.branch) throw new Error('You are in detached HEAD state. Check out a branch before pushing.');
+  const branch = name(st.branch);
+  const [pushRemote, upRemote, upRef] = (
+    await git(repo, [
+      'for-each-ref',
+      '--format=%(push:remotename)%1f%(upstream:remotename)%1f%(upstream:remoteref)',
+      `refs/heads/${branch}`,
+    ])
+  )
+    .trim()
+    .split('\x1f');
+  let remote = pushRemote || upRemote;
+  let dest = upRef && remote === upRemote ? upRef : `refs/heads/${branch}`;
+  const setUpstream = !upRemote;
+  if (setUpstream) {
+    const remotes = (await ops.remotes(repo)).map((r) => r.name);
+    remote = remotes.includes('origin') ? 'origin' : remotes[0];
+    if (!remote) throw new Error('This repository has no remotes. Add one from the sidebar first.');
+    dest = `refs/heads/${branch}`;
+  }
+  if (remote === '.') throw new Error(`${branch} tracks a local branch. Set an upstream on a remote to push it.`);
+  return { branch, remote: name(remote), dest, setUpstream, label: `${remote}/${dest.replace(/^refs\/heads\//, '')}` };
+}
 
 module.exports = {
   async remotes(repo) {
@@ -77,15 +106,67 @@ module.exports = {
     ]);
   },
 
-  async push(repo, force) {
-    const st = await ops.status(repo);
-    if (!st.branch) throw new Error('You are in detached HEAD state. Check out a branch before pushing.');
-    const flags = force ? ['--force-with-lease'] : [];
-    if (st.upstream) return git(repo, ['push', ...flags]);
-    const remotes = (await ops.remotes(repo)).map((r) => r.name);
-    const remote = remotes.includes('origin') ? 'origin' : remotes[0];
-    if (!remote) throw new Error('This repository has no remotes. Add one from the sidebar first.');
-    return git(repo, ['push', ...flags, '-u', remote, name(st.branch)]);
+  // Push the current branch with an explicit refspec, so push.default can't
+  // push other branches (matching) or refuse a differently named upstream
+  // (simple): to its push remote (branch.<b>.pushRemote, remote.pushDefault),
+  // into the upstream branch when that's on the same remote. `lease` is the
+  // remote sha pushCheck saw: a force push overwrites exactly that, never a
+  // commit that arrived since (auto-fetch keeps the remote-tracking ref fresh,
+  // so a bare --force-with-lease wouldn't protect it).
+  async push(repo, lease) {
+    const t = await pushTarget(repo);
+    const flags = lease ? [`--force-with-lease=${t.dest}:${sha(lease)}`] : [];
+    return git(repo, [
+      'push',
+      ...flags,
+      ...(t.setUpstream ? ['-u'] : []),
+      t.remote,
+      `refs/heads/${t.branch}:${t.dest}`,
+    ]).catch((e) => {
+      if (lease && /stale info/.test(e.message))
+        throw new Error(
+          `${t.label} changed since it was checked, so nothing was pushed. Push again to see what's new.`,
+        );
+      throw e;
+    });
+  },
+
+  // After a rejected push: what's on the remote branch now, and whether the
+  // commits there that the local branch lacks were once on it (it was
+  // amended or rebased) or came from someone else.
+  async pushCheck(repo) {
+    const t = await pushTarget(repo);
+    const info = {
+      branch: t.branch,
+      remote: t.remote,
+      label: t.label,
+      sha: null,
+      count: null,
+      rewritten: false,
+      authors: [],
+    };
+    const line = (await git(repo, ['ls-remote', t.remote, t.dest])).split('\n').find((l) => l.endsWith(`\t${t.dest}`));
+    if (!line) return info;
+    info.sha = line.split('\t')[0];
+    await git(repo, ['fetch', '--no-tags', t.remote, t.dest]);
+    const local = `refs/heads/${t.branch}`;
+    // A push after this fetch can leave the sha unknown here; the lease still holds.
+    const known = (
+      await git(repo, ['rev-parse', '--verify', '--quiet', `${info.sha}^{commit}`], { okCodes: [0, 1] })
+    ).trim();
+    if (!known) return info;
+    const missing = `${local}..${info.sha}`;
+    info.count = Number((await git(repo, ['rev-list', '--count', missing])).trim());
+    if (!info.count) return info;
+    const reflog = (await git(repo, ['log', '-g', '--format=%H', local], { okCodes: [0, 128] }))
+      .split('\n')
+      .filter(Boolean);
+    const outside = await git(repo, ['rev-list', '--count', '--stdin'], {
+      input: [info.sha, `^${local}`, ...reflog.map((h) => `^${h}`)].join('\n') + '\n',
+    });
+    info.rewritten = Number(outside.trim()) === 0;
+    info.authors = [...new Set((await git(repo, ['log', '--format=%an', missing])).split('\n').filter(Boolean))];
+    return info;
   },
 
   deleteRemoteTag(repo, remote, tag) {

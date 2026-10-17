@@ -724,6 +724,28 @@ if (gitc(path.join(fixture, 'private.git'), 'log', '-1', '--format=%s', 'main') 
 await shot('11-private-tab');
 ok('"Commit Changes to 1 File and Push" committed and pushed (with login) to the private remote');
 
+// rejected push: the dialog says who pushed what, and force push replaces exactly that
+const privateBare = path.join(fixture, 'private.git');
+gitc(clone, 'remote', 'set-url', 'origin', privateBare);
+const otherPusher = path.join(fixture, 'other-pusher');
+gitc(fixture, 'clone', '-q', privateBare, otherPusher);
+fs.writeFileSync(path.join(otherPusher, 'theirs.txt'), 'theirs\n');
+gitc(otherPusher, 'add', '.');
+gitc(otherPusher, 'commit', '-q', '--author=Bea <bea@example.com>', '-m', 'From Bea');
+gitc(otherPusher, 'push', '-q', 'origin', 'HEAD');
+gitc(clone, 'commit', '-q', '--allow-empty', '-m', 'Mine, pushed over Bea');
+await waitFor(`$all('.graph-scroll .msg-text')[0]?.textContent === 'Mine, pushed over Bea'`, 'local commit shown');
+await waitFor(`!document.querySelector('.toast')`, 'earlier toasts gone', 15000);
+await run(`$tool('Push').querySelector('.tool-btn').click()`);
+await waitFor(`$t('.modal h3', 'Push rejected')`, 'push rejected dialog', 30000);
+const rejected = await run(`return document.querySelector('.modal .dialog-msg').textContent`);
+if (!rejected.includes("origin/main has 1 commit by Bea that your branch doesn't have")) throw new Error(rejected);
+await run(`$click('.modal button', 'Force push')`);
+await waitFor(`$t('.toast', 'Force push complete')`, 'force push complete', 30000);
+if (gitc(privateBare, 'log', '-1', '--format=%s', 'main') !== 'Mine, pushed over Bea')
+  throw new Error('force push missing on remote');
+ok(`a rejected push names who pushed ("${rejected.split('\n')[0]}"), and force push replaces that commit`);
+
 await run(`$click('.tab', 'demo')`);
 await waitFor(
   `$all('.tb-big')[0]?.textContent === 'demo' && $all('.graph-scroll .msg-text')[0]?.textContent.startsWith("Merge branch 'clash'")`,

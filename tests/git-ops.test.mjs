@@ -2851,6 +2851,86 @@ test('Check for Updates: compares versions with the latest GitHub release, anony
   }
 });
 
+test('push: explicit refspec (differently named upstream, push.default=matching moves nothing else, pushDefault); rejection says rewritten or someone else pushed; force push leases the sha it checked', async () => {
+  const up = path.join(tmp, 'push-up.git');
+  const fork = path.join(tmp, 'push-fork.git');
+  const a = path.join(tmp, 'push-a');
+  const b = path.join(tmp, 'push-b');
+  await sh('git', ['init', '-q', '--bare', up]);
+  await sh('git', ['init', '-q', '--bare', fork]);
+  await init(a);
+  write(a, 'f.txt', 'base\n');
+  await commitAll(a, 'base');
+  const main = (await ops.status(a)).branch;
+  await ops.addRemote(a, 'origin', up);
+  await ops.push(a);
+  const g = (...args) => sh('git', ['-C', a, ...args]).then((o) => o.trim());
+  const at = (repo, ref) =>
+    sh('git', ['--git-dir', repo, 'rev-parse', '--verify', '--quiet', ref]).then(
+      (o) => o.trim(),
+      () => null,
+    );
+  const base = await g('rev-parse', 'HEAD');
+  await g('push', '-q', 'origin', `HEAD:refs/heads/other`);
+
+  // feature tracks origin/<main>: pushed there, and nothing else moves under push.default=matching
+  await g('checkout', '-q', '-b', 'feature', '--track', `origin/${main}`);
+  write(a, 'f.txt', 'f1\n');
+  await commitAll(a, 'f1');
+  await g('branch', '-f', 'other', 'HEAD');
+  await g('config', 'push.default', 'matching');
+  await ops.push(a);
+  assert.equal(await at(up, `refs/heads/${main}`), await g('rev-parse', 'HEAD'));
+  assert.equal(await at(up, 'refs/heads/other'), base);
+  assert.equal(await at(up, 'refs/heads/feature'), null);
+
+  // someone else pushed: their commit and name, then a lease on exactly the sha checked
+  await clone(up, b);
+  write(b, 'theirs.txt', '1\n');
+  await commitAll(b, 'theirs');
+  await ops.push(b);
+  write(a, 'f.txt', 'f2\n');
+  await commitAll(a, 'f2');
+  await assert.rejects(ops.push(a), /rejected|fetch first/);
+  let info = await ops.pushCheck(a);
+  assert.deepEqual(
+    { ...info, sha: undefined },
+    {
+      branch: 'feature',
+      remote: 'origin',
+      label: `origin/${main}`,
+      sha: undefined,
+      count: 1,
+      rewritten: false,
+      authors: ['Test User'],
+    },
+  );
+  write(b, 'theirs.txt', '2\n');
+  await commitAll(b, 'theirs 2');
+  await ops.push(b);
+  const theirs2 = await at(up, `refs/heads/${main}`);
+  await assert.rejects(ops.push(a, info.sha), /changed since it was checked, so nothing was pushed/);
+  assert.equal(await at(up, `refs/heads/${main}`), theirs2);
+
+  // rewritten here (amend after pulling): told so, and the force push goes through
+  await ops.pull(a, 'rebase');
+  await ops.push(a);
+  await g('commit', '-q', '--amend', '-m', 'f2 amended');
+  await assert.rejects(ops.push(a), /rejected|non-fast-forward/);
+  info = await ops.pushCheck(a);
+  assert.equal(info.count, 1);
+  assert.equal(info.rewritten, true);
+  await ops.push(a, info.sha);
+  assert.equal(await at(up, `refs/heads/${main}`), await g('rev-parse', 'HEAD'));
+  await assert.rejects(ops.push(a, '--force'), /Invalid commit/);
+
+  // remote.pushDefault: pushed to the fork under the branch's own name
+  await ops.addRemote(a, 'fork', fork);
+  await g('config', 'remote.pushDefault', 'fork');
+  await ops.push(a);
+  assert.equal(await at(fork, 'refs/heads/feature'), await g('rev-parse', 'HEAD'));
+});
+
 test('paths are literal: [, *, ? in a file name never match other files (stage, discard, clean, stash, restore)', async () => {
   const repo = path.join(tmp, 'literal-paths');
   await init(repo);
