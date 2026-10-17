@@ -5,6 +5,7 @@
   "description": "A small local Git GUI with the basics: commit graph, staging, branches, remotes, stashes.",
   "private": true,
   "author": "Drivakos <92158561+Drivakos@users.noreply.github.com>",
+  "license": "MIT",
   "homepage": "https://github.com/Drivakos/git-octa",
   "repository": "github:Drivakos/git-octa",
   "main": "electron/main.js",
@@ -53,12 +54,25 @@
       {
         "from": "vendor/git/${platform}-${arch}",
         "to": "git"
-      }
+      },
+      "LICENSE",
+      "THIRD_PARTY_NOTICES.md",
+      "licenses/**"
     ],
     "icon": "assets/icon.png",
     "artifactName": "${name}-${version}-${os}-${arch}.${ext}",
     "mac": {
       "category": "public.app-category.developer-tools",
+      "extraResources": [
+        {
+          "from": "node_modules/electron/dist/LICENSE",
+          "to": "LICENSE.electron.txt"
+        },
+        {
+          "from": "node_modules/electron/dist/LICENSES.chromium.html",
+          "to": "LICENSES.chromium.html"
+        }
+      ],
       "identity": "-",
       "hardenedRuntime": false,
       "target": [
