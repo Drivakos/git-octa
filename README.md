@@ -75,10 +75,10 @@ GITOCTA_APP_BIN=release/linux-unpacked/git-octa npm run test:ui
 
 ## Features
 
-The layout: repo tabs, a toolbar with
-`repository › branch` pickers and Undo / Redo / Pull / Push / Branch / Stash /
-Pop / Terminal / Search, the branch panel on the left, the commit graph in the
-middle and the commit panel on the right.
+The window has repo tabs, a toolbar with `repository › branch` pickers and
+Undo / Redo / Pull / Push / Branch / Stash / Pop / Terminal / Search, the branch
+panel on the left, the commit graph in the middle and the commit panel on the
+right.
 
 - Tabs: several repositories open at once; tabs are restored on restart (Ctrl+T new tab)
 - Open, clone (HTTPS or SSH, public or private; shallow by depth or date, one

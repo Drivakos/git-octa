@@ -812,14 +812,14 @@ try {
     assert.match((await ops.aiStashContext(t)).diff, /\+hello[\s\S]*Untracked files:\nfour\.txt/);
 
     const ai = require(APP + '/electron/ai.js');
-    const { prompt, truncated } = ai.fill('A ${diff} B ${branch} C ${missing}', { diff: 'x'.repeat(50000), branch: 'main' }, 1000);
+    const { prompt, truncated } = ai.fill('A {{diff}} B {{branch}} C {{missing}}', { diff: 'x'.repeat(50000), branch: 'main' }, 1000);
     assert.ok(truncated && prompt.includes('diff truncated') && prompt.includes('B main C ') && prompt.length < 10000);
-    assert.equal(ai.fill('${diff}', { diff: 'has ${branch} inside', branch: 'b' }, 1000).prompt, 'has ${branch} inside');
-    assert.deepEqual(ai.parse('Sure!\n<summary> feat: x </summary>\n<body>\nWhy.\n</body>'), { summary: 'feat: x', body: 'Why.' });
+    assert.equal(ai.fill('{{diff}}', { diff: 'has {{branch}} inside', branch: 'b' }, 1000).prompt, 'has {{branch}} inside');
+    assert.deepEqual(ai.parse('Sure!\n<subject> feat: x </subject>\n<details>\nWhy.\n</details>'), { summary: 'feat: x', body: 'Why.' });
     assert.deepEqual(ai.parse('fix: y\n\nbecause'), { summary: 'fix: y', body: 'because' });
-    assert.deepEqual(ai.parse('<summary>Adds stash</summary>'), { summary: 'Adds stash', body: '' });
+    assert.deepEqual(ai.parse('<subject>Add stash</subject>'), { summary: 'Add stash', body: '' });
   }
-  ok('AI context: staged diff (amend adds the commit being amended), branch, last main-branch messages overall and by the author; stash diff with untracked files; prompt filling cuts long diffs; <summary>/<body> parsing with a plain-text fallback');
+  ok('AI context: staged diff (amend adds the commit being amended), branch, last main-branch messages overall and by the author; stash diff with untracked files; prompt filling cuts long diffs; <subject>/<details> parsing with a plain-text fallback');
 
   {
     // Conflict prevention: base branch from the reflog, from %(is-base), rules
@@ -931,7 +931,7 @@ try {
   ok('reword any commit on the branch: later commits replayed with the same trees, local changes kept; HEAD amended; root and other branches refused');
 
   {
-    const rc = path.join(tmp, 'recompose');
+    const rc = path.join(tmp, 'regroup');
     await init(rc);
     const g = (...a) => new Promise((res, rej) => require('node:child_process').execFile('git', a, { cwd: rc }, (e, o) => (e ? rej(e) : res(o.trim()))));
     const lines = (edit) => Array.from({ length: 30 }, (_, i) => edit[i + 1] ?? `line ${i + 1}`).join('\n') + '\n';
@@ -945,7 +945,7 @@ try {
     write(rc, 'a.txt', lines({ 2: 'two', 15: 'local edit', 28: 'twenty-eight' }));
     const headTree = await g('rev-parse', 'HEAD^{tree}');
 
-    const plan = await ops.recomposePlan(rc, newest, oldest);
+    const plan = await ops.regroupPlan(rc, newest, oldest);
     const byText = (re) => plan.units.find((u) => re.test(u.text)).id;
     assert.equal(plan.units.length, 5, 'two hunks of a.txt, c.txt added, gone.txt deleted, b.txt');
     assert.deepEqual(plan.messages, ['mixed bag', 'tweak b']);
@@ -956,9 +956,9 @@ try {
       { message: 'fix: b', units: [b, del] },
       { message: 'feat: the early hunk\n\nwith a body', units: [h2] },
     ];
-    await assert.rejects(() => ops.recomposeApply(rc, { head: oldest, newest, oldest, commits }), /branch changed/);
-    await assert.rejects(() => ops.recomposeApply(rc, { head: plan.head, newest, oldest, commits: commits.slice(1) }), /not in any commit/);
-    const tip = await ops.recomposeApply(rc, { head: plan.head, newest, oldest, commits });
+    await assert.rejects(() => ops.regroupApply(rc, { head: oldest, newest, oldest, commits }), /branch changed/);
+    await assert.rejects(() => ops.regroupApply(rc, { head: plan.head, newest, oldest, commits: commits.slice(1) }), /not in any commit/);
+    const tip = await ops.regroupApply(rc, { head: plan.head, newest, oldest, commits });
     assert.equal(tip, await g('rev-parse', 'HEAD'));
     assert.equal(await g('rev-parse', 'HEAD^{tree}'), headTree);
     assert.equal(await g('log', '--format=%s', 'HEAD'), 'later commit\nfeat: the early hunk\nfix: b\nfeat: the later hunk and a new file\nbase');
@@ -968,9 +968,9 @@ try {
     assert.equal(fs.readFileSync(path.join(rc, 'a.txt'), 'utf8'), lines({ 2: 'two', 15: 'local edit', 28: 'twenty-eight' }));
     assert.match(await g('status', '--porcelain'), /^ ?M a\.txt$/);
     const root = await g('rev-parse', 'HEAD~4');
-    await assert.rejects(() => ops.recomposePlan(rc, root, root), /first commit/);
+    await assert.rejects(() => ops.regroupPlan(rc, root, root), /first commit/);
   }
-  ok('recompose: hunks and whole files regrouped into new commits (any order), later commits replayed with the same tree, local changes kept; stale or incomplete plans refused');
+  ok('regroup: hunks and whole files regrouped into new commits (any order), later commits replayed with the same tree, local changes kept; stale or incomplete plans refused');
 
   {
     // The graph layout: commit-date order, stashes walked

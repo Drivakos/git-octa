@@ -14,9 +14,6 @@ if [ "$1" = "--uninstall" ]; then
   exit 0
 fi
 
-# The launcher from before the app was renamed.
-rm -f "$DATA/applications/git-octa.desktop"
-
 # Point at the PNG directly: Plasma caches themed icons by name, so a
 # changed icon under the same name keeps showing the old picture.
 mkdir -p "$DATA/applications"

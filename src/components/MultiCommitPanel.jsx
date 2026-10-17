@@ -8,7 +8,7 @@ import FileList, { ViewToggle } from './FileList.jsx';
 
 // "{0} commits selected" panel: the commits, what can be done
 // with them, and their combined diff when they form one change.
-export default function MultiCommitPanel({ commits, act, onRecompose, activeDiff, onOpenDiff, onSelectSha, fileView, setFileView }) {
+export default function MultiCommitPanel({ commits, act, onRegroup, activeDiff, onOpenDiff, onSelectSha, fileView, setFileView }) {
   const key = commits.map((c) => c.sha).join(',');
   // Keyed on the selection: the array itself is rebuilt on every render.
   const range = useMemo(() => combinedRange(commits), [key]);
@@ -29,7 +29,7 @@ export default function MultiCommitPanel({ commits, act, onRecompose, activeDiff
     <div className="panel commit-panel multi-commit">
       <div className="commit-head"><span>{n} commits selected</span></div>
       <div className="multi-actions">
-        {onRecompose && <button className="btn-outline recompose-btn" onClick={onRecompose}><Icon name="sparkles" size={14} /> Recompose {n} commits with AI</button>}
+        {onRegroup && <button className="btn-outline regroup-btn" onClick={onRegroup}><Icon name="sparkles" size={14} /> Regroup {n} commits with AI</button>}
         <button className="btn-outline" onClick={() => act.cherryPickMany(commits)}>Cherry pick {n} commits</button>
         <button className="btn-outline" onClick={() => act.revertMany(commits)}>Revert {n} commits</button>
         <button className="btn-outline" onClick={() => act.rebaseSelection(commits, 'squash')}>Squash {n} commits</button>

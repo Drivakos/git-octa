@@ -15,17 +15,6 @@ const menu = require('./menu');
 // Lets tests (or a second profile) keep app data apart from the default.
 if (process.env.GITOCTA_USER_DATA) app.setPath('userData', process.env.GITOCTA_USER_DATA);
 
-// The app used to be called Git Octa: carry its data over once, before
-// anything is written to the new folder.
-else {
-  const now = app.getPath('userData');
-  const old = path.join(app.getPath('appData'), 'Git Octa');
-  const used = ['settings.json', 'recent.json', 'Local Storage'].some((f) => fs.existsSync(path.join(now, f)));
-  if (!used && fs.existsSync(old)) {
-    try { fs.cpSync(old, now, { recursive: true, filter: (src) => !path.basename(src).startsWith('Singleton') }); } catch { /* start afresh */ }
-  }
-}
-
 // Apps started from the Dock or Finder get launchd's short PATH; add the
 // Homebrew and MacPorts folders so git, gh and editors installed there run.
 if (process.platform === 'darwin') {
@@ -366,6 +355,9 @@ app.whenReady().then(async () => {
   // was the default): keep that pick, everyone else gets the bundled git.
   const legacyGit = settings.get().git.path;
   if (legacyGit) settings.update({ git: { executable: legacyGit, path: '' } });
+  // Up to 0.4 the regroup instructions were saved as instructions.recompose.
+  const legacyRegroup = settings.get().ai.instructions.recompose;
+  if (legacyRegroup) settings.update({ ai: { instructions: { regroup: legacyRegroup, recompose: '' } } });
   // A git chosen in Preferences that has since gone away falls back to PATH.
   const chosenGit = settings.get().git.executable;
   if (chosenGit === git.BUNDLED || (chosenGit && (await git.gitVersion(chosenGit)))) git.setGitPath(chosenGit);
@@ -630,13 +622,13 @@ app.whenReady().then(async () => {
     if (!openRepos.has(repo)) throw new Error('That repository is not open');
     return ai.commitMessage(await git.ops.aiCommitContext(repo, typeof amend === 'string' ? amend : !!amend));
   });
-  // Recompose commits with AI: the plan (the commits' changes as units) and
-  // the AI's grouping of them; nothing changes until recomposeApply.
-  handle('ai:recompose', async (repo, newest, oldest) => {
+  // Regroup commits with AI: the plan (the commits' changes as units) and
+  // the AI's grouping of them; nothing changes until regroupApply.
+  handle('ai:regroup', async (repo, newest, oldest) => {
     if (!openRepos.has(repo)) throw new Error('That repository is not open');
-    const plan = await git.ops.recomposePlan(repo, newest, oldest);
+    const plan = await git.ops.regroupPlan(repo, newest, oldest);
     const ctx = await git.ops.aiCommitContext(repo, newest);
-    const proposal = await ai.recompose({ ...plan, branch: ctx.branch, repoMessages: ctx.repoMessages, authorMessages: ctx.authorMessages });
+    const proposal = await ai.regroup({ ...plan, branch: ctx.branch, repoMessages: ctx.repoMessages, authorMessages: ctx.authorMessages });
     return { plan, ...proposal };
   });
   handle('ai:stashMessage', async (repo) => {

@@ -19,17 +19,17 @@ function UnitList({ ids, units }) {
   const [open, setOpen] = useState(() => new Set());
   const toggle = (id) => setOpen((s) => { const n = new Set(s); if (n.has(id)) n.delete(id); else n.add(id); return n; });
   return (
-    <div className="composer-units">
+    <div className="regroup-units">
       {ids.map((id) => units.get(id)).sort((a, b) => a.id - b.id).map((u) => (
         <div key={u.id}>
-          <button className="composer-unit" onClick={() => toggle(u.id)} title={open.has(u.id) ? 'Hide the change' : 'Show the change'}>
+          <button className="regroup-unit" onClick={() => toggle(u.id)} title={open.has(u.id) ? 'Hide the change' : 'Show the change'}>
             <Icon name="caret" size={10} className={open.has(u.id) ? '' : 'rot-90'} />
-            <span className="composer-file">{u.file}</span>
+            <span className="regroup-file">{u.file}</span>
             {u.whole && <span className="muted small">{wholeKind(u.text)}</span>}
-            <span className="composer-stat"><span className="add-text">+{u.added}</span> <span className="del-text">−{u.removed}</span></span>
+            <span className="regroup-stat"><span className="add-text">+{u.added}</span> <span className="del-text">−{u.removed}</span></span>
           </button>
           {open.has(u.id) && (
-            <pre className="composer-hunk">
+            <pre className="regroup-hunk">
               {shownLines(u.text).map((l, i) => (
                 <div key={i} className={l.startsWith('@@') ? 'hh' : l[0] === '+' ? 'add' : l[0] === '-' ? 'del' : ''}>{l || ' '}</div>
               ))}
@@ -42,11 +42,11 @@ function UnitList({ ids, units }) {
   );
 }
 
-// The Commit Composer: the AI's proposed commits for the selected
+// The regroup dialog: the AI's proposed commits for the selected
 // commits' changes. Newest is at the top, as in the graph; reorder, squash
 // into the commit below, or edit messages, then Create commits. The result
 // is handed back oldest first, as { message, units }.
-export default function Composer({ result, close }) {
+export default function RegroupDialog({ result, close }) {
   const { plan, commits, leftOver, model } = result;
   const units = useMemo(() => new Map(plan.units.map((u) => [u.id, u])), [plan]);
   const files = new Set(plan.units.map((u) => u.file)).size;
@@ -78,25 +78,25 @@ export default function Composer({ result, close }) {
   })));
 
   return (
-    <div className="composer">
-      <h3><Icon name="sparkles" size={16} /> Recompose {n === 1 ? 'commit' : `${n} commits`} with AI</h3>
+    <div className="regroup">
+      <h3><Icon name="sparkles" size={16} /> Regroup {n === 1 ? 'commit' : `${n} commits`} with AI</h3>
       <p className="dialog-msg">
         {plan.units.length} change{plan.units.length === 1 ? '' : 's'} in {files} file{files === 1 ? '' : 's'}, regrouped by {model} into {rows.length} commit{rows.length === 1 ? '' : 's'}.
         {' '}Newest is at the top. Nothing changes until you create the commits, and Undo reverts it.
       </p>
       {leftOver > 0 && (
-        <p className="warn-text composer-note">The AI left {leftOver} change{leftOver === 1 ? '' : 's'} out; {leftOver === 1 ? 'it was' : 'they were'} added to the newest commit.</p>
+        <p className="warn-text regroup-note">The AI left {leftOver} change{leftOver === 1 ? '' : 's'} out; {leftOver === 1 ? 'it was' : 'they were'} added to the newest commit.</p>
       )}
-      <div className="composer-rows">
+      <div className="regroup-rows">
         {rows.map((r, i) => (
-          <div key={r.key} className="composer-row">
-            <div className="composer-side">
-              <span className="composer-num">{rows.length - i}</span>
+          <div key={r.key} className="regroup-row">
+            <div className="regroup-side">
+              <span className="regroup-num">{rows.length - i}</span>
               <button className="icon-btn tiny" title="Move commit up" disabled={i === 0} onClick={() => move(i, -1)}>▲</button>
               <button className="icon-btn tiny" title="Move commit down" disabled={i === rows.length - 1} onClick={() => move(i, 1)}>▼</button>
             </div>
-            <div className="composer-main">
-              <div className="composer-summary">
+            <div className="regroup-main">
+              <div className="regroup-summary">
                 <input value={r.summary} spellCheck={false} placeholder="Commit summary" onChange={(e) => set(i, { summary: e.target.value })} />
                 <span className={`summary-count ${r.summary.length > SUMMARY_LIMIT ? 'over' : ''}`}>{SUMMARY_LIMIT - r.summary.length}</span>
                 <button className="btn-small" disabled={i === rows.length - 1} title="Meld this commit into the one below it" onClick={() => squash(i)}>Squash</button>

@@ -1,5 +1,4 @@
-// Lays commits out into columns for the commit graph.
-// Commits come in date order (children before parents). Each row
+// Lays commits out into columns for the commit graph. Commits come in date order (children before parents). Each row
 // records the column of its node and its edges by column:
 //   - `pass`: a line running straight through the row,
 //   - `end`: a line from above that ends at this row's node,

@@ -19,7 +19,7 @@ import InitDialog from './components/InitDialog.jsx';
 import SubmodulePanel from './components/SubmodulePanel.jsx';
 import ConflictEditor from './components/ConflictEditor.jsx';
 import RebaseEditor from './components/RebaseEditor.jsx';
-import Composer from './components/Composer.jsx';
+import RegroupDialog from './components/RegroupDialog.jsx';
 import SigningDialog from './components/SigningDialog.jsx';
 import MultiCommitPanel from './components/MultiCommitPanel.jsx';
 import Toasts from './components/Toasts.jsx';
@@ -1920,29 +1920,29 @@ export default function App() {
       if (ok && next) setSelection({ type: 'commit', sha: next });
       return ok;
     },
-    // "Recompose commits with AI": the AI regroups the commits'
+    // "Regroup commits with AI": the AI regroups the commits'
     // changes (`commits` newest first, one after another) into new commits,
-    // reviewed in the Composer before anything changes.
-    recompose: async (commits) => {
+    // reviewed in the regroup dialog before anything changes.
+    regroup: async (commits) => {
       if (!(await act.aiReady())) return;
       const n = commits.length;
       const newest = commits[0].sha;
       const oldest = commits[n - 1].sha;
       let res;
-      setBusy(`Recomposing ${n === 1 ? 'commit' : `${n} commits`} with AI…`);
+      setBusy(`Regrouping ${n === 1 ? 'commit' : `${n} commits`} with AI…`);
       try {
-        res = await api.aiRecompose(newest, oldest);
+        res = await api.aiRegroup(newest, oldest);
       } catch (e) {
         toast(`AI: ${e.message}`, 'error');
         return;
       } finally {
         setBusy(null);
       }
-      const planned = await dialogs.custom(({ close }) => <Composer result={res} close={close} />, { wide: true });
+      const planned = await dialogs.custom(({ close }) => <RegroupDialog result={res} close={close} />, { wide: true });
       if (!planned) return;
-      const ok = await undoable('recompose', 'Creating commits…',
-        () => api.git('recomposeApply', { head: res.plan.head, newest, oldest, commits: planned }),
-        `Recomposed into ${planned.length} commit${planned.length === 1 ? '' : 's'}`,
+      const ok = await undoable('regroup', 'Creating commits…',
+        () => api.git('regroupApply', { head: res.plan.head, newest, oldest, commits: planned }),
+        `Regrouped into ${planned.length} commit${planned.length === 1 ? '' : 's'}`,
         (before, after) => ({ undo: () => api.git('reset', before.sha, 'soft'), redo: () => api.git('reset', after.sha, 'soft') }));
       if (ok) setSelection({ type: 'wip' });
     },
@@ -2156,7 +2156,7 @@ export default function App() {
       ...(status?.branch && !status.operation && !isHead ? [{ label: `Rebase ${cur} onto this commit`, onClick: () => act.rebase(c.sha, status.branch, short(c.sha)) }] : []),
       resetItem(c.sha),
       ...(rewordable.has(c.sha) ? [{ label: 'Edit commit message', onClick: () => act.editMessage(c.sha) }] : []),
-      ...(recomposable([c]) ? [{ label: 'Recompose commit with AI', onClick: () => act.recompose([c]) }] : []),
+      ...(regroupable([c]) ? [{ label: 'Regroup commit with AI', onClick: () => act.regroup([c]) }] : []),
       { label: 'Revert commit', onClick: () => act.revert(c) },
       ...(rebaseChildren(c.sha) ? [{ label: `Interactive Rebase ${rebaseChildren(c.sha)} children of ${short(c.sha)}`, onClick: () => act.interactiveRebase(c.sha, short(c.sha)) }] : []),
     ];
@@ -2525,7 +2525,7 @@ export default function App() {
       { label: `Drop ${list.length} commits`, onClick: () => act.rebaseSelection(list, 'drop'), danger: true },
       { label: `Move ${list.length} commits up`, onClick: () => act.moveCommits(list, 'up') },
       { label: `Move ${list.length} commits down`, onClick: () => act.moveCommits(list, 'down') },
-      ...(recomposable(list) ? [{ label: `Recompose ${list.length} commits with AI`, onClick: () => act.recompose(list) }] : []),
+      ...(regroupable(list) ? [{ label: `Regroup ${list.length} commits with AI`, onClick: () => act.regroup(list) }] : []),
       '-',
       { label: 'Create patch from commits', onClick: () => act.createPatches(list) },
       { label: 'Copy commit shas', onClick: () => act.copy(list.map((c) => c.sha).join('\n')) },
@@ -3027,9 +3027,9 @@ export default function App() {
     }
     return count > 0;
   };
-  // Commits (newest first) that can be recomposed with AI: one after another
-  // on that chain, and not the root. Matches ops.recomposePlan.
-  const recomposable = (list) => {
+  // Commits (newest first) that can be regrouped with AI: one after another
+  // on that chain, and not the root. Matches ops.regroupPlan.
+  const regroupable = (list) => {
     if (!list.length) return false;
     const at = list.map((c) => rewordChain.indexOf(c.sha));
     return at.every((x, i) => x !== -1 && (i === 0 || x === at[i - 1] + 1)) && list[list.length - 1].parents.length === 1;
@@ -3201,11 +3201,11 @@ export default function App() {
               )}
               {selection.type === 'commit' && (
                 <CommitPanel key={selection.sha} sha={selection.sha} canReword={rewordable.has(selection.sha)}
-                  onRecompose={recomposable([commitOf(selection.sha)]) ? () => act.recompose([commitOf(selection.sha)]) : null} editRequest={editRequest} act={act} activeDiff={diff} onOpenDiff={setDiff} onSelectSha={selectSha} onFileMenu={menus.commitFile}
+                  onRegroup={regroupable([commitOf(selection.sha)]) ? () => act.regroup([commitOf(selection.sha)]) : null} editRequest={editRequest} act={act} activeDiff={diff} onOpenDiff={setDiff} onSelectSha={selectSha} onFileMenu={menus.commitFile}
                   fileView={fileView} setFileView={setFileView} />
               )}
               {selection.type === 'commits' && selectedCommits.length > 1 && (
-                <MultiCommitPanel commits={selectedCommits} act={act} onRecompose={recomposable(selectedCommits) ? () => act.recompose(selectedCommits) : null} activeDiff={diff} onOpenDiff={setDiff} onSelectSha={selectSha}
+                <MultiCommitPanel commits={selectedCommits} act={act} onRegroup={regroupable(selectedCommits) ? () => act.regroup(selectedCommits) : null} activeDiff={diff} onOpenDiff={setDiff} onSelectSha={selectSha}
                   fileView={fileView} setFileView={setFileView} />
               )}
               {selection.type === 'stash' && stash && (

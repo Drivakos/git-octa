@@ -1,7 +1,7 @@
-// "Bring your own key" AI: the main process calls
-// the provider directly (no CORS, the key never reaches the page), fills a
-// prompt template with the diff and some repository context, and reads the
-// answer from <summary> and <body> tags.
+// "Bring your own key" AI: the main process calls the provider directly (no
+// CORS, the key never reaches the page), fills a prompt template with the
+// diff and some repository context, and reads the answer from <subject> and
+// <details> tags.
 const settings = require('./settings');
 
 const ANTHROPIC_FALLBACK_MODELS = new Set(['claude-fable-5-1', 'claude-opus-5-5', 'claude-opus-5', 'claude-sonnet-5-5']);
@@ -66,82 +66,82 @@ const PROVIDERS = {
   },
 };
 
-// Writing prompts. Each gets the diff and some repository context and asks
-// for the answer between tags.
+// Writing prompts. Each gets the diff and some repository context in
+// {{name}} placeholders and asks for the answer between tags.
 const TEMPLATES = {
   commitMessage: `Write a git commit message for the change below.
 
 <diff>
-\${diff}
+{{diff}}
 </diff>
 
 <branch>
-\${branch}
+{{branch}}
 </branch>
 
 <recent_repository_messages>
-\${repoMessages}
+{{repoMessages}}
 </recent_repository_messages>
 
 <recent_messages_by_this_author>
-\${authorMessages}
+{{authorMessages}}
 </recent_messages_by_this_author>
 
 How to write it:
 - Work out the single main purpose of the change from the diff and branch name. Describe what it achieves, not a file-by-file list. If the purpose isn't clear from the diff, describe the change accurately rather than inventing a reason.
 - Follow the conventions in the recent messages (prefixes such as "feat:", capitalisation, tense, length, ticket references). Prefer the repository's conventions, then the author's. With no clear convention, use the imperative mood ("Fix", "Add"), at most 72 characters, no trailing period.
-- Add a body only when the summary leaves a reader asking why or how. Keep it to a few short lines about reasons and context. Mention an issue number if the branch name or diff shows one.
-- Keep trivial changes (typos, version bumps, formatting) to a short summary.
-- Don't claim effects the diff doesn't show, don't use filler such as "This commit", and avoid file or function names unless they are needed to be clear.
-\${instructions}
+- Add details only when the subject leaves a reader asking why or how. Keep them to a few short lines about reasons and context. Mention an issue number if the branch name or diff shows one.
+- Keep trivial changes (typos, version bumps, formatting) to a short subject.
+- Only describe what the diff shows. Write for someone reading the history later: name a file or function only when the subject would be vague without it.
+{{instructions}}
 Answer with only the message, in this form:
-<summary>one-line summary</summary>
-<body>optional body, or nothing</body>`,
+<subject>one-line subject</subject>
+<details>optional details, or nothing</details>`,
 
-  recompose: `Reorganise the changes below into a clean series of git commits. They currently make up these commits:
+  regroup: `Reorganise the changes below into a clean series of git commits. They currently make up these commits:
 
 <original_messages>
-\${originalMessages}
+{{originalMessages}}
 </original_messages>
 
 <branch>
-\${branch}
+{{branch}}
 </branch>
 
 <recent_repository_messages>
-\${repoMessages}
+{{repoMessages}}
 </recent_repository_messages>
 
 <recent_messages_by_this_author>
-\${authorMessages}
+{{authorMessages}}
 </recent_messages_by_this_author>
 
 Each change has an id:
-\${diff}
+{{diff}}
 
 How to do it:
 - Group the changes by purpose: one commit per logical change (a feature, a fix, a refactor, tests, docs). Keep changes that only make sense together in the same commit. Don't split for the sake of it; one commit is fine when the changes form one change.
 - Put every change id in exactly one commit.
 - Order the commits so each builds on the ones before it, oldest first.
-- Write each message following the conventions in the recent messages (prefixes, ticket references, tense, length); without a clear convention use the imperative mood, at most 72 characters, no trailing period. Add a body only when the summary leaves a reader asking why. Keep ticket references from the original messages.
-\${instructions}
+- Write each message following the conventions in the recent messages (prefixes, ticket references, tense, length); without a clear convention use the imperative mood, at most 72 characters, no trailing period. Add details only when the subject leaves a reader asking why. Keep ticket references from the original messages.
+{{instructions}}
 Answer with only the commits, oldest first, each in this form:
 <commit>
-<summary>one-line summary</summary>
-<body>optional body, or nothing</body>
+<subject>one-line subject</subject>
+<details>optional details, or nothing</details>
 <changes>comma-separated change ids</changes>
 </commit>`,
 
-  stashMessage: `Write a one-line git stash message for these uncommitted changes, so they are easy to recognise later.
+  stashMessage: `These uncommitted changes are about to be set aside with git stash. Label them so the author can find them again in a list of stashes.
 
 <diff>
-\${diff}
+{{diff}}
 </diff>
 
-Name the feature or fix in progress and the most significant change; if several changes matter, summarise them briefly. Start with a present-tense verb such as "Adds", "Fixes" or "Updates".
-\${instructions}
-Answer with only the message, in this form:
-<summary>the message</summary>`,
+Say what the unfinished work is for, not how it was done, in at most 60 characters. Use the imperative mood ("Add retry to uploads"), no trailing period.
+{{instructions}}
+Answer with only the label, in this form:
+<subject>the label</subject>`,
 };
 
 function providerConfig(id = settings.get().ai.provider) {
@@ -258,7 +258,7 @@ function instructions(feature) {
   return text ? `\nAlso follow these instructions from the user:\n${text}\n` : '';
 }
 
-// Fills ${name} placeholders; the diff is cut so the prompt fits the model,
+// Fills {{name}} placeholders; the diff is cut so the prompt fits the model,
 // at roughly 3 characters per token.
 function fill(template, values, limitTokens) {
   const other = template.length + Object.entries(values).filter(([k]) => k !== 'diff').reduce((n, [, v]) => n + String(v).length, 0);
@@ -270,7 +270,7 @@ function fill(template, values, limitTokens) {
     truncated = true;
   }
   const all = { ...values, diff };
-  return { prompt: template.replace(/\$\{(\w+)\}/g, (_, k) => String(all[k] ?? '')), truncated };
+  return { prompt: template.replace(/\{\{(\w+)\}\}/g, (_, k) => String(all[k] ?? '')), truncated };
 }
 
 const tag = (text, name) => {
@@ -279,8 +279,8 @@ const tag = (text, name) => {
 };
 
 function parse(text) {
-  const summary = tag(text, 'summary');
-  const body = tag(text, 'body');
+  const summary = tag(text, 'subject');
+  const body = tag(text, 'details');
   if (summary !== null || body !== null) return { summary: summary ?? '', body: body ?? '' };
   // No tags: first line is the summary, the rest the body.
   const [first = '', ...rest] = text.trim().split('\n');
@@ -317,15 +317,15 @@ async function stashMessage(context) {
 // The AI's grouping of `units` into commits. Every unit ends up in exactly
 // one commit: unknown or repeated ids are dropped, and units it left out go
 // into the last commit (`leftOver` says how many).
-function parseRecompose(text, units) {
+function parseRegroup(text, units) {
   const known = new Set(units.map((u) => u.id));
   const seen = new Set();
   const commits = [];
   for (const m of text.matchAll(/<commit>([\s\S]*?)<\/commit>/gi)) {
     const ids = (tag(m[1], 'changes') ?? '').split(/[^\d]+/).filter(Boolean).map(Number).filter((id) => known.has(id) && !seen.has(id));
     ids.forEach((id) => seen.add(id));
-    const summary = tag(m[1], 'summary') ?? '';
-    if (ids.length) commits.push({ summary, body: tag(m[1], 'body') ?? '', units: ids });
+    const summary = tag(m[1], 'subject') ?? '';
+    if (ids.length) commits.push({ summary, body: tag(m[1], 'details') ?? '', units: ids });
   }
   if (!commits.length) throw new Error("The AI's answer had no commits in it. Try again.");
   const missing = units.map((u) => u.id).filter((id) => !seen.has(id));
@@ -333,19 +333,19 @@ function parseRecompose(text, units) {
   return { commits, leftOver: missing.length };
 }
 
-async function recompose(context) {
+async function regroup(context) {
   const cfg = requireEnabled();
   const changes = context.units.map((u) => `<change id="${u.id}" file="${u.file}">\n${u.text.trimEnd()}\n</change>`).join('\n');
-  const { prompt, truncated } = fill(TEMPLATES.recompose, {
+  const { prompt, truncated } = fill(TEMPLATES.regroup, {
     diff: changes,
     originalMessages: context.messages.join('\n---\n'),
     branch: context.branch || '(detached HEAD)',
     repoMessages: context.repoMessages.join('\n---\n'),
     authorMessages: context.authorMessages.join('\n---\n'),
-    instructions: instructions('recompose'),
+    instructions: instructions('regroup'),
   }, cfg.def.limit);
-  if (truncated) throw new Error('These commits are too large for the model to recompose. Select fewer commits.');
-  return { ...parseRecompose(await complete(cfg, prompt), context.units), provider: cfg.def.label, model: cfg.model };
+  if (truncated) throw new Error('These commits are too large for the model to regroup. Select fewer commits.');
+  return { ...parseRegroup(await complete(cfg, prompt), context.units), provider: cfg.def.label, model: cfg.model };
 }
 
 // What the settings page needs: provider metadata, saved values, which keys exist.
@@ -361,4 +361,4 @@ function describe() {
   };
 }
 
-module.exports = { PROVIDERS, describe, test, listModels, commitMessage, stashMessage, recompose, fill, parse, parseRecompose };
+module.exports = { PROVIDERS, describe, test, listModels, commitMessage, stashMessage, regroup, fill, parse, parseRegroup };

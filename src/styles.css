@@ -767,7 +767,7 @@ kbd { font-family: var(--mono); font-size: 11px; padding: 1px 6px; border: 1px s
 .group-toggle:hover:not(:disabled) { background: none; color: var(--text-strong); }
 .file-group:not(.grow) { flex: none; }
 
-/* commit composer */
+/* commit box */
 .commit-tabs { display: flex; border-bottom: 1px solid var(--border-soft); margin: -10px -12px 2px; padding: 0 8px; }
 .commit-tab { display: inline-flex; align-items: center; gap: 6px; padding: 8px 10px; color: var(--muted); }
 .commit-tab.active { color: var(--text-strong); box-shadow: inset 0 -2px 0 var(--accent); background: var(--bg-hover); }
@@ -928,39 +928,39 @@ tr.del .word, td.del .word { background: var(--del-word); }
 .rebase-row.reword { box-shadow: inset 3px 0 0 var(--accent); }
 .rebase-row.drop { box-shadow: inset 3px 0 0 var(--del); }
 
-/* recompose commits with AI */
-.recompose-btn { display: inline-flex; align-items: center; gap: 7px; padding: 4px 12px; border: 1px solid #6f4bd8; border-radius: 3px; background: rgba(111, 75, 216, 0.15); color: var(--text-strong); white-space: nowrap; }
-.recompose-btn .icon { color: #b98cff; }
-.recompose-btn:hover { background: rgba(111, 75, 216, 0.3); }
-.commit-head .recompose-btn { margin-left: auto; }
-.commit-head:has(.recompose-btn) { justify-content: space-between; gap: 10px; }
-.modal > .composer { padding: 0 22px 18px; }
-.composer h3 { display: flex; align-items: center; gap: 8px; }
-.composer h3 .icon { color: #b98cff; }
-.composer-note { display: block; margin: 0 0 10px; }
-.composer-rows { display: flex; flex-direction: column; gap: 8px; max-height: 60vh; overflow: auto; }
-.composer-row { display: flex; gap: 8px; padding: 8px 10px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--bg-input); }
-.composer-side { display: flex; flex-direction: column; align-items: center; gap: 2px; }
-.composer-side .icon-btn { padding: 0 4px; font-size: 9px; }
-.composer-num { width: 20px; height: 20px; border-radius: 50%; display: grid; place-items: center; font-size: 11px; background: rgba(111, 75, 216, 0.3); color: var(--text-strong); }
-.composer-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 6px; }
-.composer-summary { display: flex; align-items: center; gap: 8px; }
-.composer-summary input { flex: 1; min-width: 0; font-size: 14px; color: var(--text-strong); }
-.composer-summary .summary-count { position: static; }
-.composer-summary .summary-count.over { color: #e8a33d; }
-.composer-main textarea { resize: vertical; font-size: 13px; }
-.composer-units { display: flex; flex-direction: column; }
-.composer-unit { display: flex; align-items: center; gap: 6px; width: 100%; padding: 2px 4px; border: none; background: transparent; color: var(--text); text-align: left; }
-.composer-unit:hover { background: var(--row-hover); }
-.composer-file { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: var(--mono); font-size: 12px; }
-.composer-stat { font-size: 11px; font-family: var(--mono); }
+/* regroup commits with AI */
+.regroup-btn { display: inline-flex; align-items: center; gap: 7px; padding: 4px 12px; border: 1px solid #6f4bd8; border-radius: 3px; background: rgba(111, 75, 216, 0.15); color: var(--text-strong); white-space: nowrap; }
+.regroup-btn .icon { color: #b98cff; }
+.regroup-btn:hover { background: rgba(111, 75, 216, 0.3); }
+.commit-head .regroup-btn { margin-left: auto; }
+.commit-head:has(.regroup-btn) { justify-content: space-between; gap: 10px; }
+.modal > .regroup { padding: 0 22px 18px; }
+.regroup h3 { display: flex; align-items: center; gap: 8px; }
+.regroup h3 .icon { color: #b98cff; }
+.regroup-note { display: block; margin: 0 0 10px; }
+.regroup-rows { display: flex; flex-direction: column; gap: 8px; max-height: 60vh; overflow: auto; }
+.regroup-row { display: flex; gap: 8px; padding: 8px 10px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--bg-input); }
+.regroup-side { display: flex; flex-direction: column; align-items: center; gap: 2px; }
+.regroup-side .icon-btn { padding: 0 4px; font-size: 9px; }
+.regroup-num { width: 20px; height: 20px; border-radius: 50%; display: grid; place-items: center; font-size: 11px; background: rgba(111, 75, 216, 0.3); color: var(--text-strong); }
+.regroup-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 6px; }
+.regroup-summary { display: flex; align-items: center; gap: 8px; }
+.regroup-summary input { flex: 1; min-width: 0; font-size: 14px; color: var(--text-strong); }
+.regroup-summary .summary-count { position: static; }
+.regroup-summary .summary-count.over { color: #e8a33d; }
+.regroup-main textarea { resize: vertical; font-size: 13px; }
+.regroup-units { display: flex; flex-direction: column; }
+.regroup-unit { display: flex; align-items: center; gap: 6px; width: 100%; padding: 2px 4px; border: none; background: transparent; color: var(--text); text-align: left; }
+.regroup-unit:hover { background: var(--row-hover); }
+.regroup-file { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: var(--mono); font-size: 12px; }
+.regroup-stat { font-size: 11px; font-family: var(--mono); }
 .add-text { color: var(--add); }
 .del-text { color: var(--del); }
-.composer-hunk { margin: 2px 0 6px 16px; max-height: 260px; overflow: auto; font-size: 11.5px; border: 1px solid var(--border-soft); border-radius: var(--radius); background: var(--bg-graph); }
-.composer-hunk > div { padding: 0 8px; white-space: pre; }
-.composer-hunk .add { background: var(--add-bg); }
-.composer-hunk .del { background: var(--del-bg); }
-.composer-hunk .hh { color: var(--muted); }
+.regroup-hunk { margin: 2px 0 6px 16px; max-height: 260px; overflow: auto; font-size: 11.5px; border: 1px solid var(--border-soft); border-radius: var(--radius); background: var(--bg-graph); }
+.regroup-hunk > div { padding: 0 8px; white-space: pre; }
+.regroup-hunk .add { background: var(--add-bg); }
+.regroup-hunk .del { background: var(--del-bg); }
+.regroup-hunk .hh { color: var(--muted); }
 
 /* hide / solo branches */
 .ref-view { margin-left: auto; display: none; }

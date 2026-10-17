@@ -73,7 +73,7 @@ contextBridge.exposeInMainWorld('octa', {
   aiModels: (provider) => ipcRenderer.invoke('ai:models', provider),
   aiCommitMessage: (repo, amend) => ipcRenderer.invoke('ai:commitMessage', repo, amend),
   aiStashMessage: (repo) => ipcRenderer.invoke('ai:stashMessage', repo),
-  aiRecompose: (repo, newest, oldest) => ipcRenderer.invoke('ai:recompose', repo, newest, oldest),
+  aiRegroup: (repo, newest, oldest) => ipcRenderer.invoke('ai:regroup', repo, newest, oldest),
   menuState: (state) => ipcRenderer.send('menu:state', state),
   onMenu: (cb) => subscribe('menu:command', (_e, cmd) => cb(cmd)),
   onRepoChanged: (cb) => subscribe('repo:changed', () => cb()),

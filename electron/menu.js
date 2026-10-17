@@ -1,7 +1,6 @@
 const { app, Menu, dialog, shell } = require('electron');
 
-// The application menu (File, Edit, View, Help), laid out the way
-// desktop apps usually build it on Windows and Linux.
+// The application menu (File, Edit, View, Help) on Windows and Linux.
 //
 // Most clicks are sent to the page as a command name. Where the page
 // already handles the shortcut itself (Ctrl+T, Ctrl+Z, Ctrl+J…) the menu

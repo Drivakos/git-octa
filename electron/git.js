@@ -393,7 +393,7 @@ async function parentsOf(repo, commit) {
   return out.trim().split(' ').slice(1);
 }
 
-// --- Recompose with AI --------------------------------------------------------
+// --- Regroup with AI --------------------------------------------------------
 
 // The change between `base` and `tip`, cut into units the AI can group into
 // commits: each hunk of a plainly modified file, or a whole file when it is
@@ -434,7 +434,7 @@ function unitsPatch(units) {
 // The tree `base` would have with these units applied, built in a throwaway
 // index so the working copy and the real index are never touched.
 async function treeWith(repo, base, units) {
-  const index = path.join(await gitDir(repo), `octa-recompose-${process.pid}-${Date.now()}-${Math.random().toString(36).slice(2)}`);
+  const index = path.join(await gitDir(repo), `octa-regroup-${process.pid}-${Date.now()}-${Math.random().toString(36).slice(2)}`);
   const env = { GIT_INDEX_FILE: index };
   try {
     await git(repo, ['read-tree', base], { env });
@@ -446,17 +446,17 @@ async function treeWith(repo, base, units) {
   }
 }
 
-// What can be recomposed: `oldest`..`newest` on the checked-out branch, with
+// What can be regrouped: `oldest`..`newest` on the checked-out branch, with
 // no merge between them and HEAD (as for rewording).
-async function recomposeRange(repo, newest, oldest) {
+async function regroupRange(repo, newest, oldest) {
   sha(newest); sha(oldest);
   const head = (await git(repo, ['rev-parse', 'HEAD'])).trim();
   const parents = await parentsOf(repo, oldest);
-  if (parents.length > 1) throw new Error("Merge commits can't be recomposed.");
-  if (!parents.length) throw new Error("The repository's first commit can't be recomposed.");
+  if (parents.length > 1) throw new Error("Merge commits can't be regrouped.");
+  if (!parents.length) throw new Error("The repository's first commit can't be regrouped.");
   const base = parents[0];
   const list = await ops.rebaseCommits(repo, base);
-  if (list.some((c) => c.merge)) throw new Error('There are merge commits after these commits; recomposing them would flatten the merges.');
+  if (list.some((c) => c.merge)) throw new Error('There are merge commits after these commits; regrouping them would flatten the merges.');
   const from = list.findIndex((c) => c.sha === oldest);
   const to = list.findIndex((c) => c.sha === newest);
   if (from !== 0 || to < from) throw new Error('Select commits on the checked-out branch, one after another.');
@@ -1690,12 +1690,12 @@ const ops = {
     return (await git(repo, ['rev-parse', `HEAD~${list.length - 1 - at}`])).trim();
   },
 
-  // "Recompose commits with AI", git side. The plan is the
+  // "Regroup commits with AI", git side. The plan is the
   // commits' combined change as units (see changeUnits) plus their authors.
-  async recomposePlan(repo, newest, oldest = newest) {
-    const r = await recomposeRange(repo, newest, oldest);
+  async regroupPlan(repo, newest, oldest = newest) {
+    const r = await regroupRange(repo, newest, oldest);
     const units = await changeUnits(repo, r.base, newest);
-    if (!units.length) throw new Error('These commits make no changes, so there is nothing to recompose.');
+    if (!units.length) throw new Error('These commits make no changes, so there is nothing to regroup.');
     const authors = [];
     for (const c of r.commits) {
       const [nm, mail] = (await git(repo, ['log', '-1', '--format=%an%x1f%ae', c.sha])).trim().split('\x1f');
@@ -1714,9 +1714,9 @@ const ops = {
   // units: [id] }), then replay the commits after them. Every unit must be
   // used once, and the result must have exactly the old tree; commits are
   // built with plumbing and the branch moves only if HEAD is still `head`.
-  async recomposeApply(repo, { head, newest, oldest, commits }) {
-    const r = await recomposeRange(repo, newest, oldest);
-    if (r.head !== sha(head)) throw new Error('The branch changed since the commits were recomposed. Recompose them again.');
+  async regroupApply(repo, { head, newest, oldest, commits }) {
+    const r = await regroupRange(repo, newest, oldest);
+    if (r.head !== sha(head)) throw new Error('The branch changed since the commits were regrouped. Regroup them again.');
     const units = await changeUnits(repo, r.base, newest);
     const byId = new Map(units.map((u) => [u.id, u]));
     if (!Array.isArray(commits) || !commits.length) throw new Error('There are no commits to create.');
@@ -1725,7 +1725,7 @@ const ops = {
       if (typeof c.message !== 'string' || !c.message.trim()) throw new Error('Every commit needs a message.');
       if (!Array.isArray(c.units) || !c.units.length) throw new Error(`"${c.message.split('\n')[0]}" has no changes.`);
       for (const id of c.units) {
-        if (!byId.has(id) || seen.has(id)) throw new Error('The changes in the plan no longer match these commits. Recompose them again.');
+        if (!byId.has(id) || seen.has(id)) throw new Error('The changes in the plan no longer match these commits. Regroup them again.');
         seen.add(id);
       }
     }
@@ -1755,7 +1755,7 @@ const ops = {
       parent = (await git(repo, ['commit-tree', tree, '-p', parent, '-F', '-'], { input: withTrailers(c.message), env: authorEnv })).trim();
     }
     if ((await git(repo, ['rev-parse', `${parent}^{tree}`])).trim() !== (await git(repo, ['rev-parse', `${newest}^{tree}`])).trim()) {
-      throw new Error("The recomposed commits don't add up to the original change, so nothing was changed.");
+      throw new Error("The regrouped commits don't add up to the original change, so nothing was changed.");
     }
     // Later commits keep their trees, authors and messages on the new base.
     for (const c of r.after) {
@@ -1765,7 +1765,7 @@ const ops = {
         input: msg, env: { GIT_AUTHOR_NAME: an, GIT_AUTHOR_EMAIL: ae, GIT_AUTHOR_DATE: ad },
       })).trim();
     }
-    await git(repo, ['update-ref', '-m', `recompose ${commits.length} commit(s) with AI`, 'HEAD', parent, r.head]);
+    await git(repo, ['update-ref', '-m', `regroup ${commits.length} commit(s) with AI`, 'HEAD', parent, r.head]);
     return parent;
   },
 
