@@ -2789,6 +2789,52 @@ test('the .git watcher asks for a status refresh when only the index changed, a 
   }
 });
 
+test('Check for Updates: compares versions with the latest GitHub release, anonymously', async () => {
+  const http = require('node:http');
+  let reply = {
+    status: 200,
+    body: { tag_name: 'v0.10.0', html_url: 'https://github.com/Drivakos/git-octa/releases/tag/v0.10.0' },
+  };
+  const seen = [];
+  const server = http.createServer((req, res) => {
+    seen.push({ url: req.url, auth: req.headers.authorization });
+    res.writeHead(reply.status, { 'content-type': 'application/json' });
+    res.end(JSON.stringify(reply.body ?? {}));
+  });
+  await new Promise((r) => server.listen(0, '127.0.0.1', r));
+  const saved = process.env.GITOCTA_GITHUB_API;
+  process.env.GITOCTA_GITHUB_API = `http://127.0.0.1:${server.address().port}`;
+  const file = require.resolve(APP + '/electron/updates.js');
+  delete require.cache[file];
+  const { checkForUpdates, newer } = require(file);
+  try {
+    assert.ok(newer('0.10.0', '0.9.2') && newer('v1.0.0', '0.99.0') && newer('1.0.1', '1.0'));
+    assert.ok(!newer('0.5.0', '0.5.0') && !newer('0.4.9', '0.5.0') && !newer('1.0.0-beta.1', '1.0.0'));
+
+    assert.deepEqual(await checkForUpdates('0.5.0'), {
+      current: '0.5.0',
+      latest: '0.10.0',
+      url: 'https://github.com/Drivakos/git-octa/releases/tag/v0.10.0',
+      available: true,
+    });
+    assert.deepEqual(seen, [{ url: '/repos/Drivakos/git-octa/releases/latest', auth: undefined }], 'no token is sent');
+    assert.equal((await checkForUpdates('0.10.0')).available, false);
+    // Only an https release page is opened.
+    reply = { status: 200, body: { tag_name: 'v1.0.0', html_url: 'javascript:alert(1)' } };
+    assert.equal((await checkForUpdates('0.5.0')).url, 'https://github.com/Drivakos/git-octa/releases');
+    // No release yet.
+    reply = { status: 404, body: { message: 'Not Found' } };
+    assert.equal((await checkForUpdates('0.5.0')).available, false);
+    reply = { status: 500, body: {} };
+    await assert.rejects(checkForUpdates('0.5.0'), /GitHub answered 500/);
+  } finally {
+    if (saved === undefined) delete process.env.GITOCTA_GITHUB_API;
+    else process.env.GITOCTA_GITHUB_API = saved;
+    delete require.cache[file];
+    server.close();
+  }
+});
+
 test('rejects option-injection names, path escapes, invalid branch names', async () => {
   const repo = path.join(tmp, 'validation');
   await init(repo);

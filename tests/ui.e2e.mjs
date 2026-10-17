@@ -2071,6 +2071,8 @@ ok(
   const writes = [];
   const comments = [];
   let merged = false;
+  let release = { tag_name: 'v99.0.0', html_url: 'https://github.com/Drivakos/git-octa/releases/tag/v99.0.0' };
+  const releaseAuth = [];
   const ghServer = http.createServer(async (req, res) => {
     let raw = '';
     for await (const chunk of req) raw += chunk;
@@ -2078,6 +2080,10 @@ ok(
       res.writeHead(status, { 'content-type': 'application/json' });
       res.end(body === undefined ? '' : JSON.stringify(body));
     };
+    if (req.url === '/repos/Drivakos/git-octa/releases/latest') {
+      releaseAuth.push(req.headers.authorization ?? null);
+      return json(200, release);
+    }
     if (req.method !== 'GET') {
       const body = raw ? JSON.parse(raw) : null;
       writes.push({ method: req.method, url: req.url, body });
@@ -2217,6 +2223,24 @@ ok(
     json(404, { message: 'Not Found' });
   });
   await new Promise((r) => ghServer.listen(9473, '127.0.0.1', r));
+
+  // Help > Check for Updates (here from the palette): asks for the latest release without the token.
+  await key('P', { ctrl: true, shift: true });
+  await palette('check for updates');
+  await waitFor(
+    `$t('.modal h3', 'Update available') && $t('.modal .dialog-msg', 'Git Octa 99.0.0 is available')`,
+    'update offered',
+  );
+  await shot('39a-update-available');
+  await run(`$click('.modal .dialog-actions button', 'Cancel')`);
+  release = { tag_name: 'v0.5.0', html_url: release.html_url };
+  await key('P', { ctrl: true, shift: true });
+  await palette('check for updates');
+  await waitFor(`$t('.toast', 'is the latest version')`, 'up to date');
+  assert(
+    releaseAuth.length === 2 && releaseAuth.every((a) => a === null),
+    'no token sent: ' + JSON.stringify(releaseAuth),
+  );
   const startBranch = gitc(demo, 'branch', '--show-current');
   gitc(demo, 'remote', 'add', 'origin', 'https://github.com/ada/demo.git');
   const section = (title) =>

@@ -31,6 +31,7 @@ export interface Invoke {
   'repo:close': [repo: Repo];
   'app:terminal': [repo: Repo];
   'app:version': [];
+  'app:checkUpdates': [];
   'app:openFile': [repo: Repo, file: string];
   'app:savePatch': [text: string, name: string];
   'app:showInFolder': [repo: Repo, file: string];

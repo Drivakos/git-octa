@@ -59,10 +59,28 @@ git must be installed. Builds are not code-signed:
 
 - **macOS**: the app is ad-hoc signed only. After downloading, right-click ▸
   Open the first time, or run `xattr -dr com.apple.quarantine "/Applications/Git Octa.app"`.
-  To sign and notarize, set `build.mac.identity` in `package.json` to your
-  Developer ID and turn `hardenedRuntime` back on.
 - **Windows**: SmartScreen warns about an unknown publisher; choose More info ▸
   Run anyway.
+
+There is no automatic update either (macOS only installs updates to signed
+apps). Help ▸ Check for Updates asks GitHub for the latest release, without
+sending your token, and opens its page when there is a newer one.
+
+### Signing releases
+
+Signing needs paid certificates, so it is off. To turn it on:
+
+- **macOS** (an Apple Developer Program membership and a Developer ID
+  Application certificate): in `package.json`, remove `build.mac.identity`
+  and set `build.mac.hardenedRuntime` to `true`. Build with `CSC_LINK` (the
+  `.p12` file, or its base64) and `CSC_KEY_PASSWORD`; with `APPLE_ID`,
+  `APPLE_APP_SPECIFIC_PASSWORD` and `APPLE_TEAM_ID` set too, electron-builder
+  also notarizes the app. Not tried yet: the bundled git binaries must pass
+  notarization as well.
+- **Windows** (a code signing certificate): build with `CSC_LINK` and
+  `CSC_KEY_PASSWORD` (or `WIN_CSC_LINK` and `WIN_CSC_KEY_PASSWORD`).
+- **CI**: add those values as repository secrets and pass them as `env` to
+  the `npm run dist:…` step in `.github/workflows/build.yml`.
 
 Set the GitHub client ID (see [GitHub](#github)) in `electron/hosting.js` before
 building, because an installed app doesn't see `GITOCTA_GITHUB_CLIENT_ID`.
@@ -160,6 +178,7 @@ right.
   go straight from the app to the provider; the key is encrypted with the OS
   keychain. Click the sparkles in the commit box
 - Command palette (Ctrl+Shift+P) and keyboard shortcuts; Ctrl+/ lists them
+- Help ▸ Check for Updates: compares with the latest GitHub release
 - GitHub pull requests and issues in the left panel, with saved
   filters, pull request and issue views (checks, reviews, comments, merge)
   and Create Pull Request. See [GitHub](#github)

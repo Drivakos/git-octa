@@ -95,6 +95,23 @@ export default function appCommands(ctx) {
     if (p) openPath(p);
   };
 
+  // Help > Check for Updates: the latest release on GitHub. Builds aren't
+  // signed, so there's no automatic install; Download opens the release page.
+  const checkUpdates = async () => {
+    try {
+      const r = await api.checkUpdates();
+      if (!r.available) return toast(`Git Octa ${r.current} is the latest version`, 'success');
+      const download = await dialogs.confirm({
+        title: 'Update available',
+        message: `Git Octa ${r.latest} is available. You have ${r.current}.`,
+        confirmLabel: 'Download',
+      });
+      if (download) window.open(r.url);
+    } catch (e) {
+      toast(`Couldn't check for updates: ${e.message}`, 'error');
+    }
+  };
+
   const shortcutsSheet = () =>
     dialogs.custom(
       ({ close }) => (
@@ -205,6 +222,7 @@ export default function appCommands(ctx) {
         { keywords: 'colors code language' },
       ),
       C('Keyboard Shortcuts', shortcutsSheet, { keys: 'Ctrl+/' }),
+      C('Check for Updates', checkUpdates, { keywords: 'version release new' }),
       C('Toggle Left Panel', () => setSidebarCollapsed((v) => !v), { keys: 'Ctrl+J' }),
       C('Zoom In', () => setZoom(zoom + 0.1), { keys: 'Ctrl+=' }),
       C('Zoom Out', () => setZoom(zoom - 0.1), { keys: 'Ctrl+-' }),
@@ -406,6 +424,7 @@ export default function appCommands(ctx) {
     preferences: keys.prefs,
     palette: () => paletteRef.current(),
     shortcuts: shortcutsSheet,
+    checkUpdates,
     // In a text box these edit the text; elsewhere they undo Git actions.
     undo: () =>
       /^(INPUT|TEXTAREA)$/.test(document.activeElement?.tagName)

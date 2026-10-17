@@ -29,6 +29,7 @@ const octa = {
   closeRepo: (repo) => invoke('repo:close', repo),
   openTerminal: (repo) => invoke('app:terminal', repo),
   version: () => invoke('app:version'),
+  checkUpdates: () => invoke('app:checkUpdates'),
   openFile: (repo, file) => invoke('app:openFile', repo, file),
   savePatch: (text, name) => invoke('app:savePatch', text, name),
   setZoom: (factor) => webFrame.setZoomFactor(factor),

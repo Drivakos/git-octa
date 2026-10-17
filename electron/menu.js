@@ -168,6 +168,7 @@ function template() {
         sep,
         ...(mac ? [] : [{ label: `About ${app.name}`, click: about }]),
         { label: `Version ${app.getVersion()} (${process.arch})`, enabled: false },
+        item('Check for Updates…', 'checkUpdates'),
         { label: 'View Release Notes', click: () => shell.openExternal(`${HOME}/releases`) },
         { label: 'View Support Documentation', click: () => shell.openExternal(`${HOME}#readme`) },
         sep,

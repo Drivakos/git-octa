@@ -6,6 +6,7 @@ const os = require('node:os');
 const path = require('node:path');
 const git = require('./git');
 const { watchGitDir } = require('./watch');
+const { checkForUpdates } = require('./updates');
 const askpass = require('./askpass-server');
 const recent = require('./recent');
 const settings = require('./settings');
@@ -482,6 +483,7 @@ app.whenReady().then(async () => {
     return openTerminal(repo);
   });
   handle('app:version', () => app.getVersion());
+  handle('app:checkUpdates', () => checkForUpdates(app.getVersion()));
   handle('app:savePatch', async (text, suggested) => {
     const r = await dialog.showSaveDialog(win, {
       title: 'Save patch',
