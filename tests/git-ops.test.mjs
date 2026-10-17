@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import assert from 'node:assert/strict';
+import { after, describe, test } from 'node:test';
 const require = createRequire(import.meta.url);
 const APP = process.argv[2] ?? path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
 const {
@@ -49,735 +50,824 @@ console.log(`# git: ${GIT_MODE === 'bundled' ? `bundled ${await gitVersion(bundl
 // realpath: macOS's /var -> /private/var symlink would otherwise differ from the paths git reports.
 const tmp = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'octa-test-')));
 const write = (r, f, c) => fs.writeFileSync(path.join(r, f), c);
-let step = 0;
-const ok = (m) => console.log(`ok ${++step} - ${m}`);
-
-try {
-  const bare = path.join(tmp, 'remote.git');
-  fs.mkdirSync(bare);
-  await new Promise((res) =>
-    require('node:child_process').execFile('git', ['init', '--bare', '-b', 'master', bare], res),
+const commitAll = async (r, m) => {
+  await ops.stageAll(r);
+  await ops.commit(r, m, false);
+};
+const read = (r, f) => fs.readFileSync(path.join(r, f), 'utf8');
+const sh = (cmd, args, env = {}) =>
+  new Promise((res, rej) =>
+    require('node:child_process').execFile(cmd, args, { cwd: tmp, env: { ...process.env, ...env } }, (e, out) =>
+      e ? rej(e) : res(out),
+    ),
   );
 
-  const repo = path.join(tmp, 'work');
-  await init(repo);
-  const top = await toplevel(repo);
-  await ops.status(top).then((s) => assert.equal(s.oid, null));
-  assert.deepEqual(await ops.log(top), []);
-  ok('init empty repo, status and log work with no commits');
+after(() => fs.rmSync(tmp, { recursive: true, force: true }));
 
-  write(top, 'a.txt', Array.from({ length: 20 }, (_, i) => `line ${i + 1}`).join('\n') + '\n');
-  write(top, '.gitignore', 'node_modules/\n');
-  let st = await ops.status(top);
-  assert.equal(st.untracked.length, 2);
-  await ops.stage(top, ['a.txt']);
-  await ops.unstage(top, ['a.txt']);
-  assert.equal((await ops.status(top)).staged.length, 0);
-  ok('stage/unstage before first commit');
-
-  await ops.stageAll(top);
-  await ops.commit(top, 'Initial commit\n\nBody text', false);
-  const branchName = (await ops.status(top)).branch;
-  assert.equal((await ops.commitInfo(top, (await ops.log(top))[0].sha)).message, 'Initial commit\n\nBody text');
-  assert.equal((await ops.commitFiles(top, (await ops.log(top))[0].sha)).length, 2);
-  ok(`first commit on ${branchName}, commitInfo + root commitFiles`);
-
-  // two separate hunks; stage only the second
-  const lines = fs.readFileSync(path.join(top, 'a.txt'), 'utf8').split('\n');
-  lines[1] = 'line 2 CHANGED';
-  lines[17] = 'line 18 CHANGED';
-  write(top, 'a.txt', lines.join('\n'));
-  const files = parseDiff(await ops.fileDiff(top, 'a.txt', 'unstaged'));
-  assert.equal(files[0].hunks.length, 2);
-  await ops.applyPatch(top, hunkPatch(files[0], files[0].hunks[1]), { cached: true });
-  const stagedDiff = await ops.fileDiff(top, 'a.txt', 'staged');
-  assert.match(stagedDiff, /line 18 CHANGED/);
-  assert.doesNotMatch(stagedDiff, /line 2 CHANGED/);
-  const staged = parseDiff(stagedDiff);
-  await ops.applyPatch(top, hunkPatch(staged[0], staged[0].hunks[0]), { cached: true, reverse: true });
-  assert.equal((await ops.fileDiff(top, 'a.txt', 'staged')).trim(), '');
-  const un = parseDiff(await ops.fileDiff(top, 'a.txt', 'unstaged'));
-  await ops.applyPatch(top, hunkPatch(un[0], un[0].hunks[0]), { cached: false, reverse: true });
-  assert.doesNotMatch(fs.readFileSync(path.join(top, 'a.txt'), 'utf8'), /line 2 CHANGED/);
-  ok('stage hunk, unstage hunk, discard hunk');
-
-  // one hunk with a replaced line and an added line: stage only the addition,
-  // then unstage it, then discard only the replacement
-  const base = fs.readFileSync(path.join(top, 'a.txt'), 'utf8');
-  write(top, 'a.txt', base.replace('line 10\n', 'line 10 CHANGED\nline 10b NEW\n'));
-  let h = parseDiff(await ops.fileDiff(top, 'a.txt', 'unstaged'))[0];
-  const addIdx = h.hunks[0].lines.findIndex((l) => l === '+line 10b NEW');
-  await ops.applyPatch(top, linesPatch(h, h.hunks[0], new Set([addIdx])), { cached: true });
-  const stagedOnly = await ops.fileDiff(top, 'a.txt', 'staged');
-  assert.match(stagedOnly, /^\+line 10b NEW$/m);
-  assert.doesNotMatch(stagedOnly, /CHANGED/);
-  h = parseDiff(stagedOnly)[0];
-  await ops.applyPatch(top, linesPatch(h, h.hunks[0], new Set([h.hunks[0].lines.indexOf('+line 10b NEW')]), true), {
-    cached: true,
-    reverse: true,
+// Steps in a chain build on each other, so once one fails the rest are skipped.
+// Run a whole chain with --test-name-pattern="<chain name>".
+function chain(name, steps) {
+  describe(name, () => {
+    let failed = false;
+    steps((title, fn) =>
+      test(title, async (t) => {
+        if (failed) return t.skip('an earlier step failed');
+        try {
+          await fn(t);
+        } catch (e) {
+          failed = true;
+          throw e;
+        }
+      }),
+    );
   });
-  assert.equal((await ops.fileDiff(top, 'a.txt', 'staged')).trim(), '');
-  h = parseDiff(await ops.fileDiff(top, 'a.txt', 'unstaged'))[0];
-  const pair = new Set(
-    h.hunks[0].lines.map((l, i) => (/^[-+]line 10( CHANGED)?$/.test(l) ? i : -1)).filter((i) => i >= 0),
-  );
-  await ops.applyPatch(top, linesPatch(h, h.hunks[0], pair, true), { cached: false, reverse: true });
-  assert.equal(fs.readFileSync(path.join(top, 'a.txt'), 'utf8'), base.replace('line 10\n', 'line 10\nline 10b NEW\n'));
-  write(top, 'a.txt', base);
-  ok('stage, unstage and discard individual lines');
+}
 
-  await ops.stage(top, ['a.txt']);
-  await ops.commit(top, 'Change line 18', false);
-  await ops.commit(top, 'Change line 18 (amended)', true);
-  assert.equal(await ops.lastMessage(top), 'Change line 18 (amended)');
-  ok('commit + amend');
+chain('repository workflow: one repository with a bare remote', (step) => {
+  let bare, branchName, log, refs, top;
+  step('init empty repo, status and log work with no commits', async () => {
+    bare = path.join(tmp, 'remote.git');
+    fs.mkdirSync(bare);
+    await new Promise((res) =>
+      require('node:child_process').execFile('git', ['init', '--bare', '-b', 'master', bare], res),
+    );
 
-  write(top, 'new.txt', 'x\n');
-  assert.match(await ops.fileDiff(top, 'new.txt', 'untracked'), /\+x/);
-  await ops.discard(top, ['new.txt'], true);
-  assert.ok(!fs.existsSync(path.join(top, 'new.txt')));
-  ok('untracked diff and discard');
+    const repo = path.join(tmp, 'work');
+    await init(repo);
+    top = await toplevel(repo);
+    await ops.status(top).then((s) => assert.equal(s.oid, null));
+    assert.deepEqual(await ops.log(top), []);
+  });
 
-  await ops.createBranch(top, 'feature', undefined, true);
-  write(top, 'a.txt', fs.readFileSync(path.join(top, 'a.txt'), 'utf8').replace('line 5', 'line 5 FEATURE'));
-  await ops.stageAll(top);
-  await ops.commit(top, 'Feature change', false);
-  await ops.checkout(top, branchName);
-  write(top, 'a.txt', fs.readFileSync(path.join(top, 'a.txt'), 'utf8').replace('line 5', 'line 5 MAIN'));
-  await ops.stageAll(top);
-  await ops.commit(top, 'Main change', false);
-  await assert.rejects(ops.merge(top, 'feature'));
-  st = await ops.status(top);
-  assert.equal(st.operation, 'merge');
-  assert.equal(st.conflicted.length, 1);
-  assert.match(await ops.mergeMessage(top), /Merge branch 'feature'/);
-  await ops.abort(top, 'merge');
-  assert.equal((await ops.status(top)).operation, null);
-  await assert.rejects(ops.merge(top, 'feature'));
-  await ops.resolveTheirs(top, 'a.txt');
-  st = await ops.status(top);
-  assert.equal(st.conflicted.length, 0);
-  await ops.commit(top, await ops.mergeMessage(top), false);
-  assert.match(fs.readFileSync(path.join(top, 'a.txt'), 'utf8'), /line 5 FEATURE/);
-  const log = await ops.log(top);
-  assert.equal(log[0].parents.length, 2);
-  assert.ok((await ops.commitFiles(top, log[0].sha)).length >= 1);
-  assert.match(await ops.commitFileDiff(top, log[0].sha, 'a.txt'), /FEATURE/);
-  ok('merge conflict detected, abort, resolve theirs, merge commit + merge commit diff');
+  step('stage/unstage before first commit', async () => {
+    write(top, 'a.txt', Array.from({ length: 20 }, (_, i) => `line ${i + 1}`).join('\n') + '\n');
+    write(top, '.gitignore', 'node_modules/\n');
+    let st = await ops.status(top);
+    assert.equal(st.untracked.length, 2);
+    await ops.stage(top, ['a.txt']);
+    await ops.unstage(top, ['a.txt']);
+    assert.equal((await ops.status(top)).staged.length, 0);
+  });
 
-  const g = layoutGraph(log);
-  assert.equal(g.rows.length, log.length);
-  assert.ok(g.maxCols >= 2);
-  ok(`graph layout: ${g.rows.length} rows, ${g.maxCols} lanes`);
+  step('first commit, commitInfo + root commitFiles', async (t) => {
+    await ops.stageAll(top);
+    await ops.commit(top, 'Initial commit\n\nBody text', false);
+    branchName = (await ops.status(top)).branch;
+    assert.equal((await ops.commitInfo(top, (await ops.log(top))[0].sha)).message, 'Initial commit\n\nBody text');
+    assert.equal((await ops.commitFiles(top, (await ops.log(top))[0].sha)).length, 2);
+    t.diagnostic(`first commit on ${branchName}, commitInfo + root commitFiles`);
+  });
 
-  write(top, 'b.txt', 'stash me\n');
-  await ops.stashPush(top, 'wip stuff');
-  let stashes = await ops.stashes(top);
-  assert.equal(stashes.length, 1);
-  assert.equal(stashes[0].message, 'On ' + branchName + ': wip stuff');
-  assert.ok(!fs.existsSync(path.join(top, 'b.txt')));
-  await ops.stashPop(top, 'stash@{0}');
-  assert.ok(fs.existsSync(path.join(top, 'b.txt')));
-  await ops.discard(top, ['b.txt'], true);
-  ok('stash push (with untracked) + pop');
+  step('stage hunk, unstage hunk, discard hunk', async () => {
+    // two separate hunks; stage only the second
+    const lines = fs.readFileSync(path.join(top, 'a.txt'), 'utf8').split('\n');
+    lines[1] = 'line 2 CHANGED';
+    lines[17] = 'line 18 CHANGED';
+    write(top, 'a.txt', lines.join('\n'));
+    const files = parseDiff(await ops.fileDiff(top, 'a.txt', 'unstaged'));
+    assert.equal(files[0].hunks.length, 2);
+    await ops.applyPatch(top, hunkPatch(files[0], files[0].hunks[1]), { cached: true });
+    const stagedDiff = await ops.fileDiff(top, 'a.txt', 'staged');
+    assert.match(stagedDiff, /line 18 CHANGED/);
+    assert.doesNotMatch(stagedDiff, /line 2 CHANGED/);
+    const staged = parseDiff(stagedDiff);
+    await ops.applyPatch(top, hunkPatch(staged[0], staged[0].hunks[0]), { cached: true, reverse: true });
+    assert.equal((await ops.fileDiff(top, 'a.txt', 'staged')).trim(), '');
+    const un = parseDiff(await ops.fileDiff(top, 'a.txt', 'unstaged'));
+    await ops.applyPatch(top, hunkPatch(un[0], un[0].hunks[0]), { cached: false, reverse: true });
+    assert.doesNotMatch(fs.readFileSync(path.join(top, 'a.txt'), 'utf8'), /line 2 CHANGED/);
+  });
 
-  await ops.createTag(top, 'v1.0', log[0].sha, 'Release');
-  await ops.createTag(top, 'light', log[1].sha);
-  let refs = await ops.refs(top);
-  assert.equal(refs.tags.find((t) => t.name === 'v1.0').sha, log[0].sha);
-  ok('annotated + lightweight tags resolve to commits');
-
-  await ops.addRemote(top, 'origin', bare);
-  await ops.push(top);
-  st = await ops.status(top);
-  assert.equal(st.upstream, `origin/${branchName}`);
-  await ops.pushTag(top, 'origin', 'v1.0');
-  refs = await ops.refs(top);
-  assert.ok(refs.remote.some((r) => r.name === `origin/${branchName}` && r.branch === branchName));
-  ok('push sets upstream, push tag, remote refs parsed');
-
-  const other = path.join(tmp, 'other');
-  await clone(bare, other);
-  write(other, 'c.txt', 'from clone\n');
-  await ops.stageAll(other);
-  await ops.commit(other, 'From clone', false);
-  await ops.push(other);
-  await ops.fetch(top);
-  assert.equal((await ops.status(top)).behind, 1);
-  await ops.pull(top);
-  assert.ok(fs.existsSync(path.join(top, 'c.txt')));
-  ok('clone, push from clone, fetch shows behind, pull');
-
-  await ops.renameBranch(top, 'feature', 'feature-2');
-  await ops.deleteBranch(top, 'feature-2', false);
-  await ops.createBranch(top, 'tmp', log[2].sha, false);
-  await ops.checkoutRemote(top, `origin/${branchName}`, branchName);
-  await ops.deleteBranch(top, 'tmp', true);
-  ok('rename, delete, create at commit, checkoutRemote of existing local');
-
-  const head = (await ops.log(top))[0];
-  await ops.revert(top, head.sha, false);
-  assert.ok(!fs.existsSync(path.join(top, 'c.txt')));
-  await ops.reset(top, head.sha, 'hard');
-  assert.ok(fs.existsSync(path.join(top, 'c.txt')));
-  await ops.checkoutDetached(top, head.sha);
-  assert.equal((await ops.status(top)).branch, null);
-  await assert.rejects(ops.push(top), /detached/);
-  await ops.checkout(top, branchName);
-  ok('revert, hard reset, detached checkout, push refuses detached');
-
-  // --- pull and conflict handling ---------------------------------------
-  const commitAll = async (r, m) => {
-    await ops.stageAll(r);
-    await ops.commit(r, m, false);
-  };
-  const read = (r, f) => fs.readFileSync(path.join(r, f), 'utf8');
-  const up2 = path.join(tmp, 'up2.git');
-  await new Promise((res) => require('node:child_process').execFile('git', ['init', '--bare', up2], res));
-  const a = path.join(tmp, 'a');
-  const b = path.join(tmp, 'b');
-  await init(a);
-  write(a, 'f.txt', '1\n2\n3\n');
-  write(a, 'g.txt', 'keep\n');
-  await commitAll(a, 'init');
-  await ops.addRemote(a, 'origin', up2);
-  await ops.push(a);
-  await clone(up2, b);
-
-  write(b, 'f.txt', '1\nUP\n3\n');
-  await commitAll(b, 'up');
-  await ops.push(b);
-  write(a, 'f.txt', '1\n2\n3\nLOCAL\n');
-  await ops.pull(a);
-  assert.equal(read(a, 'f.txt'), '1\nUP\n3\nLOCAL\n');
-  assert.ok((await ops.status(a)).unstaged.some((f) => f.path === 'f.txt'));
-  await ops.discard(a, ['f.txt']);
-  ok('pull with uncommitted changes auto-stashes and restores them');
-
-  write(b, 'f.txt', '1\nUP2\n3\n');
-  fs.rmSync(path.join(b, 'g.txt'));
-  await commitAll(b, 'up2');
-  await ops.push(b);
-  write(a, 'f.txt', '1\nMINE\n3\n');
-  write(a, 'g.txt', 'changed\n');
-  await commitAll(a, 'mine');
-  await assert.rejects(ops.pull(a), /CONFLICT/);
-  st = await ops.status(a);
-  assert.equal(st.operation, 'merge');
-  assert.deepEqual(st.conflicted.map((c) => `${c.path}:${c.kind}`).sort(), ['f.txt:UU', 'g.txt:UD']);
-  await ops.resolveTheirs(a, 'g.txt');
-  assert.ok(!fs.existsSync(path.join(a, 'g.txt')));
-  st = await ops.status(a);
-  assert.deepEqual(
-    st.conflicted.map((c) => c.path),
-    ['f.txt'],
-  );
-  assert.ok(st.resolved.includes('g.txt'));
-  await ops.markConflicted(a, ['g.txt']);
-  st = await ops.status(a);
-  assert.ok(st.conflicted.some((c) => c.path === 'g.txt' && c.kind === 'UD'));
-  assert.equal(read(a, 'g.txt'), 'changed\n');
-  await ops.resolveKeep(a, 'g.txt');
-  await ops.resolveOurs(a, 'f.txt');
-  assert.equal((await ops.status(a)).conflicted.length, 0);
-  await ops.commit(a, await ops.mergeMessage(a), false);
-  assert.equal(read(a, 'g.txt'), 'changed\n');
-  assert.equal(read(a, 'f.txt'), '1\nMINE\n3\n');
-  ok('modify/delete conflict: take deleted side, mark conflicted again, keep modified; merge commit');
-
-  const main = (await ops.status(a)).branch;
-  await ops.createBranch(a, 'rb', undefined, true);
-  write(a, 'h.txt', 'one\n');
-  await commitAll(a, 'rb1');
-  write(a, 'k.txt', 'k\n');
-  await commitAll(a, 'rb2');
-  await ops.checkout(a, main);
-  write(a, 'h.txt', 'h1\nh2\nh3\nh4\nh5\n');
-  await commitAll(a, 'main h');
-  await ops.checkout(a, 'rb');
-  await assert.rejects(ops.rebase(a, main));
-  st = await ops.status(a);
-  assert.equal(st.operation, 'rebase');
-  assert.equal(st.rebaseStep, 1);
-  assert.equal(st.rebaseTotal, 2);
-  await ops.rebaseSkip(a);
-  st = await ops.status(a);
-  assert.equal(st.operation, null);
-  assert.equal((await ops.log(a))[0].subject, 'rb2');
-  assert.equal(read(a, 'h.txt'), 'h1\nh2\nh3\nh4\nh5\n');
-  ok('rebase reports step X of Y; skip drops the conflicting commit');
-
-  write(a, 'h.txt', 'H1\nh2\nh3\nh4\nh5\n');
-  await commitAll(a, 'rb3');
-  const rb3 = (await ops.log(a))[0].sha;
-  await ops.checkout(a, main);
-  write(a, 'h.txt', 'h1\nh2\nh3\nh4\nh5 dirty\n');
-  await ops.cherryPick(a, rb3, false);
-  assert.equal(read(a, 'h.txt'), 'H1\nh2\nh3\nh4\nh5 dirty\n');
-  assert.equal((await ops.log(a))[0].subject, 'rb3');
-  assert.equal((await ops.stashes(a)).length, 0);
-  ok('cherry-pick with uncommitted changes in the way auto-stashes and restores them');
-
-  await ops.discard(a, ['h.txt']);
-  const headBefore = (await ops.log(a))[0].sha;
-  await ops.revert(a, rb3, false, true);
-  assert.equal((await ops.log(a))[0].sha, headBefore);
-  assert.ok((await ops.status(a)).staged.some((f) => f.path === 'h.txt'));
-  assert.equal(read(a, 'h.txt'), 'h1\nh2\nh3\nh4\nh5\n');
-  await ops.unstageAll(a);
-  await ops.discardAll(a);
-  await ops.fetch(a, true);
-  ok('revert without committing stages the changes; quiet fetch');
-
-  write(a, 'm.txt', 'x\nshared\ny\nz\n');
-  await commitAll(a, 'm base');
-  await ops.createBranch(a, 'mc', undefined, true);
-  write(a, 'm.txt', 'x\nshared\nMC\nz\n');
-  await commitAll(a, 'mc');
-  await ops.checkout(a, main);
-  write(a, 'm.txt', 'x\nshared\nMAIN\nz\n');
-  await commitAll(a, 'main m');
-  await assert.rejects(ops.merge(a, 'mc'), /CONFLICT/);
-  const parts = await ops.conflictParts(a, 'm.txt');
-  const segs = parseDiff3(parts.merged);
-  assert.equal(conflictCount(segs), 1);
-  assert.deepEqual(segs[1], { a: ['MAIN\n'], base: ['y\n'], b: ['MC\n'] });
-  assert.match(
-    compose(segs, emptyPicks(segs), { a: 'main', b: 'mc' }),
-    /^x\nshared\n<<<<<<< main\nMAIN\n=======\nMC\n>>>>>>> mc\nz\n$/,
-  );
-  const both = compose(segs, [{ a: new Set([0]), b: new Set([0]) }]);
-  assert.equal(both, 'x\nshared\nMAIN\nMC\nz\n');
-  await ops.writeFile(a, 'm.txt', both);
-  await ops.stage(a, ['m.txt']);
-  await ops.commit(a, await ops.mergeMessage(a), false);
-  assert.equal(read(a, 'm.txt'), 'x\nshared\nMAIN\nMC\nz\n');
-  assert.equal(
-    compose(parseDiff3('a\n<<<<<<< x\n1\n=======\n2\n>>>>>>> y\nend'), [{ a: new Set(), b: new Set([0]) }]),
-    'a\n2\nend',
-  );
-  await assert.rejects(ops.mergetool(a, 'm.txt'), /no merge tool set/);
-  ok('three-way merge: diff3 parts from the index, take lines from both sides, save; merge tool needs merge.tool');
-
-  // External diff tool (Ctrl+D): a user-defined tool sees both sides of the
-  // unstaged, staged or committed change.
-  {
-    const seen = path.join(tmp, 'difftool-seen');
-    const tool = path.join(tmp, 'fake-difftool.sh');
-    const g = (r, ...args) =>
-      require('node:child_process').execFileSync('git', ['-C', r, ...args], { encoding: 'utf8' });
-    fs.writeFileSync(tool, `#!/bin/sh\nprintf '%s|%s\\n' "$(cat "$1")" "$(cat "$2")" >> "${seen}"\n`, { mode: 0o755 });
-    g(a, 'config', 'difftool.fake.cmd', `"${tool}" "$LOCAL" "$REMOTE"`);
-    await assert.rejects(ops.difftool(a, 'm.txt', 'unstaged'), /no diff tool set/);
-    setOptions({ diffTool: 'fake' });
-    write(a, 'd.txt', 'one');
-    await ops.stage(a, ['d.txt']);
-    await ops.commit(a, 'add d', false);
-    write(a, 'd.txt', 'two');
-    await ops.stage(a, ['d.txt']);
-    await ops.commit(a, 'change d', false);
-    write(a, 'd.txt', 'three');
-    await ops.stage(a, ['d.txt']);
-    write(a, 'd.txt', 'four');
-    await ops.difftool(a, 'd.txt', 'unstaged');
-    await ops.difftool(a, 'd.txt', 'staged');
-    await ops.difftool(a, 'd.txt', g(a, 'rev-parse', 'HEAD').trim());
-    assert.equal(fs.readFileSync(seen, 'utf8'), 'three|four\ntwo|three\none|two\n');
-    setOptions({ diffTool: 'vimdiff' });
-    await assert.rejects(ops.difftool(a, 'd.txt', 'unstaged'), /runs in a terminal/);
-    setOptions({ diffTool: 'merge' });
-    g(a, 'reset', '-q', '--hard');
-  }
-  {
-    const { setEol, withEol } = await import(APP + '/src/eol.js');
-    assert.equal(withEol('a\r\nb\n'), 'a\r\nb\n');
-    setEol('lf');
-    assert.equal(withEol('a\r\nb\n'), 'a\nb\n');
-    setEol('crlf');
-    assert.equal(withEol('a\r\nb\n'), 'a\r\nb\r\n');
-    setEol('auto');
-  }
-  ok(
-    'external diff tool: unstaged, staged and committed changes; refuses terminal tools and asks for a tool when none is set; end-of-line setting for saved files',
-  );
-
-  // Preferences > SSH: with the agent off, ssh gets only the chosen key.
-  {
-    const bin = path.join(tmp, 'fake-ssh-bin');
-    fs.mkdirSync(bin);
-    const log = path.join(tmp, 'ssh-args');
-    fs.writeFileSync(path.join(bin, 'ssh'), `#!/bin/sh\nprintf '%s\\n' "$@" > '${log}'\nexit 1\n`, { mode: 0o755 });
-    const PATH = process.env.PATH;
-    process.env.PATH = `${bin}:${PATH}`;
-    await ops.addRemote(a, 'sshremote', 'ssh://git@example.invalid/x.git');
-    const key = path.join(tmp, "my keys/it's_ed25519");
-    setSsh({ useAgent: false, privateKey: key });
-    await assert.rejects(ops.fetchRemote(a, 'sshremote'));
-    assert.deepEqual(fs.readFileSync(log, 'utf8').split('\n').slice(0, 4), ['-i', key, '-o', 'IdentitiesOnly=yes']);
-    setSsh({ useAgent: true, privateKey: key });
-    await assert.rejects(ops.fetchRemote(a, 'sshremote'));
-    assert.ok(!fs.readFileSync(log, 'utf8').includes(key), 'the agent setting leaves ssh alone');
-    process.env.PATH = PATH;
-    await ops.removeRemote(a, 'sshremote');
-  }
-  ok(
-    'SSH: with the local agent off, git connects with only the chosen private key (paths with spaces and quotes); with it on, ssh is left alone',
-  );
-
-  // Preferences > Profiles without ".gitconfig updated": the app's commits
-  // use the active profile, whatever the config says.
-  {
-    const saved = {};
-    for (const k of ['GIT_AUTHOR_NAME', 'GIT_AUTHOR_EMAIL', 'GIT_COMMITTER_NAME', 'GIT_COMMITTER_EMAIL']) {
-      saved[k] = process.env[k];
-      delete process.env[k];
-    }
-    const g = (...args) =>
-      require('node:child_process')
-        .execFileSync('git', ['-C', a, ...args], { encoding: 'utf8' })
-        .trim();
-    g('config', 'user.name', 'Repo Person');
-    g('config', 'user.email', 'repo@example.com');
-    setIdentity({ name: 'Work Me', email: 'me@work.example' });
-    write(a, 'profile.txt', 'x');
-    await ops.stage(a, ['profile.txt']);
-    await ops.commit(a, 'as work', false);
+  step('stage, unstage and discard individual lines', async () => {
+    // one hunk with a replaced line and an added line: stage only the addition,
+    // then unstage it, then discard only the replacement
+    const base = fs.readFileSync(path.join(top, 'a.txt'), 'utf8');
+    write(top, 'a.txt', base.replace('line 10\n', 'line 10 CHANGED\nline 10b NEW\n'));
+    let h = parseDiff(await ops.fileDiff(top, 'a.txt', 'unstaged'))[0];
+    const addIdx = h.hunks[0].lines.findIndex((l) => l === '+line 10b NEW');
+    await ops.applyPatch(top, linesPatch(h, h.hunks[0], new Set([addIdx])), { cached: true });
+    const stagedOnly = await ops.fileDiff(top, 'a.txt', 'staged');
+    assert.match(stagedOnly, /^\+line 10b NEW$/m);
+    assert.doesNotMatch(stagedOnly, /CHANGED/);
+    h = parseDiff(stagedOnly)[0];
+    await ops.applyPatch(top, linesPatch(h, h.hunks[0], new Set([h.hunks[0].lines.indexOf('+line 10b NEW')]), true), {
+      cached: true,
+      reverse: true,
+    });
+    assert.equal((await ops.fileDiff(top, 'a.txt', 'staged')).trim(), '');
+    h = parseDiff(await ops.fileDiff(top, 'a.txt', 'unstaged'))[0];
+    const pair = new Set(
+      h.hunks[0].lines.map((l, i) => (/^[-+]line 10( CHANGED)?$/.test(l) ? i : -1)).filter((i) => i >= 0),
+    );
+    await ops.applyPatch(top, linesPatch(h, h.hunks[0], pair, true), { cached: false, reverse: true });
     assert.equal(
-      g('log', '-1', '--format=%an <%ae> / %cn <%ce>'),
-      'Work Me <me@work.example> / Work Me <me@work.example>',
+      fs.readFileSync(path.join(top, 'a.txt'), 'utf8'),
+      base.replace('line 10\n', 'line 10\nline 10b NEW\n'),
     );
-    setIdentity(null);
-    write(a, 'profile.txt', 'y');
-    await ops.stage(a, ['profile.txt']);
-    await ops.commit(a, 'as configured', false);
-    assert.equal(g('log', '-1', '--format=%an <%ae>'), 'Repo Person <repo@example.com>');
-    g('config', '--unset', 'user.name');
-    g('config', '--unset', 'user.email');
-    Object.assign(process.env, saved);
-  }
-  ok(
-    "profiles: the active profile authors the app's commits when .gitconfig is not kept updated; otherwise git config applies",
-  );
+    write(top, 'a.txt', base);
+  });
 
-  // Preferences > Encoding: diffs, blame and files read in the repo's encoding.
-  {
-    fs.writeFileSync(path.join(a, 'latin.txt'), Buffer.from([0x63, 0x61, 0x66, 0xe9, 0x0a]));
-    await ops.stage(a, ['latin.txt']);
-    await ops.commit(a, 'latin-1 file', false);
-    fs.writeFileSync(path.join(a, 'latin.txt'), Buffer.from([0x63, 0x61, 0x66, 0xe9, 0x21, 0x0a]));
-    assert.match(await ops.fileDiff(a, 'latin.txt', 'unstaged'), /\+caf�!/);
-    setEncoding(a, 'windows-1252');
-    assert.match(await ops.fileDiff(a, 'latin.txt', 'unstaged'), /-café\n\+café!/);
-    assert.equal((await ops.blame(a, 'latin.txt')).lines[0].text, 'café!');
-    assert.equal(await ops.readFile(a, 'latin.txt'), 'café!\n');
-    // Staging a hunk writes the file's own bytes back.
-    const [lf] = parseDiff(await ops.fileDiff(a, 'latin.txt', 'unstaged'));
-    await ops.applyPatch(a, hunkPatch(lf, lf.hunks[0]), { cached: true });
+  step('commit + amend', async () => {
+    await ops.stage(top, ['a.txt']);
+    await ops.commit(top, 'Change line 18', false);
+    await ops.commit(top, 'Change line 18 (amended)', true);
+    assert.equal(await ops.lastMessage(top), 'Change line 18 (amended)');
+  });
+
+  step('untracked diff and discard', async () => {
+    write(top, 'new.txt', 'x\n');
+    assert.match(await ops.fileDiff(top, 'new.txt', 'untracked'), /\+x/);
+    await ops.discard(top, ['new.txt'], true);
+    assert.ok(!fs.existsSync(path.join(top, 'new.txt')));
+  });
+
+  step('merge conflict detected, abort, resolve theirs, merge commit + merge commit diff', async () => {
+    await ops.createBranch(top, 'feature', undefined, true);
+    write(top, 'a.txt', fs.readFileSync(path.join(top, 'a.txt'), 'utf8').replace('line 5', 'line 5 FEATURE'));
+    await ops.stageAll(top);
+    await ops.commit(top, 'Feature change', false);
+    await ops.checkout(top, branchName);
+    write(top, 'a.txt', fs.readFileSync(path.join(top, 'a.txt'), 'utf8').replace('line 5', 'line 5 MAIN'));
+    await ops.stageAll(top);
+    await ops.commit(top, 'Main change', false);
+    await assert.rejects(ops.merge(top, 'feature'));
+    let st = await ops.status(top);
+    assert.equal(st.operation, 'merge');
+    assert.equal(st.conflicted.length, 1);
+    assert.match(await ops.mergeMessage(top), /Merge branch 'feature'/);
+    await ops.abort(top, 'merge');
+    assert.equal((await ops.status(top)).operation, null);
+    await assert.rejects(ops.merge(top, 'feature'));
+    await ops.resolveTheirs(top, 'a.txt');
+    st = await ops.status(top);
+    assert.equal(st.conflicted.length, 0);
+    await ops.commit(top, await ops.mergeMessage(top), false);
+    assert.match(fs.readFileSync(path.join(top, 'a.txt'), 'utf8'), /line 5 FEATURE/);
+    log = await ops.log(top);
+    assert.equal(log[0].parents.length, 2);
+    assert.ok((await ops.commitFiles(top, log[0].sha)).length >= 1);
+    assert.match(await ops.commitFileDiff(top, log[0].sha, 'a.txt'), /FEATURE/);
+  });
+
+  step('graph layout of the merged history', async (t) => {
+    const g = layoutGraph(log);
+    assert.equal(g.rows.length, log.length);
+    assert.ok(g.maxCols >= 2);
+    t.diagnostic(`graph layout: ${g.rows.length} rows, ${g.maxCols} lanes`);
+  });
+
+  step('stash push (with untracked) + pop', async () => {
+    write(top, 'b.txt', 'stash me\n');
+    await ops.stashPush(top, 'wip stuff');
+    let stashes = await ops.stashes(top);
+    assert.equal(stashes.length, 1);
+    assert.equal(stashes[0].message, 'On ' + branchName + ': wip stuff');
+    assert.ok(!fs.existsSync(path.join(top, 'b.txt')));
+    await ops.stashPop(top, 'stash@{0}');
+    assert.ok(fs.existsSync(path.join(top, 'b.txt')));
+    await ops.discard(top, ['b.txt'], true);
+  });
+
+  step('annotated + lightweight tags resolve to commits', async () => {
+    await ops.createTag(top, 'v1.0', log[0].sha, 'Release');
+    await ops.createTag(top, 'light', log[1].sha);
+    refs = await ops.refs(top);
+    assert.equal(refs.tags.find((t) => t.name === 'v1.0').sha, log[0].sha);
+  });
+
+  step('push sets upstream, push tag, remote refs parsed', async () => {
+    await ops.addRemote(top, 'origin', bare);
+    await ops.push(top);
+    let st = await ops.status(top);
+    assert.equal(st.upstream, `origin/${branchName}`);
+    await ops.pushTag(top, 'origin', 'v1.0');
+    refs = await ops.refs(top);
+    assert.ok(refs.remote.some((r) => r.name === `origin/${branchName}` && r.branch === branchName));
+  });
+
+  step('clone, push from clone, fetch shows behind, pull', async () => {
+    const other = path.join(tmp, 'other');
+    await clone(bare, other);
+    write(other, 'c.txt', 'from clone\n');
+    await ops.stageAll(other);
+    await ops.commit(other, 'From clone', false);
+    await ops.push(other);
+    await ops.fetch(top);
+    assert.equal((await ops.status(top)).behind, 1);
+    await ops.pull(top);
+    assert.ok(fs.existsSync(path.join(top, 'c.txt')));
+  });
+
+  step('rename, delete, create at commit, checkoutRemote of existing local', async () => {
+    await ops.renameBranch(top, 'feature', 'feature-2');
+    await ops.deleteBranch(top, 'feature-2', false);
+    await ops.createBranch(top, 'tmp', log[2].sha, false);
+    await ops.checkoutRemote(top, `origin/${branchName}`, branchName);
+    await ops.deleteBranch(top, 'tmp', true);
+  });
+
+  step('revert, hard reset, detached checkout, push refuses detached', async () => {
+    const head = (await ops.log(top))[0];
+    await ops.revert(top, head.sha, false);
+    assert.ok(!fs.existsSync(path.join(top, 'c.txt')));
+    await ops.reset(top, head.sha, 'hard');
+    assert.ok(fs.existsSync(path.join(top, 'c.txt')));
+    await ops.checkoutDetached(top, head.sha);
+    assert.equal((await ops.status(top)).branch, null);
+    await assert.rejects(ops.push(top), /detached/);
+    await ops.checkout(top, branchName);
+  });
+});
+
+chain('pull, conflicts, rebase and history editing: two clones of one remote', (step) => {
+  let a, b, ib, main, rb3, up2;
+  step('pull with uncommitted changes auto-stashes and restores them', async () => {
+    // --- pull and conflict handling ---------------------------------------
+    up2 = path.join(tmp, 'up2.git');
+    await new Promise((res) => require('node:child_process').execFile('git', ['init', '--bare', up2], res));
+    a = path.join(tmp, 'a');
+    b = path.join(tmp, 'b');
+    await init(a);
+    write(a, 'f.txt', '1\n2\n3\n');
+    write(a, 'g.txt', 'keep\n');
+    await commitAll(a, 'init');
+    await ops.addRemote(a, 'origin', up2);
+    await ops.push(a);
+    await clone(up2, b);
+
+    write(b, 'f.txt', '1\nUP\n3\n');
+    await commitAll(b, 'up');
+    await ops.push(b);
+    write(a, 'f.txt', '1\n2\n3\nLOCAL\n');
+    await ops.pull(a);
+    assert.equal(read(a, 'f.txt'), '1\nUP\n3\nLOCAL\n');
+    assert.ok((await ops.status(a)).unstaged.some((f) => f.path === 'f.txt'));
+    await ops.discard(a, ['f.txt']);
+  });
+
+  step('modify/delete conflict: take deleted side, mark conflicted again, keep modified; merge commit', async () => {
+    write(b, 'f.txt', '1\nUP2\n3\n');
+    fs.rmSync(path.join(b, 'g.txt'));
+    await commitAll(b, 'up2');
+    await ops.push(b);
+    write(a, 'f.txt', '1\nMINE\n3\n');
+    write(a, 'g.txt', 'changed\n');
+    await commitAll(a, 'mine');
+    await assert.rejects(ops.pull(a), /CONFLICT/);
+    let st = await ops.status(a);
+    assert.equal(st.operation, 'merge');
+    assert.deepEqual(st.conflicted.map((c) => `${c.path}:${c.kind}`).sort(), ['f.txt:UU', 'g.txt:UD']);
+    await ops.resolveTheirs(a, 'g.txt');
+    assert.ok(!fs.existsSync(path.join(a, 'g.txt')));
+    st = await ops.status(a);
     assert.deepEqual(
-      [...require('node:child_process').execFileSync('git', ['-C', a, 'show', ':latin.txt'])],
-      [0x63, 0x61, 0x66, 0xe9, 0x21, 0x0a],
+      st.conflicted.map((c) => c.path),
+      ['f.txt'],
     );
-    require('node:child_process').execFileSync('git', ['-C', a, 'reset', '-q', '--', 'latin.txt']);
-    setEncoding(a, 'shift_jis');
-    assert.throws(() => ops.applyPatch(a, hunkPatch(lf, lf.hunks[0]), { cached: true }), /Stage the whole file/);
-    setEncoding(a, 'utf-8');
-    require('node:child_process').execFileSync('git', ['-C', a, 'checkout', '--', 'latin.txt']);
-  }
-  ok(
+    assert.ok(st.resolved.includes('g.txt'));
+    await ops.markConflicted(a, ['g.txt']);
+    st = await ops.status(a);
+    assert.ok(st.conflicted.some((c) => c.path === 'g.txt' && c.kind === 'UD'));
+    assert.equal(read(a, 'g.txt'), 'changed\n');
+    await ops.resolveKeep(a, 'g.txt');
+    await ops.resolveOurs(a, 'f.txt');
+    assert.equal((await ops.status(a)).conflicted.length, 0);
+    await ops.commit(a, await ops.mergeMessage(a), false);
+    assert.equal(read(a, 'g.txt'), 'changed\n');
+    assert.equal(read(a, 'f.txt'), '1\nMINE\n3\n');
+  });
+
+  step('rebase reports step X of Y; skip drops the conflicting commit', async () => {
+    main = (await ops.status(a)).branch;
+    await ops.createBranch(a, 'rb', undefined, true);
+    write(a, 'h.txt', 'one\n');
+    await commitAll(a, 'rb1');
+    write(a, 'k.txt', 'k\n');
+    await commitAll(a, 'rb2');
+    await ops.checkout(a, main);
+    write(a, 'h.txt', 'h1\nh2\nh3\nh4\nh5\n');
+    await commitAll(a, 'main h');
+    await ops.checkout(a, 'rb');
+    await assert.rejects(ops.rebase(a, main));
+    let st = await ops.status(a);
+    assert.equal(st.operation, 'rebase');
+    assert.equal(st.rebaseStep, 1);
+    assert.equal(st.rebaseTotal, 2);
+    await ops.rebaseSkip(a);
+    st = await ops.status(a);
+    assert.equal(st.operation, null);
+    assert.equal((await ops.log(a))[0].subject, 'rb2');
+    assert.equal(read(a, 'h.txt'), 'h1\nh2\nh3\nh4\nh5\n');
+  });
+
+  step('cherry-pick with uncommitted changes in the way auto-stashes and restores them', async () => {
+    write(a, 'h.txt', 'H1\nh2\nh3\nh4\nh5\n');
+    await commitAll(a, 'rb3');
+    rb3 = (await ops.log(a))[0].sha;
+    await ops.checkout(a, main);
+    write(a, 'h.txt', 'h1\nh2\nh3\nh4\nh5 dirty\n');
+    await ops.cherryPick(a, rb3, false);
+    assert.equal(read(a, 'h.txt'), 'H1\nh2\nh3\nh4\nh5 dirty\n');
+    assert.equal((await ops.log(a))[0].subject, 'rb3');
+    assert.equal((await ops.stashes(a)).length, 0);
+  });
+
+  step('revert without committing stages the changes; quiet fetch', async () => {
+    await ops.discard(a, ['h.txt']);
+    const headBefore = (await ops.log(a))[0].sha;
+    await ops.revert(a, rb3, false, true);
+    assert.equal((await ops.log(a))[0].sha, headBefore);
+    assert.ok((await ops.status(a)).staged.some((f) => f.path === 'h.txt'));
+    assert.equal(read(a, 'h.txt'), 'h1\nh2\nh3\nh4\nh5\n');
+    await ops.unstageAll(a);
+    await ops.discardAll(a);
+    await ops.fetch(a, true);
+  });
+
+  step(
+    'three-way merge: diff3 parts from the index, take lines from both sides, save; merge tool needs merge.tool',
+    async () => {
+      write(a, 'm.txt', 'x\nshared\ny\nz\n');
+      await commitAll(a, 'm base');
+      await ops.createBranch(a, 'mc', undefined, true);
+      write(a, 'm.txt', 'x\nshared\nMC\nz\n');
+      await commitAll(a, 'mc');
+      await ops.checkout(a, main);
+      write(a, 'm.txt', 'x\nshared\nMAIN\nz\n');
+      await commitAll(a, 'main m');
+      await assert.rejects(ops.merge(a, 'mc'), /CONFLICT/);
+      const parts = await ops.conflictParts(a, 'm.txt');
+      const segs = parseDiff3(parts.merged);
+      assert.equal(conflictCount(segs), 1);
+      assert.deepEqual(segs[1], { a: ['MAIN\n'], base: ['y\n'], b: ['MC\n'] });
+      assert.match(
+        compose(segs, emptyPicks(segs), { a: 'main', b: 'mc' }),
+        /^x\nshared\n<<<<<<< main\nMAIN\n=======\nMC\n>>>>>>> mc\nz\n$/,
+      );
+      const both = compose(segs, [{ a: new Set([0]), b: new Set([0]) }]);
+      assert.equal(both, 'x\nshared\nMAIN\nMC\nz\n');
+      await ops.writeFile(a, 'm.txt', both);
+      await ops.stage(a, ['m.txt']);
+      await ops.commit(a, await ops.mergeMessage(a), false);
+      assert.equal(read(a, 'm.txt'), 'x\nshared\nMAIN\nMC\nz\n');
+      assert.equal(
+        compose(parseDiff3('a\n<<<<<<< x\n1\n=======\n2\n>>>>>>> y\nend'), [{ a: new Set(), b: new Set([0]) }]),
+        'a\n2\nend',
+      );
+      await assert.rejects(ops.mergetool(a, 'm.txt'), /no merge tool set/);
+    },
+  );
+
+  step(
+    'external diff tool: unstaged, staged and committed changes; refuses terminal tools and asks for a tool when none is set; end-of-line setting for saved files',
+    async () => {
+      // External diff tool (Ctrl+D): a user-defined tool sees both sides of the
+      // unstaged, staged or committed change.
+      {
+        const seen = path.join(tmp, 'difftool-seen');
+        const tool = path.join(tmp, 'fake-difftool.sh');
+        const g = (r, ...args) =>
+          require('node:child_process').execFileSync('git', ['-C', r, ...args], { encoding: 'utf8' });
+        fs.writeFileSync(tool, `#!/bin/sh\nprintf '%s|%s\\n' "$(cat "$1")" "$(cat "$2")" >> "${seen}"\n`, {
+          mode: 0o755,
+        });
+        g(a, 'config', 'difftool.fake.cmd', `"${tool}" "$LOCAL" "$REMOTE"`);
+        await assert.rejects(ops.difftool(a, 'm.txt', 'unstaged'), /no diff tool set/);
+        setOptions({ diffTool: 'fake' });
+        write(a, 'd.txt', 'one');
+        await ops.stage(a, ['d.txt']);
+        await ops.commit(a, 'add d', false);
+        write(a, 'd.txt', 'two');
+        await ops.stage(a, ['d.txt']);
+        await ops.commit(a, 'change d', false);
+        write(a, 'd.txt', 'three');
+        await ops.stage(a, ['d.txt']);
+        write(a, 'd.txt', 'four');
+        await ops.difftool(a, 'd.txt', 'unstaged');
+        await ops.difftool(a, 'd.txt', 'staged');
+        await ops.difftool(a, 'd.txt', g(a, 'rev-parse', 'HEAD').trim());
+        assert.equal(fs.readFileSync(seen, 'utf8'), 'three|four\ntwo|three\none|two\n');
+        setOptions({ diffTool: 'vimdiff' });
+        await assert.rejects(ops.difftool(a, 'd.txt', 'unstaged'), /runs in a terminal/);
+        setOptions({ diffTool: 'merge' });
+        g(a, 'reset', '-q', '--hard');
+      }
+      {
+        const { setEol, withEol } = await import(APP + '/src/eol.js');
+        assert.equal(withEol('a\r\nb\n'), 'a\r\nb\n');
+        setEol('lf');
+        assert.equal(withEol('a\r\nb\n'), 'a\nb\n');
+        setEol('crlf');
+        assert.equal(withEol('a\r\nb\n'), 'a\r\nb\r\n');
+        setEol('auto');
+      }
+    },
+  );
+
+  step(
+    'SSH: with the local agent off, git connects with only the chosen private key (paths with spaces and quotes); with it on, ssh is left alone',
+    async () => {
+      // Preferences > SSH: with the agent off, ssh gets only the chosen key.
+      {
+        const bin = path.join(tmp, 'fake-ssh-bin');
+        fs.mkdirSync(bin);
+        const log = path.join(tmp, 'ssh-args');
+        fs.writeFileSync(path.join(bin, 'ssh'), `#!/bin/sh\nprintf '%s\\n' "$@" > '${log}'\nexit 1\n`, { mode: 0o755 });
+        const PATH = process.env.PATH;
+        process.env.PATH = `${bin}:${PATH}`;
+        await ops.addRemote(a, 'sshremote', 'ssh://git@example.invalid/x.git');
+        const key = path.join(tmp, "my keys/it's_ed25519");
+        setSsh({ useAgent: false, privateKey: key });
+        await assert.rejects(ops.fetchRemote(a, 'sshremote'));
+        assert.deepEqual(fs.readFileSync(log, 'utf8').split('\n').slice(0, 4), ['-i', key, '-o', 'IdentitiesOnly=yes']);
+        setSsh({ useAgent: true, privateKey: key });
+        await assert.rejects(ops.fetchRemote(a, 'sshremote'));
+        assert.ok(!fs.readFileSync(log, 'utf8').includes(key), 'the agent setting leaves ssh alone');
+        process.env.PATH = PATH;
+        await ops.removeRemote(a, 'sshremote');
+      }
+    },
+  );
+
+  step(
+    "profiles: the active profile authors the app's commits when .gitconfig is not kept updated; otherwise git config applies",
+    async () => {
+      // Preferences > Profiles without ".gitconfig updated": the app's commits
+      // use the active profile, whatever the config says.
+      {
+        const saved = {};
+        for (const k of ['GIT_AUTHOR_NAME', 'GIT_AUTHOR_EMAIL', 'GIT_COMMITTER_NAME', 'GIT_COMMITTER_EMAIL']) {
+          saved[k] = process.env[k];
+          delete process.env[k];
+        }
+        const g = (...args) =>
+          require('node:child_process')
+            .execFileSync('git', ['-C', a, ...args], { encoding: 'utf8' })
+            .trim();
+        g('config', 'user.name', 'Repo Person');
+        g('config', 'user.email', 'repo@example.com');
+        setIdentity({ name: 'Work Me', email: 'me@work.example' });
+        write(a, 'profile.txt', 'x');
+        await ops.stage(a, ['profile.txt']);
+        await ops.commit(a, 'as work', false);
+        assert.equal(
+          g('log', '-1', '--format=%an <%ae> / %cn <%ce>'),
+          'Work Me <me@work.example> / Work Me <me@work.example>',
+        );
+        setIdentity(null);
+        write(a, 'profile.txt', 'y');
+        await ops.stage(a, ['profile.txt']);
+        await ops.commit(a, 'as configured', false);
+        assert.equal(g('log', '-1', '--format=%an <%ae>'), 'Repo Person <repo@example.com>');
+        g('config', '--unset', 'user.name');
+        g('config', '--unset', 'user.email');
+        Object.assign(process.env, saved);
+      }
+    },
+  );
+
+  step(
     'encoding: a windows-1252 file reads correctly in diffs, blame and file views once the repository encoding is set, and staging a hunk keeps its bytes',
+    async () => {
+      // Preferences > Encoding: diffs, blame and files read in the repo's encoding.
+      {
+        fs.writeFileSync(path.join(a, 'latin.txt'), Buffer.from([0x63, 0x61, 0x66, 0xe9, 0x0a]));
+        await ops.stage(a, ['latin.txt']);
+        await ops.commit(a, 'latin-1 file', false);
+        fs.writeFileSync(path.join(a, 'latin.txt'), Buffer.from([0x63, 0x61, 0x66, 0xe9, 0x21, 0x0a]));
+        assert.match(await ops.fileDiff(a, 'latin.txt', 'unstaged'), /\+caf�!/);
+        setEncoding(a, 'windows-1252');
+        assert.match(await ops.fileDiff(a, 'latin.txt', 'unstaged'), /-café\n\+café!/);
+        assert.equal((await ops.blame(a, 'latin.txt')).lines[0].text, 'café!');
+        assert.equal(await ops.readFile(a, 'latin.txt'), 'café!\n');
+        // Staging a hunk writes the file's own bytes back.
+        const [lf] = parseDiff(await ops.fileDiff(a, 'latin.txt', 'unstaged'));
+        await ops.applyPatch(a, hunkPatch(lf, lf.hunks[0]), { cached: true });
+        assert.deepEqual(
+          [...require('node:child_process').execFileSync('git', ['-C', a, 'show', ':latin.txt'])],
+          [0x63, 0x61, 0x66, 0xe9, 0x21, 0x0a],
+        );
+        require('node:child_process').execFileSync('git', ['-C', a, 'reset', '-q', '--', 'latin.txt']);
+        setEncoding(a, 'shift_jis');
+        assert.throws(() => ops.applyPatch(a, hunkPatch(lf, lf.hunks[0]), { cached: true }), /Stage the whole file/);
+        setEncoding(a, 'utf-8');
+        require('node:child_process').execFileSync('git', ['-C', a, 'checkout', '--', 'latin.txt']);
+      }
+    },
   );
 
-  // ignore, restore from commit, compare with working copy
-  const { ignorePattern, coauthors } = await import(APP + '/src/util.js');
-  assert.deepEqual(
-    coauthors(
-      'fix it\n\nbody\n\nCo-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>\nco-authored-by:Ann Lee <ann@x.io>\nCo-authored-by: no email',
-    ),
-    [
-      { name: 'Claude Opus 5.5', email: 'noreply@anthropic.com' },
-      { name: 'Ann Lee', email: 'ann@x.io' },
-    ],
+  step(
+    'ignore (escaped, deduplicated, stop tracking), restore file from commit, compare with working copy',
+    async () => {
+      // ignore, restore from commit, compare with working copy
+      const { ignorePattern, coauthors } = await import(APP + '/src/util.js');
+      assert.deepEqual(
+        coauthors(
+          'fix it\n\nbody\n\nCo-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>\nco-authored-by:Ann Lee <ann@x.io>\nCo-authored-by: no email',
+        ),
+        [
+          { name: 'Claude Opus 5.5', email: 'noreply@anthropic.com' },
+          { name: 'Ann Lee', email: 'ann@x.io' },
+        ],
+      );
+      write(a, 'build.log', 'x\n');
+      write(a, 'odd [1].txt', 'y\n');
+      await ops.ignore(a, ignorePattern('build.log'));
+      await ops.ignore(a, ignorePattern('odd [1].txt'));
+      await ops.ignore(a, ignorePattern('build.log'));
+      assert.equal(read(a, '.gitignore'), '/build.log\n/odd \\[1].txt\n');
+      assert.deepEqual(
+        (await ops.status(a)).untracked.map((f) => f.path),
+        ['.gitignore'],
+      );
+      await ops.ignore(a, '*.txt', ['f.txt']);
+      let st = await ops.status(a);
+      assert.ok(st.staged.some((f) => f.path === 'f.txt' && f.status === 'D'));
+      assert.ok(fs.existsSync(path.join(a, 'f.txt')));
+      await ops.reset(a, (await ops.log(a))[0].sha, 'hard');
+      fs.rmSync(path.join(a, '.gitignore'));
+      fs.rmSync(path.join(a, 'build.log'));
+      fs.rmSync(path.join(a, 'odd [1].txt'));
+      const firstM = (await ops.log(a)).find((c) => c.subject === 'm base').sha;
+      write(a, 'm.txt', 'local edit\n');
+      assert.match(await ops.compareFileDiff(a, firstM, 'm.txt'), /^-y$/m);
+      await ops.restoreFromCommit(a, firstM, ['m.txt']);
+      assert.equal(read(a, 'm.txt'), 'x\nshared\ny\nz\n');
+      await ops.reset(a, (await ops.log(a))[0].sha, 'hard');
+    },
   );
-  write(a, 'build.log', 'x\n');
-  write(a, 'odd [1].txt', 'y\n');
-  await ops.ignore(a, ignorePattern('build.log'));
-  await ops.ignore(a, ignorePattern('odd [1].txt'));
-  await ops.ignore(a, ignorePattern('build.log'));
-  assert.equal(read(a, '.gitignore'), '/build.log\n/odd \\[1].txt\n');
-  assert.deepEqual(
-    (await ops.status(a)).untracked.map((f) => f.path),
-    ['.gitignore'],
-  );
-  await ops.ignore(a, '*.txt', ['f.txt']);
-  st = await ops.status(a);
-  assert.ok(st.staged.some((f) => f.path === 'f.txt' && f.status === 'D'));
-  assert.ok(fs.existsSync(path.join(a, 'f.txt')));
-  await ops.reset(a, (await ops.log(a))[0].sha, 'hard');
-  fs.rmSync(path.join(a, '.gitignore'));
-  fs.rmSync(path.join(a, 'build.log'));
-  fs.rmSync(path.join(a, 'odd [1].txt'));
-  const firstM = (await ops.log(a)).find((c) => c.subject === 'm base').sha;
-  write(a, 'm.txt', 'local edit\n');
-  assert.match(await ops.compareFileDiff(a, firstM, 'm.txt'), /^-y$/m);
-  await ops.restoreFromCommit(a, firstM, ['m.txt']);
-  assert.equal(read(a, 'm.txt'), 'x\nshared\ny\nz\n');
-  await ops.reset(a, (await ops.log(a))[0].sha, 'hard');
-  ok('ignore (escaped, deduplicated, stop tracking), restore file from commit, compare with working copy');
 
-  // stash one file, apply a single file from a stash, reword a stash
-  write(a, 'm.txt', 'stash me\n');
-  write(a, 'h.txt', 'keep me\n');
-  write(a, 'new.txt', 'untracked\n');
-  await ops.stashFiles(a, ['m.txt', 'new.txt'], 'just m');
-  assert.equal(read(a, 'h.txt'), 'keep me\n');
-  assert.ok(!fs.existsSync(path.join(a, 'new.txt')));
-  assert.notEqual(read(a, 'm.txt'), 'stash me\n');
-  await ops.stashPush(a, 'second');
-  let sl = await ops.stashes(a);
-  assert.deepEqual(
-    sl.map((x) => x.message),
-    [`On ${main}: second`, `On ${main}: just m`],
+  step(
+    'stash selected files, edit a stash message, apply single files (tracked and untracked) from a stash',
+    async () => {
+      // stash one file, apply a single file from a stash, reword a stash
+      write(a, 'm.txt', 'stash me\n');
+      write(a, 'h.txt', 'keep me\n');
+      write(a, 'new.txt', 'untracked\n');
+      await ops.stashFiles(a, ['m.txt', 'new.txt'], 'just m');
+      assert.equal(read(a, 'h.txt'), 'keep me\n');
+      assert.ok(!fs.existsSync(path.join(a, 'new.txt')));
+      assert.notEqual(read(a, 'm.txt'), 'stash me\n');
+      await ops.stashPush(a, 'second');
+      let sl = await ops.stashes(a);
+      assert.deepEqual(
+        sl.map((x) => x.message),
+        [`On ${main}: second`, `On ${main}: just m`],
+      );
+      await ops.stashRename(a, 'stash@{1}', 'renamed m');
+      sl = await ops.stashes(a);
+      // the reworded stash keeps its place and its commit
+      assert.deepEqual(
+        sl.map((x) => x.message),
+        [`On ${main}: second`, `On ${main}: renamed m`],
+      );
+      assert.deepEqual(
+        sl.map((x) => x.name),
+        ['second', 'renamed m'],
+      );
+      const hPath = path.join(a, 'h.txt');
+      const hBefore = fs.existsSync(hPath) ? read(a, 'h.txt') : null;
+      write(a, 'h.txt', 'described\n');
+      await ops.stashPush(a, 'with a body\n\nline one\nline two');
+      sl = await ops.stashes(a);
+      assert.deepEqual(
+        [sl[0].message, sl[0].name, sl[0].body],
+        [`On ${main}: with a body`, 'with a body', 'line one\nline two'],
+      );
+      await ops.stashPop(a, 'stash@{0}');
+      if (hBefore === null) fs.rmSync(hPath);
+      else write(a, 'h.txt', hBefore);
+      await ops.stashApplyFile(a, 'stash@{1}', 'new.txt');
+      await ops.stashApplyFile(a, 'stash@{1}', 'm.txt');
+      assert.equal(read(a, 'new.txt'), 'untracked\n');
+      assert.equal(read(a, 'm.txt'), 'stash me\n');
+      await ops.stashDrop(a, 'stash@{1}');
+      await ops.stashPop(a, 'stash@{0}');
+      assert.equal(read(a, 'h.txt'), 'keep me\n');
+      assert.ok((await ops.status(a)).untracked.some((f) => f.path === 'new.txt'));
+      await ops.reset(a, (await ops.log(a))[0].sha, 'hard');
+      fs.rmSync(path.join(a, 'new.txt'));
+    },
   );
-  await ops.stashRename(a, 'stash@{1}', 'renamed m');
-  sl = await ops.stashes(a);
-  // the reworded stash keeps its place and its commit
-  assert.deepEqual(
-    sl.map((x) => x.message),
-    [`On ${main}: second`, `On ${main}: renamed m`],
-  );
-  assert.deepEqual(
-    sl.map((x) => x.name),
-    ['second', 'renamed m'],
-  );
-  const hPath = path.join(a, 'h.txt');
-  const hBefore = fs.existsSync(hPath) ? read(a, 'h.txt') : null;
-  write(a, 'h.txt', 'described\n');
-  await ops.stashPush(a, 'with a body\n\nline one\nline two');
-  sl = await ops.stashes(a);
-  assert.deepEqual(
-    [sl[0].message, sl[0].name, sl[0].body],
-    [`On ${main}: with a body`, 'with a body', 'line one\nline two'],
-  );
-  await ops.stashPop(a, 'stash@{0}');
-  if (hBefore === null) fs.rmSync(hPath);
-  else write(a, 'h.txt', hBefore);
-  await ops.stashApplyFile(a, 'stash@{1}', 'new.txt');
-  await ops.stashApplyFile(a, 'stash@{1}', 'm.txt');
-  assert.equal(read(a, 'new.txt'), 'untracked\n');
-  assert.equal(read(a, 'm.txt'), 'stash me\n');
-  await ops.stashDrop(a, 'stash@{1}');
-  await ops.stashPop(a, 'stash@{0}');
-  assert.equal(read(a, 'h.txt'), 'keep me\n');
-  assert.ok((await ops.status(a)).untracked.some((f) => f.path === 'new.txt'));
-  await ops.reset(a, (await ops.log(a))[0].sha, 'hard');
-  fs.rmSync(path.join(a, 'new.txt'));
-  ok('stash selected files, edit a stash message, apply single files (tracked and untracked) from a stash');
 
-  // push a branch to a chosen remote, fetch one remote, edit a remote's URL
-  const up3 = path.join(tmp, 'up3.git');
-  await new Promise((res) => require('node:child_process').execFile('git', ['init', '--bare', up3], res));
-  await ops.addRemote(a, 'backup', path.join(tmp, 'nowhere.git'));
-  await ops.setRemoteUrl(a, 'backup', up3);
-  assert.equal((await ops.remotes(a)).find((r) => r.name === 'backup').url, up3);
-  await ops.pushTo(a, 'backup', 'rb');
-  assert.equal((await ops.refs(a)).local.find((l) => l.name === 'rb').upstream, 'backup/rb');
-  await ops.fetchRemote(a, 'backup');
-  assert.ok((await ops.refs(a)).remote.some((r) => r.name === 'backup/rb'));
-  await ops.pushTo(a, 'origin', main);
-  assert.equal((await ops.refs(a)).local.find((l) => l.name === main).upstream, `origin/${main}`);
-  ok('push a branch to a chosen remote (sets upstream only the first time), fetch one remote, edit remote URL');
+  step(
+    'push a branch to a chosen remote (sets upstream only the first time), fetch one remote, edit remote URL',
+    async () => {
+      // push a branch to a chosen remote, fetch one remote, edit a remote's URL
+      const up3 = path.join(tmp, 'up3.git');
+      await new Promise((res) => require('node:child_process').execFile('git', ['init', '--bare', up3], res));
+      await ops.addRemote(a, 'backup', path.join(tmp, 'nowhere.git'));
+      await ops.setRemoteUrl(a, 'backup', up3);
+      assert.equal((await ops.remotes(a)).find((r) => r.name === 'backup').url, up3);
+      await ops.pushTo(a, 'backup', 'rb');
+      assert.equal((await ops.refs(a)).local.find((l) => l.name === 'rb').upstream, 'backup/rb');
+      await ops.fetchRemote(a, 'backup');
+      assert.ok((await ops.refs(a)).remote.some((r) => r.name === 'backup/rb'));
+      await ops.pushTo(a, 'origin', main);
+      assert.equal((await ops.refs(a)).local.find((l) => l.name === main).upstream, `origin/${main}`);
+    },
+  );
 
-  // skip hooks
-  const hook = path.join(a, '.git', 'hooks', 'pre-commit');
-  fs.writeFileSync(hook, '#!/bin/sh\necho blocked by hook >&2\nexit 1\n', { mode: 0o755 });
-  write(a, 'm.txt', 'hooked\n');
-  await ops.stageAll(a);
-  await assert.rejects(ops.commit(a, 'blocked', false), /blocked by hook/);
-  await ops.commit(a, 'skips hooks\n\nCo-authored-by: Ada <ada@example.com>', false, true);
-  assert.match(await ops.lastMessage(a), /Co-authored-by: Ada <ada@example.com>/);
-  fs.rmSync(hook);
-  ok('commit can skip git hooks; co-author trailer kept');
+  step('commit can skip git hooks; co-author trailer kept', async () => {
+    // skip hooks
+    const hook = path.join(a, '.git', 'hooks', 'pre-commit');
+    fs.writeFileSync(hook, '#!/bin/sh\necho blocked by hook >&2\nexit 1\n', { mode: 0o755 });
+    write(a, 'm.txt', 'hooked\n');
+    await ops.stageAll(a);
+    await assert.rejects(ops.commit(a, 'blocked', false), /blocked by hook/);
+    await ops.commit(a, 'skips hooks\n\nCo-authored-by: Ada <ada@example.com>', false, true);
+    assert.match(await ops.lastMessage(a), /Co-authored-by: Ada <ada@example.com>/);
+    fs.rmSync(hook);
+  });
 
-  // interactive rebase: reorder, reword, squash, drop
-  const ib = (await ops.log(a))[0].sha;
-  for (const n of ['one', 'two', 'three', 'four']) {
-    write(a, `${n}.txt`, `${n}\n`);
-    await commitAll(a, `add ${n}`);
-  }
-  const steps = await ops.rebaseCommits(a, ib);
-  assert.deepEqual(
-    steps.map((c) => c.subject),
-    ['add one', 'add two', 'add three', 'add four'],
+  step(
+    'interactive rebase: reorder, reword (with quotes and body), squash, drop; local changes auto-stashed',
+    async () => {
+      // interactive rebase: reorder, reword, squash, drop
+      ib = (await ops.log(a))[0].sha;
+      for (const n of ['one', 'two', 'three', 'four']) {
+        write(a, `${n}.txt`, `${n}\n`);
+        await commitAll(a, `add ${n}`);
+      }
+      const steps = await ops.rebaseCommits(a, ib);
+      assert.deepEqual(
+        steps.map((c) => c.subject),
+        ['add one', 'add two', 'add three', 'add four'],
+      );
+      const [c1, c2, c3, c4] = steps;
+      await assert.rejects(ops.rebaseInteractive(a, ib, [{ sha: c1.sha, action: 'squash' }]), /cannot be squashed/);
+      await assert.rejects(
+        ops.rebaseInteractive(a, ib, [{ sha: c1.sha, action: 'reword', message: ' ' }]),
+        /Enter a message/,
+      );
+      write(a, 'm.txt', 'uncommitted\n');
+      await ops.rebaseInteractive(a, ib, [
+        { sha: c3.sha, action: 'reword', message: "add three (it's reworded)\n\nwith a body" },
+        { sha: c1.sha, action: 'pick' },
+        { sha: c4.sha, action: 'squash' },
+        { sha: c2.sha, action: 'drop' },
+      ]);
+      // the branch alone: in date order, other branches' commits made in the same second could come between
+      const after = await ops.log(a, 3000, { solo: [`refs/heads/${main}`] });
+      assert.deepEqual(
+        after.slice(0, 2).map((c) => c.subject),
+        ['add one', "add three (it's reworded)"],
+      );
+      assert.equal(after[2].sha, ib);
+      assert.equal((await ops.commitInfo(a, after[1].sha)).message, "add three (it's reworded)\n\nwith a body");
+      assert.match((await ops.commitInfo(a, after[0].sha)).message, /add one[\s\S]*add four/);
+      assert.ok(!fs.existsSync(path.join(a, 'two.txt')));
+      assert.ok(fs.existsSync(path.join(a, 'four.txt')));
+      assert.equal(read(a, 'm.txt'), 'uncommitted\n');
+      assert.equal((await ops.status(a)).operation, null);
+      await ops.discard(a, ['m.txt']);
+    },
   );
-  const [c1, c2, c3, c4] = steps;
-  await assert.rejects(ops.rebaseInteractive(a, ib, [{ sha: c1.sha, action: 'squash' }]), /cannot be squashed/);
-  await assert.rejects(
-    ops.rebaseInteractive(a, ib, [{ sha: c1.sha, action: 'reword', message: ' ' }]),
-    /Enter a message/,
-  );
-  write(a, 'm.txt', 'uncommitted\n');
-  await ops.rebaseInteractive(a, ib, [
-    { sha: c3.sha, action: 'reword', message: "add three (it's reworded)\n\nwith a body" },
-    { sha: c1.sha, action: 'pick' },
-    { sha: c4.sha, action: 'squash' },
-    { sha: c2.sha, action: 'drop' },
-  ]);
-  // the branch alone: in date order, other branches' commits made in the same second could come between
-  const after = await ops.log(a, 3000, { solo: [`refs/heads/${main}`] });
-  assert.deepEqual(
-    after.slice(0, 2).map((c) => c.subject),
-    ['add one', "add three (it's reworded)"],
-  );
-  assert.equal(after[2].sha, ib);
-  assert.equal((await ops.commitInfo(a, after[1].sha)).message, "add three (it's reworded)\n\nwith a body");
-  assert.match((await ops.commitInfo(a, after[0].sha)).message, /add one[\s\S]*add four/);
-  assert.ok(!fs.existsSync(path.join(a, 'two.txt')));
-  assert.ok(fs.existsSync(path.join(a, 'four.txt')));
-  assert.equal(read(a, 'm.txt'), 'uncommitted\n');
-  assert.equal((await ops.status(a)).operation, null);
-  await ops.discard(a, ['m.txt']);
-  ok('interactive rebase: reorder, reword (with quotes and body), squash, drop; local changes auto-stashed');
 
-  // hide / solo branches in the graph
-  await ops.createBranch(a, 'side', ib, false);
-  await ops.checkout(a, 'side');
-  write(a, 'side.txt', 's\n');
-  await commitAll(a, 'side only');
-  await ops.checkout(a, main);
-  const subjects = async (view) => (await ops.log(a, 3000, view)).map((c) => c.subject);
-  assert.ok((await subjects()).includes('side only'));
-  assert.ok(!(await subjects({ hide: ['refs/heads/side'] })).includes('side only'));
-  const solo = await subjects({ solo: ['refs/heads/side'] });
-  assert.ok(solo.includes('side only'));
-  assert.ok(solo.includes('add one'));
-  assert.ok(!(await subjects({ solo: ['refs/remotes/backup/rb'] })).includes('side only'));
-  await assert.rejects(ops.log(a, 10, { hide: ['--all'] }), /Invalid ref/);
-  ok('graph log can hide branches or solo some (HEAD always shown); refs validated');
+  step('graph log can hide branches or solo some (HEAD always shown); refs validated', async () => {
+    // hide / solo branches in the graph
+    await ops.createBranch(a, 'side', ib, false);
+    await ops.checkout(a, 'side');
+    write(a, 'side.txt', 's\n');
+    await commitAll(a, 'side only');
+    await ops.checkout(a, main);
+    const subjects = async (view) => (await ops.log(a, 3000, view)).map((c) => c.subject);
+    assert.ok((await subjects()).includes('side only'));
+    assert.ok(!(await subjects({ hide: ['refs/heads/side'] })).includes('side only'));
+    const solo = await subjects({ solo: ['refs/heads/side'] });
+    assert.ok(solo.includes('side only'));
+    assert.ok(solo.includes('add one'));
+    assert.ok(!(await subjects({ solo: ['refs/remotes/backup/rb'] })).includes('side only'));
+    await assert.rejects(ops.log(a, 10, { hide: ['--all'] }), /Invalid ref/);
+  });
 
-  // shallow clone + unshallow, submodules, worktrees
-  const shallowDir = path.join(tmp, 'shallow');
-  await clone(`file://${up2}`, shallowDir, { depth: 1 });
-  assert.equal((await ops.log(shallowDir)).length, 1);
-  assert.equal((await ops.status(shallowDir)).shallow, true);
-  await ops.unshallow(shallowDir);
-  assert.equal((await ops.status(shallowDir)).shallow, false);
-  assert.ok((await ops.log(shallowDir)).length > 1);
-
-  const sub = path.join(tmp, 'sub');
-  await init(sub);
-  write(sub, 'lib.txt', 'lib\n');
-  await commitAll(sub, 'lib');
-  await new Promise((res, rej) =>
-    require('node:child_process').execFile(
-      'git',
-      ['-c', 'protocol.file.allow=always', 'submodule', 'add', '-q', sub, 'vendor/lib'],
-      { cwd: a },
-      (e) => (e ? rej(e) : res()),
-    ),
-  );
-  await commitAll(a, 'add submodule');
-  assert.deepEqual(
-    (await ops.submodules(a)).map((m) => `${m.path}:${m.state}`),
-    ['vendor/lib:ok'],
-  );
-  const withSub = path.join(tmp, 'with-sub');
-  process.env.GIT_CONFIG_COUNT = '1';
-  process.env.GIT_CONFIG_KEY_0 = 'protocol.file.allow';
-  process.env.GIT_CONFIG_VALUE_0 = 'always';
-  await clone(a, withSub);
-  assert.deepEqual(
-    (await ops.submodules(withSub)).map((m) => m.state),
-    ['uninitialized'],
-  );
-  await ops.submoduleUpdate(withSub);
-  assert.deepEqual(
-    (await ops.submodules(withSub)).map((m) => m.state),
-    ['ok'],
-  );
-  assert.equal(read(withSub, 'vendor/lib/lib.txt'), 'lib\n');
-  const recursed = path.join(tmp, 'recursed');
-  await clone(a, recursed, { submodules: true });
-  assert.equal(read(recursed, 'vendor/lib/lib.txt'), 'lib\n');
-  // "Keep submodules up to date": an action that moves HEAD also updates submodules
-  write(sub, 'lib2.txt', 'two\n');
-  await commitAll(sub, 'lib2');
-  await new Promise((res, rej) =>
-    require('node:child_process').execFile('git', ['pull', '-q'], { cwd: path.join(a, 'vendor/lib') }, (e) =>
-      e ? rej(e) : res(),
-    ),
-  );
-  await commitAll(a, 'bump lib');
-  await ops.pull(withSub);
-  await keepSubmodulesUpdated(withSub, 'pull');
-  assert.ok(!fs.existsSync(path.join(withSub, 'vendor/lib/lib2.txt')), 'off by default');
-  setOptions({ submodules: true });
-  await keepSubmodulesUpdated(withSub, 'status');
-  assert.ok(!fs.existsSync(path.join(withSub, 'vendor/lib/lib2.txt')), 'only after actions that move HEAD');
-  await keepSubmodulesUpdated(withSub, 'pull');
-  setOptions({ submodules: false });
-  assert.equal(read(withSub, 'vendor/lib/lib2.txt'), 'two\n');
-  delete process.env.GIT_CONFIG_COUNT;
-  delete process.env.GIT_CONFIG_KEY_0;
-  delete process.env.GIT_CONFIG_VALUE_0;
-
-  const wtDir = path.join(tmp, 'a-side');
-  await ops.addWorktree(a, wtDir, 'side', false);
-  const wtNew = path.join(tmp, 'a-new');
-  await ops.addWorktree(a, wtNew, 'wt-new', true, ib);
-  let wts = await ops.worktrees(a);
-  assert.deepEqual(wts[0], { ...wts[0], main: true, branch: main, path: a });
-  assert.deepEqual(
-    wts
-      .slice(1)
-      .map((w) => w.branch)
-      .sort(),
-    ['side', 'wt-new'],
-  );
-  await assert.rejects(ops.checkout(a, 'side'), /already (checked out|used by worktree) at/);
-  write(wtNew, 'dirty.txt', 'x\n');
-  await assert.rejects(ops.removeWorktree(a, wtNew, false), /untracked|modified/);
-  await ops.removeWorktree(a, wtNew, true);
-  await ops.removeWorktree(a, wtDir, false);
-  await assert.rejects(ops.removeWorktree(a, a, true), /Not a linked worktree/);
-  wts = await ops.worktrees(a);
-  assert.equal(wts.length, 1);
-  ok(
+  step(
     'shallow clone + fetch full history; submodules (status, init/update, clone with submodules, kept up to date after actions when enabled); worktrees (add, list, remove, force)',
+    async () => {
+      // shallow clone + unshallow, submodules, worktrees
+      const shallowDir = path.join(tmp, 'shallow');
+      await clone(`file://${up2}`, shallowDir, { depth: 1 });
+      assert.equal((await ops.log(shallowDir)).length, 1);
+      assert.equal((await ops.status(shallowDir)).shallow, true);
+      await ops.unshallow(shallowDir);
+      assert.equal((await ops.status(shallowDir)).shallow, false);
+      assert.ok((await ops.log(shallowDir)).length > 1);
+
+      const sub = path.join(tmp, 'sub');
+      await init(sub);
+      write(sub, 'lib.txt', 'lib\n');
+      await commitAll(sub, 'lib');
+      await new Promise((res, rej) =>
+        require('node:child_process').execFile(
+          'git',
+          ['-c', 'protocol.file.allow=always', 'submodule', 'add', '-q', sub, 'vendor/lib'],
+          { cwd: a },
+          (e) => (e ? rej(e) : res()),
+        ),
+      );
+      await commitAll(a, 'add submodule');
+      assert.deepEqual(
+        (await ops.submodules(a)).map((m) => `${m.path}:${m.state}`),
+        ['vendor/lib:ok'],
+      );
+      const withSub = path.join(tmp, 'with-sub');
+      process.env.GIT_CONFIG_COUNT = '1';
+      process.env.GIT_CONFIG_KEY_0 = 'protocol.file.allow';
+      process.env.GIT_CONFIG_VALUE_0 = 'always';
+      await clone(a, withSub);
+      assert.deepEqual(
+        (await ops.submodules(withSub)).map((m) => m.state),
+        ['uninitialized'],
+      );
+      await ops.submoduleUpdate(withSub);
+      assert.deepEqual(
+        (await ops.submodules(withSub)).map((m) => m.state),
+        ['ok'],
+      );
+      assert.equal(read(withSub, 'vendor/lib/lib.txt'), 'lib\n');
+      const recursed = path.join(tmp, 'recursed');
+      await clone(a, recursed, { submodules: true });
+      assert.equal(read(recursed, 'vendor/lib/lib.txt'), 'lib\n');
+      // "Keep submodules up to date": an action that moves HEAD also updates submodules
+      write(sub, 'lib2.txt', 'two\n');
+      await commitAll(sub, 'lib2');
+      await new Promise((res, rej) =>
+        require('node:child_process').execFile('git', ['pull', '-q'], { cwd: path.join(a, 'vendor/lib') }, (e) =>
+          e ? rej(e) : res(),
+        ),
+      );
+      await commitAll(a, 'bump lib');
+      await ops.pull(withSub);
+      await keepSubmodulesUpdated(withSub, 'pull');
+      assert.ok(!fs.existsSync(path.join(withSub, 'vendor/lib/lib2.txt')), 'off by default');
+      setOptions({ submodules: true });
+      await keepSubmodulesUpdated(withSub, 'status');
+      assert.ok(!fs.existsSync(path.join(withSub, 'vendor/lib/lib2.txt')), 'only after actions that move HEAD');
+      await keepSubmodulesUpdated(withSub, 'pull');
+      setOptions({ submodules: false });
+      assert.equal(read(withSub, 'vendor/lib/lib2.txt'), 'two\n');
+      delete process.env.GIT_CONFIG_COUNT;
+      delete process.env.GIT_CONFIG_KEY_0;
+      delete process.env.GIT_CONFIG_VALUE_0;
+
+      const wtDir = path.join(tmp, 'a-side');
+      await ops.addWorktree(a, wtDir, 'side', false);
+      const wtNew = path.join(tmp, 'a-new');
+      await ops.addWorktree(a, wtNew, 'wt-new', true, ib);
+      let wts = await ops.worktrees(a);
+      assert.deepEqual(wts[0], { ...wts[0], main: true, branch: main, path: a });
+      assert.deepEqual(
+        wts
+          .slice(1)
+          .map((w) => w.branch)
+          .sort(),
+        ['side', 'wt-new'],
+      );
+      await assert.rejects(ops.checkout(a, 'side'), /already (checked out|used by worktree) at/);
+      write(wtNew, 'dirty.txt', 'x\n');
+      await assert.rejects(ops.removeWorktree(a, wtNew, false), /untracked|modified/);
+      await ops.removeWorktree(a, wtNew, true);
+      await ops.removeWorktree(a, wtDir, false);
+      await assert.rejects(ops.removeWorktree(a, a, true), /Not a linked worktree/);
+      wts = await ops.worktrees(a);
+      assert.equal(wts.length, 1);
+    },
   );
 
-  // Git LFS: tracking via .gitattributes works without git-lfs; pulling needs it
-  const hasLfs = (await ops.lfsInfo(a)).installed;
-  write(a, '.gitattributes', '*.txt text\n');
-  await ops.lfsTrack(a, '*.psd');
-  await ops.lfsTrack(a, 'assets/big.bin');
-  await ops.lfsTrack(a, '*.psd');
-  assert.equal(
-    read(a, '.gitattributes'),
-    '*.txt text\n*.psd filter=lfs diff=lfs merge=lfs -text\nassets/big.bin filter=lfs diff=lfs merge=lfs -text\n',
+  step(
+    'Git LFS: track / untrack patterns in .gitattributes (git sees filter=lfs); pull with or without git-lfs',
+    async (t) => {
+      // Git LFS: tracking via .gitattributes works without git-lfs; pulling needs it
+      const hasLfs = (await ops.lfsInfo(a)).installed;
+      write(a, '.gitattributes', '*.txt text\n');
+      await ops.lfsTrack(a, '*.psd');
+      await ops.lfsTrack(a, 'assets/big.bin');
+      await ops.lfsTrack(a, '*.psd');
+      assert.equal(
+        read(a, '.gitattributes'),
+        '*.txt text\n*.psd filter=lfs diff=lfs merge=lfs -text\nassets/big.bin filter=lfs diff=lfs merge=lfs -text\n',
+      );
+      assert.deepEqual((await ops.lfsInfo(a)).patterns, ['*.psd', 'assets/big.bin']);
+      const attr = await new Promise((res) =>
+        require('node:child_process').execFile('git', ['check-attr', 'filter', '--', 'x.psd'], { cwd: a }, (e, out) =>
+          res(out),
+        ),
+      );
+      assert.match(attr, /x\.psd: filter: lfs/);
+      await ops.lfsUntrack(a, '*.psd');
+      assert.deepEqual((await ops.lfsInfo(a)).patterns, ['assets/big.bin']);
+      await assert.rejects(ops.lfsTrack(a, 'two words'), /Invalid LFS pattern/);
+      if (!hasLfs) await assert.rejects(ops.lfsPull(a), /git-lfs is not installed/);
+      fs.rmSync(path.join(a, '.gitattributes'));
+      t.diagnostic(
+        `Git LFS: track / untrack patterns in .gitattributes (git sees filter=lfs); pull ${hasLfs ? 'available' : 'explains that git-lfs is missing'}`,
+      );
+    },
   );
-  assert.deepEqual((await ops.lfsInfo(a)).patterns, ['*.psd', 'assets/big.bin']);
-  const attr = await new Promise((res) =>
-    require('node:child_process').execFile('git', ['check-attr', 'filter', '--', 'x.psd'], { cwd: a }, (e, out) =>
-      res(out),
-    ),
-  );
-  assert.match(attr, /x\.psd: filter: lfs/);
-  await ops.lfsUntrack(a, '*.psd');
-  assert.deepEqual((await ops.lfsInfo(a)).patterns, ['assets/big.bin']);
-  await assert.rejects(ops.lfsTrack(a, 'two words'), /Invalid LFS pattern/);
-  if (!hasLfs) await assert.rejects(ops.lfsPull(a), /git-lfs is not installed/);
-  fs.rmSync(path.join(a, '.gitattributes'));
-  ok(
-    `Git LFS: track / untrack patterns in .gitattributes (git sees filter=lfs); pull ${hasLfs ? 'available' : 'explains that git-lfs is missing'}`,
-  );
+});
 
+test('sparse checkout: blobless clone of chosen folders (root files always), change folders, root files only, file patterns (non-cone, also when cloning), reapply, disable', async () => {
   // sparse checkout: clone only some folders (blobless), then change, reapply, disable
-  const sh = (cmd, args, env = {}) =>
-    new Promise((res, rej) =>
-      require('node:child_process').execFile(cmd, args, { cwd: tmp, env: { ...process.env, ...env } }, (e, out) =>
-        e ? rej(e) : res(out),
-      ),
-    );
   const sps = path.join(tmp, 'sparse-src');
   await init(sps);
   for (const f of ['README.md', 'src/a.txt', 'docs/b.txt', 'other/c.txt']) {
@@ -815,10 +905,9 @@ try {
   await clone(`file://${sps}`, spr, { sparse: [] });
   assert.deepEqual(listFiles(spr), ['README.md']);
   await assert.rejects(async () => ops.sparseSet(spd, ['../outside']), /Invalid path/);
-  ok(
-    'sparse checkout: blobless clone of chosen folders (root files always), change folders, root files only, file patterns (non-cone, also when cloning), reapply, disable',
-  );
+});
 
+test('Gitflow: initialize (git-flow config), start/finish feature (auto-stashing local changes), release with tag, hotfix finished again after resolving its conflict, support branch from a tag', async () => {
   // Gitflow: init, feature, release (tagged), hotfix finished after resolving a conflict
   const gf = path.join(tmp, 'gitflow');
   await init(gf);
@@ -901,10 +990,9 @@ try {
   await assert.rejects(ops.gitflowFinish(gf, 'support', '1.x'), /not finished/);
   await assert.rejects(ops.gitflowStart(gf, 'support', '2.x', 'v9'), /does not exist/);
   await assert.rejects(ops.gitflowInit(gf, { master: 'nope', develop: 'develop' }), /no branch named nope/);
-  ok(
-    'Gitflow: initialize (git-flow config), start/finish feature (auto-stashing local changes), release with tag, hotfix finished again after resolving its conflict, support branch from a tag',
-  );
+});
 
+test('ignore several files at once (one .gitignore entry each, no duplicates)', async () => {
   // ignoring several selected files at once
   const ign = path.join(tmp, 'ign');
   await init(ign);
@@ -912,8 +1000,9 @@ try {
   await ops.ignore(ign, ['/a.log', '/b.log', '/a.log', 'node_modules/']);
   assert.equal(fs.readFileSync(path.join(ign, '.gitignore'), 'utf8'), 'node_modules/\n/a.log\n/b.log\n');
   await assert.rejects(ops.ignore(ign, ['ok', 'two\nlines']), /Invalid pattern/);
-  ok('ignore several files at once (one .gitignore entry each, no duplicates)');
+});
 
+test('several commits: combined diff for a contiguous range or two commits, cherry-pick N, revert N, one patch, squash N (messages combined), drop N, move N up / down', async () => {
   // several selected commits: combined diff, cherry-pick, revert, patch, squash, drop
   const mc = path.join(tmp, 'multi');
   await init(mc);
@@ -1016,10 +1105,9 @@ try {
   const top3 = await ops.rebaseCommits(mc, below);
   assert.throws(() => planMove(top3, new Set([top3[2].sha]), 'up'), /already the newest/);
   assert.throws(() => planMove(top3, new Set([top3[0].sha, top3[2].sha]), 'up'), /contiguous/);
-  ok(
-    'several commits: combined diff for a contiguous range or two commits, cherry-pick N, revert N, one patch, squash N (messages combined), drop N, move N up / down',
-  );
+});
 
+test('image / binary diffs: file versions from HEAD, index, working copy and a commit (missing side is null)', async () => {
   // image / binary diffs read each version of the file
   const img = path.join(tmp, 'img');
   await init(img);
@@ -1038,8 +1126,9 @@ try {
   assert.equal(await ops.fileBlob(img, 'HEAD', 'missing.png'), null);
   assert.match(parseDiff(await ops.fileDiff(img, 'logo.png', 'unstaged'))[0].binary ? 'binary' : 'text', /binary/);
   await assert.rejects(async () => ops.fileBlob(img, '--output=x', 'logo.png'), /Invalid revision/);
-  ok('image / binary diffs: file versions from HEAD, index, working copy and a commit (missing side is null)');
+});
 
+test('commit signing: generate a GPG key (4096-bit, passphrase via stdin); SSH and GPG signing by default or per commit, signed tags, signature status and details, keys, public key, global or repo config', async () => {
   // commit signing with throwaway SSH and GPG keys (nothing outside tmp)
   const sig = path.join(tmp, 'sig');
   await init(sig);
@@ -1143,10 +1232,9 @@ try {
     await sh('gpgconf', ['--kill', 'gpg-agent']).catch(() => {});
     delete process.env.GNUPGHOME;
   }
-  ok(
-    'commit signing: generate a GPG key (4096-bit, passphrase via stdin); SSH and GPG signing by default or per commit, signed tags, signature status and details, keys, public key, global or repo config',
-  );
+});
 
+test('AI context: staged diff (amend adds the commit being amended), branch, last main-branch messages overall and by the author; stash diff with untracked files; prompt filling cuts long diffs; <subject>/<details> parsing with a plain-text fallback', async () => {
   {
     // AI commit message context: staged diff (or HEAD's change when amending), branch, recent messages
     const r = path.join(tmp, 'ai');
@@ -1195,10 +1283,9 @@ try {
     assert.deepEqual(ai.parse('fix: y\n\nbecause'), { summary: 'fix: y', body: 'because' });
     assert.deepEqual(ai.parse('<subject>Add stash</subject>'), { summary: 'Add stash', body: '' });
   }
-  ok(
-    'AI context: staged diff (amend adds the commit being amended), branch, last main-branch messages overall and by the author; stash diff with untracked files; prompt filling cuts long diffs; <subject>/<details> parsing with a plain-text fallback',
-  );
+});
 
+test('conflict prevention: base branch from the reflog or %(is-base), rules include/exclude, merge-tree reports conflicting files without touching the working tree, ahead/behind; auto-prune on/off; log limit 0 loads all commits', async () => {
   {
     // Conflict prevention: base branch from the reflog, from %(is-base), rules
     const t = path.join(tmp, 'cp');
@@ -1303,11 +1390,12 @@ try {
       Number((await run(t, 'rev-list', '--exclude=refs/stash', '--all', ...stashIndexes, '--count')).trim()),
     );
   }
-  ok(
-    'conflict prevention: base branch from the reflog or %(is-base), rules include/exclude, merge-tree reports conflicting files without touching the working tree, ahead/behind; auto-prune on/off; log limit 0 loads all commits',
-  );
+});
 
+test('git executable: other installs are found with their versions, a chosen binary runs every command, versions compare numerically', async () => {
   {
+    const exe = path.join(tmp, 'git-exe');
+    await init(exe);
     // Preferences > Experimental > Git Executable: every command goes through the chosen binary
     const bin = path.join(tmp, 'bin');
     fs.mkdirSync(bin);
@@ -1321,11 +1409,11 @@ try {
     );
     assert.equal(await gitVersion(path.join(tmp, 'nope')), null);
     setGitPath(wrapper);
-    await ops.status(top);
+    await ops.status(exe);
     setGitPath(GIT_MODE);
     assert.match(fs.readFileSync(log, 'utf8'), /^status$/m);
     const before = fs.readFileSync(log, 'utf8');
-    await ops.status(top);
+    await ops.status(exe);
     assert.equal(fs.readFileSync(log, 'utf8'), before, 'back on the git under test');
     assert.ok(
       versionAtLeast('2.56.0', '2.38.0') &&
@@ -1334,10 +1422,9 @@ try {
         versionAtLeast('2.40.0.windows.1', '2.38.0'),
     );
   }
-  ok(
-    'git executable: other installs are found with their versions, a chosen binary runs every command, versions compare numerically',
-  );
+});
 
+test('reword any commit on the branch: later commits replayed with the same trees, local changes kept; HEAD amended; root and other branches refused', async () => {
   {
     const rw = path.join(tmp, 'reword');
     await init(rw);
@@ -1367,10 +1454,9 @@ try {
     await g('switch', '-q', '-c', 'side', c1);
     await assert.rejects(() => ops.rewordCommit(rw, n2, 'x'), /checked-out branch/);
   }
-  ok(
-    'reword any commit on the branch: later commits replayed with the same trees, local changes kept; HEAD amended; root and other branches refused',
-  );
+});
 
+test('regroup: hunks and whole files regrouped into new commits (any order), later commits replayed with the same tree, local changes kept; stale or incomplete plans refused', async () => {
   {
     const rc = path.join(tmp, 'regroup');
     await init(rc);
@@ -1439,10 +1525,9 @@ try {
     const root = await g('rev-parse', 'HEAD~4');
     await assert.rejects(() => ops.regroupPlan(rc, root, root), /first commit/);
   }
-  ok(
-    'regroup: hunks and whole files regrouped into new commits (any order), later commits replayed with the same tree, local changes kept; stale or incomplete plans refused',
-  );
+});
 
+test('graph: commit-date order, a stash shows through its index commit even when its base was amended away; columns and edges', async () => {
   {
     // The graph layout: commit-date order, stashes walked
     // through their index commits, columns kept until a parent is reached.
@@ -1511,10 +1596,9 @@ try {
     // main 1 is a second tip: its line stays in column 1 down to root and joins it there
     assert.ok(at('side 1').edges.get(1).pass && at('root').edges.get(1).end && !at('root').edges.get(1).end.dashed);
   }
-  ok(
-    'graph: commit-date order, a stash shows through its index commit even when its base was amended away; columns and edges',
-  );
+});
 
+test("github: pull requests and issues per repository, paging, errors per repository, default filters and query syntax; pull request details, comment, merge, create with reviewers and labels, templates, only the repository's own GitHub remotes; Connect to GitHub in the browser (PKCE redirect back to the app, forged state refused, denied, cancelled) or with a device code", async () => {
   {
     // GitHub pull requests and issues against a mock API: GitHub remotes
     // (one per repository), paging, a private repository's error, and
@@ -1908,10 +1992,9 @@ try {
       delete process.env.GITOCTA_GITHUB_CLIENT_SECRET;
     }
   }
-  ok(
-    "github: pull requests and issues per repository, paging, errors per repository, default filters and query syntax; pull request details, comment, merge, create with reviewers and labels, templates, only the repository's own GitHub remotes; Connect to GitHub in the browser (PKCE redirect back to the app, forged state refused, denied, cancelled) or with a device code",
-  );
+});
 
+test('drag and drop: fast-forward a branch that is not checked out (non-fast-forwards refused), rebase or list commits of another branch, push to a differently named remote branch; merge into another branch (stash, merge commit, back; conflict stops there, cancel restores); rebase only the selected commits, also interactively', async () => {
   // drag and drop: act on a branch that isn't checked out
   {
     const d = path.join(tmp, 'dnd');
@@ -1963,7 +2046,7 @@ try {
     g('branch', 'into', 'main~1');
     write(d, 'dirty.txt', 'local\n');
     write(d, 'a.txt', 'a edited\n');
-    let r = await ops.mergeInto(d, 'main', 'into');
+    await ops.mergeInto(d, 'main', 'into');
     assert.equal(g('branch', '--show-current'), 'main');
     assert.equal(
       g('rev-list', '--parents', '-n', '1', 'into').split(' ').length,
@@ -1982,7 +2065,7 @@ try {
     write(d, 'a.txt', 'two\n');
     g('commit', '-qam', 'c2');
     g('switch', '-q', 'main');
-    r = await ops.mergeInto(d, 'c1', 'c2');
+    let r = await ops.mergeInto(d, 'c1', 'c2');
     assert.ok(r.conflict);
     assert.equal(g('branch', '--show-current'), 'c2');
     assert.match(g('stash', 'list'), /Auto stash before merge of "c1" and "c2"/);
@@ -2027,10 +2110,9 @@ try {
     assert.equal(g('rev-parse', 'sel2~1'), g('rev-parse', 'c2'));
     assert.equal(g('log', '--format=%s', '-1', 'sel2'), 't2');
   }
-  ok(
-    'drag and drop: fast-forward a branch that is not checked out (non-fast-forwards refused), rebase or list commits of another branch, push to a differently named remote branch; merge into another branch (stash, merge commit, back; conflict stops there, cancel restores); rebase only the selected commits, also interactively',
-  );
+});
 
+test('tags (create, annotate, push, delete from remote), push URLs, File View text, editing with CRLF kept, create/delete files, ignore whitespace, folder patches, whole-history commit search, add a submodule', async () => {
   {
     // Everyday basics: tags, remotes, files, folders, search.
     const d = path.join(tmp, 'basics');
@@ -2137,10 +2219,9 @@ try {
     );
     assert.match(fs.readFileSync(path.join(d, '.gitmodules'), 'utf8'), /path = libs\/sub/);
   }
-  ok(
-    'tags (create, annotate, push, delete from remote), push URLs, File View text, editing with CRLF kept, create/delete files, ignore whitespace, folder patches, whole-history commit search, add a submodule',
-  );
+});
 
+test('pinning a branch to the left puts its first-parent line in the first column', async () => {
   {
     // "Pin to Left": the pinned branch's line keeps column 0.
     const c = (sha, ...parents) => ({ sha, parents, time: 0 });
@@ -2151,8 +2232,9 @@ try {
     assert.deepEqual([pinned[1], pinned[2], pinned[3], pinned[4]], [0, 0, 0, 0]);
     assert.notEqual(pinned[0], 0);
   }
-  ok('pinning a branch to the left puts its first-parent line in the first column');
+});
 
+test('revert one hunk of a commit in the working copy: modified, renamed, added and deleted files', async () => {
   {
     // "Revert This Hunk": a commit's hunk applied in reverse to the working copy.
     const r = path.join(tmp, 'revert');
@@ -2191,8 +2273,9 @@ try {
       /^diff --git "a\/a\\"b.txt" "b\/a\\"b.txt"$/m,
     );
   }
-  ok('revert one hunk of a commit in the working copy: modified, renamed, added and deleted files');
+});
 
+test('syntax highlighting: languages by file name, lines split with open spans, word marks, each diff side apart, long lines skipped', async () => {
   {
     // Syntax highlighting: one HTML string per line, spans re-opened across
     // lines, changed-word marks kept outside highlight.js's tags.
@@ -2222,10 +2305,9 @@ try {
     );
     assert.equal(highlightLines(['a'.repeat(5000)], 'javascript'), null);
   }
-  ok(
-    'syntax highlighting: languages by file name, lines split with open spans, word marks, each diff side apart, long lines skipped',
-  );
+});
 
+test('Changes column stats (merges, binary files, unknown shas) and the labels each graph row belongs to', async () => {
   {
     // The Changes column: files and lines per commit, a merge against its
     // first parent, binary files with no lines, unknown shas left out.
@@ -2299,8 +2381,9 @@ try {
     );
     assert.ok(ownedBy(owners.get('m'), ['r:origin/main'], false), 'a remote branch matches the label it shares');
   }
-  ok('Changes column stats (merges, binary files, unknown shas) and the labels each graph row belongs to');
+});
 
+test('Smart Branch Visibility picks the branch, its upstream and its base (pull request target, start point, default branch)', async () => {
   {
     // Smart Branch Visibility: the branch, its upstream and its base.
     const origin = path.join(tmp, 'smart-origin.git');
@@ -2347,10 +2430,9 @@ try {
     sh(r, 'switch', '-q', '--detach');
     assert.deepEqual(await ops.smartBranches(r), [], 'nothing on a detached HEAD');
   }
-  ok(
-    'Smart Branch Visibility picks the branch, its upstream and its base (pull request target, start point, default branch)',
-  );
+});
 
+test('create a repository: default branch, README / LICENSE.md / .gitignore committed, empty clones too; invalid branch and existing repositories refused', async () => {
   {
     // The Init form: branch, README / LICENSE.md / .gitignore, "Initial commit".
     const r = path.join(tmp, 'created', 'my-app');
@@ -2393,10 +2475,9 @@ try {
       `${new Date().getFullYear()} Ada <a@x>`,
     );
   }
-  ok(
-    'create a repository: default branch, README / LICENSE.md / .gitignore committed, empty clones too; invalid branch and existing repositories refused',
-  );
+});
 
+test('clone one branch, history since a date and custom flags (quoted values); bad dates, branches and "--" refused', async () => {
   {
     // Clone: one branch, history since a date, custom flags.
     const src = path.join(tmp, 'clone-src');
@@ -2447,8 +2528,9 @@ try {
     );
     assert.deepEqual(splitFlags(`--a "b c" -d='e f'`), ['--a', 'b c', '-d=e f']);
   }
-  ok('clone one branch, history since a date and custom flags (quoted values); bad dates, branches and "--" refused');
+});
 
+test('submodule panel: new / out of sync / dirty states, commit the pointer, discard changes, edit URL, delete and commit only that', async () => {
   {
     // Submodule panel: state, URL, discard, commit, delete.
     const sh = (cwd, ...a) =>
@@ -2511,10 +2593,9 @@ try {
     assert.ok(!fs.existsSync(dir) && !fs.existsSync(path.join(r, '.git', 'modules', 'deps', 'lib')));
     assert.deepEqual(await ops.submodules(r), []);
   }
-  ok(
-    'submodule panel: new / out of sync / dirty states, commit the pointer, discard changes, edit URL, delete and commit only that',
-  );
+});
 
+test('worktrees: lock with a reason and unlock, prune missing ones, force-remove a locked one', async () => {
   {
     // Worktrees: lock with a reason, unlock, prune a missing one, force-remove a locked one.
     const sh = (cwd, ...a) =>
@@ -2545,8 +2626,9 @@ try {
     await ops.removeWorktree(r, w1, true);
     assert.equal(await find(w1), undefined);
   }
-  ok('worktrees: lock with a reason and unlock, prune missing ones, force-remove a locked one');
+});
 
+test('LFS commands: fetch, checkout, push --all to the default remote, prune', async (t) => {
   {
     // LFS commands, against a git whose `lfs` is a stand-in that records its
     // arguments. (Not a git-lfs on PATH: a git with its own git-lfs, like the
@@ -2582,17 +2664,17 @@ try {
     }
     const hasLfs = (await ops.lfsInfo(r)).installed;
     if (!hasLfs) await assert.rejects(() => ops.lfsCommand(r, 'fetch'), /git-lfs is not installed/);
-    ok(
+    t.diagnostic(
       `LFS commands: fetch, checkout, push --all to the default remote, prune; ${hasLfs ? 'git-lfs installed' : 'refused without git-lfs'}`,
     );
   }
+});
 
-  await assert.rejects(async () => ops.checkout(top, '--orphan'), /Invalid name/);
-  await assert.rejects(async () => ops.readFile(top, '../../etc/passwd'), /outside/);
-  await assert.rejects(() => ops.createBranch(top, 'bad..name', undefined, false), /not a valid branch name/);
-  ok('rejects option-injection names, path escapes, invalid branch names');
+test('rejects option-injection names, path escapes, invalid branch names', async () => {
+  const repo = path.join(tmp, 'validation');
+  await init(repo);
 
-  console.log(`\nall ${step} checks passed`);
-} finally {
-  fs.rmSync(tmp, { recursive: true, force: true });
-}
+  await assert.rejects(async () => ops.checkout(repo, '--orphan'), /Invalid name/);
+  await assert.rejects(async () => ops.readFile(repo, '../../etc/passwd'), /outside/);
+  await assert.rejects(() => ops.createBranch(repo, 'bad..name', undefined, false), /not a valid branch name/);
+});

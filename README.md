@@ -239,6 +239,13 @@ npm run test:git  # git layer, graph layout and diff parsing (temp repos)
 npm run test:ui   # builds, launches the app and drives it over DevTools
 ```
 
+The git suite uses `node:test`. Run one test by name; steps that build on each
+other are grouped in a chain, so name the chain to run them:
+
+```bash
+node --test --test-name-pattern="Smart Branch" tests/git-ops.test.mjs
+```
+
 Before committing, lint and format the code (CI checks both):
 
 ```bash
