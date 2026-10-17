@@ -28,7 +28,8 @@ if (GIT_MODE === 'bundled') {
 setGitPath(GIT_MODE);
 console.log(`# git: ${GIT_MODE === 'bundled' ? `bundled ${await gitVersion(bundledGit().bin)}` : 'from PATH'}`);
 
-const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'octa-test-'));
+// realpath: macOS's /var -> /private/var symlink would otherwise differ from the paths git reports.
+const tmp = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'octa-test-')));
 const write = (r, f, c) => fs.writeFileSync(path.join(r, f), c);
 let step = 0;
 const ok = (m) => console.log(`ok ${++step} - ${m}`);
