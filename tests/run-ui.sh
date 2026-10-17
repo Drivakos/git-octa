@@ -20,11 +20,14 @@ rm -rf $F $S/shots $S/userdata $GNUPGHOME $GITOCTA_SSH_DIR; mkdir -p $F $S/userd
   git switch -qc feature/login; echo "login" > login.txt; git add -A; git commit -qm "Add login page"; echo more >> login.txt; git commit -qam "Polish login"
   git switch -q main; echo hotfix >> README.md; git commit -qam "Hotfix readme"; git merge -q --no-edit feature/login; git tag v1.0
   git switch -qc experiment; echo exp > exp.txt; git add -A; git commit -qm "Experiment"; git switch -q main
-  sed -i 's/line 3$/line 3 EDITED/; s/line 27$/line 27 EDITED/' app.txt; echo untracked > notes.txt
+  # -i.bak works with both GNU and BSD (macOS) sed.
+  sed -i.bak 's/line 3$/line 3 EDITED/; s/line 27$/line 27 EDITED/' app.txt && rm app.txt.bak; echo untracked > notes.txt
   cd $F && git clone -q --bare demo private.git ) 2>/dev/null
 echo "[\"$F/demo\"]" > $S/userdata/recent.json
 node $T/auth-git-server.mjs $F 9471 x-access-token:gho_octatest > $S/gitserver.log 2>&1 & GS=$!
-GITOCTA_USER_DATA=$S/userdata GITOCTA_DEBUG=1 ${GITOCTA_APP_BIN:-$APP/node_modules/electron/dist/electron $APP} --remote-debugging-port=9339 > $S/electron.log 2>&1 & EL=$!
+# The electron package exports its binary's path for this platform.
+ELECTRON=$(node -p "require('$APP/node_modules/electron')")
+GITOCTA_USER_DATA=$S/userdata GITOCTA_DEBUG=1 ${GITOCTA_APP_BIN:-$ELECTRON $APP} --remote-debugging-port=9339 > $S/electron.log 2>&1 & EL=$!
 node --no-warnings $T/${1:-ui.e2e.mjs} 9339 $F $S/shots 9471; RC=$?
 kill $EL $GS 2>/dev/null; wait 2>/dev/null
 gpgconf --kill gpg-agent 2>/dev/null

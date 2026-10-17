@@ -468,7 +468,8 @@ await waitFor(`$t('.group-head', 'Unstaged Files (1)')`, 'new file detected', 10
 await run(`$click('.btn-outline', 'Stage All Changes')`);
 await waitFor(`$t('.group-head', 'Staged Files (1)')`, 'staged');
 await run(`$type('.summary', 'Push over authenticated HTTP')`);
-await run(`$commitOptions(); $t('.commit-options label', 'Push after committing').querySelector('input').click()`);
+await waitFor(`$commitOptions() && $t('.commit-options label', 'Push after committing')`, 'commit options open');
+await run(`$t('.commit-options label', 'Push after committing').querySelector('input').click()`);
 await waitFor(`document.querySelector('.commit-btn').textContent.includes('Commit Changes to 1 File and Push')`, 'and Push label');
 await shot('10b-commit-and-push');
 await run(`$click('.commit-btn')`);
@@ -520,7 +521,8 @@ await waitFor(`$commitOptions() && $t('.commit-options .check', 'Sign commit (SS
 fs.writeFileSync(path.join(demo, 'signed.txt'), 'signed\n'); gitc(demo, 'add', 'signed.txt');
 await waitFor(`$t('.file-row', 'signed.txt')`, 'staged file');
 await waitFor(`!document.querySelector('.toast')`, 'earlier toasts gone', 15000);
-await run(`$commitOptions(); const push = $t('.commit-options label', 'Push after committing').querySelector('input'); if (push.checked) push.click();`);
+await waitFor(`$commitOptions() && $t('.commit-options label', 'Push after committing')`, 'commit options open');
+await run(`const push = $t('.commit-options label', 'Push after committing').querySelector('input'); if (push.checked) push.click();`);
 await run(`$type('.summary', 'Signed from Git Octa'); $click('.commit-btn')`);
 await waitFor(`$all('.graph-scroll .msg-text')[0]?.textContent === 'Signed from Git Octa' || document.querySelector('.toast.error')`, 'signed commit');
 const signError = await run(`return document.querySelector('.toast.error')?.textContent`);
@@ -994,7 +996,7 @@ ok('command palette: Switch Theme sub-list, History (Ctrl+Shift+H) opens a file\
 // Preferences > General
 {
   await openPrefs('General');
-  await waitFor(`document.querySelector('[data-test=auto-prune]') && $t('.pref-label', 'Initial Commits in Graph') && $t('.pref-label', 'Usernames and Passwords')`, 'general page');
+  await waitFor(`document.querySelector('[data-test=auto-prune]')?.disabled === false && $t('.pref-label', 'Initial Commits in Graph') && $t('.pref-label', 'Usernames and Passwords')`, 'general page');
   const labels = await run(`return $all('.pref-label').map((l) => l.textContent)`);
   for (const l of ['Auto-Fetch Interval', 'Auto-Prune', 'Keep submodules up to date', 'Default Branch Name', 'Delete ".orig" files after merging', 'Show All Commits in Graph', 'Lazy Load Commits in Graph', 'Remember tabs']) {
     if (!labels.includes(l)) throw new Error('missing ' + l + ' in ' + labels);
