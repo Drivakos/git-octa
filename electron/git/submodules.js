@@ -3,7 +3,7 @@ const fs = require('node:fs/promises');
 const path = require('node:path');
 const ops = require('./ops');
 const { git } = require('./run');
-const { files, inside, name } = require('./validate');
+const { files, inside, insideReal, name } = require('./validate');
 
 module.exports = {
   // Submodules: { path, sha, state: 'ok' | 'uninitialized' | 'changed' | 'conflict' }
@@ -102,7 +102,7 @@ module.exports = {
     ) ?? [])[1];
     if (recorded) await git(repo, ['reset', '-q', '--', p]);
     await git(repo, ['submodule', 'update', '--init', '--force', '--', p]);
-    await git(inside(repo, p), ['clean', '-fdq']);
+    await git(await insideReal(repo, p), ['clean', '-fdq']);
   },
 
   // "Commit Changes": record the submodule's checked-out commit (and

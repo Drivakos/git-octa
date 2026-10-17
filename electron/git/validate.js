@@ -1,5 +1,6 @@
 // Argument validation: every name, sha, revision and path from the renderer
 // passes through one of these.
+const fs = require('node:fs/promises');
 const path = require('node:path');
 
 function name(value) {
@@ -43,6 +44,36 @@ function inside(repo, file) {
   return full;
 }
 
+// inside(), through symlinks too: the file (or, for one that doesn't exist yet,
+// its nearest existing folder) must resolve into the repository, so a link
+// committed to a repository can't make the app read or write ~/.zshrc.
+// `parent`: check only its folder (deleting a link removes the link itself).
+async function insideReal(repo, file, { parent = false } = {}) {
+  const full = inside(repo, file);
+  const root = await fs.realpath(repo);
+  const outside = () => new Error(`Path is outside the repository: ${file}`);
+  for (let p = parent ? path.dirname(full) : full; ; p = path.dirname(p)) {
+    let real;
+    try {
+      real = await fs.realpath(p);
+    } catch (e) {
+      // A link to a missing file would be followed when written.
+      if (
+        e.code !== 'ENOENT' ||
+        (await fs.lstat(p).then(
+          () => true,
+          () => false,
+        ))
+      )
+        throw outside();
+      if (p === path.dirname(p)) throw e;
+      continue;
+    }
+    if (real !== root && !real.startsWith(root + path.sep)) throw outside();
+    return full;
+  }
+}
+
 module.exports = {
   name,
   sha,
@@ -51,4 +82,5 @@ module.exports = {
   files,
   literal,
   inside,
+  insideReal,
 };

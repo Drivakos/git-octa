@@ -4,7 +4,7 @@ const path = require('node:path');
 const { decodeText, encodePatch, encodeText, encodings, textOf } = require('./encoding');
 const { git } = require('./run');
 const { BLOB_PREVIEW, FILE_TEXT_LIMIT, hasHead, unifiedArg, wsArgs } = require('./shared');
-const { files, inside, literal, rev, sha } = require('./validate');
+const { files, insideReal, literal, rev, sha } = require('./validate');
 
 // Which multi-step operation (merge, rebase, ...) is in progress, and the
 // names shown for it: "Merging <from> into <into>".
@@ -158,7 +158,7 @@ module.exports = {
     files([file]);
     let buf;
     try {
-      if (where === 'worktree') buf = await fs.readFile(inside(repo, file));
+      if (where === 'worktree') buf = await fs.readFile(await insideReal(repo, file));
       else buf = await git(repo, ['cat-file', 'blob', `${where === 'index' ? '' : rev(where)}:${file}`], { raw: true });
     } catch (e) {
       if (/Invalid revision|outside the repository/.test(e.message)) throw e;
@@ -174,7 +174,7 @@ module.exports = {
   // (CRLF stays CRLF) and the repository's encoding.
   async saveFile(repo, file, text) {
     files([file]);
-    const full = inside(repo, file);
+    const full = await insideReal(repo, file);
     const before = await fs.readFile(full).catch(() => null);
     let out = String(text).replace(/\r\n/g, '\n');
     if (before?.includes('\r\n')) out = out.replace(/\n/g, '\r\n');
@@ -184,7 +184,7 @@ module.exports = {
   // "Create File": an empty file, with any missing folders.
   async createFile(repo, file) {
     files([file]);
-    const full = inside(repo, file);
+    const full = await insideReal(repo, file);
     if (file.endsWith('/') || file.endsWith(path.sep)) throw new Error('Enter a file name, not a folder');
     await fs.mkdir(path.dirname(full), { recursive: true });
     try {
@@ -199,7 +199,7 @@ module.exports = {
   // file then shows as deleted, to be committed).
   async deleteFile(repo, file) {
     files([file]);
-    const full = inside(repo, file);
+    const full = await insideReal(repo, file, { parent: true });
     const st = await fs.lstat(full);
     if (st.isDirectory()) throw new Error(`${file} is a folder`);
     await fs.unlink(full);
@@ -211,7 +211,7 @@ module.exports = {
     files([file]);
     let buf;
     try {
-      if (where === 'worktree') buf = await fs.readFile(inside(repo, file));
+      if (where === 'worktree') buf = await fs.readFile(await insideReal(repo, file));
       else buf = await git(repo, ['cat-file', 'blob', `${where === 'index' ? '' : rev(where)}:${file}`], { raw: true });
     } catch (e) {
       if (/Invalid revision/.test(e.message)) throw e;
@@ -328,11 +328,11 @@ module.exports = {
 
   async readFile(repo, file) {
     const enc = encodings.get(repo);
-    const buf = await fs.readFile(inside(repo, file));
+    const buf = await fs.readFile(await insideReal(repo, file));
     return enc ? decodeText(buf, enc) : buf.toString('utf8');
   },
 
-  writeFile(repo, file, content) {
-    return fs.writeFile(inside(repo, file), String(content));
+  async writeFile(repo, file, content) {
+    return fs.writeFile(await insideReal(repo, file), String(content));
   },
 };

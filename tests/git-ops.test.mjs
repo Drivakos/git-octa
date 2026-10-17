@@ -3032,6 +3032,37 @@ test("the user's git config can't change what the app parses: log.showSignature,
   assert.equal(await sh('git', ['-C', repo, 'diff', '--cached', '--no-color', '--numstat']), '1\t1\ta.txt\n');
 });
 
+test('symlinks in a repository never let the app read or write files outside it (File View, save, edit, create, delete through a linked folder); links inside it still work', async () => {
+  const repo = path.join(tmp, 'links');
+  const outside = fs.mkdtempSync(path.join(tmp, 'outside-'));
+  await init(repo);
+  write(outside, 'secret.txt', 'secret\n');
+  fs.symlinkSync(path.join(outside, 'secret.txt'), path.join(repo, 'notes.txt'));
+  fs.symlinkSync(outside, path.join(repo, 'linked'));
+  fs.symlinkSync(path.join(outside, 'missing.txt'), path.join(repo, 'dangling.txt'));
+  write(repo, 'real.txt', 'real\n');
+  fs.symlinkSync('real.txt', path.join(repo, 'alias.txt'));
+
+  await assert.rejects(ops.fileText(repo, 'worktree', 'notes.txt'), /outside the repository/);
+  assert.equal(await ops.fileBlob(repo, 'worktree', 'notes.txt'), null);
+  await assert.rejects(ops.readFile(repo, 'linked/secret.txt'), /outside the repository/);
+  await assert.rejects(ops.saveFile(repo, 'notes.txt', 'pwned\n'), /outside the repository/);
+  await assert.rejects(ops.writeFile(repo, 'linked/secret.txt', 'pwned\n'), /outside the repository/);
+  await assert.rejects(ops.writeFile(repo, 'dangling.txt', 'pwned\n'), /outside the repository/);
+  await assert.rejects(ops.createFile(repo, 'linked/new/file.txt'), /outside the repository/);
+  await assert.rejects(ops.deleteFile(repo, 'linked/secret.txt'), /outside the repository/);
+  assert.equal(read(outside, 'secret.txt'), 'secret\n');
+  assert.deepEqual(fs.readdirSync(outside), ['secret.txt']);
+
+  // a link inside the repository, and deleting a link (not what it points to)
+  assert.equal((await ops.fileText(repo, 'worktree', 'alias.txt')).text, 'real\n');
+  await ops.saveFile(repo, 'alias.txt', 'edited\n');
+  assert.equal(read(repo, 'real.txt'), 'edited\n');
+  await ops.deleteFile(repo, 'notes.txt');
+  assert.ok(!fs.existsSync(path.join(repo, 'notes.txt')));
+  assert.equal(read(outside, 'secret.txt'), 'secret\n');
+});
+
 test('rejects option-injection names, path escapes, invalid branch names', async () => {
   const repo = path.join(tmp, 'validation');
   await init(repo);
