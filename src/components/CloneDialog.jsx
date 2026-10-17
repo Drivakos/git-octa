@@ -10,6 +10,62 @@ function dateError(text) {
   return d.getTime() > Date.now() ? 'Date cannot be in the future' : '';
 }
 
+// Hosts whose connected account's repositories the dialog lists.
+const HOSTS = [
+  { id: 'github', label: 'GitHub', name: 'GitHub' },
+  { id: 'bitbucket', label: 'Bitbucket', name: 'Bitbucket' },
+  { id: 'bitbucket-dc', label: 'Bitbucket DC', name: 'Bitbucket Data Center' },
+];
+
+// One host's repositories, with a search box; picking one fills in the URL.
+function HostedRepos({ host, list, protocol, setProtocol, picked, pick }) {
+  const [query, setQuery] = useState('');
+  if (!list) return <p className="muted small">Loading your {host.name} repositories…</p>;
+  if (list.error) return <p className="dialog-msg warn-text">{list.error}</p>;
+  const q = query.trim().toLowerCase();
+  const shown = q
+    ? list.repos.filter((r) => r.slug.toLowerCase().includes(q) || r.description.toLowerCase().includes(q))
+    : list.repos;
+  return (
+    <div className="hosted-repos">
+      <div className="input-row">
+        <input
+          spellCheck={false}
+          value={query}
+          placeholder={`Search ${list.repos.length} repositories`}
+          onChange={(e) => setQuery(e.target.value)}
+          data-test="clone-search"
+        />
+        <div className="seg">
+          <button type="button" className={protocol === 'https' ? 'on' : ''} onClick={() => setProtocol('https')}>
+            HTTPS
+          </button>
+          <button type="button" className={protocol === 'ssh' ? 'on' : ''} onClick={() => setProtocol('ssh')}>
+            SSH
+          </button>
+        </div>
+      </div>
+      <div className="hosted-repo-list" data-test="clone-repos">
+        {shown.map((r) => (
+          <button
+            type="button"
+            key={r.slug}
+            className={`hosted-repo ${picked === r.slug ? 'on' : ''}`}
+            onClick={() => pick(r)}
+            title={r.description || r.slug}
+          >
+            <span className="hosted-repo-name">{r.slug}</span>
+            {r.private && <span className="muted small">private</span>}
+          </button>
+        ))}
+        {!shown.length && (
+          <p className="muted small">{list.repos.length ? 'No repositories match.' : 'No repositories yet.'}</p>
+        )}
+      </div>
+    </div>
+  );
+}
+
 const repoName = (url) =>
   url
     .trim()
@@ -36,6 +92,13 @@ export default function CloneDialog({ close }) {
   const [paths, setPaths] = useState('');
   const [blobless, setBlobless] = useState(true);
   const [patterns, setPatterns] = useState(false);
+  // 'url', or the host whose repositories are listed.
+  const [source, setSource] = useState('url');
+  // Per host: { repos } or { error }.
+  const [lists, setLists] = useState({});
+  const [protocol, setProtocol] = useState('https');
+  const [picked, setPicked] = useState(null);
+  const host = HOSTS.find((h) => h.id === source) ?? null;
 
   useEffect(() => {
     api
@@ -52,6 +115,25 @@ export default function CloneDialog({ close }) {
   const onUrl = (value) => {
     setUrl(value);
     if (!nameEdited) setName(repoName(value));
+  };
+
+  const showHost = (id) => {
+    setSource(id);
+    if (id === 'url' || lists[id]) return;
+    api.hostingRepos(id).then(
+      (repos) => setLists((all) => ({ ...all, [id]: { repos } })),
+      (e) => setLists((all) => ({ ...all, [id]: { error: e.message } })),
+    );
+  };
+  const urlOf = (r, p) => (p === 'ssh' && r.ssh) || r.https;
+  const pick = (r) => {
+    setPicked(r.slug);
+    onUrl(urlOf(r, protocol));
+  };
+  const switchProtocol = (p) => {
+    setProtocol(p);
+    const r = lists[source]?.repos?.find((x) => x.slug === picked);
+    if (r) onUrl(urlOf(r, p));
   };
 
   const sinceError = shallow && limitBy === 'since' ? dateError(since) : '';
@@ -86,13 +168,44 @@ export default function CloneDialog({ close }) {
         Works with public and private repositories. For private ones you'll be asked for a username and token (HTTPS) or
         your SSH key passphrase, unless your credential helper or ssh-agent already has them.
       </p>
+      <div className="seg clone-source">
+        <button type="button" className={!host ? 'on' : ''} onClick={() => showHost('url')}>
+          URL
+        </button>
+        {HOSTS.map((h) => (
+          <button
+            key={h.id}
+            type="button"
+            className={source === h.id ? 'on' : ''}
+            title={h.name}
+            onClick={() => showHost(h.id)}
+            data-test={`clone-from-${h.id}`}
+          >
+            {h.label}
+          </button>
+        ))}
+      </div>
+      {host && (
+        <HostedRepos
+          key={host.id}
+          host={host}
+          list={lists[host.id]}
+          protocol={protocol}
+          setProtocol={switchProtocol}
+          picked={picked}
+          pick={pick}
+        />
+      )}
       <label className="field">
         <span>Repository URL</span>
         <input
           autoFocus
           spellCheck={false}
           value={url}
-          onChange={(e) => onUrl(e.target.value)}
+          onChange={(e) => {
+            setPicked(null);
+            onUrl(e.target.value);
+          }}
           placeholder="https://github.com/you/private-repo.git or git@github.com:you/repo.git"
         />
       </label>

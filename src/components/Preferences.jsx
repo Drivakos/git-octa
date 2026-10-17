@@ -631,7 +631,7 @@ function GitHubIntegration({ toast }) {
 // the build has an OAuth consumer; an API token with its account's email
 // works without one.
 const BITBUCKET_SCOPES =
-  'read:user:bitbucket, read:workspace:bitbucket, read:repository:bitbucket, write:repository:bitbucket, read:pullrequest:bitbucket, write:pullrequest:bitbucket, read:issue:bitbucket, write:issue:bitbucket';
+  'read:user:bitbucket, read:workspace:bitbucket, read:project:bitbucket, read:repository:bitbucket, write:repository:bitbucket, admin:repository:bitbucket, read:pullrequest:bitbucket, write:pullrequest:bitbucket, read:ssh-key:bitbucket, write:ssh-key:bitbucket';
 function BitbucketIntegration({ toast }) {
   const [status, setStatus] = useState(null);
   const [email, setEmail] = useState('');
@@ -1092,6 +1092,13 @@ function AiSettings({ toast }) {
   );
 }
 
+// Where Preferences > SSH can add the public key.
+const SSH_HOSTS = [
+  { id: 'github', label: 'GitHub', name: 'GitHub' },
+  { id: 'bitbucket', label: 'Bitbucket', name: 'Bitbucket' },
+  { id: 'bitbucket-dc', label: 'Bitbucket Data Center', name: 'Bitbucket Data Center' },
+];
+
 // The SSH page: the local SSH agent (and ssh's usual keys), or one
 // key pair chosen or generated here.
 function Ssh({ toast }) {
@@ -1141,6 +1148,17 @@ function Ssh({ toast }) {
       .then((k) => api.copy(k))
       .then(() => toast('Public key copied to clipboard', 'success'))
       .catch(fail);
+  const addTo = async (host) => {
+    setBusy(true);
+    try {
+      await api.sshAddToHost(host.id);
+      toast(`Public key added to your ${host.name} account`, 'success');
+    } catch (e) {
+      fail(e);
+    } finally {
+      setBusy(false);
+    }
+  };
   const off = ssh.useAgent !== false;
   const file = (label, kind, value) => (
     <Row label={label}>
@@ -1182,6 +1200,26 @@ function Ssh({ toast }) {
           )}
         </div>
       </Row>
+      {ssh.publicKey && (
+        <Row
+          label="Add public key to"
+          help="Adds the public key above to the account connected under Integrations, so SSH remotes there accept it."
+        >
+          <div className="input-row">
+            {SSH_HOSTS.map((h) => (
+              <button
+                key={h.id}
+                className="btn-outline"
+                disabled={busy}
+                onClick={() => addTo(h)}
+                data-test={`ssh-add-${h.id}`}
+              >
+                {h.label}
+              </button>
+            ))}
+          </div>
+        </Row>
+      )}
     </>
   );
 }

@@ -453,11 +453,11 @@ export default function App() {
     init: async () => {
       const r = await dialogs.custom(({ close }) => <InitDialog close={close} />);
       if (!r) return;
-      withBusy(r.github ? `Creating ${r.name} on GitHub…` : 'Creating repository…', async () => {
+      withBusy(r.hosted ? `Creating ${r.name} on ${r.hostName}…` : 'Creating repository…', async () => {
         const out = await api.createRepo(r);
         if (out.path) showRepo(out);
         if (out.warning) toast(out.warning, 'error');
-        else if (out.created) toast(`Created ${out.created.slug} on GitHub`);
+        else if (out.created) toast(`Created ${out.created.slug} on ${out.created.providerName}`);
       });
     },
   };

@@ -19,7 +19,8 @@ export const pickDir = (title) => unwrap(window.octa.pickDir(title));
 export const openRepo = (dir) => unwrap(window.octa.openRepo(dir));
 export const createRepo = (opts) => unwrap(window.octa.createRepo(opts));
 export const initTemplates = () => unwrap(window.octa.initTemplates());
-export const initAccounts = () => unwrap(window.octa.initAccounts());
+export const initAccounts = (provider) => unwrap(window.octa.initAccounts(provider));
+export const initProjects = (provider, owner) => unwrap(window.octa.initProjects(provider, owner));
 export const cloneRepo = (url, dest, opts) => unwrap(window.octa.cloneRepo(url, dest, opts));
 export const closeRepo = (p) => unwrap(window.octa.closeRepo(p));
 export const openTerminal = () => unwrap(window.octa.openTerminal(repoPath));
@@ -43,6 +44,8 @@ export const hostingSetToken = (provider, value) => unwrap(window.octa.hostingSe
 export const hostingConnectStart = (provider) => unwrap(window.octa.hostingConnectStart(provider));
 export const hostingConnectWait = (provider) => unwrap(window.octa.hostingConnectWait(provider));
 export const hostingConnectCancel = (provider) => unwrap(window.octa.hostingConnectCancel(provider));
+// The Clone dialog's list of the connected account's repositories.
+export const hostingRepos = (provider) => unwrap(window.octa.hostingRepos(provider));
 export const settingsGet = () => unwrap(window.octa.settingsGet());
 export const gitExecutables = () => unwrap(window.octa.gitExecutables());
 export const detectTools = () => unwrap(window.octa.detectTools());
@@ -59,6 +62,7 @@ export const profilesSave = (next) => unwrap(window.octa.profilesSave(next));
 export const sshGenerate = () => unwrap(window.octa.sshGenerate());
 export const sshBrowse = (kind) => unwrap(window.octa.sshBrowse(kind));
 export const sshPublicKey = () => unwrap(window.octa.sshPublicKey());
+export const sshAddToHost = (provider) => unwrap(window.octa.sshAddToHost(provider));
 export const signingGet = () => unwrap(window.octa.signingGet());
 export const signingSet = (values) => unwrap(window.octa.signingSet(values));
 export const signingKeys = (format) => unwrap(window.octa.signingKeys(format));

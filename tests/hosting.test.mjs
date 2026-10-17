@@ -16,11 +16,15 @@ Object.assign(process.env, {
   GITOCTA_BITBUCKET_CLIENT_ID: 'octa-client',
   GITOCTA_BITBUCKET_CLIENT_SECRET: 'octa-secret',
   GITOCTA_BITBUCKET_CALLBACK_PORT: String(CALLBACK),
+  // GitHub goes to the same mock, with a fake token (never the GitHub CLI's).
+  GITOCTA_GITHUB_API: `http://127.0.0.1:${PORT}`,
+  GITHUB_TOKEN: 'gh-test',
 });
 const require = createRequire(import.meta.url);
 const bitbucket = require(APP + '/electron/hosting/bitbucket.js');
 const dc = require(APP + '/electron/hosting/bitbucket-dc.js');
 const github = require(APP + '/electron/hosting/github.js');
+const hosting = require(APP + '/electron/hosting.js');
 const { defaultPullRequestFilters, hostLink, matches } = await import(APP + '/src/hosting.js');
 
 // Credentials kept in memory instead of the app's secrets store.
@@ -114,7 +118,7 @@ describe('Bitbucket Cloud OAuth', () => {
     let raw = '';
     for await (const chunk of req) raw += chunk;
     seen.push({ url: req.url, auth: req.headers.authorization, body: new URLSearchParams(raw) });
-    res.writeHead(200, { 'content-type': 'application/json' });
+    res.writeHead(200, { 'content-type': 'application/json', connection: 'close' });
     if (req.url === '/site/oauth2/access_token') {
       issued++;
       return res.end(
@@ -125,7 +129,9 @@ describe('Bitbucket Cloud OAuth', () => {
     res.end('{}');
   });
   before(() => new Promise((r) => server.listen(PORT, '127.0.0.1', r)));
-  after(() => server.close());
+  // Both suites use PORT, so the servers answer with Connection: close: fetch
+  // would otherwise reuse a socket of the closed one in the next suite.
+  after(() => new Promise((r) => server.close(r)));
 
   test('signs in through the browser, then refreshes the expired token', async () => {
     const { box, store } = memory();
@@ -172,5 +178,237 @@ describe('Bitbucket Cloud OAuth', () => {
     assert.equal(await waiting, null);
     await bitbucket.connectStart();
     bitbucket.connectCancel();
+  });
+});
+
+// The Clone dialog's repository lists, the Init form's new repositories and
+// Preferences > SSH's keys, against one mock of all three APIs.
+describe('repositories, new repositories and SSH keys', () => {
+  const seen = [];
+  const dcProjects = { values: [{ key: 'WEB', name: 'Web', type: 'NORMAL' }], isLastPage: true };
+  const routes = {
+    'GET /user/repos': [
+      {
+        full_name: 'ada/old',
+        description: null,
+        private: false,
+        clone_url: 'https://github.com/ada/old.git',
+        ssh_url: 'git@github.com:ada/old.git',
+        updated_at: '2026-01-01T00:00:00Z',
+      },
+      {
+        full_name: 'ada/new',
+        description: 'Newest',
+        private: true,
+        clone_url: 'https://github.com/ada/new.git',
+        ssh_url: 'git@github.com:ada/new.git',
+        updated_at: '2026-03-01T00:00:00Z',
+      },
+    ],
+    'POST /user/keys': [201, { id: 1 }],
+    'GET /2.0/user': { nickname: 'ada', uuid: '{u-1}' },
+    'GET /2.0/user/workspaces': {
+      values: [{ workspace: { slug: 'ada', name: 'Ada' } }, { workspace: { slug: 'team', name: 'The Team' } }],
+    },
+    'GET /2.0/repositories/ada': {
+      values: [
+        {
+          full_name: 'ada/notes',
+          is_private: true,
+          updated_on: '2026-02-01T00:00:00Z',
+          links: {
+            clone: [
+              { name: 'https', href: 'https://ada@bitbucket.org/ada/notes.git' },
+              { name: 'ssh', href: 'git@bitbucket.org:ada/notes.git' },
+            ],
+          },
+        },
+      ],
+    },
+    'GET /2.0/repositories/team': {
+      values: [{ full_name: 'team/web', description: 'Site', is_private: false, updated_on: '2026-04-01T00:00:00Z' }],
+    },
+    'GET /2.0/workspaces/team/projects': { values: [{ key: 'WEB', name: 'Web' }] },
+    'POST /2.0/repositories/team/new-app': {
+      full_name: 'team/new-app',
+      links: { html: { href: 'https://bitbucket.org/team/new-app' } },
+    },
+    'POST /2.0/users/%7Bu-1%7D/ssh-keys': [201, { uuid: '{k-1}' }],
+    'GET /dc/rest/api/1.0/users/ada': { name: 'ada' },
+    'GET /dc/rest/api/1.0/repos': {
+      values: [
+        {
+          slug: 'demo',
+          public: false,
+          project: { key: 'WEB' },
+          links: {
+            clone: [
+              { name: 'http', href: 'http://ada@127.0.0.1:9481/dc/scm/web/demo.git' },
+              { name: 'ssh', href: 'ssh://git@127.0.0.1:7999/web/demo.git' },
+            ],
+          },
+        },
+      ],
+      isLastPage: true,
+    },
+    // An older server: REPO_CREATE isn't a permission it knows.
+    'GET /dc/rest/api/1.0/projects': (url) =>
+      url.searchParams.get('permission') === 'REPO_CREATE'
+        ? [400, { errors: [{ message: 'Unknown permission' }] }]
+        : dcProjects,
+    'POST /dc/rest/api/1.0/projects/WEB/repos': [
+      201,
+      {
+        slug: 'new-app',
+        project: { key: 'WEB' },
+        links: {
+          self: [{ href: 'http://127.0.0.1:9481/dc/projects/WEB/repos/new-app/browse' }],
+          clone: [{ name: 'http', href: 'http://ada@127.0.0.1:9481/dc/scm/web/new-app.git' }],
+        },
+      },
+    ],
+    'POST /dc/rest/ssh/1.0/keys': [409, { errors: [{ message: 'This SSH key is already in use.' }] }],
+  };
+  const server = http.createServer(async (req, res) => {
+    let raw = '';
+    for await (const chunk of req) raw += chunk;
+    const url = new URL(req.url, 'http://x');
+    seen.push({
+      method: req.method,
+      url: req.url,
+      auth: req.headers.authorization,
+      body: raw ? JSON.parse(raw) : null,
+    });
+    let out = routes[`${req.method} ${url.pathname}`];
+    if (typeof out === 'function') out = out(url);
+    const [status, body] =
+      out === undefined
+        ? [404, { message: 'Not Found' }]
+        : Array.isArray(out) && typeof out[0] === 'number'
+          ? out
+          : [200, out];
+    res.writeHead(status, { 'content-type': 'application/json', connection: 'close' });
+    res.end(JSON.stringify(body));
+  });
+  const sent = (method, path) => seen.find((s) => s.method === method && s.url.split('?')[0] === path);
+  const KEY = 'ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIKqP3Cr632C2dNhhgKVcon4ldUSAeKiku2yP9O9/bDtY ada@example.com';
+  before(() => new Promise((r) => server.listen(PORT, '127.0.0.1', r)));
+  // Both suites use PORT, so the servers answer with Connection: close: fetch
+  // would otherwise reuse a socket of the closed one in the next suite.
+  after(() => new Promise((r) => server.close(r)));
+
+  test('GitHub: the account’s repositories, newest first, and its SSH keys', async () => {
+    const list = await hosting.repos('github');
+    assert.deepEqual(
+      list.map((r) => [r.slug, r.https, r.ssh, r.private, r.description]),
+      [
+        ['ada/new', 'https://github.com/ada/new.git', 'git@github.com:ada/new.git', true, 'Newest'],
+        ['ada/old', 'https://github.com/ada/old.git', 'git@github.com:ada/old.git', false, ''],
+      ],
+    );
+    assert.equal(sent('GET', '/user/repos').url, '/user/repos?per_page=100&sort=updated');
+    assert.equal(sent('GET', '/user/repos').auth, 'Bearer gh-test');
+    await hosting.addSshKey('github', KEY, 'Git Octa (laptop)');
+    assert.deepEqual(sent('POST', '/user/keys').body, { title: 'Git Octa (laptop)', key: KEY });
+    routes['POST /user/keys'] = [404, { message: 'Not Found' }];
+    await assert.rejects(hosting.addSshKey('github', KEY, 'x'), /write:public_key/);
+  });
+
+  test('Bitbucket Cloud: repositories per workspace, a new repository, an SSH key', async () => {
+    bitbucket.useStore(memory(JSON.stringify({ kind: 'token', email: 'ada@example.com', token: 'bb' })).store);
+    const list = await hosting.repos('bitbucket');
+    assert.deepEqual(
+      list.map((r) => [r.slug, r.https, r.ssh, r.private]),
+      [
+        ['team/web', `http://127.0.0.1:${PORT}/team/web.git`, null, false],
+        ['ada/notes', `http://127.0.0.1:${PORT}/ada/notes.git`, 'git@bitbucket.org:ada/notes.git', true],
+      ],
+    );
+    assert.equal(
+      sent('GET', '/2.0/repositories/ada').url,
+      '/2.0/repositories/ada?role=member&pagelen=100&sort=-updated_on',
+    );
+
+    assert.deepEqual(await hosting.accounts('bitbucket'), {
+      login: 'ada',
+      owners: [
+        { id: 'ada', name: 'Ada' },
+        { id: 'team', name: 'The Team' },
+      ],
+    });
+    assert.deepEqual(await hosting.projects('bitbucket', 'team'), [{ id: 'WEB', name: 'Web' }]);
+    const created = await hosting.createRepo('bitbucket', {
+      owner: 'team',
+      project: 'WEB',
+      name: 'New-App',
+      description: 'An app',
+      private: true,
+    });
+    assert.deepEqual(created, {
+      url: 'https://bitbucket.org/team/new-app',
+      cloneUrl: `http://127.0.0.1:${PORT}/team/new-app.git`,
+      slug: 'team/new-app',
+      providerName: 'Bitbucket',
+    });
+    assert.deepEqual(sent('POST', '/2.0/repositories/team/new-app').body, {
+      scm: 'git',
+      name: 'New-App',
+      is_private: true,
+      description: 'An app',
+      project: { key: 'WEB' },
+    });
+    await assert.rejects(hosting.createRepo('bitbucket', { owner: 'team', name: 'a b' }), /letters, digits/);
+
+    await hosting.addSshKey('bitbucket', KEY, 'Git Octa (laptop)');
+    assert.deepEqual(sent('POST', '/2.0/users/%7Bu-1%7D/ssh-keys').body, { key: KEY, label: 'Git Octa (laptop)' });
+    assert.ok(
+      seen
+        .filter((s) => s.url.startsWith('/2.0/'))
+        .every((s) => s.auth === 'Basic ' + Buffer.from('ada@example.com:bb').toString('base64')),
+    );
+  });
+
+  test('Bitbucket Data Center: readable repositories, projects to create in, SSH key errors', async () => {
+    dc.useStore(memory(JSON.stringify({ url: `http://127.0.0.1:${PORT}/dc`, username: 'ada', token: 'pat' })).store);
+    assert.deepEqual(await hosting.repos('bitbucket-dc'), [
+      {
+        slug: 'WEB/demo',
+        description: '',
+        private: true,
+        https: 'http://ada@127.0.0.1:9481/dc/scm/web/demo.git',
+        ssh: 'ssh://git@127.0.0.1:7999/web/demo.git',
+        updated: null,
+      },
+    ]);
+    assert.equal(
+      sent('GET', '/dc/rest/api/1.0/repos').url,
+      '/dc/rest/api/1.0/repos?permission=REPO_READ&limit=100&start=0',
+    );
+    assert.deepEqual(await hosting.accounts('bitbucket-dc'), {
+      login: 'ada',
+      owners: [
+        { id: 'WEB', name: 'Web (WEB)' },
+        { id: '~ADA', name: 'ada (personal)' },
+      ],
+    });
+    const created = await hosting.createRepo('bitbucket-dc', { owner: 'WEB', name: 'new-app', private: true });
+    assert.deepEqual(created, {
+      url: 'http://127.0.0.1:9481/dc/projects/WEB/repos/new-app/browse',
+      cloneUrl: 'http://ada@127.0.0.1:9481/dc/scm/web/new-app.git',
+      slug: 'WEB/new-app',
+      providerName: 'Bitbucket Data Center',
+    });
+    assert.deepEqual(sent('POST', '/dc/rest/api/1.0/projects/WEB/repos').body, { name: 'new-app', scmId: 'git' });
+    await assert.rejects(hosting.addSshKey('bitbucket-dc', KEY, 'Git Octa (laptop)'), /already in use/);
+    assert.deepEqual(sent('POST', '/dc/rest/ssh/1.0/keys').body, { text: KEY, label: 'Git Octa (laptop)' });
+    assert.ok(seen.filter((s) => s.url.startsWith('/dc/')).every((s) => s.auth === 'Bearer pat'));
+  });
+
+  test('not connected', async () => {
+    bitbucket.useStore(memory().store);
+    dc.useStore(memory().store);
+    await assert.rejects(hosting.repos('bitbucket'), /Connect Bitbucket/);
+    await assert.rejects(hosting.repos('bitbucket-dc'), /Set up Bitbucket Data Center/);
+    assert.deepEqual(await hosting.accounts('bitbucket'), { login: null, owners: [] });
   });
 });

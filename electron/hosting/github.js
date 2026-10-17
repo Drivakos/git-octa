@@ -6,7 +6,7 @@
 // "Connect to GitHub" signs in through the browser (see connectStart).
 // GITOCTA_GITHUB_API / GITOCTA_GITHUB_WEB point the client at another server (tests).
 const { execFile } = require('node:child_process');
-const { PAGE, escapeRe, text } = require('./shared');
+const { PAGE, escapeRe, httpError, text } = require('./shared');
 
 const API = (process.env.GITOCTA_GITHUB_API || 'https://api.github.com').replace(/\/$/, '');
 const WEB = (process.env.GITOCTA_GITHUB_WEB || 'https://github.com').replace(/\/$/, '');
@@ -85,33 +85,34 @@ async function request(path, { method = 'GET', body, accept } = {}) {
       next: /<([^>]+)>;\s*rel="next"/.exec(res.headers.get('link') ?? '')?.[1],
     };
   }
+  const fail = (msg) => httpError(res.status, msg);
   if (method !== 'GET' && (res.status === 403 || res.status === 404) && !tok)
-    throw new Error('Connect GitHub in Preferences > Integrations to do this.');
+    throw fail('Connect GitHub in Preferences > Integrations to do this.');
   if (method !== 'GET' && res.status === 405) {
     const detail = await res
       .json()
       .then((b) => b?.message)
       .catch(() => '');
-    throw new Error(detail || 'GitHub refused the request.');
+    throw fail(detail || 'GitHub refused the request.');
   }
   if (res.status === 422) {
     const b = await res.json().catch(() => ({}));
-    throw new Error(
+    throw fail(
       [b.message, ...(b.errors ?? []).map((e) => (typeof e === 'string' ? e : (e.message ?? e.code)))]
         .filter(Boolean)
         .join(': ') || 'GitHub rejected the request.',
     );
   }
-  if (res.status === 401) throw new Error('GitHub rejected the token. Update it in Preferences > Integrations.');
+  if (res.status === 401) throw fail('GitHub rejected the token. Update it in Preferences > Integrations.');
   if ((res.status === 403 || res.status === 429) && res.headers.get('x-ratelimit-remaining') === '0') {
-    throw new Error(
+    throw fail(
       tok
         ? 'GitHub API rate limit reached. Try again later.'
         : 'GitHub API rate limit reached. Connect GitHub in Preferences > Integrations for a higher limit.',
     );
   }
   if (res.status === 404)
-    throw new Error(
+    throw fail(
       tok
         ? 'Repository not found on GitHub, or the token cannot read it.'
         : 'Repository not found. If it is private, connect GitHub in Preferences > Integrations.',
@@ -120,7 +121,7 @@ async function request(path, { method = 'GET', body, accept } = {}) {
     .json()
     .then((b) => b?.message)
     .catch(() => '');
-  throw new Error(`GitHub: ${res.status}${detail ? ` ${detail}` : ''}`);
+  throw fail(`GitHub: ${res.status}${detail ? ` ${detail}` : ''}`);
 }
 
 async function pages(path, opts) {
@@ -445,9 +446,43 @@ async function templateTexts({ gitignore, license } = {}) {
 // Where a new GitHub repository can go: the signed-in user and their organizations.
 async function accounts() {
   const { token: tok } = await token();
-  if (!tok) return { login: null, orgs: [] };
+  if (!tok) return { login: null, owners: [] };
   const [me, orgs] = await Promise.all([user(), pages('/user/orgs?per_page=100').catch(() => [])]);
-  return { login: me, orgs: orgs.map((o) => o.login).filter(Boolean) };
+  if (!me) return { login: null, owners: [] };
+  return {
+    login: me,
+    owners: [me, ...orgs.map((o) => o.login).filter(Boolean)].map((id) => ({ id, name: id })),
+  };
+}
+
+const NOT_CONNECTED = 'Connect GitHub in Preferences > Integrations to do this.';
+
+// The Clone dialog: repositories the connected account can read (its own,
+// collaborations and its organizations'), most recently updated first.
+async function repos() {
+  if (!(await token()).token) throw new Error(NOT_CONNECTED);
+  const list = await pages('/user/repos?per_page=100&sort=updated');
+  return list.map((r) => ({
+    slug: r.full_name,
+    description: r.description ?? '',
+    private: Boolean(r.private),
+    https: r.clone_url,
+    ssh: r.ssh_url ?? null,
+    updated: r.updated_at ?? null,
+  }));
+}
+
+// Preferences > SSH: the public key on the connected account. Needs the
+// write:public_key scope, which Connect to GitHub asks for.
+async function addSshKey({ key, title }) {
+  if (!(await token()).token) throw new Error(NOT_CONNECTED);
+  try {
+    await request('/user/keys', { method: 'POST', body: { title: text(title, 256), key: text(key, 16384) } });
+  } catch (e) {
+    if (e.status === 403 || e.status === 404)
+      throw new Error('The GitHub token cannot add SSH keys. It needs the write:public_key scope.', { cause: e });
+    throw e;
+  }
 }
 
 // A new, empty repository on GitHub for `owner` (the user or an organization).
@@ -455,7 +490,7 @@ async function createRepo({ owner, name, description, private: priv } = {}) {
   if (!/^[\w.-]{1,100}$/.test(String(name ?? '')) || /^\.+$/.test(name))
     throw new Error('Repository names may use letters, digits, ".", "-" and "_"');
   const me = await user();
-  if (!me) throw new Error('Connect GitHub in Preferences > Integrations to do this.');
+  if (!me) throw new Error(NOT_CONNECTED);
   const path = !owner || owner === me ? '/user/repos' : `/orgs/${encodeURIComponent(owner)}/repos`;
   const { body } = await request(path, {
     method: 'POST',
@@ -673,6 +708,8 @@ module.exports = {
   templateTexts,
   accounts,
   createRepo,
+  repos,
+  addSshKey,
   status,
   setToken,
   resetToken,

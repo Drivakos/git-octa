@@ -103,9 +103,12 @@ right.
 - Tabs: several repositories open at once; tabs are restored on restart (Ctrl+T new tab)
 - Open, clone (HTTPS or SSH, public or private; shallow by depth or date, one
   branch, sparse, extra `git clone` flags) and init repositories; recent list.
-  Init picks the default branch, a .gitignore template and a license (both from
-  GitHub's templates) and makes the first commit; it can also create the
-  repository on GitHub, clone it and push that commit
+  Clone also lists the repositories of your connected GitHub, Bitbucket and
+  Bitbucket Data Center accounts, with a search. Init picks the default branch,
+  a .gitignore template and a license (both from GitHub's templates) and makes
+  the first commit; it can also create the repository on GitHub, Bitbucket
+  (in a workspace and project) or Bitbucket Data Center (in a project), clone
+  it and push that commit
 - Commit graph: lane-coloured branch/tag labels joined to their commit, avatar
   nodes, a `// WIP` node linked to HEAD, optional Author / Changes / Date / SHA
   columns, a compact graph column and layout. Hovering a branch label dims the
@@ -167,7 +170,8 @@ right.
 - Preferences (gear or Ctrl+,):
   - General: auto-prune, submodules, `.orig` files, how many commits to load
   - Profiles: author identities to switch between, kept in `~/.gitconfig` or not
-  - SSH: the local agent or a chosen / generated key pair
+  - SSH: the local agent or a chosen / generated key pair, and adding its
+    public key to your GitHub, Bitbucket or Bitbucket Data Center account
   - AI, External Tools (merge, diff, editor, terminal), Notifications
   - UI Customization: dates, toolbar labels, columns, notifications position
   - Commit Signing, Editor (font, line numbers, line endings) and
@@ -181,10 +185,10 @@ right.
   keychain. Click the sparkles in the commit box
 - Command palette (Ctrl+Shift+P) and keyboard shortcuts; Ctrl+/ lists them
 - Help ▸ Check for Updates: compares with the latest GitHub release
-- GitHub and Bitbucket (Cloud and Data Center) pull requests and issues in
-  the left panel, with saved filters, pull request and issue views (checks,
-  reviews, comments, merge) and Create Pull Request. See [GitHub](#github)
-  and [Bitbucket](#bitbucket)
+- GitHub and Bitbucket (Cloud and Data Center) pull requests, and GitHub
+  issues, in the left panel, with saved filters, pull request and issue views
+  (checks, reviews, comments, merge) and Create Pull Request. See
+  [GitHub](#github) and [Bitbucket](#bitbucket)
 
 ## Private repositories
 
@@ -210,7 +214,9 @@ server.
   secret use GitHub's device flow instead: the app shows a code to enter on
   github.com/login/device and waits while you approve it.
 - **Personal access token**: paste one instead (classic with the `repo`
-  scope, or fine-grained with pull request and issue access).
+  scope, or fine-grained with pull request and issue access). Preferences ▸
+  SSH ▸ Add to GitHub also needs `write:public_key`, which Connect to GitHub
+  asks for.
 - Without either, `GITHUB_TOKEN` / `GH_TOKEN` or your GitHub CLI login is
   used for the API only, never for git.
 
@@ -249,9 +255,9 @@ token is the way in.
 Preferences ▸ Integrations also connects Bitbucket Cloud (bitbucket.org) and
 one Bitbucket Data Center server. Their remotes get the same Pull Requests
 section, pull request view and Create Pull Request panel as GitHub's, and
-the saved credentials answer git's HTTPS prompts for that host. Bitbucket
-Cloud repositories with the issue tracker on also get a Bitbucket Issues
-section; Data Center has no issues of its own.
+the saved credentials answer git's HTTPS prompts for that host. There is no
+Issues section: Bitbucket Cloud removed its issue tracker and its API in
+August 2026, and Data Center has no issues of its own (both use Jira).
 
 What differs from GitHub:
 
@@ -270,11 +276,13 @@ What differs from GitHub:
 - **API token**: create one at
   <https://id.atlassian.com/manage-profile/security/api-tokens> ("Create API
   token with scopes", app Bitbucket) with `read:user:bitbucket`,
-  `read:workspace:bitbucket`, `read:repository:bitbucket`,
-  `write:repository:bitbucket`, `read:pullrequest:bitbucket`,
-  `write:pullrequest:bitbucket`, `read:issue:bitbucket` and
-  `write:issue:bitbucket`. Enter it with your Atlassian account's email: the
-  REST API takes email and token, and git takes the token with the username
+  `read:workspace:bitbucket`, `read:project:bitbucket`,
+  `read:repository:bitbucket`, `write:repository:bitbucket`,
+  `admin:repository:bitbucket` (creating repositories from Init),
+  `read:pullrequest:bitbucket`, `write:pullrequest:bitbucket`,
+  `read:ssh-key:bitbucket` and `write:ssh-key:bitbucket` (Preferences ▸ SSH ▸
+  Add to Bitbucket). Enter it with your Atlassian account's email: the REST
+  API takes email and token, and git takes the token with the username
   `x-bitbucket-api-token-auth`.
 - **Connect to Bitbucket** signs in through the browser once the build has
   an OAuth consumer. Access tokens last two hours; Git Octa refreshes them.
@@ -285,8 +293,9 @@ What differs from GitHub:
    Set the **Callback URL** to `http://127.0.0.1:47290/callback` (Bitbucket
    only sends the browser back to that URL, so the port is fixed;
    `GITOCTA_BITBUCKET_CALLBACK_PORT` changes it) and give it the Account
-   (read), Workspace membership (read), Repositories (write), Pull requests
-   (write) and Issues (write) permissions.
+   (write, for SSH keys), Workspace membership (read), Projects (read),
+   Repositories (admin, for creating repositories) and Pull requests (write)
+   permissions.
 2. Start the app with its key and secret:
 
    ```bash
@@ -307,6 +316,14 @@ Enter the server's address (with its context path, if any, e.g.
 and Repository write permissions. Remotes on that host, over HTTPS
 (`…/scm/PROJECT/repo.git`) or SSH (`ssh://git@host:7999/project/repo.git`),
 are recognized.
+
+- Creating repositories from Init needs a token with Project admin and
+  Repository admin. Init offers the projects you may create repositories in,
+  and your personal project; a new repository follows its project's
+  permissions, so there is no public / private choice.
+- HTTP access tokens can't make changes on behalf of the user, so the server
+  may refuse Preferences ▸ SSH ▸ Add to Bitbucket Data Center. Add the key
+  under Manage account ▸ SSH keys then.
 
 ## Layout
 

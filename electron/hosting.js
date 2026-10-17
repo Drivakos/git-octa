@@ -104,6 +104,28 @@ function connectStart(id) {
 const connectWait = (id) => provider(id).connectWait();
 const connectCancel = (id) => provider(id).connectCancel?.();
 
+// The Clone dialog: the connected account's repositories, newest first
+// (Data Center gives no dates and keeps its own order).
+async function repos(id) {
+  const list = await provider(id).repos();
+  return list.sort((a, b) => String(b.updated ?? '').localeCompare(String(a.updated ?? '')));
+}
+
+// The Init form: where a new repository can go ({ login, owners: [{ id, name }] }),
+// a Bitbucket Cloud workspace's projects, and the repository itself.
+const accounts = (id = 'github') => provider(id).accounts();
+async function projects(id, owner) {
+  const p = provider(id);
+  return p.projects ? p.projects(owner) : [];
+}
+async function createRepo(id, opts) {
+  const p = provider(id);
+  return { ...(await p.createRepo(opts)), providerName: p.id === 'bitbucket-dc' ? 'Bitbucket Data Center' : p.name };
+}
+
+// Preferences > SSH: add a public key to the connected account.
+const addSshKey = (id, key, title) => provider(id).addSshKey({ key, title });
+
 module.exports = {
   list,
   call,
@@ -113,12 +135,15 @@ module.exports = {
   connectStart,
   connectWait,
   connectCancel,
-  // GitHub only: pull request templates, the Init form's templates and
-  // accounts, new repositories, and commit avatars.
+  repos,
+  accounts,
+  projects,
+  createRepo,
+  addSshKey,
+  // GitHub only: pull request templates, the Init form's templates, and
+  // commit avatars.
   templates: github.templates,
   initTemplates: github.initTemplates,
   templateTexts: github.templateTexts,
-  accounts: github.accounts,
-  createRepo: github.createRepo,
   slugOf: github.slugOf,
 };

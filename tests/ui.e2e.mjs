@@ -2040,6 +2040,29 @@ ok(
   );
 }
 
+// The Clone dialog's list of the connected account's repositories on `host`.
+const cloneFromHost = async (host, count) => {
+  await run(`$all('.tb-picker')[0].click()`);
+  await run(`$click('.context-menu button', 'Clone repository')`);
+  await waitFor(`$t('.modal h3', 'Clone a repository')`, 'clone dialog');
+  await run(`$click('[data-test=clone-from-${host}]')`);
+  await waitFor(`$all('[data-test=clone-repos] .hosted-repo').length === ${count}`, `${host} repositories listed`);
+};
+const cloneField = (label) => `$t('.modal .field', '${label}').querySelector('input').value`;
+const openInit = async (host) => {
+  await run(`$all('.tb-picker')[0].click()`);
+  await run(`$click('.context-menu button', 'Init repository')`);
+  await waitFor(`$t('.modal h3', 'Initialize a repository')`, 'init dialog');
+  await run(`$click('[data-test=init-${host}]')`);
+};
+const keyAdded = async (host, name) => {
+  await openPrefs('SSH');
+  await waitFor(`document.querySelector('[data-test=ssh-add-${host}]')`, 'Add public key to');
+  await run(`$click('[data-test=ssh-add-${host}]')`);
+  await waitFor(`$t('.toast', 'Public key added to your ${name} account')`, `key added to ${name}`);
+  await run(`$click('.pref-exit')`);
+};
+
 // Pull Requests and GitHub Issues, from a mock GitHub API (GITOCTA_GITHUB_API)
 {
   const assert = (cond, msg) => {
@@ -2181,6 +2204,25 @@ ok(
         200,
         req.headers.authorization === 'Bearer gho_octatest' ? { login: 'ada', name: 'Ada Lovelace' } : { login: 'ada' },
       );
+    if (req.url === '/user/repos?per_page=100&sort=updated')
+      return json(200, [
+        {
+          full_name: 'ada/tools',
+          private: true,
+          description: null,
+          clone_url: 'https://github.com/ada/tools.git',
+          ssh_url: 'git@github.com:ada/tools.git',
+          updated_at: '2026-01-01T00:00:00Z',
+        },
+        {
+          full_name: 'ada/demo',
+          private: false,
+          description: 'The demo',
+          clone_url: 'https://github.com/ada/demo.git',
+          ssh_url: 'git@github.com:ada/demo.git',
+          updated_at: '2026-03-01T00:00:00Z',
+        },
+      ]);
     if (req.url.startsWith('/repos/ada/demo/pulls?')) {
       return json(200, [
         pr(1, 'Add login page', 'ada', { ref: 'feature/login', sha: loginSha, repo: 'ada/demo' }),
@@ -2491,6 +2533,32 @@ ok(
   assert(gitc(demo, 'rev-parse', '--verify', 'gh/main'), 'fetched from the token-protected host');
   gitc(demo, 'remote', 'remove', 'gh');
 
+  // Clone dialog: the connected account's repositories, newest first, with a search.
+  await cloneFromHost('github', 2);
+  assert(
+    (await run(`return $all('[data-test=clone-repos] .hosted-repo-name').map((e) => e.textContent).join()`)) ===
+      'ada/demo,ada/tools',
+    'github repositories, newest first',
+  );
+  await run(`$type('[data-test=clone-search]', 'tool')`);
+  await waitFor(`$all('[data-test=clone-repos] .hosted-repo').length === 1`, 'repositories searched');
+  await run(`$click('[data-test=clone-repos] .hosted-repo', 'ada/tools')`);
+  await waitFor(
+    `${cloneField('Repository URL')} === 'https://github.com/ada/tools.git' && ${cloneField('Folder name')} === 'tools'`,
+    'the picked repository fills in the URL and folder',
+  );
+  await run(`$click('.hosted-repos .seg button', 'SSH')`);
+  await waitFor(`${cloneField('Repository URL')} === 'git@github.com:ada/tools.git'`, 'its SSH address');
+  await shot('39c-clone-from-github');
+  await run(`$click('.modal button', 'Cancel')`);
+  // Preferences > SSH: the generated public key added to the account.
+  await keyAdded('github', 'GitHub');
+  const ghKey = w('/user/keys')?.body;
+  assert(
+    ghKey?.key.startsWith('ssh-ed25519 ') && ghKey.title.startsWith('Git Octa ('),
+    'github key request: ' + JSON.stringify(ghKey),
+  );
+
   await openPrefs('Integrations');
   await waitFor(`document.querySelector('[data-test=github-disconnect]')`, 'connected account shown');
   await run(`$click('[data-test=github-disconnect]')`);
@@ -2501,7 +2569,7 @@ ok(
   await run(`$click('.pref-exit')`);
   ghServer.close();
   ok(
-    'Pull Requests and GitHub Issues: default filters with counts; pull request view (checks, reviewers, sanitized description, file diff, comment, review, squash merge, delete branch); issue view (close); Create Pull Request panel; fork checkout menu, section search, custom filter, branch from an issue; Connect to GitHub in the browser (device code), the connected token answers the HTTPS login for git, Disconnect',
+    'Pull Requests and GitHub Issues: default filters with counts; pull request view (checks, reviewers, sanitized description, file diff, comment, review, squash merge, delete branch); issue view (close); Create Pull Request panel; fork checkout menu, section search, custom filter, branch from an issue; Connect to GitHub in the browser (device code), the connected token answers the HTTPS login for git, the Clone dialog lists the account’s repositories, the SSH key added to the account, Disconnect',
   );
 }
 
@@ -2595,9 +2663,11 @@ ok(
     }),
     cloudPr(2, 'Fix crash', 'bob', 'crash', 'b'.repeat(12), { reviewers: [person('ada')] }),
   ];
+  const bbReads = [];
   const bbServer = http.createServer(async (req, res) => {
     const body = await read(req);
     const url = req.url;
+    if (req.method === 'GET') bbReads.push(url);
     const json = (status, b) => reply(res, status, b);
     if (req.headers.authorization !== bbAuth && url.startsWith('/2.0/user'))
       return json(401, { error: { message: 'Unauthorized' } });
@@ -2619,26 +2689,36 @@ ok(
       }
       if (url === '/2.0/repositories/ada/demo/pullrequests')
         return json(201, { id: 9, links: { html: { href: 'https://bitbucket.org/ada/demo/pull-requests/9' } } });
+      if (url === '/2.0/repositories/ada/made-on-bitbucket') {
+        gitc(fixture, 'init', '-q', '--bare', 'ada/made-on-bitbucket.git');
+        return json(200, {
+          full_name: 'ada/made-on-bitbucket',
+          links: { html: { href: 'https://bitbucket.org/ada/made-on-bitbucket' } },
+        });
+      }
+      if (url === '/2.0/users/%7Bada%7D/ssh-keys') return json(201, { uuid: '{key}' });
       return json(req.method === 'DELETE' ? 204 : 200, req.method === 'DELETE' ? undefined : {});
     }
     const path = url.split('?')[0];
     if (path === '/2.0/user') return json(200, person('ada'));
-    if (path === '/2.0/repositories/ada/demo/pullrequests') return json(200, { values: cloudPulls() });
-    if (path === '/2.0/repositories/ada/demo/issues')
+    if (path === '/2.0/user/workspaces') return json(200, { values: [{ workspace: { slug: 'ada', name: 'Ada' } }] });
+    if (url === '/2.0/repositories/ada?role=member&pagelen=100&sort=-updated_on')
       return json(200, {
         values: [
           {
-            id: 7,
-            title: 'Login is slow',
-            state: 'open',
-            kind: 'bug',
-            priority: 'major',
-            reporter: person('bob'),
-            assignee: person('ada'),
-            links: { html: { href: 'https://bitbucket.org/ada/demo/issues/7' } },
+            full_name: 'ada/demo',
+            is_private: true,
+            updated_on: '2026-02-01T00:00:00Z',
+            links: { clone: [{ name: 'ssh', href: 'git@bitbucket.org:ada/demo.git' }] },
           },
+          { full_name: 'ada/site', is_private: false, updated_on: '2026-01-01T00:00:00Z' },
         ],
       });
+    if (path === '/2.0/workspaces/ada/projects') return json(200, { values: [{ key: 'PROJ', name: 'Project' }] });
+    if (path === '/2.0/repositories/ada/demo/pullrequests') return json(200, { values: cloudPulls() });
+    // Bitbucket Cloud removed its issue tracker; the live API answers 410.
+    if (path.startsWith('/2.0/repositories/ada/demo/issues'))
+      return json(410, { error: { message: 'Issue tracker has been removed' } });
     if (path === '/2.0/repositories/ada/demo/pullrequests/1')
       return json(200, {
         ...cloudPulls()[0],
@@ -2662,21 +2742,10 @@ ok(
     if (path === '/2.0/repositories/ada/demo/pullrequests/1/statuses')
       return json(200, { values: [{ state: 'SUCCESSFUL', name: 'build', url: 'https://ci.example/1' }] });
     if (path === '/2.0/repositories/ada/demo') return json(200, { mainbranch: { name: main } });
-    if (path === '/2.0/user/permissions/repositories') return json(200, { values: [{ permission: 'write' }] });
+    if (path === '/2.0/user/workspaces/ada/permissions/repositories')
+      return json(200, { values: [{ permission: 'write' }] });
     if (path === '/2.0/workspaces/ada/members')
       return json(200, { values: [{ user: person('ada') }, { user: person('bob') }] });
-    if (path === '/2.0/repositories/ada/demo/issues/7')
-      return json(200, {
-        id: 7,
-        title: 'Login is slow',
-        state: 'open',
-        kind: 'bug',
-        reporter: person('bob'),
-        assignee: person('ada'),
-        content: { raw: 'It takes ages', html: '<p>It takes ages</p>' },
-        created_on: '2026-01-01T00:00:00Z',
-      });
-    if (path === '/2.0/repositories/ada/demo/issues/7/comments') return json(200, { values: [] });
     json(404, { error: { message: 'Not Found' } });
   });
   await new Promise((r) => bbServer.listen(9474, '127.0.0.1', r));
@@ -2701,27 +2770,39 @@ ok(
   await shot('42-bitbucket-integrations');
   await run(`$click('.pref-exit')`);
 
+  // Clone dialog and Preferences > SSH on the connected account.
+  await cloneFromHost('bitbucket', 2);
+  await run(`$click('[data-test=clone-repos] .hosted-repo', 'ada/site')`);
+  await waitFor(
+    `${cloneField('Repository URL')} === 'http://127.0.0.1:${gitPort}/ada/site.git' && ${cloneField('Folder name')} === 'site'`,
+    'bitbucket repository picked',
+  );
+  await run(`$click('.modal button', 'Cancel')`);
+  await keyAdded('bitbucket', 'Bitbucket');
+  const bbKey = w('POST', '/2.0/users/%7Bada%7D/ssh-keys')?.body;
+  assert(
+    bbKey?.key.startsWith('ssh-ed25519 ') && bbKey.label.startsWith('Git Octa ('),
+    'bitbucket key request: ' + JSON.stringify(bbKey),
+  );
+
   const startBranch = gitc(demo, 'branch', '--show-current');
   gitc(demo, 'remote', 'add', 'origin', 'https://bitbucket.org/ada/demo.git');
   await waitFor(
     `${section('Pull Requests')}?.querySelector('.side-head .count')?.textContent === '2'`,
     'bitbucket pull requests',
   );
-  await waitFor(
-    `${section('Bitbucket Issues')}?.querySelector('.side-head .count')?.textContent === '1'`,
-    'bitbucket issues',
+  assert(
+    !(await run(`return !!${section('Bitbucket Issues')}`)) && !bbReads.some((u) => u.includes('/issues')),
+    'no issues for Bitbucket Cloud, and none asked for',
   );
-  for (const t of ['Pull Requests', 'Bitbucket Issues'])
-    await run(`const s = ${section(t)}; if (!s.classList.contains('open')) s.querySelector('.side-head').click()`);
+  await run(
+    `const s = ${section('Pull Requests')}; if (!s.classList.contains('open')) s.querySelector('.side-head').click()`,
+  );
   // The filters saved above use @me, so they follow the account on each host.
   assert(
     JSON.stringify(await groups('Pull Requests')) ===
       JSON.stringify(['My Pull Requests 1', 'Assigned To Me 0', 'Awaiting My Review 1', 'All Pull Requests 2']),
     'bitbucket pull request filters: ' + (await groups('Pull Requests')),
-  );
-  assert(
-    JSON.stringify(await groups('Bitbucket Issues')) === JSON.stringify(['All Open Issues 1', 'My Open Issues 1']),
-    'bitbucket issue filters: ' + (await groups('Bitbucket Issues')),
   );
   assert(
     await run(`return !!${section('Pull Requests')}.querySelector('.remote-avatar.hosted svg')`),
@@ -2799,21 +2880,13 @@ ok(
   // A declined pull request can't be reopened on Bitbucket Cloud.
   await run(`$t('.side-item', '#2 Fix crash').click()`);
   await waitFor(`$t('[data-test=pr-panel] button', 'Decline pull request')`, 'decline offered');
-  await run(`$all('[data-test=pr-panel] .gh-head button').find((b) => b.title === 'Close').click()`);
-
-  // The issue view; closing resolves it.
-  await run(`$t('.side-item', '#7 Login is slow').click()`);
-  await waitFor(
-    `$t('[data-test=issue-panel]', 'Created by bob') && $t('[data-test=issue-panel] .md', 'It takes ages')`,
-    'bitbucket issue view',
-  );
-  await run(`$click('[data-test=issue-panel] button', 'Close issue')`);
-  for (let i = 0; i < 50 && !w('PUT', '/2.0/repositories/ada/demo/issues/7'); i++) await sleep(100);
   assert(
-    JSON.stringify(w('PUT', '/2.0/repositories/ada/demo/issues/7')?.body) === JSON.stringify({ state: 'resolved' }),
-    'bitbucket issue resolved',
+    bbReads.includes(
+      `/2.0/user/workspaces/ada/permissions/repositories?q=${encodeURIComponent('repository.full_name="ada/demo"')}`,
+    ),
+    'push permission from the workspace permissions',
   );
-  await run(`$all('[data-test=issue-panel] .gh-head button').find((b) => b.title === 'Close').click()`);
+  await run(`$all('[data-test=pr-panel] .gh-head button').find((b) => b.title === 'Close').click()`);
 
   // Create Pull Request: reviewers by their workspace uuid, no labels or assignees.
   trackOn('origin');
@@ -2859,6 +2932,45 @@ ok(
   assert(fetched.ok, 'fetch with the bitbucket token ' + JSON.stringify(fetched));
   assert(gitc(demo, 'rev-parse', '--verify', 'bb/main'), 'fetched with the bitbucket token');
   gitc(demo, 'remote', 'remove', 'bb');
+
+  // Init on Bitbucket: a workspace and a project, created there, cloned here
+  // and the first commit pushed (the API token answers git's login).
+  await openInit('bitbucket');
+  await waitFor(
+    `document.querySelector('[data-test=init-owner]')?.value === 'ada' && document.querySelector('[data-test=init-project] option[value=PROJ]')`,
+    'bitbucket workspaces and projects',
+  );
+  await run(`
+    $select('[data-test=init-project]', 'PROJ');
+    $type('[data-test=init-name]', 'made-on-bitbucket');
+    $type($t('.modal .field', 'Clone into').querySelector('input'), ${JSON.stringify(fixture)});
+  `);
+  await waitFor(`!document.querySelector('[data-test=init-create]').disabled`, 'create enabled');
+  await shot('43b-init-on-bitbucket');
+  await run(`$click('[data-test=init-create]')`);
+  await waitFor(
+    `$t('.tab.active .tab-name', 'made-on-bitbucket') && $t('.graph-row .msg-text', 'Initial commit')`,
+    'bitbucket repository cloned',
+    30000,
+  );
+  await waitFor(`$t('.toast', 'Created ada/made-on-bitbucket on Bitbucket')`, 'created on Bitbucket');
+  assert(
+    JSON.stringify(w('POST', '/2.0/repositories/ada/made-on-bitbucket')?.body) ===
+      JSON.stringify({
+        scm: 'git',
+        name: 'made-on-bitbucket',
+        is_private: true,
+        description: '',
+        project: { key: 'PROJ' },
+      }),
+    'bitbucket create request: ' + JSON.stringify(w('POST', '/2.0/repositories/ada/made-on-bitbucket')?.body),
+  );
+  assert(
+    gitc(path.join(fixture, 'ada', 'made-on-bitbucket.git'), 'log', '--all', '--format=%s') === 'Initial commit',
+    'first commit pushed to Bitbucket',
+  );
+  await run(`$all('.tab').find((t) => t.querySelector('.tab-name').textContent === 'demo').click()`);
+  await waitFor(`$t('.tab.active .tab-name', 'demo')`, 'back on demo');
   bbServer.close();
 
   // --- Bitbucket Data Center -------------------------------------------------
@@ -2888,6 +3000,16 @@ ok(
     const path = req.url.split('?')[0];
     if (req.method !== 'GET') {
       dcWrites.push({ method: req.method, url: req.url, body });
+      if (path === '/rest/api/1.0/projects/ADA/repos')
+        return json(201, {
+          slug: 'dc-made',
+          project: { key: 'ADA' },
+          links: {
+            self: [{ href: 'http://127.0.0.1:9475/projects/ADA/repos/dc-made/browse' }],
+            clone: [{ name: 'http', href: 'http://ada@127.0.0.1:9475/scm/ada/dc-made.git' }],
+          },
+        });
+      if (path === '/rest/ssh/1.0/keys') return json(201, { id: 1 });
       if (path === `${repoApi}/pull-requests/5/participants/ada`) dcApproved = true;
       if (path === `${repoApi}/pull-requests/5/merge`) dcMerged = true;
       if (path === `${repoApi}/pull-requests`)
@@ -2899,6 +3021,25 @@ ok(
     }
     if (path === '/rest/api/1.0/users/ada') return json(200, { name: 'ada', slug: 'ada', displayName: 'Ada Lovelace' });
     if (path === '/rest/api/1.0/users') return json(200, page([{ name: 'ada' }, { name: 'bob' }]));
+    if (req.url === '/rest/api/1.0/repos?permission=REPO_READ&limit=100&start=0')
+      return json(
+        200,
+        page([
+          {
+            slug: 'demo',
+            public: false,
+            project: { key: 'ADA' },
+            links: {
+              clone: [
+                { name: 'http', href: 'http://ada@127.0.0.1:9475/scm/ada/demo.git' },
+                { name: 'ssh', href: 'ssh://git@127.0.0.1:7999/ada/demo.git' },
+              ],
+            },
+          },
+        ]),
+      );
+    if (req.url === '/rest/api/1.0/projects?permission=REPO_CREATE&limit=100&start=0')
+      return json(200, page([{ key: 'ADA', name: 'Ada' }]));
     if (path === `${repoApi}/pull-requests`) return json(200, page(dcMerged ? [] : [dcPr()]));
     if (path === `${repoApi}/pull-requests/5`) return json(200, dcPr());
     if (path === `${repoApi}/pull-requests/5/activities`)
@@ -2962,6 +3103,43 @@ ok(
     'data center connected',
   );
   await run(`$click('.pref-exit')`);
+
+  // Clone dialog, Preferences > SSH and Init (without cloning) on the server.
+  const dcSent = (method, path) => dcWrites.find((x) => x.method === method && x.url.split('?')[0] === path);
+  await cloneFromHost('bitbucket-dc', 1);
+  await run(`$click('[data-test=clone-repos] .hosted-repo', 'ADA/demo')`);
+  await run(`$click('.hosted-repos .seg button', 'SSH')`);
+  await waitFor(
+    `${cloneField('Repository URL')} === 'ssh://git@127.0.0.1:7999/ada/demo.git' && ${cloneField('Folder name')} === 'demo'`,
+    'data center repository picked',
+  );
+  await run(`$click('.modal button', 'Cancel')`);
+  await keyAdded('bitbucket-dc', 'Bitbucket Data Center');
+  const dcKey = dcSent('POST', '/rest/ssh/1.0/keys')?.body;
+  assert(
+    dcKey?.text.startsWith('ssh-ed25519 ') && dcKey.label.startsWith('Git Octa ('),
+    'data center key request: ' + JSON.stringify(dcKey),
+  );
+  await openInit('bitbucket-dc');
+  await waitFor(
+    `document.querySelector('[data-test=init-owner]')?.value === 'ADA' && document.querySelector('[data-test=init-owner] option[value="~ADA"]')`,
+    'data center projects and the personal one',
+  );
+  await run(`
+    $t('.modal .check', 'Clone after init').querySelector('input').click();
+    $type('[data-test=init-name]', 'dc-made');
+  `);
+  await waitFor(
+    `$t('[data-test=init-create]', 'Create Repository') && !$t('[data-test=init-create]', 'Clone') && !document.querySelector('[data-test=init-create]').disabled`,
+    'create without cloning',
+  );
+  await run(`$click('[data-test=init-create]')`);
+  await waitFor(`$t('.toast', 'Created ADA/dc-made on Bitbucket Data Center')`, 'created on Data Center');
+  assert(
+    JSON.stringify(dcSent('POST', '/rest/api/1.0/projects/ADA/repos')?.body) ===
+      JSON.stringify({ name: 'dc-made', scmId: 'git' }),
+    'data center create request: ' + JSON.stringify(dcSent('POST', '/rest/api/1.0/projects/ADA/repos')?.body),
+  );
 
   gitc(demo, 'remote', 'add', 'origin', 'http://127.0.0.1:9475/scm/ada/demo.git');
   await waitFor(
@@ -3067,7 +3245,7 @@ ok(
   gitc(demo, 'switch', '-q', startBranch);
   dcServer.close();
   ok(
-    'Bitbucket Cloud (API token): pull requests and issues with filters, pull request view (abbreviated head resolved, checks, sanitized description, comment, approve, squash merge, delete branch), decline, issue resolve, Create Pull Request with reviewer uuids, the token answers the HTTPS login; Bitbucket Data Center: server setup, pull request view (replies, build status, merge vetoes), approve, merge with version and strategy, delete branch, Create Pull Request, Disconnect',
+    'Bitbucket Cloud (API token): pull requests with filters and no issues (the tracker is gone), pull request view (abbreviated head resolved, checks, sanitized description, comment, approve, squash merge, delete branch), decline with the push permission from the workspace, Create Pull Request with reviewer uuids, the token answers the HTTPS login, Clone list, SSH key, Init with a project (created, cloned, pushed); Bitbucket Data Center: server setup, Clone list, SSH key, Init in a project, pull request view (replies, build status, merge vetoes), approve, merge with version and strategy, delete branch, Create Pull Request, Disconnect',
   );
 }
 

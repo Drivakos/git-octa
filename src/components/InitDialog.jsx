@@ -1,10 +1,17 @@
 import { useEffect, useState } from 'react';
 import * as api from '../api.js';
 
-// Initialize a repository: here only, or on GitHub too (created there, then
-// cloned here with the first commit pushed). The .gitignore and license
-// templates come from GitHub; README.md is always added, and everything is
-// committed as "Initial commit".
+// Where a repository can be created besides this computer.
+const HOSTS = [
+  { id: 'github', label: 'GitHub', name: 'GitHub', owner: 'Account' },
+  { id: 'bitbucket', label: 'Bitbucket', name: 'Bitbucket', owner: 'Workspace' },
+  { id: 'bitbucket-dc', label: 'Bitbucket DC', name: 'Bitbucket Data Center', owner: 'Project' },
+];
+
+// Initialize a repository: here only, or on GitHub, Bitbucket Cloud or
+// Bitbucket Data Center too (created there, then cloned here with the first
+// commit pushed). The .gitignore and license templates come from GitHub;
+// README.md is always added, and everything is committed as "Initial commit".
 export default function InitDialog({ close }) {
   const [where, setWhere] = useState('local');
   const [name, setName] = useState('');
@@ -15,8 +22,12 @@ export default function InitDialog({ close }) {
   const [license, setLicense] = useState('');
   const [templates, setTemplates] = useState(null);
   const [templatesError, setTemplatesError] = useState('');
-  const [accounts, setAccounts] = useState(null);
+  // Per host: { login, owners: [{ id, name }] }.
+  const [accounts, setAccounts] = useState({});
   const [owner, setOwner] = useState('');
+  // Bitbucket Cloud: the workspace's projects ('' lets Bitbucket pick).
+  const [projects, setProjects] = useState(null);
+  const [project, setProject] = useState('');
   const [description, setDescription] = useState('');
   const [isPrivate, setIsPrivate] = useState(true);
   const [cloneAfter, setCloneAfter] = useState(true);
@@ -34,25 +45,40 @@ export default function InitDialog({ close }) {
       .catch(() => {});
     api.initTemplates().then(setTemplates, (e) => setTemplatesError(e.message));
   }, []);
+  const host = HOSTS.find((h) => h.id === where) ?? null;
+  const account = host ? accounts[host.id] : null;
   useEffect(() => {
-    if (where !== 'github' || accounts) return;
-    api.initAccounts().then(
-      (a) => {
-        setAccounts(a);
-        setOwner((o) => o || a.login || '');
-      },
-      () => setAccounts({ login: null, orgs: [] }),
+    if (!host || accounts[host.id]) return;
+    api.initAccounts(host.id).then(
+      (a) => setAccounts((all) => ({ ...all, [host.id]: a })),
+      (e) => setAccounts((all) => ({ ...all, [host.id]: { login: null, owners: [], error: e.message } })),
     );
-  }, [where, accounts]);
+  }, [host, accounts]);
+  // The first owner when switching hosts.
+  useEffect(() => {
+    setOwner(account?.owners[0]?.id ?? '');
+  }, [account]);
+  useEffect(() => {
+    setProject('');
+    setProjects(null);
+    if (where !== 'bitbucket' || !owner) return;
+    let live = true;
+    api.initProjects(where, owner).then(
+      (list) => live && setProjects(list),
+      () => live && setProjects([]),
+    );
+    return () => {
+      live = false;
+    };
+  }, [where, owner]);
 
-  const github = where === 'github';
-  const local = !github || cloneAfter;
+  const local = !host || cloneAfter;
   const validName =
-    /^[^\\/\0]+$/.test(name.trim()) && !['.', '..'].includes(name.trim()) && (!github || /^[\w.-]+$/.test(name.trim()));
+    /^[^\\/\0]+$/.test(name.trim()) && !['.', '..'].includes(name.trim()) && (!host || /^[\w.-]+$/.test(name.trim()));
   // A quick check; git has the last word (check-ref-format).
   const b = branch.trim();
   const validBranch = !b || (/^[^-\s~^:?*[\\]+$/.test(b) && !/\.\.|@\{|\/\/|^\/|\/$|\.$|\.lock$/.test(b));
-  const canSubmit = validName && (!local || (parent && validBranch)) && (!github || accounts?.login);
+  const canSubmit = validName && (!local || (parent && validBranch)) && (!host || (account?.login && owner));
   const browse = async () => {
     const dir = await api.pickDir('Initialize in…');
     if (dir) setParent(dir);
@@ -68,7 +94,17 @@ export default function InitDialog({ close }) {
       branch: branch.trim() || defaultBranch,
       gitignore: gitignore || undefined,
       license: license || undefined,
-      github: github ? { owner, description: description.trim(), private: isPrivate, clone: cloneAfter } : undefined,
+      hosted: host
+        ? {
+            provider: host.id,
+            owner,
+            project: project || undefined,
+            description: description.trim(),
+            private: isPrivate,
+            clone: cloneAfter,
+          }
+        : undefined,
+      hostName: host?.name,
     });
   };
 
@@ -76,31 +112,57 @@ export default function InitDialog({ close }) {
     <form onSubmit={submit} className="init-dialog">
       <h3>Initialize a repository</h3>
       <div className="seg init-where">
-        <button type="button" className={!github ? 'on' : ''} onClick={() => setWhere('local')}>
+        <button type="button" className={!host ? 'on' : ''} onClick={() => setWhere('local')}>
           Local Only
         </button>
-        <button type="button" className={github ? 'on' : ''} onClick={() => setWhere('github')} data-test="init-github">
-          GitHub
-        </button>
+        {HOSTS.map((h) => (
+          <button
+            key={h.id}
+            type="button"
+            className={where === h.id ? 'on' : ''}
+            title={h.name}
+            onClick={() => setWhere(h.id)}
+            data-test={`init-${h.id}`}
+          >
+            {h.label}
+          </button>
+        ))}
       </div>
-      {github && accounts && !accounts.login && (
+      {host && account && !account.login && (
         <p className="dialog-msg warn-text">
-          Connect GitHub in Preferences &gt; Integrations to create repositories there.
+          {account.error ?? `Connect ${host.name} in Preferences > Integrations to create repositories there.`}
         </p>
       )}
-      {github && (
+      {host && (
         <label className="field">
-          <span>Account</span>
+          <span>{host.owner}</span>
           <select
             value={owner}
             onChange={(e) => setOwner(e.target.value)}
-            disabled={!accounts?.login}
+            disabled={!account?.login}
             data-test="init-owner"
           >
-            {accounts?.login && <option value={accounts.login}>{accounts.login}</option>}
-            {accounts?.orgs.map((o) => (
-              <option key={o} value={o}>
-                {o}
+            {account?.owners.map((o) => (
+              <option key={o.id} value={o.id}>
+                {o.name}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
+      {where === 'bitbucket' && account?.login && (
+        <label className="field">
+          <span>Project</span>
+          <select
+            value={project}
+            onChange={(e) => setProject(e.target.value)}
+            disabled={!projects?.length}
+            data-test="init-project"
+          >
+            <option value="">{projects ? 'Default (the oldest project)' : 'Loading…'}</option>
+            {projects?.map((p) => (
+              <option key={p.id} value={p.id}>
+                {p.name}
               </option>
             ))}
           </select>
@@ -116,7 +178,7 @@ export default function InitDialog({ close }) {
           data-test="init-name"
         />
       </label>
-      {github && (
+      {host && host.id !== 'bitbucket-dc' && (
         <>
           <label className="field">
             <span>Description (optional)</span>
@@ -133,16 +195,21 @@ export default function InitDialog({ close }) {
               </button>
             </div>
           </div>
-          <label className="check">
-            <input type="checkbox" checked={cloneAfter} onChange={(e) => setCloneAfter(e.target.checked)} />
-            Clone after init
-          </label>
         </>
+      )}
+      {host?.id === 'bitbucket-dc' && (
+        <p className="muted small">Who can see the repository follows the project&apos;s permissions.</p>
+      )}
+      {host && (
+        <label className="check">
+          <input type="checkbox" checked={cloneAfter} onChange={(e) => setCloneAfter(e.target.checked)} />
+          Clone after init
+        </label>
       )}
       {local && (
         <>
           <label className="field">
-            <span>{github ? 'Clone into' : 'Initialize in'}</span>
+            <span>{host ? 'Clone into' : 'Initialize in'}</span>
             <div className="input-row">
               <input spellCheck={false} value={parent} onChange={(e) => setParent(e.target.value)} />
               <button type="button" onClick={browse}>
@@ -211,7 +278,7 @@ export default function InitDialog({ close }) {
           Cancel
         </button>
         <button type="submit" className="primary" disabled={!canSubmit} data-test="init-create">
-          {github && cloneAfter ? 'Create Repository and Clone' : 'Create Repository'}
+          {host && cloneAfter ? 'Create Repository and Clone' : 'Create Repository'}
         </button>
       </div>
     </form>

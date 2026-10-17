@@ -4938,8 +4938,52 @@ select option {
   flex: 1;
   margin-bottom: 0;
 }
-.init-where {
+.init-where,
+.clone-source {
   margin-bottom: 12px;
+}
+/* Clone dialog: the connected account's repositories */
+.hosted-repos {
+  margin-bottom: 12px;
+}
+.hosted-repos .input-row input {
+  flex: 1;
+}
+.hosted-repo-list {
+  margin-top: 6px;
+  max-height: 200px;
+  overflow: auto;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--bg-input);
+}
+.hosted-repo-list > p {
+  margin: 8px;
+}
+.hosted-repo {
+  display: flex;
+  width: 100%;
+  gap: 8px;
+  align-items: baseline;
+  justify-content: space-between;
+  padding: 4px 8px;
+  border: none;
+  border-radius: 0;
+  background: transparent;
+  color: var(--text);
+  text-align: left;
+}
+.hosted-repo:hover {
+  background: var(--bg-hover);
+}
+.hosted-repo.on {
+  background: var(--bg-sel-strong);
+  color: var(--text-strong);
+}
+.hosted-repo-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 /* Submodule panel: its state, and the commits checked out / recorded */
 .sm-status {

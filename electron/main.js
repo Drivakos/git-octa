@@ -423,8 +423,9 @@ app.whenReady().then(async () => {
     return r.canceled ? null : r.filePaths[0];
   });
   handle('repo:open', (dir) => openRepo(dir));
-  // The Init form. With `github`, the repository is created on GitHub first,
-  // then (with `github.clone`) cloned here, given its first commit and pushed.
+  // The Init form. With `hosted`, the repository is created on that host
+  // (GitHub, Bitbucket Cloud or Data Center) first, then (with `hosted.clone`)
+  // cloned here, given its first commit and pushed.
   handle('repo:create', async (opts = {}) => {
     const name = String(opts.name ?? '').trim();
     if (!name || /[\\/\0]/.test(name) || name === '.' || name === '..')
@@ -437,14 +438,18 @@ app.whenReady().then(async () => {
       opts.gitignore || opts.license
         ? await hosting.templateTexts({ gitignore: opts.gitignore, license: opts.license })
         : {};
-    if (opts.github) {
-      const created = await hosting.createRepo({
-        owner: opts.github.owner,
+    const hosted = opts.hosted;
+    if (hosted) {
+      const created = await hosting.createRepo(hosted.provider, {
+        owner: hosted.owner,
+        project: hosted.project,
         name,
-        description: opts.github.description,
-        private: opts.github.private,
+        description: hosted.description,
+        private: hosted.private,
       });
-      if (!opts.github.clone) return { created };
+      if (!hosted.clone) return { created };
+      if (!created.cloneUrl)
+        return { created, warning: `Created ${created.slug}, but the server gave no HTTPS address to clone it from.` };
       await git.clone(created.cloneUrl, dir);
       let { warning } = await git.createRepo(dir, { branch, ...texts });
       if (!warning)
@@ -457,7 +462,8 @@ app.whenReady().then(async () => {
     return { ...(await openRepo(dir)), warning };
   });
   handle('init:templates', () => hosting.initTemplates());
-  handle('init:accounts', () => hosting.accounts());
+  handle('init:accounts', (provider) => hosting.accounts(provider));
+  handle('init:projects', (provider, owner) => hosting.projects(provider, owner));
   handle('repo:clone', async (url, dest, opts) => {
     await git.clone(url, dest, {
       depth: opts?.depth,
@@ -553,6 +559,7 @@ app.whenReady().then(async () => {
     return next;
   });
   handle('hosting:connectCancel', (provider) => hosting.connectCancel(provider));
+  handle('hosting:repos', (provider) => hosting.repos(provider));
   listen('menu:state', (_e, next) => menu.update(next));
   listen('askpass:reply', (_e, id, value) => askpass.reply(id, value));
   // A desktop notification was clicked: bring the window forward.
@@ -622,10 +629,17 @@ app.whenReady().then(async () => {
     applyGeneral();
     return settings.get().ssh;
   });
-  handle('ssh:publicKey', async () => {
+  const publicKey = async () => {
     const file = settings.get().ssh.publicKey;
     if (!file) throw new Error('Choose or generate an SSH public key first');
     return (await fs.promises.readFile(file, 'utf8')).trim();
+  };
+  handle('ssh:publicKey', () => publicKey());
+  // Preferences > SSH > Add to GitHub / Bitbucket: the public key on the connected account.
+  handle('ssh:addToHost', async (provider) => {
+    const key = await publicKey();
+    if (!/^(ssh-|ecdsa-|sk-)\S+ \S+/.test(key)) throw new Error('That file is not an OpenSSH public key');
+    await hosting.addSshKey(provider, key, `Git Octa (${os.hostname()})`);
   });
   // Open the repository folder in the external editor (Preferences > External Tools).
   handle('app:openRepoInEditor', async (repo) => {

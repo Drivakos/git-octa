@@ -383,6 +383,71 @@ const links = (slug) => ({
 const FEATURES = { issues: false, labels: false, assignees: false, reopen: true, draft: true, lineStats: false };
 const connected = async () => Boolean(saved());
 
+// --- New repositories, the Clone dialog and SSH keys ---------------------------
+
+const sshUrl = (repo) => repo?.links?.clone?.find((l) => l.name === 'ssh')?.href ?? null;
+
+// The Clone dialog: repositories the account can read on the server.
+async function repos() {
+  const list = await pages('/rest/api/1.0/repos?permission=REPO_READ');
+  return list.map((r) => ({
+    slug: `${r.project?.key}/${r.slug}`,
+    description: r.description ?? '',
+    private: !r.public,
+    https: cloneUrl(r),
+    ssh: sshUrl(r),
+    updated: null,
+  }));
+}
+
+// The Init form: projects the account may create repositories in, and its
+// personal project.
+async function accounts() {
+  const c = saved();
+  if (!c) return { login: null, owners: [] };
+  const list = await pages('/rest/api/1.0/projects?permission=REPO_CREATE')
+    // Servers that don't know REPO_CREATE.
+    .catch(() => pages('/rest/api/1.0/projects?permission=PROJECT_ADMIN'))
+    .catch(() => []);
+  return {
+    login: c.username,
+    owners: [
+      ...list
+        .filter((p) => p.key && p.type !== 'PERSONAL')
+        .map((p) => ({ id: p.key, name: `${p.name || p.key} (${p.key})` })),
+      { id: `~${c.username.toUpperCase()}`, name: `${c.username} (personal)` },
+    ],
+  };
+}
+
+// A new, empty repository in project `owner`. Data Center reads only the name
+// (repositories follow their project's permissions).
+async function createRepo({ owner, name } = {}) {
+  if (!/^[\w.-]{1,128}$/.test(String(name ?? '')) || /^\.+$/.test(name))
+    throw new Error('Repository names may use letters, digits, ".", "-" and "_"');
+  if (!owner) throw new Error('Choose a project');
+  const { body } = await request(`/rest/api/1.0/projects/${encodeURIComponent(text(owner, 256))}/repos`, {
+    method: 'POST',
+    body: { name, scmId: 'git' },
+  });
+  const slug = `${body.project?.key ?? owner}/${body.slug}`;
+  return { url: body.links?.self?.[0]?.href ?? webUrl(slug), cloneUrl: cloneUrl(body), slug };
+}
+
+// Preferences > SSH: the public key on the account.
+async function addSshKey({ key, title }) {
+  try {
+    await request('/rest/ssh/1.0/keys', { method: 'POST', body: { text: text(key, 16384), label: text(title, 256) } });
+  } catch (e) {
+    if (e.status === 401 || e.status === 403)
+      throw new Error(
+        'Bitbucket Data Center did not let the token add an SSH key. Add it in Bitbucket under Manage account > SSH keys.',
+        { cause: e },
+      );
+    throw e;
+  }
+}
+
 // --- Preferences > Integrations ---------------------------------------------
 
 async function status() {
@@ -443,6 +508,10 @@ module.exports = {
   user,
   connected,
   actions,
+  repos,
+  accounts,
+  createRepo,
+  addSshKey,
   status,
   setToken,
   resetToken,

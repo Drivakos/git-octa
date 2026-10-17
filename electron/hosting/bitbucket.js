@@ -1,6 +1,7 @@
-// The Bitbucket Cloud provider for ../hosting.js: the open pull requests and
-// issues of each bitbucket.org remote's repository, and what the panels do
-// with them.
+// The Bitbucket Cloud provider for ../hosting.js: the open pull requests of
+// each bitbucket.org remote's repository, and what the panels do with them.
+// Bitbucket Cloud removed its issue tracker (and its API) in August 2026, so,
+// as on Data Center, there is no Issues section.
 // Preferences > Integrations keeps either an Atlassian API token with the
 // account's email (the REST API takes email:token; git takes the token with
 // the username x-bitbucket-api-token-auth) or an OAuth login from "Connect to
@@ -233,23 +234,6 @@ function pullRequest(p, slug) {
   };
 }
 
-const OPEN_ISSUE = ['new', 'open', 'on hold'];
-function issue(i, slug) {
-  return {
-    number: i.id,
-    title: i.title,
-    url: i.links?.html?.href ?? `${webUrl(slug)}/issues/${i.id}`,
-    author: login(i.reporter),
-    assignees: i.assignee ? [login(i.assignee)].filter(Boolean) : [],
-    // Kind and priority play the part of labels (label:bug).
-    labels: [i.kind, i.priority, i.component?.name].filter(Boolean),
-    milestone: i.milestone?.name ?? null,
-    comments: 0,
-    created: i.created_on,
-    updated: i.updated_on,
-  };
-}
-
 // The panel's merge methods, by Bitbucket's strategy names.
 const STRATEGIES = {
   merge: ['merge_commit'],
@@ -271,7 +255,7 @@ async function withFullShas(repo, pulls) {
   return pulls;
 }
 
-// --- One pull request or issue, for the right panel ----------------------
+// --- One pull request, for the right panel ----------------------------------
 
 const prPath = (slug, n) => `/repositories/${slug}/pullrequests/${Number(n)}`;
 
@@ -334,27 +318,15 @@ async function pullRequestDetails(slug, n, repo) {
   };
 }
 
-async function issueDetails(slug, n) {
-  const base = `/repositories/${slug}/issues/${Number(n)}`;
-  const [{ body: i }, comments] = await Promise.all([request(base), pages(`${base}/comments?pagelen=100`)]);
-  return {
-    ...issue(i, slug),
-    state: OPEN_ISSUE.includes(i.state) ? 'open' : 'closed',
-    stateReason: i.state,
-    body: i.content?.raw ?? '',
-    html: i.content?.html ?? null,
-    // State changes come as comments without text.
-    comments: comments.filter((c) => c.content?.raw).map(comment),
-  };
-}
-
 // The workspace's members, the people to ask for a review.
 const members = (slug) => pages(`/workspaces/${slug.split('/')[0]}/members?pagelen=100`).catch(() => []);
 
 async function repoInfo(slug) {
   const [{ body: r }, permission, people] = await Promise.all([
     request(`/repositories/${slug}`),
-    request(`/user/permissions/repositories?q=${encodeURIComponent(`repository.full_name="${slug}"`)}`)
+    request(
+      `/user/workspaces/${slug.split('/')[0]}/permissions/repositories?q=${encodeURIComponent(`repository.full_name="${slug}"`)}`,
+    )
       .then(({ body }) => body?.values?.[0]?.permission ?? null)
       .catch(() => null),
     members(slug),
@@ -384,12 +356,14 @@ async function waitForTask(location) {
 // Each takes the remote's { slug, repo } first.
 const actions = {
   pullRequest: ({ slug, repo }, n) => pullRequestDetails(slug, n, repo),
-  issue: ({ slug }, n) => issueDetails(slug, n),
+  issue: () => {
+    throw new Error('Bitbucket Cloud has no issues.');
+  },
   repoInfo: ({ slug }) => repoInfo(slug),
   comment: async ({ slug }, n, body, kind = 'pr') => {
-    const path = kind === 'issue' ? `/repositories/${slug}/issues/${Number(n)}` : prPath(slug, n);
+    if (kind === 'issue') throw new Error('Bitbucket Cloud has no issues.');
     return comment(
-      (await request(`${path}/comments`, { method: 'POST', body: { content: { raw: text(body) } } })).body,
+      (await request(`${prPath(slug, n)}/comments`, { method: 'POST', body: { content: { raw: text(body) } } })).body,
     );
   },
   // A review is its comment (if any), then the approval or the change request.
@@ -418,13 +392,7 @@ const actions = {
   },
   setState: async ({ slug }, n, kind, state) => {
     if (!['open', 'closed'].includes(state)) throw new Error(`Unknown state: ${state}`);
-    if (kind === 'issue') {
-      await request(`/repositories/${slug}/issues/${Number(n)}`, {
-        method: 'PUT',
-        body: { state: state === 'closed' ? 'resolved' : 'open' },
-      });
-      return;
-    }
+    if (kind !== 'pr') throw new Error('Bitbucket Cloud has no issues.');
     if (state === 'open') throw new Error('Bitbucket Cloud cannot reopen a declined pull request.');
     await request(`${prPath(slug, n)}/decline`, { method: 'POST' });
   },
@@ -460,29 +428,16 @@ const actions = {
   },
 };
 
-// The open pull requests, and the open issues when the issue tracker is on.
 async function lists(slug, repo) {
-  const [pulls, issues] = await Promise.all([
-    pages(
-      `/repositories/${slug}/pullrequests?state=OPEN&pagelen=50&fields=${encodeURIComponent('+values.reviewers,+values.participants')}`,
-    ),
-    pages(
-      `/repositories/${slug}/issues?pagelen=50&q=${encodeURIComponent(OPEN_ISSUE.map((s) => `state="${s}"`).join(' OR '))}`,
-    )
-      .then((list) => ({ list, on: true }))
-      .catch((e) => {
-        // No issue tracker on the repository.
-        if (e.status === 404) return { list: [], on: false };
-        throw e;
-      }),
-  ]);
+  const pulls = await pages(
+    `/repositories/${slug}/pullrequests?state=OPEN&pagelen=50&fields=${encodeURIComponent('+values.reviewers,+values.participants')}`,
+  );
   return {
     pulls: await withFullShas(
       repo,
       pulls.map((p) => pullRequest(p, slug)),
     ),
-    issues: issues.list.map((i) => issue(i, slug)),
-    features: { ...FEATURES, issues: issues.on },
+    issues: [],
   };
 }
 
@@ -490,12 +445,86 @@ const links = (slug) => ({
   pull: `${webUrl(slug)}/pull-requests/{n}`,
   files: `${webUrl(slug)}/pull-requests/{n}/diff`,
   compare: `${webUrl(slug)}/pull-requests/new?source={branch}&dest={base}`,
-  issue: `${webUrl(slug)}/issues/{n}`,
-  newIssue: `${webUrl(slug)}/issues/new`,
 });
-// Pull requests have no labels or assignees, and a declined one stays declined.
-const FEATURES = { issues: true, labels: false, assignees: false, reopen: false, draft: true, lineStats: true };
+// No issues; pull requests have no labels or assignees, and a declined one stays declined.
+const FEATURES = { issues: false, labels: false, assignees: false, reopen: false, draft: true, lineStats: true };
 const connected = async () => Boolean(saved());
+
+// --- New repositories, the Clone dialog and SSH keys ---------------------------
+
+const NOT_CONNECTED = 'Connect Bitbucket in Preferences > Integrations to do this.';
+const gitUrl = (fullName) => `${GIT_ORIGIN.origin}/${fullName}.git`;
+// The workspaces the account can see (the cross-workspace /repositories
+// list was removed in 2026, so repositories are listed per workspace).
+const workspaces = async () =>
+  (await pages('/user/workspaces?pagelen=100')).map((w) => w.workspace).filter((w) => w?.slug);
+
+// The Clone dialog: repositories the account is a member of, in every workspace.
+async function repos() {
+  if (!saved()) throw new Error(NOT_CONNECTED);
+  const lists = await Promise.all(
+    (await workspaces()).map((w) =>
+      pages(`/repositories/${encodeURIComponent(w.slug)}?role=member&pagelen=100&sort=-updated_on`),
+    ),
+  );
+  return lists.flat().map((r) => ({
+    slug: r.full_name,
+    description: r.description ?? '',
+    private: Boolean(r.is_private),
+    https: gitUrl(r.full_name),
+    ssh: r.links?.clone?.find((l) => l.name === 'ssh')?.href ?? null,
+    updated: r.updated_on ?? null,
+  }));
+}
+
+// The Init form: where a new repository can go.
+async function accounts() {
+  if (!saved()) return { login: null, owners: [] };
+  const [login, list] = await Promise.all([user(), workspaces().catch(() => [])]);
+  return { login, owners: login ? list.map((w) => ({ id: w.slug, name: w.name || w.slug })) : [] };
+}
+
+// The projects of a workspace; a repository created without one goes to the oldest.
+async function projects(workspace) {
+  const list = await pages(`/workspaces/${encodeURIComponent(text(workspace, 256))}/projects?pagelen=100`);
+  return list.map((p) => ({ id: p.key, name: p.name || p.key })).filter((p) => p.id);
+}
+
+// A new, empty repository in `owner` (a workspace), in `project` if given.
+async function createRepo({ owner, project, name, description, private: priv } = {}) {
+  if (!/^[\w.-]{1,100}$/.test(String(name ?? '')) || /^\.+$/.test(name))
+    throw new Error('Repository names may use letters, digits, ".", "-" and "_"');
+  if (!saved()) throw new Error(NOT_CONNECTED);
+  if (!owner) throw new Error('Choose a workspace');
+  // Bitbucket's slugs are lower case.
+  const path = `/repositories/${encodeURIComponent(text(owner, 256))}/${encodeURIComponent(name.toLowerCase())}`;
+  const { body } = await request(path, {
+    method: 'POST',
+    body: {
+      scm: 'git',
+      name,
+      is_private: Boolean(priv),
+      description: text(description, 350),
+      ...(project ? { project: { key: text(project, 256) } } : {}),
+    },
+  });
+  return {
+    url: body.links?.html?.href ?? webUrl(body.full_name),
+    cloneUrl: gitUrl(body.full_name),
+    slug: body.full_name,
+  };
+}
+
+// Preferences > SSH: the public key on the account (scope write:ssh-key:bitbucket).
+async function addSshKey({ key, title }) {
+  if (!saved()) throw new Error(NOT_CONNECTED);
+  const { body: u } = await request('/user');
+  if (!u?.uuid) throw new Error('Bitbucket did not say which account this is.');
+  await request(`/users/${encodeURIComponent(u.uuid)}/ssh-keys`, {
+    method: 'POST',
+    body: { key: text(key, 16384), label: text(title, 256) },
+  });
+}
 
 // --- Preferences > Integrations ---------------------------------------------
 
@@ -667,6 +696,11 @@ module.exports = {
   user,
   connected,
   actions,
+  repos,
+  accounts,
+  projects,
+  createRepo,
+  addSshKey,
   status,
   setToken,
   resetToken,

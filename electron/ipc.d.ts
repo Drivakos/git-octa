@@ -7,7 +7,9 @@ import type { clone } from './git/repo';
 type Repo = string;
 type Dir = string;
 
-/** The Init dialog. With `github`, the repository is created on GitHub first.
+/** The Init dialog. With `hosted`, the repository is created on that host
+ * first (in `owner`: a GitHub account, a Bitbucket workspace or a Data Center
+ * project; `project` is a Bitbucket Cloud project key).
  * main.js checks every field, so all are optional here. */
 export interface CreateOptions {
   name?: string;
@@ -15,7 +17,14 @@ export interface CreateOptions {
   branch?: string;
   gitignore?: string;
   license?: string;
-  github?: { owner: string; description?: string; private?: boolean; clone?: boolean };
+  hosted?: {
+    provider: HostingProvider;
+    owner: string;
+    project?: string;
+    description?: string;
+    private?: boolean;
+    clone?: boolean;
+  };
 }
 
 export type HostingProvider = 'github' | 'bitbucket' | 'bitbucket-dc';
@@ -34,7 +43,8 @@ export interface Invoke {
   'repo:open': [dir: Dir];
   'repo:create': [opts?: CreateOptions];
   'init:templates': [];
-  'init:accounts': [];
+  'init:accounts': [provider?: HostingProvider];
+  'init:projects': [provider: HostingProvider, owner: string];
   'repo:clone': [url: string, dest: Dir, opts?: Parameters<typeof clone>[2]];
   'repo:close': [repo: Repo];
   'app:terminal': [repo: Repo];
@@ -57,6 +67,7 @@ export interface Invoke {
   'hosting:connectStart': [provider: HostingProvider];
   'hosting:connectWait': [provider: HostingProvider];
   'hosting:connectCancel': [provider: HostingProvider];
+  'hosting:repos': [provider: HostingProvider];
   'dash:favorites': [];
   'dash:toggleFavorite': [dir: Dir];
   'dash:summary': [dir: Dir];
@@ -79,6 +90,7 @@ export interface Invoke {
   'ssh:generate': [];
   'ssh:browse': [kind: string];
   'ssh:publicKey': [];
+  'ssh:addToHost': [provider: HostingProvider];
   'profiles:get': [];
   'profiles:save': [profiles: object];
   'dialog:folder': [title: string, defaultPath?: string];
