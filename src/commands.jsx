@@ -37,6 +37,9 @@ const SHORTCUTS = [
 export default function appCommands(ctx) {
   const {
     act,
+    searchOpen,
+    setSearch,
+    setZoomState,
     activate,
     activeTab,
     addTab,
@@ -344,6 +347,21 @@ export default function appCommands(ctx) {
   };
 
   const keys = {
+    escape: () => {
+      if (searchOpen) {
+        setSearchOpen(false);
+        setSearch('');
+      } else setDiff(null);
+    },
+    newTab: addTab,
+    openSearch: () => {
+      setSearchOpen(true);
+      setTimeout(() => searchRef.current?.focus(), 0);
+    },
+    // Functional updates, so a held key steps from the latest zoom.
+    zoomIn: () => setZoomState((z) => Math.min(2, Math.round((z + 0.1) * 10) / 10)),
+    zoomOut: () => setZoomState((z) => Math.max(0.5, Math.round((z - 0.1) * 10) / 10)),
+    zoomReset: () => setZoomState(1),
     stepGraph,
     stepTopo,
     edgeGraph,
