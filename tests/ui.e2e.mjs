@@ -319,6 +319,22 @@ await shot('07-pull-menu');
 await key('Escape');
 ok('Pull dropdown offers fetch and the three pull modes');
 
+{
+  // A fetch stuck on an ssh that never answers: Cancel in the status bar stops it.
+  gitc(demo, 'remote', 'add', 'hung', 'ssh://example.invalid/x');
+  gitc(demo, 'config', 'core.sshCommand', 'sleep 3138 #');
+  await run(`document.querySelector('.tool-caret').click()`);
+  await waitFor(`$t('.context-menu button', 'Fetch All')`, 'pull menu');
+  await run(`$click('.context-menu button', 'Fetch All')`);
+  await waitFor(`$t('.statusbar .sb-cancel', 'Cancel')`, 'Cancel in the status bar');
+  await shot('07b-cancel-fetch');
+  await run(`$click('.statusbar .sb-cancel', 'Cancel')`);
+  await waitFor(`$t('.toast', 'Cancelled') && !document.querySelector('.statusbar .spinner')`, 'fetch cancelled');
+  gitc(demo, 'config', '--unset', 'core.sshCommand');
+  gitc(demo, 'remote', 'remove', 'hung');
+  ok('a fetch stuck on ssh shows Cancel in the status bar, which stops it');
+}
+
 await waitFor(
   `document.querySelector('.viewing').textContent.includes('Viewing 4') && $t('.side-item.current', '${main}')`,
   'viewing counts + current branch row',

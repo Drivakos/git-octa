@@ -406,6 +406,10 @@ app.whenReady().then(async () => {
     await git.keepSubmodulesUpdated(repo, op);
     return result;
   });
+  // A push, pull, fetch or clone the user started can wait on a hung ssh or
+  // credential helper; the status bar offers Cancel while one runs.
+  git.onNetworkChange((count) => win?.webContents.send('git:network', count));
+  handle('git:cancel', () => git.cancel());
   handle('repo:pickDir', async (title) => {
     const r = await dialog.showOpenDialog(win, { title, properties: ['openDirectory', 'createDirectory'] });
     return r.canceled ? null : r.filePaths[0];
@@ -725,3 +729,5 @@ app.whenReady().then(async () => {
 });
 
 app.on('window-all-closed', () => app.quit());
+// Network commands run in their own process group, so they don't end with the app.
+app.on('will-quit', () => git.cancelAll());

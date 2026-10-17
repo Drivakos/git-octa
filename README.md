@@ -117,7 +117,9 @@ right.
   "Stash & Checkout" when local changes are in the way, rename, delete, merge
 - Remotes: fetch all, pull (fast-forward if possible / fast-forward only /
   rebase), push (sets upstream on first push, offers force-with-lease when
-  rejected), add / remove remotes, delete remote branches
+  rejected), add / remove remotes, delete remote branches. A push, pull or
+  fetch that hangs (say, on ssh) can be cancelled from the status bar;
+  background fetches stop after 5 minutes
 - Stashes: stash (incl. untracked), apply, pop, delete, view contents
 - Git LFS: track a file, an extension or a folder from the file menu, or a
   pattern; fetch, pull, push, checkout and prune from the LFS section, which

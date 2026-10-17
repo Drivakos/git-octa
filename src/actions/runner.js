@@ -24,7 +24,7 @@ export default function actionRunner(ctx) {
       if (success) toast(success, 'success');
       return true;
     } catch (e) {
-      if (!e.silent) toast(e.message, 'error');
+      if (!e.silent) toast(e.message, e.message === 'Cancelled' ? 'info' : 'error');
       return false;
     } finally {
       setBusy(null);

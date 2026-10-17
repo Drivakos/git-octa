@@ -15,6 +15,9 @@ const {
   splitFlags,
   toplevel,
   setOptions,
+  cancel,
+  onNetworkChange,
+  fetchQuiet,
   setSsh,
   setIdentity,
   setEncoding,
@@ -2668,6 +2671,44 @@ test('LFS commands: fetch, checkout, push --all to the default remote, prune', a
       `LFS commands: fetch, checkout, push --all to the default remote, prune; ${hasLfs ? 'git-lfs installed' : 'refused without git-lfs'}`,
     );
   }
+});
+
+test('a hung background fetch times out and a fetch the user started can be cancelled, with the ssh it started', async () => {
+  const d = path.join(tmp, 'hung');
+  await init(d);
+  // An ssh that never answers; `#` comments out the arguments git appends.
+  await sh('git', ['-C', d, 'config', 'core.sshCommand', 'sleep 3137 #']);
+  await sh('git', ['-C', d, 'remote', 'add', 'origin', 'ssh://example.invalid/x']);
+  const leftover = async () => {
+    if (process.platform === 'win32') return '';
+    return sh('pgrep', ['-f', 'sleep 3137']).catch(() => '');
+  };
+
+  setOptions({ quietTimeout: 500 });
+  try {
+    await assert.rejects(fetchQuiet(d), { message: 'git fetch took longer than 500 ms and was stopped' });
+    const r = await ops.fetch(d, true);
+    assert.deepEqual(r.failed, [{ remote: 'origin', error: 'git fetch took longer than 500 ms and was stopped' }]);
+  } finally {
+    setOptions({ quietTimeout: 5 * 60_000 });
+  }
+  await new Promise((r) => setTimeout(r, 300));
+  assert.equal(await leftover(), '', 'the timeout also stops the ssh git started');
+
+  const counts = [];
+  onNetworkChange((n) => counts.push(n));
+  try {
+    const running = ops.fetch(d);
+    while (!counts.length) await new Promise((r) => setTimeout(r, 20));
+    assert.equal(cancel(), 1);
+    await assert.rejects(running, (e) => e.message === 'Cancelled' && e.cancelled);
+    assert.deepEqual(counts, [1, 0]);
+    assert.equal(cancel(), 0, 'nothing left to cancel');
+  } finally {
+    onNetworkChange(() => {});
+  }
+  await new Promise((r) => setTimeout(r, 300));
+  assert.equal(await leftover(), '', 'cancelling also stops the ssh git started');
 });
 
 test('rejects option-injection names, path escapes, invalid branch names', async () => {

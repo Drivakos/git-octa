@@ -7,6 +7,8 @@ function subscribe(channel, handler) {
 
 contextBridge.exposeInMainWorld('octa', {
   git: (op, repo, ...args) => ipcRenderer.invoke('git', op, repo, ...args),
+  cancelGit: () => ipcRenderer.invoke('git:cancel'),
+  onGitNetwork: (cb) => subscribe('git:network', (_e, count) => cb(count)),
   pickDir: (title) => ipcRenderer.invoke('repo:pickDir', title),
   openRepo: (dir) => ipcRenderer.invoke('repo:open', dir),
   createRepo: (opts) => ipcRenderer.invoke('repo:create', opts),

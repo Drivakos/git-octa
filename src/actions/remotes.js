@@ -80,7 +80,7 @@ export default function remoteActions(ctx) {
           });
           if (force) await run('Force pushing…', () => api.git('push', true), 'Force push complete');
         } else {
-          toast(e.message, 'error');
+          toast(e.message, e.message === 'Cancelled' ? 'info' : 'error');
         }
       } finally {
         setBusy(null);

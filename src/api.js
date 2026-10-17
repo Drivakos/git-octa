@@ -12,6 +12,7 @@ async function unwrap(promise) {
 }
 
 export const git = (op, ...args) => unwrap(window.octa.git(op, repoPath, ...args));
+export const cancelGit = () => unwrap(window.octa.cancelGit());
 export const pickDir = (title) => unwrap(window.octa.pickDir(title));
 export const openRepo = (dir) => unwrap(window.octa.openRepo(dir));
 export const createRepo = (opts) => unwrap(window.octa.createRepo(opts));

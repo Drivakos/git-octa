@@ -1,12 +1,17 @@
 import Icon from '../icons.jsx';
 
-export default function StatusBar({ busy, zoom, setZoom, version, repo }) {
+export default function StatusBar({ busy, onCancel, zoom, setZoom, version, repo }) {
   return (
     <footer className="statusbar">
       <span className="sb-left">
         {busy ? (
           <>
             <span className="spinner" /> {busy}
+            {onCancel && (
+              <button className="sb-btn sb-cancel" title="Stop the running git command" onClick={onCancel}>
+                Cancel
+              </button>
+            )}
           </>
         ) : repo ? (
           <span className="muted">{repo.path}</span>

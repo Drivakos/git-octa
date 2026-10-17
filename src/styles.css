@@ -1742,6 +1742,10 @@ code,
   color: var(--text);
   background: var(--bg-hover);
 }
+.sb-cancel {
+  border: 1px solid var(--border);
+  border-radius: 3px;
+}
 .sb-version {
   white-space: nowrap;
   margin-left: 10px;

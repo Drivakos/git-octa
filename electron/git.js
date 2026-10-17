@@ -115,12 +115,71 @@ const stripLoaderNoise = (text) =>
     .filter((l) => !/^(remote: )?ERROR: ld\.so: object .* LD_PRELOAD/.test(l))
     .join('\n');
 
+// Network commands run in their own process group (POSIX), so stopping one
+// also stops the ssh or credential helper it started; killing only git would
+// leave those running.
+const NETWORK = new Set(['fetch', 'pull', 'push', 'clone', 'ls-remote', 'lfs', 'submodule', 'remote']);
+const subcommand = (args) => {
+  for (let i = 0; i < args.length; i++) {
+    if (args[i] === '-c' || args[i] === '-C') i++;
+    else if (!args[i].startsWith('-')) return args[i];
+  }
+};
+
+// Network commands in flight. Those without a timeout may be waiting on a
+// credential prompt, so they can't time out; the user cancels them instead.
+const network = new Set();
+let networkListener = () => {};
+const onNetworkChange = (fn) => {
+  networkListener = fn;
+};
+const cancelableCount = () => [...network].filter((n) => !n.timeout).length;
+
+function stop(entry, error) {
+  if (entry.error) return;
+  entry.error = error;
+  const { child } = entry;
+  const kill = (signal) => {
+    if (child.exitCode !== null || child.signalCode !== null) return;
+    try {
+      if (process.platform === 'win32')
+        spawnSync('taskkill', ['/pid', String(child.pid), '/T', '/F'], { windowsHide: true });
+      else process.kill(entry.group ? -child.pid : child.pid, signal);
+    } catch {
+      child.kill(signal);
+    }
+  };
+  kill('SIGTERM');
+  setTimeout(() => kill('SIGKILL'), 3000).unref();
+}
+
+// Stops the network commands the user started (not the timed background ones).
+function cancel() {
+  const list = [...network].filter((n) => !n.timeout);
+  for (const n of list) stop(n, Object.assign(new Error('Cancelled'), { cancelled: true }));
+  return list.length;
+}
+const cancelAll = () => {
+  for (const n of network) stop(n, new Error('Cancelled'));
+};
+
+const duration = (ms) =>
+  ms >= 60_000
+    ? `${Math.round(ms / 60_000)} minute${ms >= 90_000 ? 's' : ''}`
+    : ms >= 1000
+      ? `${Math.round(ms / 1000)} s`
+      : `${ms} ms`;
+
 // `raw` resolves with stdout as a Buffer (file contents), not a string;
-// `decode` names the character encoding of stdout (default UTF-8).
-function run(cmd, cwd, args, { input, okCodes = [0], env, raw, decode } = {}) {
+// `decode` names the character encoding of stdout (default UTF-8). With
+// `timeout` (ms) the command is stopped and rejects once that has passed.
+function run(cmd, cwd, args, { input, okCodes = [0], env, raw, decode, timeout } = {}) {
   return new Promise((resolve, reject) => {
+    const isNetwork = NETWORK.has(subcommand(args));
+    const group = isNetwork && process.platform !== 'win32';
     const child = spawn(cmd, args, {
       cwd,
+      detached: group,
       env: {
         ...process.env,
         ...extraEnv,
@@ -133,12 +192,32 @@ function run(cmd, cwd, args, { input, okCodes = [0], env, raw, decode } = {}) {
         ...env,
       },
     });
+    const entry = { child, group, timeout };
+    let timer;
+    if (timeout)
+      timer = setTimeout(
+        () => stop(entry, new Error(`git ${subcommand(args)} took longer than ${duration(timeout)} and was stopped`)),
+        timeout,
+      );
+    if (isNetwork) {
+      network.add(entry);
+      if (!timeout) networkListener(cancelableCount());
+    }
+    const done = () => {
+      clearTimeout(timer);
+      if (network.delete(entry) && !timeout) networkListener(cancelableCount());
+    };
     const out = [];
     const err = [];
     child.stdout.on('data', (d) => out.push(d));
     child.stderr.on('data', (d) => err.push(d));
-    child.on('error', reject);
+    child.on('error', (e) => {
+      done();
+      reject(e);
+    });
     child.on('close', (code) => {
+      done();
+      if (entry.error) return reject(entry.error);
       const stdout = decode ? decodeText(Buffer.concat(out), decode) : Buffer.concat(out).toString('utf8');
       const stderr = stripLoaderNoise(Buffer.concat(err).toString('utf8'));
       if (okCodes.includes(code)) resolve(raw ? Buffer.concat(out) : stdout);
@@ -228,8 +307,21 @@ const EMPTY_TREE = '4b825dc642cb6eb9a060e54bf8d69288fbee4904';
 const TERMINAL_TOOLS = /^(n?vimdiff\d?|emerge)$/;
 
 // Preferences > General, set by main from settings.json.
-const options = { prune: true, submodules: false, deleteOrig: true, mergeTool: '', diffTool: 'merge' };
+// quietTimeout: how long a background fetch or pull (auto-fetch, dashboard) may run.
+const options = {
+  prune: true,
+  submodules: false,
+  deleteOrig: true,
+  mergeTool: '',
+  diffTool: 'merge',
+  quietTimeout: 5 * 60_000,
+};
 const setOptions = (o) => Object.assign(options, o);
+
+// Background commands never ask for credentials (a repository that needs a
+// login just fails) and are stopped after options.quietTimeout.
+const QUIET = { GIT_ASKPASS: 'false', SSH_ASKPASS: 'false', SSH_ASKPASS_REQUIRE: 'force' };
+const quietRun = () => ({ env: QUIET, timeout: options.quietTimeout });
 const pruneArg = () => (options.prune ? ['--prune'] : []);
 
 // "Keep submodules up to date": after an action that changes which commit is
@@ -2715,9 +2807,10 @@ const ops = {
     const failed = [];
     for (const r of remotes.filter((r) => !skip.includes(r))) {
       try {
-        await git(repo, ['fetch', ...pruneArg(), r], { env: quiet ? QUIET : undefined });
+        await git(repo, ['fetch', ...pruneArg(), r], quiet ? quietRun() : undefined);
         fetched.push(r);
       } catch (e) {
+        if (e.cancelled) throw e;
         failed.push({ remote: r, error: e.message });
       }
     }
@@ -3118,9 +3211,6 @@ async function setGlobalConfig(key, value) {
 
 // --- dashboard (called from main for repositories in the recent list) ------
 
-// Never asks for credentials: a repository that needs a login just fails.
-const QUIET = { GIT_ASKPASS: 'false', SSH_ASKPASS: 'false', SSH_ASKPASS_REQUIRE: 'force' };
-
 // What the dashboard shows per repository: branch, ahead/behind its
 // upstream, how many files have uncommitted changes, and the last commit.
 async function repoSummary(dir) {
@@ -3151,7 +3241,7 @@ async function repoSummary(dir) {
   return s;
 }
 
-const fetchQuiet = (dir) => git(dir, ['fetch', '--all', ...pruneArg()], { env: QUIET });
+const fetchQuiet = (dir) => git(dir, ['fetch', '--all', ...pruneArg()], quietRun());
 
 // The merge or diff tools git can run here (`git mergetool --tool-help`, first
 // list). Terminal tools (vimdiff, emerge) are left out: they need a terminal.
@@ -3174,10 +3264,13 @@ async function credentialHelpers() {
     .map((l) => l.trim())
     .filter(Boolean);
 }
-const pullQuiet = (dir) => git(dir, ['pull', '--ff-only'], { env: QUIET });
+const pullQuiet = (dir) => git(dir, ['pull', '--ff-only'], quietRun());
 
 module.exports = {
   ops,
+  cancel,
+  cancelAll,
+  onNetworkChange,
   setEnv,
   setEncoding,
   setSsh,

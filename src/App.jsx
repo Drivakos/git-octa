@@ -87,6 +87,9 @@ export default function App() {
   const [diff, setDiff] = useState(null);
   const [focus, setFocus] = useState(null);
   const [busy, setBusy] = useState(null);
+  // How many network commands the user started are running (they can be cancelled).
+  const [networkRuns, setNetworkRuns] = useState(0);
+  useEffect(() => window.octa.onGitNetwork(setNetworkRuns), []);
   const [menu, setMenu] = useState(null);
   const [picker, setPicker] = useState(null);
   const [columns, setColumns] = usePersistedState('columns', DEFAULT_COLUMNS);
@@ -425,7 +428,7 @@ export default function App() {
     try {
       return await fn();
     } catch (e) {
-      toast(e.message, 'error');
+      toast(e.message, e.message === 'Cancelled' ? 'info' : 'error');
       return null;
     } finally {
       setBusy(null);
@@ -1250,7 +1253,14 @@ export default function App() {
             logo={logoVariant}
           />
         )}
-        <StatusBar busy={busy} zoom={zoom} setZoom={setZoom} version={version} repo={repo} />
+        <StatusBar
+          busy={busy}
+          onCancel={networkRuns ? () => api.cancelGit().catch(() => {}) : null}
+          zoom={zoom}
+          setZoom={setZoom}
+          version={version}
+          repo={repo}
+        />
         {prefs && (
           <Preferences
             section={prefs}
