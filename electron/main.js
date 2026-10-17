@@ -10,6 +10,7 @@ const { checkForUpdates } = require('./updates');
 const askpass = require('./askpass-server');
 const recent = require('./recent');
 const settings = require('./settings');
+const store = require('./store');
 const ai = require('./ai');
 const avatars = require('./avatars');
 const hosting = require('./hosting');
@@ -747,6 +748,16 @@ app.whenReady().then(async () => {
   });
 
   createWindow();
+  // Settings, keys or recent repositories that couldn't be read were moved
+  // aside (electron/store.js) and the app started without them.
+  if (store.corrupted.length)
+    dialog.showMessageBox(win, {
+      type: 'warning',
+      message: "Some of Git Octa's saved settings couldn't be read",
+      detail: `They were moved aside and Git Octa started without them:\n\n${store.corrupted
+        .map((c) => `${path.basename(c.file)} → ${c.backup}`)
+        .join('\n')}`,
+    });
 });
 
 app.on('window-all-closed', () => app.quit());

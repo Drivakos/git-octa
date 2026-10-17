@@ -2964,6 +2964,25 @@ test('push: explicit refspec (differently named upstream, push.default=matching 
   assert.equal(await at(fork, 'refs/heads/feature'), await g('rev-parse', 'HEAD'));
 });
 
+test('settings files: written whole through a rename (0600, no temporary file left); an unreadable one is moved aside and reported, never overwritten', () => {
+  const store = require(APP + '/electron/store.js');
+  const dir = fs.mkdtempSync(path.join(tmp, 'store-'));
+  const f = path.join(dir, 'settings.json');
+  assert.deepEqual(store.readJson(f, { fresh: true }), { fresh: true });
+  store.writeJson(f, { profiles: ['me'] });
+  store.writeJson(f, { profiles: ['me', 'work'] });
+  assert.deepEqual(store.readJson(f, {}), { profiles: ['me', 'work'] });
+  assert.equal(fs.statSync(f).mode & 0o777, 0o600);
+  assert.deepEqual(fs.readdirSync(dir), ['settings.json']);
+
+  fs.writeFileSync(f, '{"profiles": ["me", "wo');
+  assert.deepEqual(store.readJson(f, {}), {});
+  const [c] = store.corrupted.filter((x) => x.file === f);
+  assert.match(path.basename(c.backup), /^settings\.json\.corrupt-\d{4}-/);
+  store.writeJson(f, {});
+  assert.equal(fs.readFileSync(c.backup, 'utf8'), '{"profiles": ["me", "wo');
+});
+
 test('paths are literal: [, *, ? in a file name never match other files (stage, discard, clean, stash, restore)', async () => {
   const repo = path.join(tmp, 'literal-paths');
   await init(repo);

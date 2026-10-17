@@ -3,8 +3,8 @@
 // secrets.json, encrypted with the OS keychain through safeStorage, and are
 // never sent back to the renderer.
 const { app, safeStorage } = require('electron');
-const fs = require('node:fs');
 const path = require('node:path');
+const store = require('./store');
 
 const DEFAULTS = {
   ai: {
@@ -38,18 +38,8 @@ const DEFAULTS = {
 
 const file = (name) => path.join(app.getPath('userData'), name);
 
-function readJson(name, fallback) {
-  try {
-    return JSON.parse(fs.readFileSync(file(name), 'utf8'));
-  } catch {
-    return fallback;
-  }
-}
-
-function writeJson(name, value) {
-  fs.mkdirSync(app.getPath('userData'), { recursive: true });
-  fs.writeFileSync(file(name), JSON.stringify(value, null, 2), { mode: 0o600 });
-}
+const readJson = (name, fallback) => store.readJson(file(name), fallback);
+const writeJson = (name, value) => store.writeJson(file(name), value);
 
 const isObject = (v) => v && typeof v === 'object' && !Array.isArray(v);
 
