@@ -32,6 +32,11 @@ function files(list) {
   return list;
 }
 
+// Paths as literal pathspecs: git otherwise reads *, ? and [...] in a name as
+// wildcards, so discarding `app/[id]/page.tsx` would also discard
+// `app/i/page.tsx`. Not GIT_LITERAL_PATHSPECS, which would leak into hooks.
+const literal = (list) => files(list).map((f) => `:(literal)${f}`);
+
 function inside(repo, file) {
   const full = path.resolve(repo, file);
   if (!full.startsWith(repo + path.sep)) throw new Error(`Path is outside the repository: ${file}`);
@@ -44,5 +49,6 @@ module.exports = {
   rev,
   stashRef,
   files,
+  literal,
   inside,
 };

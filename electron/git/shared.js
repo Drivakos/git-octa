@@ -3,7 +3,7 @@ const fs = require('node:fs/promises');
 const path = require('node:path');
 const ops = require('./ops');
 const { git } = require('./run');
-const { files, name, sha } = require('./validate');
+const { literal, name, sha } = require('./validate');
 
 // git's empty tree, to diff a root commit against.
 const EMPTY_TREE = '4b825dc642cb6eb9a060e54bf8d69288fbee4904';
@@ -116,14 +116,14 @@ async function withAutoStash(repo, message, fn) {
 }
 
 async function takeSide(repo, file, side) {
-  files([file]);
+  const spec = literal([file]);
   try {
-    await git(repo, ['checkout', side, '--', file]);
+    await git(repo, ['checkout', side, '--', ...spec]);
   } catch (e) {
     if (!/does not have (our|their) version/.test(e.message)) throw e;
-    return git(repo, ['rm', '-q', '--', file]);
+    return git(repo, ['rm', '-q', '--', ...spec]);
   }
-  return git(repo, ['add', '--', file]);
+  return git(repo, ['add', '--', ...spec]);
 }
 
 const shq = (s) => `'${s.replace(/'/g, `'\\''`)}'`;

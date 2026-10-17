@@ -1619,7 +1619,12 @@ ok(
   fs.mkdirSync(bin, { recursive: true });
   const calls = path.join(bin, 'calls.log');
   const wrapper = path.join(bin, 'git');
-  fs.writeFileSync(wrapper, `#!/bin/sh\necho "$1" >> '${calls}'\nexec "$(command -v git)" "$@"\n`, { mode: 0o755 });
+  // The app puts `-c key=value` pairs before every command; log the command.
+  fs.writeFileSync(
+    wrapper,
+    `#!/bin/sh\ncmd=; skip=\nfor a in "$@"; do\n  if [ -n "$skip" ]; then skip=; continue; fi\n  if [ "$a" = -c ]; then skip=1; continue; fi\n  cmd=$a; break\ndone\necho "$cmd" >> '${calls}'\nexec "$(command -v git)" "$@"\n`,
+    { mode: 0o755 },
+  );
   await openPrefs('Experimental');
   await waitFor(
     `document.querySelector('[data-test=git-executable]') && $t('.pref-sub', 'Git Executable') && $t('.pref-label', 'OpenSSH')`,

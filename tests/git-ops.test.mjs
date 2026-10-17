@@ -67,6 +67,11 @@ const sh = (cmd, args, env = {}) =>
 
 after(() => fs.rmSync(tmp, { recursive: true, force: true }));
 
+// Stand-in gits: the app puts `-c key=value` pairs before every command, so
+// the command is the first word after them ($cmd).
+const SH_CMD =
+  'cmd=; skip=\nfor a in "$@"; do\n  if [ -n "$skip" ]; then skip=; continue; fi\n  if [ "$a" = -c ]; then skip=1; continue; fi\n  cmd=$a; break\ndone\n';
+
 // Steps in a chain build on each other, so once one fails the rest are skipped.
 // Run a whole chain with --test-name-pattern="<chain name>".
 function chain(name, steps) {
@@ -1411,7 +1416,7 @@ test('git executable: other installs are found with their versions, a chosen bin
     const log = path.join(tmp, 'git-calls.log');
     const wrapper = path.join(bin, 'git');
     const real = (await findGits())[0].path;
-    fs.writeFileSync(wrapper, `#!/bin/sh\necho "$1" >> '${log}'\nexec '${real}' "$@"\n`, { mode: 0o755 });
+    fs.writeFileSync(wrapper, `#!/bin/sh\n${SH_CMD}echo "$cmd" >> '${log}'\nexec '${real}' "$@"\n`, { mode: 0o755 });
     assert.ok(
       (await findGits(wrapper)).some((g) => g.path === wrapper && /^\d+\.\d+/.test(g.version)),
       'custom git listed with its version',
@@ -2653,7 +2658,7 @@ test('LFS commands: fetch, checkout, push --all to the default remote, prune', a
     const wrapper = path.join(bin, 'git');
     fs.writeFileSync(
       wrapper,
-      `#!/bin/sh\nif [ "$1" = lfs ]; then\n  shift; echo "$@" >> "$LFS_LOG"\n  [ "$1" = version ] && echo "git-lfs/3.5.1 (stub)"\n  exit 0\nfi\nexec '${real}' "$@"\n`,
+      `#!/bin/sh\n${SH_CMD}if [ "$cmd" = lfs ]; then\n  while [ "$1" = -c ]; do shift 2; done\n  shift; echo "$@" >> "$LFS_LOG"\n  [ "$1" = version ] && echo "git-lfs/3.5.1 (stub)"\n  exit 0\nfi\nexec '${real}' "$@"\n`,
       { mode: 0o755 },
     );
     setGitPath(wrapper);
@@ -2835,6 +2840,74 @@ test('Check for Updates: compares versions with the latest GitHub release, anony
     delete require.cache[file];
     server.close();
   }
+});
+
+test('paths are literal: [, *, ? in a file name never match other files (stage, discard, clean, stash, restore)', async () => {
+  const repo = path.join(tmp, 'literal-paths');
+  await init(repo);
+  fs.mkdirSync(path.join(repo, 'app', '[id]'), { recursive: true });
+  fs.mkdirSync(path.join(repo, 'app', 'i'));
+  write(repo, 'app/[id]/page.tsx', 'a\n');
+  write(repo, 'app/i/page.tsx', 'b\n');
+  write(repo, 'star*.txt', 'c\n');
+  write(repo, 'starX.txt', 'd\n');
+  await commitAll(repo, 'init');
+  const changed = async () => (await ops.status(repo)).unstaged.map((f) => f.path).sort();
+
+  write(repo, 'app/[id]/page.tsx', 'a2\n');
+  write(repo, 'app/i/page.tsx', 'b2\n');
+  await ops.stage(repo, ['app/[id]/page.tsx']);
+  assert.deepEqual(
+    (await ops.status(repo)).staged.map((f) => f.path),
+    ['app/[id]/page.tsx'],
+  );
+  await ops.unstage(repo, ['app/[id]/page.tsx']);
+  await ops.discard(repo, ['app/[id]/page.tsx'], false);
+  assert.deepEqual(await changed(), ['app/i/page.tsx']);
+
+  write(repo, 'app/[id]/new.txt', 'x\n');
+  write(repo, 'app/i/new.txt', 'y\n');
+  await ops.discard(repo, ['app/[id]/new.txt'], true);
+  assert.ok(fs.existsSync(path.join(repo, 'app/i/new.txt')), 'clean left the other untracked file');
+  assert.ok(!fs.existsSync(path.join(repo, 'app/[id]/new.txt')));
+
+  write(repo, 'star*.txt', 'c2\n');
+  write(repo, 'starX.txt', 'd2\n');
+  await ops.stashFiles(repo, ['star*.txt'], 'one file');
+  assert.deepEqual(await changed(), ['app/i/page.tsx', 'starX.txt']);
+  await ops.stashApplyFile(repo, 'stash@{0}', 'star*.txt');
+  assert.equal(read(repo, 'star*.txt'), 'c2\n');
+  const head = (await ops.log(repo))[0].sha;
+  await ops.restoreFromCommit(repo, head, ['star*.txt']);
+  assert.equal(read(repo, 'starX.txt'), 'd2\n');
+  await assert.rejects(ops.restoreFromCommit(repo, head, ['nope[1].txt']), (e) => !/:\(literal\)/.test(e.message));
+});
+
+test("the user's git config can't change what the app parses: log.showSignature, diff.noprefix, color.ui", async () => {
+  const repo = path.join(tmp, 'config-safe');
+  await init(repo);
+  const key = path.join(tmp, 'config-safe-key');
+  await sh('ssh-keygen', ['-q', '-t', 'ed25519', '-N', '', '-f', key]);
+  for (const [k, v] of [
+    ['gpg.format', 'ssh'],
+    ['user.signingkey', `${key}.pub`],
+    ['commit.gpgsign', 'true'],
+    ['log.showSignature', 'true'],
+    ['diff.noprefix', 'true'],
+    ['color.ui', 'always'],
+  ])
+    await sh('git', ['-C', repo, 'config', k, v]);
+  write(repo, 'a.txt', '1\n2\n3\n4\n5\n6\n7\n8\n9\n10\n');
+  await commitAll(repo, 'signed');
+  const [c] = await ops.log(repo);
+  assert.match(c.sha, /^[0-9a-f]{40}$/);
+  assert.equal(c.subject, 'signed');
+
+  write(repo, 'a.txt', 'one\n2\n3\n4\n5\n6\n7\n8\n9\nten\n');
+  const [file] = parseDiff(await ops.fileDiff(repo, 'a.txt', 'unstaged', 0));
+  assert.equal(file.hunks.length, 2);
+  await ops.applyPatch(repo, hunkPatch(file, file.hunks[0]), { cached: true });
+  assert.equal(await sh('git', ['-C', repo, 'diff', '--cached', '--no-color', '--numstat']), '1\t1\ta.txt\n');
 });
 
 test('rejects option-injection names, path escapes, invalid branch names', async () => {

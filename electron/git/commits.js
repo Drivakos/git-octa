@@ -13,8 +13,6 @@ const { sha } = require('./validate');
 // added, deleted, renamed, binary or changes mode (those don't split).
 async function changeUnits(repo, base, tip) {
   const diff = await git(repo, [
-    '-c',
-    'diff.noprefix=false',
     'diff',
     '--binary',
     '--full-index',

@@ -1,6 +1,6 @@
 // Stashes.
 const { git } = require('./run');
-const { files, stashRef } = require('./validate');
+const { files, literal, stashRef } = require('./validate');
 
 module.exports = {
   async stashes(repo) {
@@ -48,7 +48,7 @@ module.exports = {
       '--include-untracked',
       ...(message ? ['-m', String(message)] : []),
       '--',
-      ...files(list),
+      ...literal(list),
     ]);
   },
 
@@ -82,10 +82,10 @@ module.exports = {
     stashRef(ref);
     files([file]);
     try {
-      return await git(repo, ['restore', `--source=${ref}`, '--worktree', '--', file]);
+      return await git(repo, ['restore', `--source=${ref}`, '--worktree', '--', ...literal([file])]);
     } catch (e) {
       if (!/did not match/.test(e.message)) throw e;
-      return git(repo, ['restore', `--source=${ref}^3`, '--worktree', '--', file]);
+      return git(repo, ['restore', `--source=${ref}^3`, '--worktree', '--', ...literal([file])]);
     }
   },
 

@@ -4,7 +4,7 @@ const { textOf } = require('./encoding');
 const ops = require('./ops');
 const { git } = require('./run');
 const { VERIFICATION, emptyTree, parentsOf, parseNameStatus, unifiedArg, wsArgs } = require('./shared');
-const { files, rev, sha } = require('./validate');
+const { files, literal, rev, sha } = require('./validate');
 
 // Base branch rules, as set in Preferences: `origin/main`,
 // `origin/**`, `origin/feature/**`, and `!origin/abc` to leave one out. Short
@@ -415,7 +415,7 @@ module.exports = {
   },
 
   async commitFileDiff(repo, commit, file, orig, context = 3, ignoreWs = false) {
-    const pathspec = orig ? files([orig, file]) : files([file]);
+    const pathspec = literal(orig ? [orig, file] : [file]);
     const unified = unifiedArg(context);
     const parents = await parentsOf(repo, commit);
     if (!parents.length)
@@ -450,7 +450,7 @@ module.exports = {
   },
 
   async rangeFileDiff(repo, from, to, file, orig, context = 3, ignoreWs = false) {
-    const pathspec = orig ? files([orig, file]) : files([file]);
+    const pathspec = literal(orig ? [orig, file] : [file]);
     const unified = unifiedArg(context);
     const base = from ? rev(from) : await emptyTree(repo);
     return git(
@@ -475,7 +475,7 @@ module.exports = {
       '--name-status',
       '--format=%x1e%H%x1f%an%x1f%ae%x1f%at%x1f%s',
       '--',
-      ...files([file]),
+      ...literal([file]),
     ]);
     return out
       .split('\x1e')

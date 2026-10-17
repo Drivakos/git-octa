@@ -4,7 +4,7 @@ const path = require('node:path');
 const { decodeText, encodePatch, encodeText, encodings, textOf } = require('./encoding');
 const { git } = require('./run');
 const { BLOB_PREVIEW, FILE_TEXT_LIMIT, hasHead, unifiedArg, wsArgs } = require('./shared');
-const { files, inside, rev, sha } = require('./validate');
+const { files, inside, literal, rev, sha } = require('./validate');
 
 // Which multi-step operation (merge, rebase, ...) is in progress, and the
 // names shown for it: "Merging <from> into <into>".
@@ -146,7 +146,7 @@ module.exports = {
         ...wsArgs(ignoreWs),
         ...(mode === 'staged' ? ['--cached'] : []),
         '--',
-        file,
+        ...literal([file]),
       ],
       textOf(repo),
     );
@@ -221,12 +221,12 @@ module.exports = {
   },
 
   stage(repo, list) {
-    return git(repo, ['add', '--', ...files(list)]);
+    return git(repo, ['add', '--', ...literal(list)]);
   },
 
   async unstage(repo, list) {
-    if (await hasHead(repo)) return git(repo, ['restore', '--staged', '--', ...files(list)]);
-    return git(repo, ['rm', '--cached', '-r', '-q', '--', ...files(list)]);
+    if (await hasHead(repo)) return git(repo, ['restore', '--staged', '--', ...literal(list)]);
+    return git(repo, ['rm', '--cached', '-r', '-q', '--', ...literal(list)]);
   },
 
   stageAll(repo) {
@@ -239,8 +239,8 @@ module.exports = {
   },
 
   discard(repo, list, untracked) {
-    if (untracked) return git(repo, ['clean', '-f', '-q', '--', ...files(list)]);
-    return git(repo, ['restore', '--worktree', '--', ...files(list)]);
+    if (untracked) return git(repo, ['clean', '-f', '-q', '--', ...literal(list)]);
+    return git(repo, ['restore', '--worktree', '--', ...literal(list)]);
   },
 
   async discardAll(repo) {
@@ -269,10 +269,10 @@ module.exports = {
   // "Create Patch from changes in directory": the staged or
   // unstaged changes to these files, new (untracked) files included.
   async wipPatch(repo, list, staged) {
-    files(list);
-    if (staged) return git(repo, ['diff', '--cached', '--binary', '--no-color', '--no-ext-diff', '--', ...list]);
-    const tracked = await git(repo, ['diff', '--binary', '--no-color', '--no-ext-diff', '--', ...list]);
-    const untracked = (await git(repo, ['ls-files', '-z', '--others', '--exclude-standard', '--', ...list]))
+    const specs = literal(list);
+    if (staged) return git(repo, ['diff', '--cached', '--binary', '--no-color', '--no-ext-diff', '--', ...specs]);
+    const tracked = await git(repo, ['diff', '--binary', '--no-color', '--no-ext-diff', '--', ...specs]);
+    const untracked = (await git(repo, ['ls-files', '-z', '--others', '--exclude-standard', '--', ...specs]))
       .split('\0')
       .filter(Boolean);
     const added = [];
@@ -300,12 +300,12 @@ module.exports = {
     if (add.length) {
       await fs.writeFile(file, `${current}${current && !current.endsWith('\n') ? '\n' : ''}${add.join('\n')}\n`);
     }
-    if (untrack.length) await git(repo, ['rm', '--cached', '-r', '-q', '--ignore-unmatch', '--', ...files(untrack)]);
+    if (untrack.length) await git(repo, ['rm', '--cached', '-r', '-q', '--ignore-unmatch', '--', ...literal(untrack)]);
   },
 
   // Put files back the way they were in `commit` (index and working copy).
   restoreFromCommit(repo, commit, list) {
-    return git(repo, ['checkout', sha(commit), '--', ...files(list)]);
+    return git(repo, ['checkout', sha(commit), '--', ...literal(list)]);
   },
 
   // A commit's version of a file against the working copy.
@@ -320,7 +320,7 @@ module.exports = {
         ...wsArgs(ignoreWs),
         sha(commit),
         '--',
-        ...files([file]),
+        ...literal([file]),
       ],
       textOf(repo),
     );

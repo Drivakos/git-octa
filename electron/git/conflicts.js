@@ -5,7 +5,7 @@ const os = require('node:os');
 const path = require('node:path');
 const { git } = require('./run');
 const { EMPTY_TREE, TERMINAL_TOOLS, options, takeSide } = require('./shared');
-const { files, inside, sha } = require('./validate');
+const { files, inside, literal, sha } = require('./validate');
 
 module.exports = {
   // Take one side of a conflict. When that side deleted the file
@@ -20,11 +20,11 @@ module.exports = {
 
   // Modify/delete conflicts: keep the modified file or delete it.
   resolveKeep(repo, file) {
-    return git(repo, ['add', '--', ...files([file])]);
+    return git(repo, ['add', '--', ...literal([file])]);
   },
 
   resolveDelete(repo, file) {
-    return git(repo, ['rm', '-q', '--ignore-unmatch', '--', ...files([file])]);
+    return git(repo, ['rm', '-q', '--ignore-unmatch', '--', ...literal([file])]);
   },
 
   // The three versions of a conflicted file, merged with `--diff3` so the
@@ -94,7 +94,7 @@ module.exports = {
       const parent = (await git(repo, ['rev-parse', '-q', '--verify', `${at}^`], { okCodes: [0, 1] })).trim();
       range = [parent || EMPTY_TREE, at];
     }
-    return git(repo, ['difftool', '--no-prompt', `--tool=${tool}`, ...range, '--', file]);
+    return git(repo, ['difftool', '--no-prompt', `--tool=${tool}`, ...range, '--', ...literal([file])]);
   },
 
   // Undo "Mark resolved": bring back the conflict entries, keeping whatever
@@ -110,7 +110,7 @@ module.exports = {
       // `-m` rebuilds a content conflict; a modify/delete one only has one side.
       for (const how of ['-m', '--ours', '--theirs']) {
         if (await exists(f)) break;
-        await git(repo, ['checkout', how, '--', f]).catch(() => {});
+        await git(repo, ['checkout', how, '--', ...literal([f])]).catch(() => {});
       }
     }
   },

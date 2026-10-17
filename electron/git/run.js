@@ -170,13 +170,15 @@ function run(cmd, cwd, args, { input, okCodes = [0], env, raw, decode, timeout }
       done();
       if (entry.error) return reject(entry.error);
       const stdout = decode ? decodeText(Buffer.concat(out), decode) : Buffer.concat(out).toString('utf8');
-      const stderr = stripLoaderNoise(Buffer.concat(err).toString('utf8'));
+      // Paths go to git as `:(literal)<path>` (validate.literal); show them plain.
+      const stderr = stripLoaderNoise(Buffer.concat(err).toString('utf8')).replace(/:\(literal\)/g, '');
       if (okCodes.includes(code)) resolve(raw ? Buffer.concat(out) : stdout);
       // Merge/rebase report conflicts on stdout, so keep both streams.
       else
         reject(
           new Error(
-            [stderr.trim(), stdout.trim()].filter(Boolean).join('\n') || `${cmd} ${args[0]} exited with code ${code}`,
+            [stderr.trim(), stdout.trim()].filter(Boolean).join('\n') ||
+              `${cmd} ${subcommand(args)} exited with code ${code}`,
           ),
         );
     });
@@ -250,7 +252,17 @@ function setGitPath(p) {
   gitEnv = b?.env ?? {};
   sshBin = (b && process.platform === 'win32' && windowsOpenSsh()) || 'ssh';
 }
-const git = (cwd, args, opts) => run(gitBin, cwd, args, { ...opts, env: { ...gitEnv, ...opts?.env } });
+// User config that changes the output the app parses: log.showSignature puts
+// gpg's lines in `git log`, diff.noprefix / mnemonicPrefix change the a/ b/
+// headers `git apply` needs to stage hunks, color.ui=always adds escapes.
+const PARSE_SAFE = [
+  'log.showSignature=false',
+  'diff.noprefix=false',
+  'diff.mnemonicPrefix=false',
+  'color.ui=false',
+].flatMap((kv) => ['-c', kv]);
+const git = (cwd, args, opts) =>
+  run(gitBin, cwd, [...PARSE_SAFE, ...args], { ...opts, env: { ...gitEnv, ...opts?.env } });
 
 // Below this, features that rely on `git merge-tree --write-tree` (conflict
 // prevention) and `git switch` / `git restore` stop working.
