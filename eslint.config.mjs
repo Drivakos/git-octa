@@ -14,6 +14,7 @@ export default [
   // The renderer, bundled by Vite.
   {
     files: ['src/**/*.{js,jsx}'],
+    ignores: ['src/actions/**'],
     languageOptions: {
       globals: globals.browser,
       parserOptions: { ecmaFeatures: { jsx: true } },
@@ -22,6 +23,16 @@ export default [
     rules: {
       'react-hooks/rules-of-hooks': 'error',
       'react-hooks/exhaustive-deps': 'warn',
+    },
+  },
+  // App actions get everything through `ctx`. Browser globals such as
+  // `status` and `history` would hide a name missing from it, so only
+  // `window` is allowed.
+  {
+    files: ['src/actions/**/*.{js,jsx}'],
+    languageOptions: {
+      globals: { window: 'readonly' },
+      parserOptions: { ecmaFeatures: { jsx: true } },
     },
   },
   // Tests, build scripts and config files run on Node.

@@ -1,0 +1,230 @@
+import * as api from '../api.js';
+import { ignorePattern, short } from '../util.js';
+
+// The working copy: stage, unstage, discard, hunks, ignore, file edits.
+export default function fileActions(ctx) {
+  const { dialogs, diff, editorRef, repoPath, run, setDiff, setEncoding, setSelection, settleEditor, status, toast } =
+    ctx;
+  return {
+    ignore: async (f, pattern) => {
+      const tracked = f.status !== '?';
+      const choice = await dialogs.choose({
+        title: 'Ignore',
+        message: `Add ${pattern} to .gitignore?${tracked ? `\n\n${f.path} is tracked; ignoring only affects files that aren't. "Ignore and Stop Tracking" also removes it from the repository (the file stays on disk).` : ''}`,
+        choices: [
+          { label: 'Ignore', value: 'ignore', primary: !tracked },
+          ...(tracked ? [{ label: 'Ignore and Stop Tracking', value: 'untrack', primary: true }] : []),
+        ],
+      });
+      if (choice)
+        run(
+          'Ignoring…',
+          () => api.git('ignore', pattern, choice === 'untrack' ? [f.path] : []),
+          `Added ${pattern} to .gitignore`,
+        );
+    },
+    // "Ignore {0} files?"
+    ignoreFiles: async (files) => {
+      const tracked = files.filter((f) => f.status !== '?');
+      const choice = await dialogs.choose({
+        title: `Ignore ${files.length} files?`,
+        message: `Add ${files.length} entries to .gitignore?${tracked.length ? `\n\n${tracked.length} of them are tracked; ignoring only affects files that aren't. "Ignore and Stop Tracking" also removes them from the repository (the files stay on disk).` : ''}`,
+        choices: [
+          { label: 'Ignore', value: 'ignore', primary: !tracked.length },
+          ...(tracked.length ? [{ label: 'Ignore and Stop Tracking', value: 'untrack', primary: true }] : []),
+        ],
+      });
+      if (choice) {
+        run(
+          'Ignoring…',
+          () =>
+            api.git(
+              'ignore',
+              files.map((f) => ignorePattern(f.path)),
+              choice === 'untrack' ? tracked.map((f) => f.path) : [],
+            ),
+          `Added ${files.length} files to .gitignore`,
+        );
+      }
+    },
+    restoreFiles: async (sha, paths) => {
+      if (!paths.length) return;
+      const dirty = status
+        ? paths.filter((p) => [...status.unstaged, ...status.staged, ...status.untracked].some((f) => f.path === p))
+        : [];
+      const ok = await dialogs.confirm({
+        title: 'Restore files',
+        message: `Restore ${paths.length} selected files to how they were in ${short(sha)}?${dirty.length ? ` Restoring the selected files will overwrite your local changes in ${dirty.length} files.` : ''}`,
+        confirmLabel: 'Restore',
+        danger: dirty.length > 0,
+      });
+      if (ok)
+        run(
+          'Restoring…',
+          () => api.git('restoreFromCommit', sha, paths),
+          `Restored ${paths.length} files from ${short(sha)}`,
+        );
+    },
+    restoreFile: async (sha, path) => {
+      const dirty = status && [...status.unstaged, ...status.staged, ...status.untracked].some((f) => f.path === path);
+      const ok = await dialogs.confirm({
+        title: 'Restore file',
+        message: `Restore ${path} to how it was in ${short(sha)}?${dirty ? ' This will overwrite your local changes to it.' : ''}`,
+        confirmLabel: 'Restore',
+        danger: dirty,
+      });
+      if (ok) run('Restoring…', () => api.git('restoreFromCommit', sha, [path]), `Restored ${path} from ${short(sha)}`);
+    },
+    // "Copy file contents to clipboard": `where` is 'worktree',
+    // 'index' or a commit.
+    copyFileContents: async (path, where = 'worktree') => {
+      try {
+        const f = await api.git('fileText', where, path);
+        if (!f) throw new Error(`${path} doesn't exist there`);
+        if (f.binary || f.tooLarge) throw new Error(`${path} is ${f.binary ? 'a binary file' : 'too large'}`);
+        await api.copy(f.text);
+        toast('Copied file contents to clipboard');
+      } catch (e) {
+        toast(e.message, 'error');
+      }
+    },
+    saveFile: (path, text) => run('Saving…', () => api.git('saveFile', path, text), `Saved ${path}`),
+    // "Create a file in this folder" / "Create File".
+    createFile: async (folder = '') => {
+      const r = await dialogs.prompt({
+        title: folder ? `Create a file in ${folder}/` : 'Create File',
+        submitLabel: 'Create File',
+        fields: [
+          { name: 'name', label: 'File name', placeholder: 'Enter a new file name', value: folder ? `${folder}/` : '' },
+        ],
+      });
+      const name = r?.name.trim().replace(/^\/+/, '');
+      if (!name) return;
+      if (await run('Creating file…', () => api.git('createFile', name), `Created ${name}`)) {
+        setSelection({ type: 'wip' });
+        setDiff({ kind: 'wip', path: name, status: '?', mode: 'untracked', edit: true });
+      }
+    },
+    // "Edit File": the File View of the working copy, editing.
+    editFile: (path) => {
+      setSelection({ type: 'wip' });
+      setDiff({ kind: 'wip', path, status: 'M', mode: 'unstaged', edit: true });
+    },
+    deleteFile: async (path) => {
+      if (
+        await dialogs.confirm({
+          title: 'Delete file',
+          message: `This will delete the "${path}". Are you sure you want to continue?`,
+          confirmLabel: 'Delete',
+          danger: true,
+        })
+      ) {
+        if ((await run('Deleting file…', () => api.git('deleteFile', path), `Deleted ${path}`)) && diff?.path === path)
+          setDiff(null);
+      }
+    },
+    // "Create Patch from changes in directory".
+    folderPatch: async (folder, paths, staged) => {
+      try {
+        const text = await api.git('wipPatch', paths, staged);
+        if (!text.trim()) {
+          toast('No changes to put in a patch');
+          return;
+        }
+        const where = await api.savePatch(text, `${folder.replace(/\//g, '-')}.patch`);
+        if (where) toast(`Saved patch to ${where}`, 'success');
+      } catch (e) {
+        toast(e.message, 'error');
+      }
+    },
+    // Preferences > Encoding, also picked from the diff header.
+    setEncoding: async (enc) => {
+      try {
+        const cur = await api.repoSettings(repoPath);
+        await api.setRepoSettings({ ...cur, encoding: enc }, repoPath);
+        setEncoding(enc);
+      } catch (e) {
+        toast(e.message, 'error');
+      }
+    },
+    stage: async (paths) => (await settleEditor(paths)) && run('Staging…', () => api.git('stage', paths)),
+    unstage: (paths) => run('Unstaging…', () => api.git('unstage', paths)),
+    stageAll: async () => (await settleEditor(null)) && run('Staging…', () => api.git('stageAll')),
+    // The file being edited in File View: { path, dirty(), save() }.
+    trackEditor: (entry, old) => {
+      if (entry || editorRef.current === old) editorRef.current = entry;
+    },
+    // Saving a file that changed on disk since editing started.
+    askOverwrite: (path) =>
+      dialogs.choose({
+        title: `Save ${path}?`,
+        message: `The file has been modified outside of Git Octa. Do you want to discard your changes, or overwrite the file?`,
+        choices: [
+          { label: 'Discard these changes', value: 'discard' },
+          { label: 'Save and overwrite', value: 'overwrite', primary: true },
+        ],
+      }),
+    unstageAll: () => run('Unstaging…', () => api.git('unstageAll')),
+    discard: async (f) => {
+      const untracked = f.status === '?';
+      const ok = await dialogs.confirm({
+        title: 'Discard changes',
+        message: untracked
+          ? `Delete the untracked file ${f.path}? This cannot be undone.`
+          : `Discard unstaged changes to ${f.path}? This cannot be undone.`,
+        confirmLabel: 'Discard',
+        danger: true,
+      });
+      if (ok) run('Discarding…', () => api.git('discard', [f.path], untracked));
+    },
+    discardFiles: async (files) => {
+      const ok = await dialogs.confirm({
+        title: 'Discard changes',
+        message: `This will permanently discard unstaged changes to the ${files.length} selected files${files.some((f) => f.status === '?') ? ' and delete the untracked ones' : ''}. Are you sure you want to continue?`,
+        confirmLabel: 'Discard',
+        danger: true,
+      });
+      if (!ok) return;
+      const untracked = files.filter((f) => f.status === '?').map((f) => f.path);
+      const tracked = files.filter((f) => f.status !== '?').map((f) => f.path);
+      run(
+        'Discarding…',
+        async () => {
+          if (tracked.length) await api.git('discard', tracked, false);
+          if (untracked.length) await api.git('discard', untracked, true);
+        },
+        `Discarded changes to ${files.length} files`,
+      );
+    },
+    discardAll: async () => {
+      const ok = await dialogs.confirm({
+        title: 'Discard all changes',
+        message:
+          'This reverts every unstaged change and deletes all untracked files. Staged changes are kept. This cannot be undone.',
+        confirmLabel: 'Discard all',
+        danger: true,
+      });
+      if (ok) run('Discarding…', () => api.git('discardAll'), 'Discarded unstaged changes');
+    },
+    applyPatch: (patch, opts) => run('Applying…', () => api.git('applyPatch', patch, opts)),
+    // "Revert This Hunk" on a commit's diff.
+    revertHunk: (patch) =>
+      run(
+        'Reverting hunk…',
+        () => api.git('applyPatch', patch, { cached: false, reverse: true }),
+        'Hunk reverted in the working copy',
+      ),
+    discardHunk: async (patch, what = 'this hunk') => {
+      if (
+        await dialogs.confirm({
+          title: 'Discard changes',
+          message: `Discard ${what} from the working copy? This cannot be undone.`,
+          confirmLabel: 'Discard',
+          danger: true,
+        })
+      ) {
+        run('Discarding…', () => api.git('applyPatch', patch, { cached: false, reverse: true }));
+      }
+    },
+  };
+}
