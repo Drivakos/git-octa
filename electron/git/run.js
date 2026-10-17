@@ -1,0 +1,318 @@
+// Runs git (and ssh, gpg): the environment, the process runner with its timeout
+// and cancel, and which git binary is used.
+const { spawn, spawnSync } = require('node:child_process');
+const fs = require('node:fs/promises');
+const { existsSync } = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const { decodeText } = require('./encoding');
+
+let extraEnv = {};
+const setEnv = (env) => {
+  extraEnv = env;
+};
+// Preferences > SSH: with the local agent off, connect with the chosen key
+// file only.
+let sshPrefs = {};
+const shellQuote = (s) => `'${String(s).replace(/'/g, `'\\''`)}'`;
+// Preferences > Profiles with ".gitconfig updated" off: the active profile's
+// author applies to the app's commands only (git's command-line config scope).
+let identityEnv = {};
+const setIdentity = (who) => {
+  identityEnv =
+    who?.name && who?.email
+      ? {
+          GIT_CONFIG_COUNT: '2',
+          GIT_CONFIG_KEY_0: 'user.name',
+          GIT_CONFIG_VALUE_0: who.name,
+          GIT_CONFIG_KEY_1: 'user.email',
+          GIT_CONFIG_VALUE_1: who.email,
+        }
+      : {};
+};
+const setSsh = (prefs = {}) => {
+  sshPrefs = prefs;
+};
+function sshEnv() {
+  const { useAgent, privateKey } = sshPrefs;
+  const ssh = sshBin === 'ssh' ? 'ssh' : shellQuote(sshBin);
+  if (useAgent === false && privateKey && path.isAbsolute(privateKey))
+    return { GIT_SSH_COMMAND: `${ssh} -i ${shellQuote(privateKey)} -o IdentitiesOnly=yes` };
+  // GIT_SSH ranks below the user's core.sshCommand, so their own choice still wins.
+  return sshBin === 'ssh' ? {} : { GIT_SSH: sshBin };
+}
+
+// A broken LD_PRELOAD in the user's environment makes every process print
+// "ld.so: object ... cannot be preloaded" (git relays the remote side's copy
+// as "remote: ..."); drop it so git's real message shows.
+const stripLoaderNoise = (text) =>
+  text
+    .split('\n')
+    .filter((l) => !/^(remote: )?ERROR: ld\.so: object .* LD_PRELOAD/.test(l))
+    .join('\n');
+
+// Network commands run in their own process group (POSIX), so stopping one
+// also stops the ssh or credential helper it started; killing only git would
+// leave those running.
+const NETWORK = new Set(['fetch', 'pull', 'push', 'clone', 'ls-remote', 'lfs', 'submodule', 'remote']);
+const subcommand = (args) => {
+  for (let i = 0; i < args.length; i++) {
+    if (args[i] === '-c' || args[i] === '-C') i++;
+    else if (!args[i].startsWith('-')) return args[i];
+  }
+};
+
+// Network commands in flight. Those without a timeout may be waiting on a
+// credential prompt, so they can't time out; the user cancels them instead.
+const network = new Set();
+let networkListener = () => {};
+const onNetworkChange = (fn) => {
+  networkListener = fn;
+};
+const cancelableCount = () => [...network].filter((n) => !n.timeout).length;
+
+function stop(entry, error) {
+  if (entry.error) return;
+  entry.error = error;
+  const { child } = entry;
+  const kill = (signal) => {
+    if (child.exitCode !== null || child.signalCode !== null) return;
+    try {
+      if (process.platform === 'win32')
+        spawnSync('taskkill', ['/pid', String(child.pid), '/T', '/F'], { windowsHide: true });
+      else process.kill(entry.group ? -child.pid : child.pid, signal);
+    } catch {
+      child.kill(signal);
+    }
+  };
+  kill('SIGTERM');
+  setTimeout(() => kill('SIGKILL'), 3000).unref();
+}
+
+// Stops the network commands the user started (not the timed background ones).
+function cancel() {
+  const list = [...network].filter((n) => !n.timeout);
+  for (const n of list) stop(n, Object.assign(new Error('Cancelled'), { cancelled: true }));
+  return list.length;
+}
+const cancelAll = () => {
+  for (const n of network) stop(n, new Error('Cancelled'));
+};
+
+const duration = (ms) =>
+  ms >= 60_000
+    ? `${Math.round(ms / 60_000)} minute${ms >= 90_000 ? 's' : ''}`
+    : ms >= 1000
+      ? `${Math.round(ms / 1000)} s`
+      : `${ms} ms`;
+
+// `raw` resolves with stdout as a Buffer (file contents), not a string;
+// `decode` names the character encoding of stdout (default UTF-8). With
+// `timeout` (ms) the command is stopped and rejects once that has passed.
+function run(cmd, cwd, args, { input, okCodes = [0], env, raw, decode, timeout } = {}) {
+  return new Promise((resolve, reject) => {
+    const isNetwork = NETWORK.has(subcommand(args));
+    const group = isNetwork && process.platform !== 'win32';
+    const child = spawn(cmd, args, {
+      cwd,
+      detached: group,
+      env: {
+        ...process.env,
+        ...extraEnv,
+        ...sshEnv(),
+        ...identityEnv,
+        GIT_TERMINAL_PROMPT: '0',
+        GIT_OPTIONAL_LOCKS: '0',
+        LC_ALL: 'C.UTF-8',
+        LANG: 'C.UTF-8',
+        ...env,
+      },
+    });
+    const entry = { child, group, timeout };
+    let timer;
+    if (timeout)
+      timer = setTimeout(
+        () => stop(entry, new Error(`git ${subcommand(args)} took longer than ${duration(timeout)} and was stopped`)),
+        timeout,
+      );
+    if (isNetwork) {
+      network.add(entry);
+      if (!timeout) networkListener(cancelableCount());
+    }
+    const done = () => {
+      clearTimeout(timer);
+      if (network.delete(entry) && !timeout) networkListener(cancelableCount());
+    };
+    const out = [];
+    const err = [];
+    child.stdout.on('data', (d) => out.push(d));
+    child.stderr.on('data', (d) => err.push(d));
+    child.on('error', (e) => {
+      done();
+      reject(e);
+    });
+    child.on('close', (code) => {
+      done();
+      if (entry.error) return reject(entry.error);
+      const stdout = decode ? decodeText(Buffer.concat(out), decode) : Buffer.concat(out).toString('utf8');
+      const stderr = stripLoaderNoise(Buffer.concat(err).toString('utf8'));
+      if (okCodes.includes(code)) resolve(raw ? Buffer.concat(out) : stdout);
+      // Merge/rebase report conflicts on stdout, so keep both streams.
+      else
+        reject(
+          new Error(
+            [stderr.trim(), stdout.trim()].filter(Boolean).join('\n') || `${cmd} ${args[0]} exited with code ${code}`,
+          ),
+        );
+    });
+    child.stdin.on('error', () => {});
+    child.stdin.end(input ?? undefined);
+  });
+}
+
+// The git shipped in the app's resources, or for dev runs in
+// vendor/git/<platform>-<arch> (scripts/fetch-git.mjs). Null when there's none.
+let bundled;
+function bundledGit() {
+  if (bundled !== undefined) return bundled;
+  const win = process.platform === 'win32';
+  const dir = [
+    process.resourcesPath && path.join(process.resourcesPath, 'git'),
+    path.join(__dirname, '..', '..', 'vendor', 'git', `${process.platform}-${process.arch}`),
+  ].find((d) => d && existsSync(path.join(d, win ? 'cmd/git.exe' : 'bin/git')));
+  bundled = dir ? { dir, bin: path.join(dir, win ? 'cmd/git.exe' : 'bin/git'), env: bundledEnv(dir) } : null;
+  return bundled;
+}
+
+// What a git unpacked away from its build prefix needs to find its own parts
+// (the same as GitHub's dugite sets up for this build).
+function bundledEnv(dir) {
+  // The bundled Git Credential Manager stores HTTPS passwords but shows no
+  // sign-in windows of its own: git asks Git Octa (GIT_ASKPASS) instead. Not
+  // credential.interactive, which would stop git asking too.
+  const GCM_INTERACTIVE = 'never';
+  if (process.platform === 'win32') {
+    const sub = ['clangarm64', 'mingw64'].find((s) => existsSync(path.join(dir, s))) ?? 'mingw64';
+    const key = Object.keys(process.env).find((k) => k.toUpperCase() === 'PATH') ?? 'PATH';
+    // Hooks, merge tools and the rebase editor need its sh, cp and friends.
+    const PATH = [path.join(dir, sub, 'bin'), path.join(dir, 'usr', 'bin'), process.env[key]]
+      .filter(Boolean)
+      .join(path.delimiter);
+    return { GCM_INTERACTIVE, GIT_EXEC_PATH: path.join(dir, sub, 'libexec', 'git-core'), [key]: PATH };
+  }
+  const env = {
+    GCM_INTERACTIVE,
+    GIT_EXEC_PATH: path.join(dir, 'libexec', 'git-core'),
+    // Git Octa's own system config, which includes /etc/gitconfig.
+    GIT_CONFIG_SYSTEM: path.join(dir, 'etc', 'gitconfig'),
+    GIT_TEMPLATE_DIR: path.join(dir, 'share', 'git-core', 'templates'),
+  };
+  if (process.platform === 'linux') {
+    env.PREFIX = dir;
+    if (!process.env.GIT_SSL_CAINFO) env.GIT_SSL_CAINFO = path.join(dir, 'ssl', 'cacert.pem');
+  }
+  return env;
+}
+
+// The bundled git on Windows puts its own MSYS ssh first on PATH, which can't
+// reach the Windows OpenSSH agent (or 1Password's); use Windows' ssh instead
+// when it's installed.
+function windowsOpenSsh() {
+  const ssh = path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'OpenSSH', 'ssh.exe');
+  return existsSync(ssh) ? ssh : null;
+}
+
+// Preferences > Experimental > Git Executable: which git binary runs every
+// command. 'bundled' is the git shipped with Git Octa (the first `git` on PATH
+// when this build has none), empty means the first `git` on PATH.
+const BUNDLED = 'bundled';
+let gitBin = 'git';
+let gitEnv = {};
+let sshBin = 'ssh';
+function setGitPath(p) {
+  const b = p === BUNDLED ? bundledGit() : null;
+  gitBin = b?.bin ?? (p && p !== BUNDLED ? p : 'git');
+  gitEnv = b?.env ?? {};
+  sshBin = (b && process.platform === 'win32' && windowsOpenSsh()) || 'ssh';
+}
+const git = (cwd, args, opts) => run(gitBin, cwd, args, { ...opts, env: { ...gitEnv, ...opts?.env } });
+
+// Below this, features that rely on `git merge-tree --write-tree` (conflict
+// prevention) and `git switch` / `git restore` stop working.
+const GIT_MINIMUM = '2.38.0';
+const versionAtLeast = (v, min) => {
+  const a = String(v)
+    .split('.')
+    .map((n) => parseInt(n, 10) || 0);
+  const b = min.split('.').map(Number);
+  for (let i = 0; i < 3; i++) if ((a[i] ?? 0) !== b[i]) return (a[i] ?? 0) > b[i];
+  return true;
+};
+
+async function gitVersion(bin, env) {
+  try {
+    return /git version (\S+)/.exec(await run(bin, os.homedir(), ['--version'], { env }))?.[1] ?? null;
+  } catch {
+    return null;
+  }
+}
+
+// Every git on this machine: each `git` on PATH and in
+// the usual install folders (one entry per real file), plus `extra`.
+async function findGits(extra) {
+  const exe = process.platform === 'win32' ? 'git.exe' : 'git';
+  const dirs = [
+    ...(process.env.PATH ?? '').split(path.delimiter),
+    '/usr/bin',
+    '/usr/local/bin',
+    '/bin',
+    '/opt/homebrew/bin',
+    '/opt/local/bin',
+    '/home/linuxbrew/.linuxbrew/bin',
+    '/snap/bin',
+    path.join(os.homedir(), '.local', 'bin'),
+  ];
+  const paths = [...dirs.filter(Boolean).map((d) => path.join(d, exe)), ...(extra ? [extra] : [])];
+  const seen = new Set();
+  const found = [];
+  for (const p of paths) {
+    let real;
+    try {
+      real = await fs.realpath(p);
+      await fs.access(real, fs.constants.X_OK);
+    } catch {
+      continue;
+    }
+    if (seen.has(real)) continue;
+    seen.add(real);
+    const version = await gitVersion(p);
+    if (version) found.push({ path: p, version });
+  }
+  return found;
+}
+
+// "OpenSSH_10.0p2, OpenSSL 3.5.0" (ssh -V writes to stderr), of the ssh the
+// current git runs.
+function sshVersion() {
+  const r = spawnSync(sshBin, ['-V'], { encoding: 'utf8', env: { ...process.env, ...gitEnv } });
+  return /OpenSSH[_\w.]*/.exec(`${r.stderr ?? ''}${r.stdout ?? ''}`)?.[0] ?? null;
+}
+
+module.exports = {
+  setEnv,
+  setIdentity,
+  setSsh,
+  onNetworkChange,
+  cancel,
+  cancelAll,
+  run,
+  bundledGit,
+  BUNDLED,
+  setGitPath,
+  git,
+  GIT_MINIMUM,
+  versionAtLeast,
+  gitVersion,
+  findGits,
+  sshVersion,
+};

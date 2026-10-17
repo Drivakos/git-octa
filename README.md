@@ -226,7 +226,10 @@ token is the way in.
 
 - `electron/main.js` – window, IPC, repository watcher
 - `electron/ai.js` – AI providers and prompts; `electron/settings.js` – settings and encrypted API keys
-- `electron/git.js` – every git operation the UI can run (argument-validated, no shell)
+- `electron/git.js` – every git operation the UI can run (argument-validated, no shell), put together from
+  `electron/git/`: one module per domain (history, working copy, commits, branches, remotes, stash…), plus
+  `run.js` (spawning git, timeouts, cancel), `validate.js` (argument checks) and `ops.js`, the operations the
+  renderer can call
 - `electron/askpass-server.js`, `electron/askpass.js` – credential prompts
 - `electron/hosting.js` – GitHub API: pull requests, issues, sign-in
 - `src/` – React UI (`App.jsx` holds the shared state and wires the pieces below; `graph.js` lays out lanes)

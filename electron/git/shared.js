@@ -1,0 +1,229 @@
+// Settings and helpers several operation modules use.
+const fs = require('node:fs/promises');
+const path = require('node:path');
+const ops = require('./ops');
+const { git } = require('./run');
+const { files, name, sha } = require('./validate');
+
+// git's empty tree, to diff a root commit against.
+const EMPTY_TREE = '4b825dc642cb6eb9a060e54bf8d69288fbee4904';
+// Merge/diff tools that run inside a terminal, which Git Octa can't host.
+const TERMINAL_TOOLS = /^(n?vimdiff\d?|emerge)$/;
+
+// Preferences > General, set by main from settings.json.
+// quietTimeout: how long a background fetch or pull (auto-fetch, dashboard) may run.
+const options = {
+  prune: true,
+  submodules: false,
+  deleteOrig: true,
+  mergeTool: '',
+  diffTool: 'merge',
+  quietTimeout: 5 * 60_000,
+};
+const setOptions = (o) => Object.assign(options, o);
+
+// Background commands never ask for credentials (a repository that needs a
+// login just fails) and are stopped after options.quietTimeout.
+const QUIET = { GIT_ASKPASS: 'false', SSH_ASKPASS: 'false', SSH_ASKPASS_REQUIRE: 'force' };
+const quietRun = () => ({ env: QUIET, timeout: options.quietTimeout });
+const pruneArg = () => (options.prune ? ['--prune'] : []);
+
+// "Keep submodules up to date": after an action that changes which commit is
+// checked out, update submodules to the commits it records.
+const MOVES_HEAD = new Set([
+  'checkout',
+  'checkoutRemote',
+  'checkoutDetached',
+  'createBranch',
+  'merge',
+  'mergeInto',
+  'mergeIntoAbort',
+  'rebase',
+  'rebaseContinue',
+  'rebaseSkip',
+  'rebaseCommits',
+  'rebaseInteractive',
+  'rewordCommit',
+  'fastForward',
+  'pull',
+  'reset',
+  'cherryPick',
+  'cherryPickMany',
+  'revert',
+  'revertMany',
+  'gitflowStart',
+  'gitflowFinish',
+  'stashPop',
+  'stashApply',
+]);
+async function keepSubmodulesUpdated(repo, op) {
+  if (!options.submodules || !MOVES_HEAD.has(op)) return;
+  try {
+    await fs.access(path.join(repo, '.gitmodules'));
+  } catch {
+    return;
+  }
+  await git(repo, ['submodule', 'update', '--init', '--recursive']);
+}
+
+// Image previews larger than this are not sent to the renderer.
+const BLOB_PREVIEW = 25 * 1024 * 1024;
+
+const BLOCKED_BY_CHANGES =
+  /would be overwritten by|Your index contains uncommitted changes|You have unstaged changes|Please commit your changes or stash them/i;
+
+// `--autostash` (pull, merge, rebase) restores the changes itself when the
+// operation is committed, continued or aborted; git's hint says otherwise.
+function autostashHint(e) {
+  e.message = e.message
+    .replace(/^Created autostash: \w+\n/m, '')
+    .replace(
+      /When finished, apply stashed changes with `git stash pop`\n?/,
+      'Your uncommitted changes were stashed; they come back once you commit or abort.\n',
+    );
+  throw e;
+}
+
+// For operations without `--autostash` (cherry-pick, revert): when local
+// changes block `fn`, stash them, run it again and restore them
+// ("Auto stash before cherry pick of ...").
+async function withAutoStash(repo, message, fn) {
+  try {
+    return await fn();
+  } catch (e) {
+    if (!BLOCKED_BY_CHANGES.test(e.message)) throw e;
+  }
+  await git(repo, ['stash', 'push', '--include-untracked', '-m', message]);
+  try {
+    await fn();
+  } catch (e) {
+    if ((await ops.status(repo)).operation) {
+      e.message += `\n\nYour uncommitted changes were stashed as "${message}". Pop that stash once you've finished.`;
+    } else {
+      await git(repo, ['stash', 'pop']).catch(() => {});
+    }
+    throw e;
+  }
+  try {
+    await git(repo, ['stash', 'pop']);
+  } catch (e) {
+    throw new Error(
+      `Done, but reapplying your uncommitted changes caused conflicts. Resolve them; the changes are also kept in the stash.\n\n${e.message}`,
+      { cause: e },
+    );
+  }
+  return '';
+}
+
+async function takeSide(repo, file, side) {
+  files([file]);
+  try {
+    await git(repo, ['checkout', side, '--', file]);
+  } catch (e) {
+    if (!/does not have (our|their) version/.test(e.message)) throw e;
+    return git(repo, ['rm', '-q', '--', file]);
+  }
+  return git(repo, ['add', '--', file]);
+}
+
+const shq = (s) => `'${s.replace(/'/g, `'\\''`)}'`;
+
+// Signing fails without a usable key or a way to ask for its passphrase.
+function signHint(e) {
+  if (
+    /gpg failed to sign|failed to write commit object|signing failed|Couldn't load public key|No such file or directory.*\.pub|incorrect passphrase|agent refused/i.test(
+      e.message,
+    )
+  ) {
+    e.message +=
+      '\n\nThe commit could not be signed. Check the signing key in Preferences > Commit Signing. For a GPG key with a passphrase, gpg-agent asks for it with its own (pinentry) window.';
+  }
+  throw e;
+}
+
+// What git's %G? letters mean, in words.
+const VERIFICATION = {
+  G: 'Verification completed successfully',
+  B: 'Verification failed because the signature was invalid',
+  U: 'Verification failed because the key was not trusted',
+  X: 'Verification failed because the key or signature was expired',
+  Y: 'Verification failed because the key or signature was expired',
+  R: 'Verification failed because the key was revoked',
+  E: 'Verification failed because the public key used to sign the commit was not found',
+};
+
+async function emptyTree(repo) {
+  return (await git(repo, ['hash-object', '-t', 'tree', '/dev/null'])).trim();
+}
+
+async function hasHead(repo) {
+  return Boolean((await git(repo, ['rev-parse', '-q', '--verify', 'HEAD'], { okCodes: [0, 1] })).trim());
+}
+
+async function parentsOf(repo, commit) {
+  const out = await git(repo, ['rev-list', '--parents', '-n', '1', sha(commit)]);
+  return out.trim().split(' ').slice(1);
+}
+
+async function branchExists(repo, branch) {
+  return Boolean(
+    (await git(repo, ['rev-parse', '-q', '--verify', `refs/heads/${branch}`], { okCodes: [0, 1] })).trim(),
+  );
+}
+
+async function validBranch(repo, branch, what) {
+  name(branch);
+  await git(repo, ['check-ref-format', '--branch', branch]).catch(() => {
+    throw new Error(`"${branch}" is not a valid ${what}`);
+  });
+  return branch;
+}
+
+function parseNameStatus(out) {
+  const t = out.split('\0');
+  const result = [];
+  for (let i = 0; i < t.length;) {
+    const s = t[i++];
+    if (!s) continue;
+    if (s[0] === 'R' || s[0] === 'C') {
+      const orig = t[i++];
+      result.push({ status: s[0], path: t[i++], orig });
+    } else {
+      result.push({ status: s[0], path: t[i++] });
+    }
+  }
+  return result;
+}
+
+// Leading/trailing whitespace changes left out of a diff
+// ("Ignore Leading/Trailing Whitespace").
+const wsArgs = (ignoreWs) => (ignoreWs ? ['--ignore-space-change'] : []);
+const unifiedArg = (context) => `-U${Math.max(0, Math.min(Number(context) || 3, 1e6))}`;
+// Files shown whole in the File View and edited in the app.
+const FILE_TEXT_LIMIT = 2 * 1024 * 1024;
+
+module.exports = {
+  EMPTY_TREE,
+  TERMINAL_TOOLS,
+  options,
+  setOptions,
+  quietRun,
+  pruneArg,
+  keepSubmodulesUpdated,
+  BLOB_PREVIEW,
+  autostashHint,
+  withAutoStash,
+  takeSide,
+  shq,
+  signHint,
+  VERIFICATION,
+  emptyTree,
+  hasHead,
+  parentsOf,
+  branchExists,
+  validBranch,
+  parseNameStatus,
+  wsArgs,
+  unifiedArg,
+  FILE_TEXT_LIMIT,
+};

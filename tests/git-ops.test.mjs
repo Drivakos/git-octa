@@ -1395,6 +1395,12 @@ test('conflict prevention: base branch from the reflog or %(is-base), rules incl
   }
 });
 
+test('the bundled git is found in vendor/git once fetched', (t) => {
+  const vendor = path.join(APP, 'vendor', 'git', `${process.platform}-${process.arch}`);
+  if (!fs.existsSync(vendor)) return t.skip('no vendor/git for this platform (npm run fetch-git)');
+  assert.equal(bundledGit()?.dir, vendor);
+});
+
 test('git executable: other installs are found with their versions, a chosen binary runs every command, versions compare numerically', async () => {
   {
     const exe = path.join(tmp, 'git-exe');

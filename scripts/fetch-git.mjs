@@ -24,9 +24,9 @@ const TARGETS = {
   'linux-x64': { asset: 'ubuntu-x64', sha256: 'cca76aa31ad9e835e771ee7f55b73934777fbd8d16757a10d307ba06de860901' },
 };
 
-// Git's system-level config on macOS and Linux (git.js points
+// Git's system-level config on macOS and Linux (electron/git/run.js points
 // GIT_CONFIG_SYSTEM here). It keeps the machine's own /etc/gitconfig and
-// stores HTTPS passwords with the bundled Git Credential Manager. (git.js
+// stores HTTPS passwords with the bundled Git Credential Manager. (run.js
 // also sets GCM_INTERACTIVE=never, so GCM shows no sign-in windows of its
 // own: git asks Git Octa instead and GCM saves what the user typed.)
 const SYSTEM_CONFIG = (platform) => `# Git Octa's system config for its bundled git (written by scripts/fetch-git.mjs).

@@ -1,0 +1,103 @@
+// Stashes.
+const { git } = require('./run');
+const { files, stashRef } = require('./validate');
+
+module.exports = {
+  async stashes(repo) {
+    const out = await git(repo, ['stash', 'list', '--format=%gd%x1f%H%x1f%ct%x1f%P%x1f%gs%x1f%B%x1e']);
+    return out
+      .split('\x1e')
+      .map((r) => r.replace(/^\n/, ''))
+      .filter(Boolean)
+      .map((rec) => {
+        const [ref, hash, time, parents, subject, full] = rec.split('\x1f');
+        // The stash list flattens a multi-line message onto one line; while it
+        // still matches the stash commit's message (it wasn't renamed), take
+        // the first line as the message and the rest as its description.
+        const lines = full.trimEnd().split('\n');
+        const whole =
+          lines
+            .map((l) => l.trim())
+            .filter(Boolean)
+            .join(' ') === subject.trim();
+        const message = whole ? lines[0] : subject;
+        // The first parent is the commit the stash was made on. `name` drops
+        // git's "On <branch>: " prefix.
+        return {
+          ref,
+          sha: hash,
+          time: Number(time),
+          base: parents.split(' ')[0],
+          index: parents.split(' ')[1],
+          message,
+          name: /^On [^:]+: (.*)$/.exec(message)?.[1] ?? message,
+          body: whole ? lines.slice(1).join('\n').trim() : '',
+        };
+      });
+  },
+
+  stashPush(repo, message) {
+    return git(repo, ['stash', 'push', '--include-untracked', ...(message ? ['-m', String(message)] : [])]);
+  },
+
+  // Stash only the given files ("Stash file").
+  stashFiles(repo, list, message) {
+    return git(repo, [
+      'stash',
+      'push',
+      '--include-untracked',
+      ...(message ? ['-m', String(message)] : []),
+      '--',
+      ...files(list),
+    ]);
+  },
+
+  // git can't reword a stash in place. The stash list is the reflog of
+  // refs/stash, so rebuild it with the new message: every stash keeps its
+  // commit and its place in the list, and the "On <branch>:" prefix stays.
+  async stashRename(repo, ref, message) {
+    if (typeof message !== 'string' || !message.trim() || /[\n\r\0]/.test(message))
+      throw new Error('Enter a stash message');
+    const index = Number(/\d+/.exec(stashRef(ref))[0]);
+    const entries = (await git(repo, ['log', '-g', '--format=%H%x1f%gs', 'refs/stash']))
+      .split('\n')
+      .filter(Boolean)
+      .map((l) => l.split('\x1f'));
+    if (index >= entries.length) throw new Error(`${ref} no longer exists`);
+    const prefix = /^(?:WIP on|On) [^:]+: /.exec(entries[index][1])?.[0] ?? '';
+    entries[index] = [entries[index][0], prefix.replace(/^WIP on/, 'On') + message.trim()];
+    await git(repo, ['update-ref', '-d', 'refs/stash']);
+    try {
+      for (const [oid, msg] of [...entries].reverse()) await git(repo, ['stash', 'store', '-m', msg, oid]);
+    } catch (e) {
+      throw new Error(
+        `${e.message}\n\nThe stashes are safe as commits ${entries.map(([oid]) => oid.slice(0, 10)).join(', ')}; "git stash store <commit>" brings one back.`,
+        { cause: e },
+      );
+    }
+  },
+
+  // Bring one file back from a stash; untracked files live in its third parent.
+  async stashApplyFile(repo, ref, file) {
+    stashRef(ref);
+    files([file]);
+    try {
+      return await git(repo, ['restore', `--source=${ref}`, '--worktree', '--', file]);
+    } catch (e) {
+      if (!/did not match/.test(e.message)) throw e;
+      return git(repo, ['restore', `--source=${ref}^3`, '--worktree', '--', file]);
+    }
+  },
+
+  stashApply(repo, ref) {
+    return git(repo, ['stash', 'apply', stashRef(ref)]);
+  },
+
+  stashPop(repo, ref) {
+    return git(repo, ['stash', 'pop', stashRef(ref)]);
+  },
+
+  stashDrop(repo, ref) {
+    return git(repo, ['stash', 'drop', stashRef(ref)]);
+  },
+};

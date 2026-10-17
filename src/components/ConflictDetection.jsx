@@ -4,7 +4,7 @@ import Icon from '../icons.jsx';
 
 // Conflict Prevention: a toolbar button that warns when the
 // current branch would conflict with the branch it will be merged into.
-// The check runs in memory (`git merge-tree`, see conflictCheck in git.js)
+// The check runs in memory (`git merge-tree`, see conflictCheck in electron/git/history.js)
 // after every change to the branch or the remotes and once a minute.
 // Clicking the button says whether the branch merges cleanly and,
 // when it doesn't, offers to rebase onto or merge in the target now. Turning
