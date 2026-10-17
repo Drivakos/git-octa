@@ -747,6 +747,15 @@ chain('pull, conflicts, rebase and history editing: two clones of one remote', (
     assert.ok(solo.includes('add one'));
     assert.ok(!(await subjects({ solo: ['refs/remotes/backup/rb'] })).includes('side only'));
     await assert.rejects(ops.log(a, 10, { hide: ['--all'] }), /Invalid ref/);
+    // notes and maintenance prefetch refs stay out of the graph and its search
+    await sh('git', ['-C', a, 'notes', 'add', '-m', 'a note', 'HEAD']);
+    await sh('git', ['-C', a, 'update-ref', 'refs/prefetch/remotes/origin/x', (await ops.log(a))[0].sha]);
+    const graphShas = new Set((await ops.log(a)).map((c) => c.sha));
+    const notesTip = (await sh('git', ['-C', a, 'rev-parse', 'refs/notes/commits'])).trim();
+    assert.ok(!graphShas.has(notesTip));
+    assert.equal((await ops.searchCommits(a, 'Notes added')).length, 0);
+    await sh('git', ['-C', a, 'update-ref', '-d', 'refs/notes/commits']);
+    await sh('git', ['-C', a, 'update-ref', '-d', 'refs/prefetch/remotes/origin/x']);
   });
 
   step(
