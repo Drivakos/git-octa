@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import * as api from './api.js';
 import { short } from './util.js';
 import { setDateConfig } from './datefmt.js';
-import { load, save, usePersistedState } from './storage.js';
+import { usePersistedState } from './storage.js';
 import { useDialogs } from './components/Dialogs.jsx';
 import Dashboard from './components/Dashboard.jsx';
 import TabBar from './components/TabBar.jsx';
@@ -59,6 +59,7 @@ import useAutoFetch from './hooks/useAutoFetch.js';
 import useTabs from './hooks/useTabs.js';
 import historyRules from './history-rules.js';
 import useCommitSearch from './hooks/useCommitSearch.js';
+import useRepoData from './hooks/useRepoData.js';
 
 const ACTIONS = [
   commitActions,
@@ -83,7 +84,6 @@ const MENUS = [refMenus, commitMenus, fileMenus, repoMenus, hostingMenus];
 export default function App() {
   const dialogs = useDialogs();
   const [recent, setRecent] = useState([]);
-  const [data, setData] = useState(null);
   const [selection, setSelection] = useState({ type: 'wip' });
   const [diff, setDiff] = useState(null);
   const [focus, setFocus] = useState(null);
@@ -161,8 +161,6 @@ export default function App() {
     initial: 2000,
     lazy: true,
   });
-  const commitLoadingRef = useRef(commitLoading);
-  const logLimitRef = useRef(commitLoading.initial);
   const loadingMoreRef = useRef(false);
   // The "// WIP" message per repository: typed in the graph's WIP row or the
   // commit summary (they are the same text), and used to name a stash.
@@ -175,13 +173,6 @@ export default function App() {
   const [version, setVersion] = useState('');
   const [, setHistoryTick] = useState(0);
   const histories = useRef(new Map());
-  // Branches hidden from / soloed in the graph, per repository (full ref names).
-  const [refView, setRefViewState] = useState({ hide: [], solo: [] });
-  const refViewRef = useRef(refView);
-  const repoRef = useRef(null);
-  // Refreshes overlap (watcher, focus, actions); only the newest may land,
-  // or one that started before a change can overwrite fresher data.
-  const refreshSeq = useRef(0);
   // Where a Shift+click range in the graph starts.
   const anchorRef = useRef(null);
 
@@ -295,73 +286,19 @@ export default function App() {
   }, [loadFavorites]);
   const aliasOf = (p) => aliases[p] || p.split('/').pop();
 
-  const refresh = useCallback(async () => {
-    const path = repoRef.current;
-    if (!path) return;
-    const seq = ++refreshSeq.current;
-    try {
-      const refs = await api.git('refs');
-      // Forget hidden / soloed branches that no longer exist.
-      const names = new Set([
-        ...refs.local.map((b) => `refs/heads/${b.name}`),
-        ...refs.remote.map((b) => `refs/remotes/${b.name}`),
-      ]);
-      const view = {
-        hide: refViewRef.current.hide.filter((r) => names.has(r)),
-        solo: refViewRef.current.solo.filter((r) => names.has(r)),
-      };
-      const [log, status, stashes, submodules, worktrees, lfs, signing, gitflow, sparse] = await Promise.all([
-        api.git('log', commitLoadingRef.current.showAll ? 0 : logLimitRef.current, view),
-        api.git('status'),
-        api.git('stashes'),
-        api.git('submodules').catch(() => []),
-        api.git('worktrees').catch(() => []),
-        api.git('lfsInfo').catch(() => null),
-        api.git('signingConfig').catch(() => null),
-        api.git('gitflowConfig').catch(() => null),
-        api.git('sparseInfo').catch(() => null),
-      ]);
-      if (repoRef.current === path && seq === refreshSeq.current) {
-        // The graph also gets the stashes' index commits, which stand for the stashes in it.
-        setData({
-          log: log.filter((c) => !c.stashIndex),
-          graphLog: log,
-          refs,
-          status,
-          stashes,
-          submodules,
-          worktrees,
-          lfs,
-          signing,
-          gitflow,
-          sparse,
-        });
-      }
-    } catch (e) {
-      if (repoRef.current === path) toast(e.message, 'error');
-    }
-  }, [toast]);
-
-  const refreshStatus = useCallback(async () => {
-    const path = repoRef.current;
-    if (!path) return;
-    try {
-      const status = await api.git('status');
-      if (repoRef.current === path) {
-        setData((d) => (d && JSON.stringify(d.status) !== JSON.stringify(status) ? { ...d, status } : d));
-      }
-    } catch {
-      // the next full refresh will surface it
-    }
+  // A repository opening starts on the WIP row with no diff open.
+  const resetView = useCallback(() => {
+    setSelection({ type: 'wip' });
+    setDiff(null);
   }, []);
-
-  const setRefView = (fn) => {
-    const next = { ...refViewRef.current, ...fn(refViewRef.current) };
-    refViewRef.current = next;
-    setRefViewState(next);
-    save(`refView:${repoPath}`, next);
-    refresh();
-  };
+  const { data, refresh, repoRef, refView, refViewRef, setRefView, commitLoadingRef, logLimitRef } = useRepoData({
+    repoPath,
+    commitLoading,
+    toast,
+    loadRecent,
+    clearRepo,
+    resetView,
+  });
 
   // Staging a file (or everything) while File View has unsaved edits to it:
   // save first, stage what is on disk, or cancel (false).
@@ -386,50 +323,6 @@ export default function App() {
     if (refViewRef.current.smart) setSmartBranches(false);
     setRefView((v) => ({ ...fn(v), smart: false }));
   };
-
-  // Switching tabs (or restoring them at startup) opens that repository.
-  useEffect(() => {
-    refViewRef.current = { hide: [], solo: [], ...load(`refView:${repoPath}`, {}) };
-    logLimitRef.current = commitLoadingRef.current.initial;
-    setRefViewState(refViewRef.current);
-    repoRef.current = null;
-    api.setRepo(null);
-    setData(null);
-    setSelection({ type: 'wip' });
-    setDiff(null);
-    if (!repoPath) return undefined;
-    let cancelled = false;
-    api
-      .openRepo(repoPath)
-      .then((r) => {
-        if (cancelled) return;
-        api.setRepo(r.path);
-        repoRef.current = r.path;
-        loadRecent();
-        refresh();
-      })
-      .catch((e) => {
-        if (cancelled) return;
-        toast(e.message, 'error');
-        clearRepo(repoPath);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [repoPath, refresh, toast, loadRecent, clearRepo]);
-
-  useEffect(() => {
-    if (!repoPath) return undefined;
-    const off = window.octa.onRepoChanged(refresh);
-    const onFocus = () => refresh();
-    window.addEventListener('focus', onFocus);
-    const timer = setInterval(() => document.hasFocus() && refreshStatus(), 4000);
-    return () => {
-      off();
-      window.removeEventListener('focus', onFocus);
-      clearInterval(timer);
-    };
-  }, [repoPath, refresh, refreshStatus]);
 
   const { hosting, setHosting, creatingPr, setCreatingPr, githubRemotes, loadHosting } = useHosting({
     data,
@@ -894,7 +787,7 @@ export default function App() {
           else fn(Number(n));
         }
       }),
-    [],
+    [repoRef],
   );
   useEffect(() => {
     window.octa.menuState({
