@@ -54,12 +54,27 @@ const stripLoaderNoise = (text) =>
 // Network commands run in their own process group (POSIX), so stopping one
 // also stops the ssh or credential helper it started; killing only git would
 // leave those running.
-const NETWORK = new Set(['fetch', 'pull', 'push', 'clone', 'ls-remote', 'lfs', 'submodule', 'remote']);
-const subcommand = (args) => {
-  for (let i = 0; i < args.length; i++) {
+const NETWORK = new Set(['fetch', 'pull', 'push', 'clone', 'ls-remote']);
+// For these, only some subcommands talk to a remote (`git submodule status`
+// and `git remote -v` don't).
+const NETWORK_SUB = {
+  lfs: ['fetch', 'pull', 'push', 'clone'],
+  submodule: ['update', 'add'],
+  remote: ['update', 'prune', 'show'],
+};
+// The first two words that aren't options: the command and its subcommand.
+const words = (args) => {
+  const out = [];
+  for (let i = 0; i < args.length && out.length < 2; i++) {
     if (args[i] === '-c' || args[i] === '-C') i++;
-    else if (!args[i].startsWith('-')) return args[i];
+    else if (!args[i].startsWith('-')) out.push(args[i]);
   }
+  return out;
+};
+const subcommand = (args) => words(args)[0];
+const isNetworkCommand = (args) => {
+  const [cmd, sub] = words(args);
+  return NETWORK.has(cmd) || !!NETWORK_SUB[cmd]?.includes(sub);
 };
 
 // Network commands in flight. Those without a timeout may be waiting on a
@@ -111,7 +126,7 @@ const duration = (ms) =>
 // `timeout` (ms) the command is stopped and rejects once that has passed.
 function run(cmd, cwd, args, { input, okCodes = [0], env, raw, decode, timeout } = {}) {
   return new Promise((resolve, reject) => {
-    const isNetwork = NETWORK.has(subcommand(args));
+    const isNetwork = isNetworkCommand(args);
     const group = isNetwork && process.platform !== 'win32';
     const child = spawn(cmd, args, {
       cwd,

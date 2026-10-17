@@ -2704,6 +2704,10 @@ test('a hung background fetch times out and a fetch the user started can be canc
   const counts = [];
   onNetworkChange((n) => counts.push(n));
   try {
+    // Local commands that share a name with network ones don't count.
+    await ops.remotes(d);
+    await ops.submodules(d);
+    assert.deepEqual(counts, [], 'remote -v and submodule status are not network commands');
     const running = ops.fetch(d);
     while (!counts.length) await new Promise((r) => setTimeout(r, 20));
     assert.equal(cancel(), 1);
