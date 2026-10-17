@@ -61,6 +61,72 @@ async function operationState(repo, st) {
 // `git merge-tree` to see whether it would conflict. Nothing is written to the
 // working tree or the index.
 
+// Discard keeps what it throws away for Undo as blobs in the repository's
+// object database, byte for byte (--no-filters: no CRLF or LFS conversion).
+// Nothing refers to them, so `git gc` drops them after its prune expiry (two
+// weeks by default). One entry per file: { path, blob, mode } or { path, link }
+// for a symlink, blob null when the file wasn't there. Null when there is
+// more than KEEP_LIMIT to keep.
+const KEEP_LIMIT = 100 * 1024 * 1024;
+async function keepForUndo(repo, list) {
+  const found = [];
+  let total = 0;
+  for (const p of list) {
+    if (p.includes('\n')) return null;
+    const st = await fs.lstat(await insideReal(repo, p, { parent: true })).catch(() => null);
+    if (st?.isDirectory()) continue;
+    if (st?.isFile()) total += st.size;
+    found.push({ path: p, st });
+  }
+  if (total > KEEP_LIMIT) return null;
+  const regular = found.filter((f) => f.st?.isFile());
+  const blobs = await hashFiles(
+    repo,
+    regular.map((f) => f.path),
+    true,
+  );
+  return Promise.all(
+    found.map(async ({ path: p, st }) => {
+      if (st?.isSymbolicLink()) return { path: p, blob: null, link: await fs.readlink(path.join(repo, p)) };
+      if (!st?.isFile()) return { path: p, blob: null };
+      return { path: p, blob: blobs[regular.findIndex((f) => f.path === p)], mode: st.mode & 0o777 };
+    }),
+  );
+}
+
+// `after`: each file's state once the discard is done (see fileStates).
+async function withAfter(repo, kept) {
+  const after = await fileStates(
+    repo,
+    kept.map((k) => k.path),
+  );
+  return kept.map((k, i) => ({ ...k, after: after[i] }));
+}
+
+// A file's state for Undo's check: its blob sha, `link:<target>`, or null.
+async function fileStates(repo, list) {
+  const st = await Promise.all(
+    list.map(async (p) => fs.lstat(await insideReal(repo, p, { parent: true })).catch(() => null)),
+  );
+  const regular = list.filter((_, i) => st[i]?.isFile());
+  const shas = await hashFiles(repo, regular, false);
+  return Promise.all(
+    list.map(async (p, i) => {
+      if (st[i]?.isSymbolicLink()) return `link:${await fs.readlink(path.join(repo, p))}`;
+      if (st[i]?.isFile()) return shas[regular.indexOf(p)];
+      return st[i] ? 'other' : null;
+    }),
+  );
+}
+
+async function hashFiles(repo, list, write) {
+  if (!list.length) return [];
+  const out = await git(repo, ['hash-object', ...(write ? ['-w'] : []), '--no-filters', '--stdin-paths'], {
+    input: `${list.join('\n')}\n`,
+  });
+  return out.trim().split('\n');
+}
+
 module.exports = {
   async status(repo) {
     const out = await git(repo, ['status', '--porcelain=v2', '-z', '--branch', '--untracked-files=all']);
@@ -238,18 +304,59 @@ module.exports = {
     return git(repo, ['rm', '--cached', '-r', '-q', '--', '.']);
   },
 
-  discard(repo, list, untracked) {
-    if (untracked) return git(repo, ['clean', '-f', '-q', '--', ...literal(list)]);
-    return git(repo, ['restore', '--worktree', '--', ...literal(list)]);
+  // Returns what Undo needs to bring the changes back (see keepForUndo), or
+  // null when they can't be kept.
+  async discard(repo, list, untracked) {
+    const kept = await keepForUndo(repo, files(list)).catch(() => null);
+    if (untracked) await git(repo, ['clean', '-f', '-q', '--', ...literal(list)]);
+    else await git(repo, ['restore', '--worktree', '--', ...literal(list)]);
+    return kept && withAfter(repo, kept).catch(() => null);
   },
 
   async discardAll(repo) {
+    const list = [
+      ...new Set(
+        (await git(repo, ['ls-files', '-z', '--modified', '--others', '--exclude-standard']))
+          .split('\0')
+          .filter(Boolean),
+      ),
+    ];
+    const kept = list.length ? await keepForUndo(repo, list).catch(() => null) : null;
     try {
       await git(repo, ['restore', '--worktree', '--', '.']);
     } catch (e) {
       if (!/did not match/.test(e.message)) throw e;
     }
     await git(repo, ['clean', '-f', '-d', '-q']);
+    return kept && withAfter(repo, kept).catch(() => null);
+  },
+
+  // Undo a discard: each file back as it was, if it's still what the discard
+  // left (otherwise that would overwrite later edits).
+  async restoreDiscarded(repo, kept) {
+    if (!Array.isArray(kept) || !kept.length) throw new Error('Nothing to restore');
+    for (const k of kept) {
+      files([k.path]);
+      if (k.blob !== null) sha(k.blob);
+    }
+    const now = await fileStates(
+      repo,
+      kept.map((k) => k.path),
+    );
+    const changed = kept.find((k, i) => now[i] !== k.after);
+    if (changed) throw new Error(`${changed.path} has changed since it was discarded, so Undo would overwrite that`);
+    for (const k of kept) {
+      const full = await insideReal(repo, k.path, { parent: true });
+      await fs.rm(full, { force: true });
+      if (k.link != null) {
+        await fs.mkdir(path.dirname(full), { recursive: true });
+        await fs.symlink(String(k.link), full);
+      } else if (k.blob) {
+        await fs.mkdir(path.dirname(full), { recursive: true });
+        await fs.writeFile(full, await git(repo, ['cat-file', 'blob', k.blob], { raw: true }));
+        await fs.chmod(full, Number(k.mode) & 0o777);
+      }
+    }
   },
 
   applyPatch(repo, patch, { cached = true, reverse = false } = {}) {

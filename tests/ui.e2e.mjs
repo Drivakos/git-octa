@@ -232,6 +232,20 @@ await waitFor(`$t('.toast', 'Redid commit')`, 'redo toast');
 if (gitc(demo, 'rev-parse', 'HEAD') !== committed) throw new Error('redo did not restore commit');
 ok('Undo commit (changes return to staged) and Redo commit');
 
+// Discard is undoable: the change comes back
+const appTxt = () => fs.readFileSync(path.join(demo, 'app.txt'), 'utf8');
+if (!appTxt().includes('line 27 EDITED')) throw new Error('fixture: app.txt has no unstaged edit');
+await run(`$t('.file-row', 'app.txt').querySelector('button[title="Discard changes"]').click()`);
+await waitFor(`$t('.modal .dialog-msg', 'Discard unstaged changes to app.txt?')`, 'discard dialog');
+await run(`$click('.modal button', 'Discard')`);
+await waitFor(`$t('.toast', 'Discarded app.txt')`, 'discarded toast');
+if (appTxt().includes('line 27 EDITED')) throw new Error('discard left the change');
+await run(`$tool('Undo').querySelector('button').click()`);
+await waitFor(`$t('.toast', 'Undid discard app.txt')`, 'undo discard toast');
+if (!appTxt().includes('line 27 EDITED')) throw new Error('undo did not bring the change back');
+await waitFor(`$t('.file-row', 'app.txt')`, 'app.txt unstaged again');
+ok('Discard a file, then Undo brings the change back');
+
 await run(`$all('.tb-picker')[1].click()`);
 await waitFor(`$t('.picker-list button', 'feature/login')`, 'branch picker');
 await shot('05-branch-picker');

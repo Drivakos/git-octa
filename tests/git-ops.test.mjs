@@ -2983,6 +2983,59 @@ test('settings files: written whole through a rename (0600, no temporary file le
   assert.equal(fs.readFileSync(c.backup, 'utf8'), '{"profiles": ["me", "wo');
 });
 
+test('discard keeps what it throws away for Undo: modified (CRLF bytes, executable bit), deleted, untracked and symlinked files back as they were; refused once a file was edited since; discard all too', async () => {
+  const repo = path.join(tmp, 'discard-undo');
+  await init(repo);
+  write(repo, 'crlf.txt', 'one\r\ntwo\r\n');
+  write(repo, 'run.sh', '#!/bin/sh\n');
+  fs.chmodSync(path.join(repo, 'run.sh'), 0o755);
+  write(repo, 'gone.txt', 'gone\n');
+  fs.symlinkSync('crlf.txt', path.join(repo, 'link'));
+  await commitAll(repo, 'base');
+  await sh('git', ['-C', repo, 'config', 'core.autocrlf', 'true']);
+
+  write(repo, 'crlf.txt', 'one\r\nCHANGED\r\n');
+  write(repo, 'run.sh', '#!/bin/sh\necho changed\n');
+  fs.rmSync(path.join(repo, 'gone.txt'));
+  fs.rmSync(path.join(repo, 'link'));
+  fs.symlinkSync('run.sh', path.join(repo, 'link'));
+  fs.mkdirSync(path.join(repo, 'new'));
+  write(repo, 'new/untracked.txt', 'new\n');
+  const before = (await ops.status(repo)).unstaged.map((f) => f.path).sort();
+
+  const kept = await ops.discard(repo, ['crlf.txt', 'run.sh', 'gone.txt', 'link'], false);
+  const keptNew = await ops.discard(repo, ['new/untracked.txt'], true);
+  assert.equal(read(repo, 'crlf.txt'), 'one\r\ntwo\r\n');
+  assert.ok(!fs.existsSync(path.join(repo, 'new/untracked.txt')));
+  await ops.restoreDiscarded(repo, [...kept, ...keptNew]);
+  assert.equal(read(repo, 'crlf.txt'), 'one\r\nCHANGED\r\n');
+  assert.equal(read(repo, 'run.sh'), '#!/bin/sh\necho changed\n');
+  assert.equal(fs.statSync(path.join(repo, 'run.sh')).mode & 0o777, 0o755);
+  assert.ok(!fs.existsSync(path.join(repo, 'gone.txt')));
+  assert.equal(fs.readlinkSync(path.join(repo, 'link')), 'run.sh');
+  assert.equal(read(repo, 'new/untracked.txt'), 'new\n');
+  assert.deepEqual((await ops.status(repo)).unstaged.map((f) => f.path).sort(), before);
+
+  // edited after the discard: Undo refuses instead of overwriting the edit
+  const again = await ops.discard(repo, ['crlf.txt'], false);
+  write(repo, 'crlf.txt', 'edited after\n');
+  await assert.rejects(ops.restoreDiscarded(repo, again), /crlf.txt has changed since it was discarded/);
+  assert.equal(read(repo, 'crlf.txt'), 'edited after\n');
+  await assert.rejects(
+    ops.restoreDiscarded(repo, [{ path: 'x', blob: '--output=/tmp/x', after: null }]),
+    /Invalid commit/,
+  );
+
+  // discard all, then Undo
+  const all = await ops.discardAll(repo);
+  assert.deepEqual((await ops.status(repo)).unstaged, []);
+  assert.deepEqual((await ops.status(repo)).untracked, []);
+  await ops.restoreDiscarded(repo, all);
+  assert.equal(read(repo, 'crlf.txt'), 'edited after\n');
+  assert.equal(read(repo, 'new/untracked.txt'), 'new\n');
+  assert.ok(!fs.existsSync(path.join(repo, 'gone.txt')));
+});
+
 test('paths are literal: [, *, ? in a file name never match other files (stage, discard, clean, stash, restore)', async () => {
   const repo = path.join(tmp, 'literal-paths');
   await init(repo);

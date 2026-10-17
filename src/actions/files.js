@@ -3,8 +3,39 @@ import { ignorePattern, short } from '../util.js';
 
 // The working copy: stage, unstage, discard, hunks, ignore, file edits.
 export default function fileActions(ctx) {
-  const { dialogs, diff, editorRef, repoPath, run, setDiff, setEncoding, setSelection, settleEditor, status, toast } =
-    ctx;
+  const {
+    dialogs,
+    diff,
+    editorRef,
+    repoPath,
+    run,
+    setDiff,
+    setEncoding,
+    setSelection,
+    settleEditor,
+    status,
+    toast,
+    undoable,
+  } = ctx;
+  // Discard with Undo: the backend keeps what it throws away (null when it
+  // couldn't, e.g. too much), and Undo puts it back unless it was edited since.
+  const discardUndoable = (label, success, discard) => {
+    let kept = null;
+    return undoable(
+      label,
+      'Discarding…',
+      async () => {
+        kept = await discard();
+        if (!kept) toast(`These changes were too large to keep, so they can't be undone`, 'info');
+      },
+      success,
+      () =>
+        kept && {
+          undo: () => api.git('restoreDiscarded', kept),
+          redo: discard,
+        },
+    );
+  };
   return {
     ignore: async (f, pattern) => {
       const tracked = f.status !== '?';
@@ -169,42 +200,39 @@ export default function fileActions(ctx) {
       const untracked = f.status === '?';
       const ok = await dialogs.confirm({
         title: 'Discard changes',
-        message: untracked
-          ? `Delete the untracked file ${f.path}? This cannot be undone.`
-          : `Discard unstaged changes to ${f.path}? This cannot be undone.`,
+        message: untracked ? `Delete the untracked file ${f.path}?` : `Discard unstaged changes to ${f.path}?`,
         confirmLabel: 'Discard',
         danger: true,
       });
-      if (ok) run('Discarding…', () => api.git('discard', [f.path], untracked));
+      if (ok)
+        discardUndoable(`discard ${f.path}`, `Discarded ${f.path}`, () => api.git('discard', [f.path], untracked));
     },
     discardFiles: async (files) => {
       const ok = await dialogs.confirm({
         title: 'Discard changes',
-        message: `This will permanently discard unstaged changes to the ${files.length} selected files${files.some((f) => f.status === '?') ? ' and delete the untracked ones' : ''}. Are you sure you want to continue?`,
+        message: `Discard unstaged changes to the ${files.length} selected files${files.some((f) => f.status === '?') ? ' and delete the untracked ones' : ''}?`,
         confirmLabel: 'Discard',
         danger: true,
       });
       if (!ok) return;
       const untracked = files.filter((f) => f.status === '?').map((f) => f.path);
       const tracked = files.filter((f) => f.status !== '?').map((f) => f.path);
-      run(
-        'Discarding…',
-        async () => {
-          if (tracked.length) await api.git('discard', tracked, false);
-          if (untracked.length) await api.git('discard', untracked, true);
-        },
-        `Discarded changes to ${files.length} files`,
-      );
+      discardUndoable(`discard ${files.length} files`, `Discarded changes to ${files.length} files`, async () => {
+        const kept = [
+          tracked.length ? await api.git('discard', tracked, false) : [],
+          untracked.length ? await api.git('discard', untracked, true) : [],
+        ];
+        return kept.every(Boolean) ? kept.flat() : null;
+      });
     },
     discardAll: async () => {
       const ok = await dialogs.confirm({
         title: 'Discard all changes',
-        message:
-          'This reverts every unstaged change and deletes all untracked files. Staged changes are kept. This cannot be undone.',
+        message: 'This reverts every unstaged change and deletes all untracked files. Staged changes are kept.',
         confirmLabel: 'Discard all',
         danger: true,
       });
-      if (ok) run('Discarding…', () => api.git('discardAll'), 'Discarded unstaged changes');
+      if (ok) discardUndoable('discard all changes', 'Discarded unstaged changes', () => api.git('discardAll'));
     },
     applyPatch: (patch, opts) => run('Applying…', () => api.git('applyPatch', patch, opts)),
     // "Revert This Hunk" on a commit's diff.
@@ -218,12 +246,16 @@ export default function fileActions(ctx) {
       if (
         await dialogs.confirm({
           title: 'Discard changes',
-          message: `Discard ${what} from the working copy? This cannot be undone.`,
+          message: `Discard ${what} from the working copy?`,
           confirmLabel: 'Discard',
           danger: true,
         })
       ) {
-        run('Discarding…', () => api.git('applyPatch', patch, { cached: false, reverse: true }));
+        const apply = (reverse) => () => api.git('applyPatch', patch, { cached: false, reverse });
+        undoable(`discard ${what}`, 'Discarding…', apply(true), null, () => ({
+          undo: apply(false),
+          redo: apply(true),
+        }));
       }
     },
   };
