@@ -2762,6 +2762,33 @@ test('every IPC channel in electron/ipc.d.ts is handled in main.js, and no other
   assert.deepEqual(calls('listen'), keys('Send'));
 });
 
+test('the .git watcher asks for a status refresh when only the index changed, a full one otherwise', async () => {
+  const { watchGitDir } = require(APP + '/electron/watch.js');
+  const d = path.join(tmp, 'watched');
+  await init(d);
+  write(d, 'a.txt', '1\n');
+  await commitAll(d, 'one');
+  const seen = [];
+  const stop = watchGitDir(path.join(d, '.git'), (scope) => seen.push(scope));
+  // Events come in batches; wait until they have all arrived.
+  const settle = async () => {
+    await new Promise((r) => setTimeout(r, 1000));
+    return [...new Set(seen.splice(0))];
+  };
+  try {
+    await settle();
+    write(d, 'a.txt', '2\n');
+    await sh('git', ['-C', d, 'add', 'a.txt']);
+    assert.deepEqual(await settle(), ['status'], 'staging changes only the index');
+    await sh('git', ['-C', d, 'commit', '-qm', 'two']);
+    assert.ok((await settle()).includes('full'), 'a commit moves the branch');
+    await sh('git', ['-C', d, 'switch', '-qc', 'other']);
+    assert.ok((await settle()).includes('full'), 'a checkout moves HEAD');
+  } finally {
+    stop();
+  }
+});
+
 test('rejects option-injection names, path escapes, invalid branch names', async () => {
   const repo = path.join(tmp, 'validation');
   await init(repo);

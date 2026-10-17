@@ -5,6 +5,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const git = require('./git');
+const { watchGitDir } = require('./watch');
 const askpass = require('./askpass-server');
 const recent = require('./recent');
 const settings = require('./settings');
@@ -26,7 +27,7 @@ if (process.platform === 'darwin') {
 let win = null;
 // Repositories open in tabs. The renderer may only run git in one of these.
 const openRepos = new Set();
-let watchers = [];
+let unwatch = () => {};
 
 function createWindow() {
   win = new BrowserWindow({
@@ -98,30 +99,8 @@ function listen(channel, fn) {
 }
 
 function closeWatcher() {
-  for (const w of watchers) w.close();
-  watchers = [];
-}
-
-function watchGitDir(dir) {
-  closeWatcher();
-  let timer = null;
-  const changed = (_evt, file) => {
-    if (file && (file.startsWith('objects') || file.endsWith('.lock'))) return;
-    clearTimeout(timer);
-    timer = setTimeout(() => emit('repo:changed'), 250);
-  };
-  // The recursive watcher can miss files that git renames into place (it
-  // may report only "config.lock"), so the top level (config, HEAD, index,
-  // packed-refs) is also watched directly.
-  for (const recursive of [true, false]) {
-    try {
-      const w = fs.watch(dir, { recursive }, changed);
-      w.on('error', () => {});
-      watchers.push(w);
-    } catch {
-      // Watching is a convenience; the UI also refreshes on focus.
-    }
-  }
+  unwatch();
+  unwatch = () => {};
 }
 
 // Where a program runs from: an absolute path that exists, or the first match
@@ -405,7 +384,8 @@ async function openRepo(dir) {
   const top = await git.toplevel(dir);
   openRepos.add(top);
   recent.add(top);
-  watchGitDir(await git.gitDir(top));
+  closeWatcher();
+  unwatch = watchGitDir(await git.gitDir(top), (scope) => emit('repo:changed', scope));
   win?.setTitle(`${path.basename(top)} — Git Octa`);
   return { path: top, name: path.basename(top) };
 }

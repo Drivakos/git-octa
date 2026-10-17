@@ -99,7 +99,8 @@ export interface Send {
 /** webContents.send in the main process → the renderer. */
 export interface Events {
   'menu:command': [cmd: string];
-  'repo:changed': [];
+  /** 'status': only the index changed, so only the status needs reading. */
+  'repo:changed': [scope: 'status' | 'full'];
   'askpass:prompt': [id: number, prompt: string];
   'git:network': [count: number];
 }

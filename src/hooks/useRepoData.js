@@ -64,13 +64,24 @@ export default function useRepoData({ repoPath, commitLoading, toast, loadRecent
     }
   }, [toast]);
 
-  const refreshStatus = useCallback(async () => {
+  // The status alone: the 4 s poll, and changes to the index only.
+  // `submodules` reads those again too (staging a submodule changes its state).
+  const refreshStatus = useCallback(async (submodules = false) => {
     const path = repoRef.current;
     if (!path) return;
     try {
-      const status = await api.git('status');
+      const [status, subs] = await Promise.all([
+        api.git('status'),
+        submodules ? api.git('submodules').catch(() => null) : null,
+      ]);
       if (repoRef.current === path) {
-        setData((d) => (d && JSON.stringify(d.status) !== JSON.stringify(status) ? { ...d, status } : d));
+        setData((d) => {
+          if (!d) return d;
+          const next = { ...d };
+          if (JSON.stringify(d.status) !== JSON.stringify(status)) next.status = status;
+          if (subs && JSON.stringify(d.submodules) !== JSON.stringify(subs)) next.submodules = subs;
+          return next.status !== d.status || next.submodules !== d.submodules ? next : d;
+        });
       }
     } catch {
       // the next full refresh will surface it
@@ -117,7 +128,7 @@ export default function useRepoData({ repoPath, commitLoading, toast, loadRecent
 
   useEffect(() => {
     if (!repoPath) return undefined;
-    const off = window.octa.onRepoChanged(refresh);
+    const off = window.octa.onRepoChanged((scope) => (scope === 'status' ? refreshStatus(true) : refresh()));
     const onFocus = () => refresh();
     window.addEventListener('focus', onFocus);
     const timer = setInterval(() => document.hasFocus() && refreshStatus(), 4000);

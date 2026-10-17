@@ -193,8 +193,10 @@ await run(`$click('.hunk-actions button', 'Stage 1 line')`);
 await waitFor(`$t('.group-head', 'Staged Files (1)')`, 'one line staged');
 let cached = gitc(demo, 'diff', '--cached');
 if (!/^\+line 3 EDITED$/m.test(cached) || /^-line 3$/m.test(cached)) throw new Error('wrong line staged:\n' + cached);
+// Unstaging from outside changes only the index: the watcher refreshes the
+// status alone, well before the 4 s status poll.
 gitc(demo, 'reset', '-q');
-await waitFor(`$t('.group-head', 'Staged Files (0)') && $all('.hunk').length === 2`, 'unstaged again');
+await waitFor(`$t('.group-head', 'Staged Files (0)') && $all('.hunk').length === 2`, 'unstaged again', 2500);
 // the del line, then Shift+click the add line: the whole change
 await run(`$all('.hunk')[0].querySelector('tr.del td.ln').click()`);
 await run(
