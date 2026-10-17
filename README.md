@@ -83,7 +83,7 @@ Signing needs paid certificates, so it is off. To turn it on:
   the `npm run dist:…` step in `.github/workflows/build.yml`.
 
 Set the GitHub client ID (see [GitHub](#github)) in `electron/hosting/github.js`, and
-the Bitbucket consumer (see [Bitbucket](#bitbucket)) in `electron/hosting/bitbucket.js`,
+the Bitbucket OAuth client (see [Bitbucket](#bitbucket)) in `electron/hosting/bitbucket.js`,
 before building, because an installed app doesn't see `GITOCTA_GITHUB_CLIENT_ID` or
 `GITOCTA_BITBUCKET_CLIENT_ID`.
 
@@ -284,19 +284,25 @@ What differs from GitHub:
   Add to Bitbucket). Enter it with your Atlassian account's email: the REST
   API takes email and token, and git takes the token with the username
   `x-bitbucket-api-token-auth`.
-- **Connect to Bitbucket** signs in through the browser once the build has
-  an OAuth consumer. Access tokens last two hours; Git Octa refreshes them.
+- **Connect to Bitbucket** signs in through the browser with Git Octa's
+  OAuth client. Access tokens last two hours; Git Octa refreshes them.
 
-### Setting up "Connect to Bitbucket"
+### Using your own OAuth client
 
-1. In a Bitbucket workspace, open Settings ▸ OAuth consumers ▸ Add consumer.
-   Set the **Callback URL** to `http://127.0.0.1:47290/callback` (Bitbucket
-   only sends the browser back to that URL, so the port is fixed;
-   `GITOCTA_BITBUCKET_CALLBACK_PORT` changes it) and give it the Account
-   (write, for SSH keys), Workspace membership (read), Projects (read),
-   Repositories (admin, for creating repositories) and Pull requests (write)
-   permissions.
-2. Start the app with its key and secret:
+Builds ship with Git Octa's client. To use your own (a fork, or a different
+name on Bitbucket's consent screen):
+
+1. In a Bitbucket workspace you administer, open Workspace settings ▸ Apps
+   and features ▸ OAuth clients ▸ Create OAuth client.
+2. Under **Authorization**, tick Authorization code (refresh tokens come with
+   it) and add one callback URL: `http://127.0.0.1:47290/callback`. Git Octa
+   sends no `redirect_uri`, so Bitbucket uses that URL, and the port is fixed
+   (`GITOCTA_BITBUCKET_CALLBACK_PORT` changes it).
+3. Under **Scopes**, tick Account read and write (write adds SSH keys),
+   Workspace membership read, Projects read, Repositories admin (creating
+   repositories from Init) and Pull requests write. Bitbucket Cloud has no
+   issues API any more, so leave Issues off.
+4. Start the app with its key and secret:
 
    ```bash
    GITOCTA_BITBUCKET_CLIENT_ID=<key> GITOCTA_BITBUCKET_CLIENT_SECRET=<secret> npm start
@@ -305,7 +311,7 @@ What differs from GitHub:
    or set them as `CLIENT_ID` and `CLIENT_SECRET` in `electron/hosting/bitbucket.js`.
 
 Bitbucket needs the secret for every token request, so the button stays off
-without it. As with GitHub, a secret shipped in a desktop app can be read out
+without one. As with GitHub, a secret shipped in a desktop app can be read out
 of it.
 
 ### Bitbucket Data Center

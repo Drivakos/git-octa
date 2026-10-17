@@ -11,12 +11,12 @@ const { PAGE, escapeRe, fullShas, httpError, mergeMethods, names, text } = requi
 
 const API = (process.env.GITOCTA_BITBUCKET_API || 'https://api.bitbucket.org/2.0').replace(/\/$/, '');
 const WEB = (process.env.GITOCTA_BITBUCKET_WEB || 'https://bitbucket.org').replace(/\/$/, '');
-// Git Octa's Bitbucket OAuth consumer (GITOCTA_BITBUCKET_CLIENT_ID /
+// Git Octa's Bitbucket OAuth client (GITOCTA_BITBUCKET_CLIENT_ID /
 // GITOCTA_BITBUCKET_CLIENT_SECRET override them). Bitbucket wants the secret
-// for every token request, so "Connect to Bitbucket" stays off until both are
-// set. The consumer's callback URL must be http://127.0.0.1:<CALLBACK_PORT>/callback.
-const CLIENT_ID = '';
-const CLIENT_SECRET = '';
+// for every token request, so "Connect to Bitbucket" stays off without both.
+// The client's only callback URL must be http://127.0.0.1:<CALLBACK_PORT>/callback.
+const CLIENT_ID = 'wV3RdUg6CUn5hzuhRcdVs5MCBq9nwxlE';
+const CLIENT_SECRET = 'ATOASOpK2kjDH9ocTax8nAacepWYXfAITHX1LAgN6aDSZ0xoJ6lPJMZTqNL28kFXmyarECBE9974';
 const CALLBACK_PORT = Number(process.env.GITOCTA_BITBUCKET_CALLBACK_PORT) || 47290;
 const REMOTE = /bitbucket\.org[:/]([\w.-]+)\/([\w.-]+?)(?:\.git)?\/?$/i;
 const MAX_PAGES = 5;

@@ -2755,7 +2755,7 @@ const keyAdded = async (host, name) => {
   await waitFor(`$t('[data-test=bitbucket-status]', 'Not connected')`, 'bitbucket not connected');
   assert(
     await run(`return document.querySelector('[data-test=bitbucket-connect]').disabled`),
-    'no OAuth consumer in tests',
+    'no OAuth client in tests',
   );
   await run(
     `$type('[data-test=bitbucket-email]', 'ada@example.com'); $type('[data-test=bitbucket-token]', 'bb-test-token')`,

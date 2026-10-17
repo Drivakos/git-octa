@@ -628,7 +628,7 @@ function GitHubIntegration({ toast }) {
 }
 
 // Bitbucket Cloud: "Connect to Bitbucket" signs in through the browser when
-// the build has an OAuth consumer; an API token with its account's email
+// the build has an OAuth client; an API token with its account's email
 // works without one.
 const BITBUCKET_SCOPES =
   'read:user:bitbucket, read:workspace:bitbucket, read:project:bitbucket, read:repository:bitbucket, write:repository:bitbucket, admin:repository:bitbucket, read:pullrequest:bitbucket, write:pullrequest:bitbucket, read:ssh-key:bitbucket, write:ssh-key:bitbucket';
