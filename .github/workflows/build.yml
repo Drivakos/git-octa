@@ -1,5 +1,5 @@
-# Builds the installers on each OS. Pushing a v* tag (e.g. v0.2.0) also
-# attaches them to a draft GitHub release.
+# Runs the tests, then builds the installers on each OS. Pushing a v* tag
+# (e.g. v0.2.0) also attaches them to a draft GitHub release.
 name: Build
 
 on:
@@ -13,7 +13,55 @@ permissions:
   contents: read
 
 jobs:
+  # Lint, format check, both git suites and the UI suite. The UI suite runs on
+  # Linux under a virtual display; macOS runs the git suite against its own git.
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - name: Lint
+        if: runner.os == 'Linux'
+        run: npm run lint
+      - name: Check formatting
+        if: runner.os == 'Linux'
+        run: npm run format:check
+      # Both gits users can pick: the one on PATH and the one bundled with Git Octa.
+      - name: Test the git layer (system git)
+        run: npm run test:git
+      - name: Test the git layer (bundled git)
+        if: runner.os == 'Linux'
+        run: npm run test:git:bundled
+      - name: Install a virtual display and Electron's libraries
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y xvfb libnss3 libgtk-3-0t64 libasound2t64 libgbm1 libxss1 libxtst6 libnotify4 libsecret-1-0
+      # Ubuntu 24.04 blocks unprivileged user namespaces, which Electron's
+      # sandbox needs.
+      - name: Allow Electron's sandbox
+        if: runner.os == 'Linux'
+        run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+      - name: Test the UI
+        if: runner.os == 'Linux'
+        run: xvfb-run -a npm run test:ui
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: failure() && runner.os == 'Linux'
+        with:
+          name: ui-test-output
+          retention-days: 7
+          path: |
+            tests/.out/shots/
+            tests/.out/electron.log
+
   build:
+    needs: test
     strategy:
       fail-fast: false
       matrix:
@@ -35,13 +83,6 @@ jobs:
         if: matrix.platform == 'linux'
         run: sudo apt-get update && sudo apt-get install -y rpm
       - run: npm ci
-      # Both gits users can pick: the one on PATH and the one bundled with Git Octa.
-      - name: Test the git layer (system git)
-        if: matrix.platform == 'linux'
-        run: npm run test:git
-      - name: Test the git layer (bundled git)
-        if: matrix.platform == 'linux'
-        run: npm run test:git:bundled
       - run: npm run dist:${{ matrix.platform }}
       # Only releases and manual runs keep the installers, so branch and PR
       # builds don't fill the artifact storage quota.

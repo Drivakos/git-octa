@@ -25,7 +25,10 @@ rm -rf $F $S/shots $S/userdata $GNUPGHOME $GITOCTA_SSH_DIR; mkdir -p $F $S/userd
   cd $F && git clone -q --bare demo private.git ) 2>/dev/null
 echo "[\"$F/demo\"]" > $S/userdata/recent.json
 node $T/auth-git-server.mjs $F 9471 x-access-token:gho_octatest > $S/gitserver.log 2>&1 & GS=$!
-# The electron package exports its binary's path for this platform.
+# The electron package exports its binary's path for this platform. On a fresh
+# install it first downloads the binary, printing progress to stdout, so that
+# happens in a separate run.
+node -e "require('$APP/node_modules/electron')" >&2
 ELECTRON=$(node -p "require('$APP/node_modules/electron')")
 GITOCTA_USER_DATA=$S/userdata GITOCTA_DEBUG=1 ${GITOCTA_APP_BIN:-$ELECTRON $APP} --remote-debugging-port=9339 > $S/electron.log 2>&1 & EL=$!
 node --no-warnings $T/${1:-ui.e2e.mjs} 9339 $F $S/shots 9471; RC=$?

@@ -166,7 +166,7 @@ function Profiles({ toast, onChange }) {
   const [editing, setEditing] = useState(null);
   // Each change builds on the one before it, even before that one is saved.
   const latest = useRef(null);
-  useEffect(() => { api.profilesGet().then((v) => { latest.current = v; setP(v); }).catch((e) => toast(e.message, 'error')); }, []);
+  useEffect(() => { api.profilesGet().then((v) => { latest.current = v; setP(v); }).catch((e) => toast(e.message, 'error')); }, []); // eslint-disable-line react-hooks/exhaustive-deps
   if (!p) return null;
   const save = (next, message = 'Saved') => {
     latest.current = next;
@@ -745,7 +745,7 @@ function Signing({ repo, act, toast }) {
   const [reload, setReload] = useState(0);
   useEffect(() => {
     api.signingGet().then(setV).catch((e) => { toast(e.message, 'error'); setV({ format: 'openpgp', key: '', program: '', sshProgram: '', signCommits: false, signTags: false }); });
-  }, []);
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const format = v?.format || 'openpgp';
   const ready = !!v;
   useEffect(() => {
@@ -872,7 +872,7 @@ function Hooks({ repo, toast }) {
   const [s, save] = useRepoSettings(repo, toast);
   const [info, setInfo] = useState(null);
   const load = () => api.git('hooksInfo').then(setInfo).catch((e) => toast(e.message, 'error'));
-  useEffect(() => { load(); }, [repo.path]);
+  useEffect(() => { load(); }, [repo.path]); // eslint-disable-line react-hooks/exhaustive-deps
   if (!s || !info) return null;
   const setPath = (dir) => api.git('setHooksPath', dir).then(load).then(() => toast(dir ? `Hooks now run from ${dir}` : 'Hooks run from the default folder', 'success')).catch((e) => toast(e.message, 'error'));
   const browse = async () => {
@@ -1020,7 +1020,7 @@ function Gitflow({ gitflow, act, repo }) {
     hotfix: gitflow?.prefix?.hotfix ?? 'hotfix/', support: gitflow?.prefix?.support ?? 'support/', versionTag: gitflow?.versionTag ?? '',
   });
   const [f, setF] = useState(fresh);
-  useEffect(() => setF(fresh()), [repo.path, init, gitflow?.master, gitflow?.develop]);
+  useEffect(() => setF(fresh()), [repo.path, init, gitflow?.master, gitflow?.develop]); // eslint-disable-line react-hooks/exhaustive-deps
   const field = (key, label) => (
     <Row label={label}><input value={f[key]} spellCheck={false} onChange={(e) => setF((v) => ({ ...v, [key]: e.target.value }))} data-test={`gitflow-${key}`} /></Row>
   );
@@ -1099,7 +1099,7 @@ function Lfs({ lfs, act, repo }) {
 function Sparse({ sparse, act }) {
   const [paths, setPaths] = useState('');
   const [patterns, setPatterns] = useState(false);
-  useEffect(() => { setPaths((sparse?.paths ?? []).join('\n')); setPatterns(sparse?.enabled ? !sparse.cone : false); }, [sparse?.enabled, sparse?.cone, (sparse?.paths ?? []).join('\n')]);
+  useEffect(() => { setPaths((sparse?.paths ?? []).join('\n')); setPatterns(sparse?.enabled ? !sparse.cone : false); }, [sparse?.enabled, sparse?.cone, (sparse?.paths ?? []).join('\n')]); // eslint-disable-line react-hooks/exhaustive-deps
   if (!sparse) return null;
   const list = () => paths.split('\n').map((p) => p.trim()).filter(Boolean);
   return (

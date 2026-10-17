@@ -2,7 +2,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
-import zlib from 'node:zlib';
 import http from 'node:http';
 const [port, fixture, shotsDir, gitPort] = process.argv.slice(2);
 fs.mkdirSync(shotsDir, { recursive: true });
@@ -11,7 +10,8 @@ const gitc = (cwd, ...a) => execFileSync('git', a, { cwd, encoding: 'utf8' }).tr
 
 let page;
 for (let i = 0; i < 60 && !page; i++) {
-  try { page = (await (await fetch(`http://127.0.0.1:${port}/json`)).json()).find((t) => t.type === 'page'); } catch {}
+  try { page = (await (await fetch(`http://127.0.0.1:${port}/json`)).json()).find((t) => t.type === 'page'); } catch { // not listening yet
+  }
   if (!page) await sleep(500);
 }
 if (!page) throw new Error('Electron did not expose a page');
@@ -42,19 +42,6 @@ const waitFor = async (cond, what, timeout = 15000) => {
 };
 const key = (k, mods = {}) => run(`window.dispatchEvent(new KeyboardEvent('keydown', { key: ${JSON.stringify(k)}, ctrlKey: ${!!mods.ctrl}, shiftKey: ${!!mods.shift}, bubbles: true }))`);
 let step = 0; const ok = (m) => console.log(`ok ${++step} - ${m}`);
-// A w×h PNG of one colour.
-const png = (w, h, rgb) => {
-  const chunk = (type, data) => {
-    const td = Buffer.concat([Buffer.from(type), data]);
-    const len = Buffer.alloc(4); len.writeUInt32BE(data.length);
-    const crc = Buffer.alloc(4); crc.writeUInt32BE(zlib.crc32(td));
-    return Buffer.concat([len, td, crc]);
-  };
-  const ihdr = Buffer.alloc(13); ihdr.writeUInt32BE(w, 0); ihdr.writeUInt32BE(h, 4); ihdr[8] = 8; ihdr[9] = 2;
-  const row = Buffer.concat([Buffer.from([0]), ...Array.from({ length: w }, () => Buffer.from(rgb))]);
-  return Buffer.concat([Buffer.from('89504e470d0a1a0a', 'hex'), chunk('IHDR', ihdr), chunk('IDAT', zlib.deflateSync(Buffer.concat(Array(h).fill(row)))), chunk('IEND', Buffer.alloc(0))]);
-};
-
 await send('Runtime.enable'); await send('Page.enable');
 await run(`
   window.$all = (sel) => [...document.querySelectorAll(sel)];

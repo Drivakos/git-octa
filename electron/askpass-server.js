@@ -40,7 +40,8 @@ async function start(getWindow, answer = async () => null) {
       if (asked || nl === -1) return;
       asked = true;
       let prompt = 'Password:';
-      try { prompt = JSON.parse(buf.slice(0, nl)); } catch {}
+      try { prompt = JSON.parse(buf.slice(0, nl)); } catch { // keep the default prompt
+      }
       const id = nextId++;
       pending.set(id, (value) => conn.end(JSON.stringify({ value }) + '\n'));
       conn.on('close', () => pending.delete(id));

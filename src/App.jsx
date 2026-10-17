@@ -522,7 +522,7 @@ export default function App() {
       fields: [{ name: 'value', type: secret ? 'password' : 'text' }],
     });
     window.octa.askpassReply(id, r ? r.value : null);
-  }), [dialogs.prompt]);
+  }), [dialogs.prompt]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // --- tabs ------------------------------------------------------------
 
@@ -708,7 +708,7 @@ export default function App() {
       try {
         await api.git('stashPop', 'stash@{0}');
       } catch (e3) {
-        throw new Error(`Checked out ${target}, but reapplying your changes caused conflicts. Resolve them; your changes are also kept in the stash.\n\n${e3.message}`);
+        throw new Error(`Checked out ${target}, but reapplying your changes caused conflicts. Resolve them; your changes are also kept in the stash.\n\n${e3.message}`, { cause: e3 });
       }
       return undefined;
     }
@@ -1141,13 +1141,12 @@ export default function App() {
       const inverse = () => (sha ? { undo: () => api.git('createBranch', name, sha, false), redo: () => api.git('deleteBranch', name, true) } : null);
       const before = await headNow().catch(() => null);
       setBusy('Deleting branch…');
-      let force = false;
       try {
         await api.git('deleteBranch', name, false);
       } catch (e) {
         setBusy(null);
         if (!/not fully merged/.test(e.message)) { toast(e.message, 'error'); refresh(); return; }
-        force = await dialogs.confirm({
+        const force = await dialogs.confirm({
           title: 'Branch not merged',
           message: `${name} has commits that aren't merged anywhere. Delete it anyway? You can undo this right after.`,
           confirmLabel: 'Force delete',
@@ -2483,7 +2482,7 @@ export default function App() {
       repo: !!repoPath, left: !sidebarCollapsed, details: !detailsHidden, reopen: closedTabs.current.length > 0,
       favorites: favorites.map((p) => ({ path: p, name: aliasOf(p) })),
     });
-  }, [repoPath, sidebarCollapsed, detailsHidden, favorites, tabs, aliases]);
+  }, [repoPath, sidebarCollapsed, detailsHidden, favorites, tabs, aliases]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const toggleGravatar = async (on) => {
     if (!on) { setGravatar(false); return; }

@@ -1317,7 +1317,7 @@ try {
 
     // Whitespace-only changes can be left out of a diff.
     write(d, 'a.txt', 'one\n    two\nthree  \n');
-    assert.match(await ops.fileDiff(d, 'a.txt', 'unstaged'), /^\+    two$/m);
+    assert.match(await ops.fileDiff(d, 'a.txt', 'unstaged'), /^\+ {4}two$/m);
     assert.equal((await ops.fileDiff(d, 'a.txt', 'unstaged', 3, true)).trim(), '');
     g('checkout', '--', 'a.txt');
 

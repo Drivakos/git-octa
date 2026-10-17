@@ -237,6 +237,13 @@ npm run test:git  # git layer, graph layout and diff parsing (temp repos)
 npm run test:ui   # builds, launches the app and drives it over DevTools
 ```
 
+Before committing, lint and format the code (CI checks both):
+
+```bash
+npm run lint    # ESLint, including the React hooks rules
+npm run format  # Prettier
+```
+
 The UI suite builds a demo repo and a password-protected local git server under
 `tests/.out/`. It runs the app with its own data folder, global git config, GPG
 home and SSH key folder there, so your settings, keys and saved credentials are

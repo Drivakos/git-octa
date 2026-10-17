@@ -17,6 +17,9 @@
     "test:git": "node tests/git-ops.test.mjs",
     "test:git:bundled": "node scripts/fetch-git.mjs && GITOCTA_TEST_GIT=bundled node tests/git-ops.test.mjs",
     "test:ui": "vite build && bash tests/run-ui.sh && bash tests/run-ui.sh basics.e2e.mjs",
+    "lint": "eslint . --max-warnings 0",
+    "format": "prettier --write \"**/*.{js,jsx,mjs,css}\"",
+    "format:check": "prettier --check \"**/*.{js,jsx,mjs,css}\"",
     "dist": "vite build && node scripts/fetch-git.mjs --all-arches && electron-builder --publish never",
     "dist:linux": "vite build && node scripts/fetch-git.mjs linux && electron-builder --linux --publish never",
     "dist:win": "vite build && node scripts/fetch-git.mjs win32 && electron-builder --win --publish never",
@@ -24,10 +27,16 @@
     "fetch-git": "node scripts/fetch-git.mjs"
   },
   "devDependencies": {
+    "@eslint/js": "^10.0.1",
     "@vitejs/plugin-react": "^6.1.2",
     "electron": "^44.7.0",
     "electron-builder": "^26.15.3",
+    "eslint": "^10.12.0",
+    "eslint-config-prettier": "^10.1.8",
+    "eslint-plugin-react-hooks": "^7.1.1",
+    "globals": "^17.12.0",
     "highlight.js": "^11.11.1",
+    "prettier": "^3.9.9",
     "react": "^19.3.0",
     "react-dom": "^19.3.0",
     "vite": "^8.3.4"

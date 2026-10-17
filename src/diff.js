@@ -40,6 +40,7 @@ export function hunkPatch(file, hunk) {
 // out, so git doesn't rename the file back or delete it. A deleted file keeps
 // its header, so reverting brings the file back.
 export function revertPatch(file, hunk, status, path) {
+  // eslint-disable-next-line no-control-regex -- git quotes paths that contain control characters
   const q = (p) => (/["\\\x00-\x1f]/.test(p) ? `"${p.replace(/["\\]/g, '\\$&').replace(/[\x00-\x1f]/g, (c) => `\\${c.charCodeAt(0).toString(8).padStart(3, '0')}`)}"` : p);
   const header = status === 'D' ? file.header : [`diff --git ${q(`a/${path}`)} ${q(`b/${path}`)}`, `--- ${q(`a/${path}`)}`, `+++ ${q(`b/${path}`)}`];
   return [...header, hunk.header, ...hunk.lines].join('\n') + '\n';

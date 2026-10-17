@@ -335,7 +335,7 @@ async function withAutoStash(repo, message, fn) {
   try {
     await git(repo, ['stash', 'pop']);
   } catch (e) {
-    throw new Error(`Done, but reapplying your uncommitted changes caused conflicts. Resolve them; the changes are also kept in the stash.\n\n${e.message}`);
+    throw new Error(`Done, but reapplying your uncommitted changes caused conflicts. Resolve them; the changes are also kept in the stash.\n\n${e.message}`, { cause: e });
   }
   return '';
 }
@@ -1441,7 +1441,7 @@ const ops = {
     try {
       await fs.writeFile(full, '', { flag: 'wx' });
     } catch (e) {
-      if (e.code === 'EEXIST') throw new Error(`${file} already exists`);
+      if (e.code === 'EEXIST') throw new Error(`${file} already exists`, { cause: e });
       throw e;
     }
   },
@@ -2170,7 +2170,7 @@ const ops = {
     try {
       for (const [oid, msg] of [...entries].reverse()) await git(repo, ['stash', 'store', '-m', msg, oid]);
     } catch (e) {
-      throw new Error(`${e.message}\n\nThe stashes are safe as commits ${entries.map(([oid]) => oid.slice(0, 10)).join(', ')}; "git stash store <commit>" brings one back.`);
+      throw new Error(`${e.message}\n\nThe stashes are safe as commits ${entries.map(([oid]) => oid.slice(0, 10)).join(', ')}; "git stash store <commit>" brings one back.`, { cause: e });
     }
   },
 

@@ -11,7 +11,8 @@ const gitc = (cwd, ...a) => execFileSync('git', a, { cwd, encoding: 'utf8' }).tr
 
 let page;
 for (let i = 0; i < 60 && !page; i++) {
-  try { page = (await (await fetch(`http://127.0.0.1:${port}/json`)).json()).find((t) => t.type === 'page'); } catch {}
+  try { page = (await (await fetch(`http://127.0.0.1:${port}/json`)).json()).find((t) => t.type === 'page'); } catch { // not listening yet
+  }
   if (!page) await sleep(500);
 }
 if (!page) throw new Error('Electron did not expose a page');

@@ -185,7 +185,7 @@ async function request(url, init) {
     res = await fetch(url, { ...init, signal: AbortSignal.timeout(init.timeout ?? 120000) });
   } catch (e) {
     const reason = e.name === 'TimeoutError' ? 'the request timed out' : e.cause?.code || e.message;
-    throw new Error(`Couldn't reach ${new URL(url).host}: ${reason}`);
+    throw new Error(`Couldn't reach ${new URL(url).host}: ${reason}`, { cause: e });
   }
   const text = await res.text();
   let body = null;

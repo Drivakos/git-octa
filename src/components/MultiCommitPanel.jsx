@@ -11,7 +11,7 @@ import FileList, { ViewToggle } from './FileList.jsx';
 export default function MultiCommitPanel({ commits, act, onRegroup, activeDiff, onOpenDiff, onSelectSha, fileView, setFileView }) {
   const key = commits.map((c) => c.sha).join(',');
   // Keyed on the selection: the array itself is rebuilt on every render.
-  const range = useMemo(() => combinedRange(commits), [key]);
+  const range = useMemo(() => combinedRange(commits), [key]); // eslint-disable-line react-hooks/exhaustive-deps
   const [files, setFiles] = useState(null);
   const [error, setError] = useState(null);
   const label = range ? `${range.from ? short(range.from) : 'start'} → ${short(range.to)}` : '';

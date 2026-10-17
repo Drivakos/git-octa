@@ -83,7 +83,7 @@ export default function WipPanel({ status, act, activeDiff, onOpenDiff, onEditCo
       }
     }).catch(() => {});
     return () => { live = false; };
-  }, [repoPath, prefsEpoch]);
+  }, [repoPath, prefsEpoch]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     if (!op) return;
@@ -93,7 +93,7 @@ export default function WipPanel({ status, act, activeDiff, onOpenDiff, onEditCo
       setSummary(first);
       setBody(rest.join('\n').trim());
     }).catch(() => {});
-  }, [op]);
+  }, [op]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (!status) return null;
 
