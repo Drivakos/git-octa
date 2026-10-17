@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import * as api from './api.js';
 import { ignorePattern, short, stashName } from './util.js';
 import { setDateConfig } from './datefmt.js';
+import { load, save, usePersistedState } from './storage.js';
 import { useDialogs } from './components/Dialogs.jsx';
 import Dashboard from './components/Dashboard.jsx';
 import TabBar from './components/TabBar.jsx';
@@ -75,23 +76,6 @@ const PULL_MODES = {
   rebase: 'Pull (rebase)',
 };
 
-// Per-viewer UI preferences; storage can be unavailable, so never rely on it.
-function load(key, fallback) {
-  try {
-    const v = JSON.parse(localStorage.getItem(`octa.${key}`));
-    return v ?? fallback;
-  } catch {
-    return fallback;
-  }
-}
-function save(key, value) {
-  try {
-    localStorage.setItem(`octa.${key}`, JSON.stringify(value));
-  } catch {
-    /* ignore */
-  }
-}
-
 let tabSeq = 0;
 const newTab = (path = null) => ({ id: `t${++tabSeq}`, path, name: path ? path.split('/').pop() : null });
 
@@ -120,78 +104,75 @@ export default function App() {
   const [search, setSearch] = useState('');
   // Commit search over the whole history: { q, list: [{ sha, index }] }.
   const [historyHits, setHistoryHits] = useState(null);
-  const [columns, setColumns] = useState(() => ({ ...DEFAULT_COLUMNS, ...load('columns', {}) }));
+  const [columns, setColumns] = usePersistedState('columns', DEFAULT_COLUMNS);
   // Hovering a label dims the rows of other branches; hovering or selecting
   // a commit without labels shows its branch's label, faded (ghost).
   // "Smart Branch Visibility": the graph solos the checked-out branch, its
   // upstream and its base, following HEAD. Changing which branches are shown
   // by hand turns it off.
-  const [smartBranches, setSmartBranches] = useState(() => load('smartBranches', false));
-  const [graphHover, setGraphHover] = useState(() => ({
+  const [smartBranches, setSmartBranches] = usePersistedState('smartBranches', false);
+  const [graphHover, setGraphHover] = usePersistedState('graphHover', {
     highlightRows: true,
     ghostRefs: true,
-    ...load('graphHover', {}),
-  }));
+  });
   // The Changes column's numbers by sha (null: none to show). A sha names the
   // same commit in any repository, so one cache serves every tab.
   const [commitStats, setCommitStats] = useState({});
   const statsPending = useRef(new Set());
-  const [fileView, setFileView] = useState(() => load('fileView', 'path'));
-  const [diffView, setDiffView] = useState(() => load('diffView', 'hunk'));
-  const [diffWrap, setDiffWrap] = useState(() => load('diffWrap', true));
+  const [fileView, setFileView] = usePersistedState('fileView', 'path');
+  const [diffView, setDiffView] = usePersistedState('diffView', 'hunk');
+  const [diffWrap, setDiffWrap] = usePersistedState('diffWrap', true);
   // "Ignore Leading/Trailing Whitespace" in diffs.
-  const [ignoreWs, setIgnoreWs] = useState(() => load('diffIgnoreWs', false));
+  const [ignoreWs, setIgnoreWs] = usePersistedState('diffIgnoreWs', false);
   // Repository aliases (Rename tab), by path.
-  const [aliases, setAliases] = useState(() => load('repoAliases', {}));
+  const [aliases, setAliases] = usePersistedState('repoAliases', {});
   const [favorites, setFavorites] = useState([]);
   // Ctrl+K hides the commit details panel on the right.
-  const [detailsHidden, setDetailsHidden] = useState(() => load('detailsHidden', false));
+  const [detailsHidden, setDetailsHidden] = usePersistedState('detailsHidden', false);
   // Editor preferences: code font size and tab width, applied as CSS variables.
-  const [editor, setEditor] = useState(() => ({
+  const [editor, setEditor] = usePersistedState('editor', {
     fontSize: 12,
     tabSize: 4,
     fontFamily: '',
     lineNumbers: true,
     eol: 'auto',
-    ...load('editor', {}),
-  }));
-  const [rememberTabs, setRememberTabs] = useState(() => load('rememberTabs', true));
+  });
+  const [rememberTabs, setRememberTabs] = usePersistedState('rememberTabs', true);
   const [prefs, setPrefs] = useState(null);
   const [palette, setPalette] = useState(null);
   // Paths of closed tabs, most recent last (Ctrl+Shift+T reopens).
   const closedTabs = useRef([]);
   // Bumped when Preferences closes, so panels re-read per-repository settings.
   const [prefsEpoch, setPrefsEpoch] = useState(0);
-  const [pullMode, setPullMode] = useState(() => load('pullMode', 'ff'));
-  const [pushAfterCommit, setPushAfterCommit] = useState(() => load('pushAfterCommit', false));
+  const [pullMode, setPullMode] = usePersistedState('pullMode', 'ff');
+  const [pushAfterCommit, setPushAfterCommit] = usePersistedState('pushAfterCommit', false);
   const [sidebarOpen, setSidebarOpen] = useState(false);
-  const [sidebarCollapsed, setSidebarCollapsed] = useState(() => load('sidebarCollapsed', false));
-  const [gravatar, setGravatar] = useState(() => load('gravatar', false));
-  const [githubAvatars, setGithubAvatars] = useState(() => load('githubAvatars', true));
+  const [sidebarCollapsed, setSidebarCollapsed] = usePersistedState('sidebarCollapsed', false);
+  const [gravatar, setGravatar] = usePersistedState('gravatar', false);
+  const [githubAvatars, setGithubAvatars] = usePersistedState('githubAvatars', true);
   // Preferences > UI Customization.
-  const [initialsOnly, setInitialsOnly] = useState(() => load('initialsOnly', false));
-  const [toastPosition, setToastPosition] = useState(() => load('toastPosition', 'bottom-right'));
+  const [initialsOnly, setInitialsOnly] = usePersistedState('initialsOnly', false);
+  const [toastPosition, setToastPosition] = usePersistedState('toastPosition', 'bottom-right');
   // The app logo: 'dark' (white octopus on black), 'light' (the inverse) or
   // 'theme' to match the app theme (which may itself follow the system).
-  const [logo, setLogo] = useState(() => load('logo', 'theme'));
+  const [logo, setLogo] = usePersistedState('logo', 'theme');
   // Preferences > Notifications: results also go to the desktop while the
   // window isn't focused.
-  const [desktopNotifications, setDesktopNotifications] = useState(() => load('desktopNotifications', false));
+  const [desktopNotifications, setDesktopNotifications] = usePersistedState('desktopNotifications', false);
   const notifyRef = useRef(desktopNotifications);
   notifyRef.current = desktopNotifications;
-  const [toolbarLabels, setToolbarLabels] = useState(() => load('toolbarLabels', true));
-  const [spellcheck, setSpellcheck] = useState(() => load('spellcheck', true));
-  const [dateFormats, setDateFormats] = useState(() => ({
+  const [toolbarLabels, setToolbarLabels] = usePersistedState('toolbarLabels', true);
+  const [spellcheck, setSpellcheck] = usePersistedState('spellcheck', true);
+  const [dateFormats, setDateFormats] = usePersistedState('dateFormats', {
     locale: '',
     date: '',
     word: '',
     dateTime: '',
     verbose: '',
-    ...load('dateFormats', {}),
-  }));
+  });
   // Dates are formatted while rendering, so the settings apply before children render.
   setDateConfig(dateFormats);
-  const [autoFetch, setAutoFetch] = useState(() => load('autoFetch', 0));
+  const [autoFetch, setAutoFetch] = usePersistedState('autoFetch', 0);
   // Remotes whose auto-fetch failed: they put a warning on the
   // Remote section. Any later successful fetch or pull of the remote clears it.
   const [fetchFailed, setFetchFailed] = useState({});
@@ -206,15 +187,14 @@ export default function App() {
     [],
   );
   // Conflict Prevention for all repositories (each can also turn it off).
-  const [conflictDetection, setConflictDetection] = useState(() => load('conflictDetection', true));
+  const [conflictDetection, setConflictDetection] = usePersistedState('conflictDetection', true);
   // Preferences > General: how many commits the graph loads, and whether it
   // loads more when you scroll to the end.
-  const [commitLoading, setCommitLoading] = useState(() => ({
+  const [commitLoading, setCommitLoading] = usePersistedState('commitLoading', {
     showAll: false,
     initial: 2000,
     lazy: true,
-    ...load('commitLoading', {}),
-  }));
+  });
   const commitLoadingRef = useRef(commitLoading);
   const logLimitRef = useRef(commitLoading.initial);
   const loadingMoreRef = useRef(false);
@@ -225,8 +205,8 @@ export default function App() {
   const [encoding, setEncoding] = useState('utf-8');
   const [inline, setInline] = useState(null);
   const [editRequest, setEditRequest] = useState(0);
-  const [zoom, setZoomState] = useState(() => load('zoom', 1));
-  const [theme, setTheme] = useState(() => load('theme', 'dark'));
+  const [zoom, setZoomState] = usePersistedState('zoom', 1);
+  const [theme, setTheme] = usePersistedState('theme', 'dark');
   const [systemLight, setSystemLight] = useState(() => window.matchMedia('(prefers-color-scheme: light)').matches);
   const [version, setVersion] = useState('');
   const [, setHistoryTick] = useState(0);
@@ -300,18 +280,7 @@ export default function App() {
         ),
       });
   }, [tabs, activeId, rememberTabs]);
-  useEffect(() => save('columns', columns), [columns]);
-  useEffect(() => save('graphHover', graphHover), [graphHover]);
-  useEffect(() => save('smartBranches', smartBranches), [smartBranches]);
-  useEffect(() => save('fileView', fileView), [fileView]);
-  useEffect(() => save('diffView', diffView), [diffView]);
-  useEffect(() => save('diffWrap', diffWrap), [diffWrap]);
-  useEffect(() => save('diffIgnoreWs', ignoreWs), [ignoreWs]);
-  useEffect(() => save('repoAliases', aliases), [aliases]);
-  useEffect(() => save('detailsHidden', detailsHidden), [detailsHidden]);
-  useEffect(() => save('rememberTabs', rememberTabs), [rememberTabs]);
   useEffect(() => {
-    save('editor', editor);
     document.documentElement.style.setProperty('--code-size', `${editor.fontSize}px`);
     document.documentElement.style.setProperty('--tab-size', String(editor.tabSize));
     if (editor.fontFamily)
@@ -323,35 +292,19 @@ export default function App() {
     document.documentElement.classList.toggle('no-line-numbers', editor.lineNumbers === false);
     setEol(editor.eol);
   }, [editor]);
-  useEffect(() => save('pullMode', pullMode), [pullMode]);
-  useEffect(() => save('pushAfterCommit', pushAfterCommit), [pushAfterCommit]);
-  useEffect(() => save('sidebarCollapsed', sidebarCollapsed), [sidebarCollapsed]);
-  useEffect(() => save('gravatar', gravatar), [gravatar]);
-  useEffect(() => save('githubAvatars', githubAvatars), [githubAvatars]);
-  useEffect(() => save('autoFetch', autoFetch), [autoFetch]);
-  useEffect(() => save('conflictDetection', conflictDetection), [conflictDetection]);
-  useEffect(() => save('initialsOnly', initialsOnly), [initialsOnly]);
-  useEffect(() => save('toastPosition', toastPosition), [toastPosition]);
-  useEffect(() => save('desktopNotifications', desktopNotifications), [desktopNotifications]);
-  useEffect(() => save('toolbarLabels', toolbarLabels), [toolbarLabels]);
-  useEffect(() => save('dateFormats', dateFormats), [dateFormats]);
   // `spellcheck` is inherited, so this covers every box that doesn't set its own.
   useEffect(() => {
-    save('spellcheck', spellcheck);
     document.documentElement.spellcheck = spellcheck;
   }, [spellcheck]);
-  useEffect(() => save('commitLoading', commitLoading), [commitLoading]);
   useEffect(() => {
     if (!diff) setSidebarOpen(false);
   }, [diff]);
   useEffect(() => {
     window.octa.setZoom(zoom);
-    save('zoom', zoom);
   }, [zoom]);
   // The window chrome (title bar, menu bar) follows the theme too; that also
   // drives prefers-color-scheme, which reports the OS again once it's 'system'.
   useEffect(() => {
-    save('theme', theme);
     window.octa.setTheme(theme);
   }, [theme]);
   useEffect(() => {
@@ -365,7 +318,6 @@ export default function App() {
   useEffect(() => {
     document.documentElement.dataset.theme = appliedTheme;
   }, [appliedTheme]);
-  useEffect(() => save('logo', logo), [logo]);
   useEffect(() => {
     window.octa.setIcon(logoVariant);
   }, [logoVariant]);
@@ -3059,7 +3011,7 @@ export default function App() {
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [searchOpen]);
+  }, [searchOpen, setZoomState]);
 
   // --- selection, menus, pickers ----------------------------------------
 
