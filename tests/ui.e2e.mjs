@@ -1885,7 +1885,13 @@ ok(
   gitc(demo, 'switch', '-q', cur);
   const before = gitc(demo, 'rev-parse', 'HEAD');
   await run(`$click('.tb-right .icon-btn, .icon-btn[title="Refresh"]')`).catch(() => {});
-  await waitFor(`$t('.ref-label', 'squashme')`, 'squashme branch visible', 15000);
+  // A refresh can land while squashme is still checked out; its menu only
+  // offers Merge once the app shows it as not current.
+  await waitFor(
+    `$all('.ref-label').some((e) => e.textContent.includes('squashme') && !e.classList.contains('current'))`,
+    'squashme branch visible, not checked out',
+    15000,
+  );
   await run(`$ctx($t('.ref-label', 'squashme'))`);
   await run(`$click('.context-menu .menu-item', 'Merge squashme into ${cur}')`);
   await waitFor(`$t('.toast', 'Staged the changes from squashme')`, 'squash merge staged', 15000);
