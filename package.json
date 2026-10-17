@@ -63,10 +63,6 @@
       "electron/askpass.js"
     ],
     "extraResources": [
-      {
-        "from": "vendor/git/${platform}-${arch}",
-        "to": "git"
-      },
       "LICENSE",
       "THIRD_PARTY_NOTICES.md",
       "licenses/**"
@@ -76,6 +72,10 @@
     "mac": {
       "category": "public.app-category.developer-tools",
       "extraResources": [
+        {
+          "from": "vendor/git/darwin-${arch}",
+          "to": "git"
+        },
         {
           "from": "node_modules/electron/dist/LICENSE",
           "to": "LICENSE.electron.txt"
@@ -119,6 +119,12 @@
             "x64"
           ]
         }
+      ],
+      "extraResources": [
+        {
+          "from": "vendor/git/win32-${arch}",
+          "to": "git"
+        }
       ]
     },
     "nsis": {
@@ -143,7 +149,13 @@
           "StartupWMClass": "git-octa",
           "Keywords": "git;version control;graph;"
         }
-      }
+      },
+      "extraResources": [
+        {
+          "from": "vendor/git/linux-${arch}",
+          "to": "git"
+        }
+      ]
     }
   }
 }
