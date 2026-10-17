@@ -68,7 +68,8 @@ async function fetchTarget(target) {
   if (!res.ok) throw new Error(`${target}: download failed (${res.status} ${res.statusText})`);
   const data = Buffer.from(await res.arrayBuffer());
   const actual = createHash('sha256').update(data).digest('hex');
-  if (actual !== sha256) throw new Error(`${target}: checksum mismatch for ${name}\n  expected ${sha256}\n  got      ${actual}`);
+  if (actual !== sha256)
+    throw new Error(`${target}: checksum mismatch for ${name}\n  expected ${sha256}\n  got      ${actual}`);
 
   // Unpack next to the destination, then swap it in, so a failed run never
   // leaves a half-extracted git behind.
@@ -78,12 +79,14 @@ async function fetchTarget(target) {
   fs.writeFileSync(path.join(staging, name), data);
   // Relative paths and cwd: GNU tar on Windows reads "C:\..." as a remote host.
   const tar = spawnSync('tar', ['-xzf', name], { cwd: staging, stdio: 'inherit' });
-  if (tar.error || tar.status !== 0) throw new Error(`${target}: tar failed${tar.error ? `: ${tar.error.message}` : ''}`);
+  if (tar.error || tar.status !== 0)
+    throw new Error(`${target}: tar failed${tar.error ? `: ${tar.error.message}` : ''}`);
   fs.rmSync(path.join(staging, name));
 
   // On Windows the bundled MinGit's own etc/gitconfig already sets
   // credential.helper = manager.
-  if (!target.startsWith('win32-')) fs.writeFileSync(path.join(staging, 'etc', 'gitconfig'), SYSTEM_CONFIG(target.split('-')[0]));
+  if (!target.startsWith('win32-'))
+    fs.writeFileSync(path.join(staging, 'etc', 'gitconfig'), SYSTEM_CONFIG(target.split('-')[0]));
   fs.writeFileSync(path.join(staging, '.git-octa-release'), `${RELEASE.tag} ${sha256}\n`);
 
   fs.rmSync(dest, { recursive: true, force: true });

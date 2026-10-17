@@ -25,31 +25,50 @@ export default function ConflictEditor({ path, segments, labels, close, onExtern
     setEdited(false);
     setAskMarkers(false);
   };
-  const toggleLine = (n, side, i) => update(picks.map((p, k) => {
-    if (k !== n) return p;
-    const set = new Set(p[side]);
-    if (set.has(i)) set.delete(i); else set.add(i);
-    return { ...p, [side]: set };
-  }));
+  const toggleLine = (n, side, i) =>
+    update(
+      picks.map((p, k) => {
+        if (k !== n) return p;
+        const set = new Set(p[side]);
+        if (set.has(i)) set.delete(i);
+        else set.add(i);
+        return { ...p, [side]: set };
+      }),
+    );
   const chunks = useMemo(() => segments.filter((s) => !s.common), [segments]);
   const allTaken = (n, side) => chunks[n][side].length > 0 && picks[n][side].size === chunks[n][side].length;
-  const takeAll = (n, side) => update(picks.map((p, k) => (k !== n ? p : {
-    ...p, [side]: allTaken(n, side) ? new Set() : new Set(chunks[n][side].map((_, i) => i)),
-  })));
-  const takeSideEverywhere = (side) => update(chunks.map((c) => ({
-    a: side === 'a' ? new Set(c.a.map((_, i) => i)) : new Set(),
-    b: side === 'b' ? new Set(c.b.map((_, i) => i)) : new Set(),
-  })));
+  const takeAll = (n, side) =>
+    update(
+      picks.map((p, k) =>
+        k !== n
+          ? p
+          : {
+              ...p,
+              [side]: allTaken(n, side) ? new Set() : new Set(chunks[n][side].map((_, i) => i)),
+            },
+      ),
+    );
+  const takeSideEverywhere = (side) =>
+    update(
+      chunks.map((c) => ({
+        a: side === 'a' ? new Set(c.a.map((_, i) => i)) : new Set(),
+        b: side === 'b' ? new Set(c.b.map((_, i) => i)) : new Set(),
+      })),
+    );
   const resolvedCount = picks.filter((p) => p.a.size || p.b.size).length;
 
   const goTo = (n) => {
     const next = (n + total) % total;
     setCurrent(next);
-    for (const side of ['a', 'b']) chunkRefs.current[side][next]?.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    for (const side of ['a', 'b'])
+      chunkRefs.current[side][next]?.scrollIntoView({ block: 'center', behavior: 'smooth' });
   };
 
   const save = async (withMarkers) => {
-    if (!withMarkers && MARKERS.test(output)) { setAskMarkers(true); return; }
+    if (!withMarkers && MARKERS.test(output)) {
+      setAskMarkers(true);
+      return;
+    }
     try {
       await api.git('writeFile', path, withEol(output));
       if (!withMarkers) await api.git('stage', [path]);
@@ -70,25 +89,49 @@ export default function ConflictEditor({ path, segments, labels, close, onExtern
         </div>
         <div className="merge-code">
           {segments.map((s, si) => {
-            if (s.common) return s.common.map((l, i) => <div key={`${si}-${i}`} className="merge-line common">{show(l)}</div>);
+            if (s.common)
+              return s.common.map((l, i) => (
+                <div key={`${si}-${i}`} className="merge-line common">
+                  {show(l)}
+                </div>
+              ));
             n += 1;
             const k = n;
             return (
-              <div key={si} ref={(el) => { chunkRefs.current[key][k] = el; }} className={`merge-chunk ${k === current ? 'current' : ''}`} onClick={() => setCurrent(k)}>
+              <div
+                key={si}
+                ref={(el) => {
+                  chunkRefs.current[key][k] = el;
+                }}
+                className={`merge-chunk ${k === current ? 'current' : ''}`}
+                onClick={() => setCurrent(k)}
+              >
                 <div className="merge-chunk-head">
                   <label className="check">
-                    <input type="checkbox" checked={allTaken(k, key)} disabled={!s[key].length} onChange={() => takeAll(k, key)} />
+                    <input
+                      type="checkbox"
+                      checked={allTaken(k, key)}
+                      disabled={!s[key].length}
+                      onChange={() => takeAll(k, key)}
+                    />
                     {allTaken(k, key) ? 'Untake all' : 'Take all'}
                   </label>
-                  <span className="muted small">conflict {k + 1} of {total}</span>
+                  <span className="muted small">
+                    conflict {k + 1} of {total}
+                  </span>
                 </div>
                 {s[key].length === 0 && <div className="merge-line empty">(no lines)</div>}
                 {s[key].map((l, i) => {
                   const taken = picks[k][key].has(i);
                   return (
-                    <div key={i} className={`merge-line pick ${taken ? 'taken' : ''}`} title={taken ? "Don't take this line" : 'Take this line'}
-                      onClick={() => toggleLine(k, key, i)}>
-                      <span className="merge-tick">{taken ? '✓' : ''}</span>{show(l)}
+                    <div
+                      key={i}
+                      className={`merge-line pick ${taken ? 'taken' : ''}`}
+                      title={taken ? "Don't take this line" : 'Take this line'}
+                      onClick={() => toggleLine(k, key, i)}
+                    >
+                      <span className="merge-tick">{taken ? '✓' : ''}</span>
+                      {show(l)}
                     </div>
                   );
                 })}
@@ -102,7 +145,10 @@ export default function ConflictEditor({ path, segments, labels, close, onExtern
 
   // Ctrl+S: save the output and mark the file resolved.
   const onKeyDown = (e) => {
-    if ((e.ctrlKey || e.metaKey) && !e.shiftKey && e.key.toLowerCase() === 's') { e.preventDefault(); save(false); }
+    if ((e.ctrlKey || e.metaKey) && !e.shiftKey && e.key.toLowerCase() === 's') {
+      e.preventDefault();
+      save(false);
+    }
   };
 
   return (
@@ -110,9 +156,15 @@ export default function ConflictEditor({ path, segments, labels, close, onExtern
       <h3>
         <span className="merge-title">{path}</span>
         <span className="merge-nav">
-          <span className="muted small">{resolvedCount} of {total} conflict{total === 1 ? '' : 's'} resolved</span>
-          <button className="icon-btn tiny" title="Previous conflict" onClick={() => goTo(current - 1)}>▲</button>
-          <button className="icon-btn tiny" title="Next conflict" onClick={() => goTo(current + 1)}>▼</button>
+          <span className="muted small">
+            {resolvedCount} of {total} conflict{total === 1 ? '' : 's'} resolved
+          </span>
+          <button className="icon-btn tiny" title="Previous conflict" onClick={() => goTo(current - 1)}>
+            ▲
+          </button>
+          <button className="icon-btn tiny" title="Next conflict" onClick={() => goTo(current + 1)}>
+            ▼
+          </button>
         </span>
       </h3>
       <div className="merge-sides">
@@ -121,26 +173,49 @@ export default function ConflictEditor({ path, segments, labels, close, onExtern
       </div>
       <div className="merge-output-head">
         <span>Output</span>
-        <span className="muted small">{edited ? 'Edited by hand; taking lines rebuilds it' : 'Click lines above to take them, or edit here'}</span>
+        <span className="muted small">
+          {edited ? 'Edited by hand; taking lines rebuilds it' : 'Click lines above to take them, or edit here'}
+        </span>
       </div>
-      <textarea className="merge-output" spellCheck={false} value={output}
-        onChange={(e) => { setOutput(e.target.value); setEdited(true); setAskMarkers(false); }} />
+      <textarea
+        className="merge-output"
+        spellCheck={false}
+        value={output}
+        onChange={(e) => {
+          setOutput(e.target.value);
+          setEdited(true);
+          setAskMarkers(false);
+        }}
+      />
       {error && <p className="error-text">{error}</p>}
       {askMarkers ? (
         <div className="dialog-actions">
           <span className="warn-text">You have unresolved conflicts. How would you like to proceed?</span>
           <button onClick={() => setAskMarkers(false)}>Keep editing</button>
-          <button className="danger" onClick={() => save(true)}>Save with conflict markers</button>
+          <button className="danger" onClick={() => save(true)}>
+            Save with conflict markers
+          </button>
         </div>
       ) : (
         <div className="dialog-actions">
           <button onClick={() => takeSideEverywhere('a')}>Take all A</button>
           <button onClick={() => takeSideEverywhere('b')}>Take all B</button>
           <button onClick={() => update(emptyPicks(segments))}>Reset</button>
-          {onExternal && <button onClick={() => { close(null); onExternal(); }}>Open in merge tool</button>}
+          {onExternal && (
+            <button
+              onClick={() => {
+                close(null);
+                onExternal();
+              }}
+            >
+              Open in merge tool
+            </button>
+          )}
           <span className="merge-spacer" />
           <button onClick={() => close(null)}>Cancel</button>
-          <button className="primary" title="Ctrl+S" onClick={() => save(false)}>Save and mark resolved</button>
+          <button className="primary" title="Ctrl+S" onClick={() => save(false)}>
+            Save and mark resolved
+          </button>
         </div>
       )}
     </div>

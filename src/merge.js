@@ -56,11 +56,16 @@ export function compose(segments, picks, labels = { a: 'current', b: 'incoming' 
   };
   let n = 0;
   for (const s of segments) {
-    if (s.common) { s.common.forEach(push); continue; }
+    if (s.common) {
+      s.common.forEach(push);
+      continue;
+    }
     const p = picks[n++] ?? { a: new Set(), b: new Set() };
     if (!p.a.size && !p.b.size) {
-      push(`<<<<<<< ${labels.a}\n`); s.a.forEach(push);
-      push('=======\n'); s.b.forEach(push);
+      push(`<<<<<<< ${labels.a}\n`);
+      s.a.forEach(push);
+      push('=======\n');
+      s.b.forEach(push);
       push(`>>>>>>> ${labels.b}\n`);
       continue;
     }

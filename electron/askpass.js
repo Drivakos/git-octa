@@ -7,7 +7,9 @@ const prompt = process.argv.slice(2).join(' ') || 'Password:';
 const conn = net.connect(process.env.GITOCTA_ASKPASS_SOCK, () => conn.write(JSON.stringify(prompt) + '\n'));
 let buf = '';
 conn.setEncoding('utf8');
-conn.on('data', (d) => { buf += d; });
+conn.on('data', (d) => {
+  buf += d;
+});
 conn.on('end', () => {
   try {
     const { value } = JSON.parse(buf);

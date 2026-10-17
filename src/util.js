@@ -1,6 +1,13 @@
 export const short = (sha) => (sha ? sha.slice(0, 7) : '');
 
-const UNITS = [[31536000, 'year'], [2592000, 'month'], [604800, 'week'], [86400, 'day'], [3600, 'hour'], [60, 'minute']];
+const UNITS = [
+  [31536000, 'year'],
+  [2592000, 'month'],
+  [604800, 'week'],
+  [86400, 'day'],
+  [3600, 'hour'],
+  [60, 'minute'],
+];
 
 export function relTime(sec) {
   const d = Date.now() / 1000 - sec;
@@ -50,6 +57,7 @@ export function stashName(message = '') {
 // "Co-authored-by: Name <email>" trailers, read for the
 // commit panel's "Co-authors:" row.
 export function coauthors(message = '') {
-  return [...message.matchAll(/^co-authored-by:\s*([^\s<>]+(?:\s+[^\s<>]+)*)\s*<([^<>]+)>/gim)]
-    .map(([, name, email]) => ({ name, email }));
+  return [...message.matchAll(/^co-authored-by:\s*([^\s<>]+(?:\s+[^\s<>]+)*)\s*<([^<>]+)>/gim)].map(
+    ([, name, email]) => ({ name, email }),
+  );
 }

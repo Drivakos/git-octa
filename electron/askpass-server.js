@@ -24,9 +24,8 @@ function reply(id, value) {
 // `answer(prompt)` can reply without asking (a connected GitHub account).
 async function start(getWindow, answer = async () => null) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'git-octa-'));
-  const sock = process.platform === 'win32'
-    ? `\\\\.\\pipe\\${path.basename(dir)}-askpass`
-    : path.join(dir, 'askpass.sock');
+  const sock =
+    process.platform === 'win32' ? `\\\\.\\pipe\\${path.basename(dir)}-askpass` : path.join(dir, 'askpass.sock');
   // Packaged builds keep askpass.js outside app.asar, where node can run it.
   const helper = path.join(__dirname, 'askpass.js').replace(`app.asar${path.sep}`, `app.asar.unpacked${path.sep}`);
 
@@ -40,17 +39,22 @@ async function start(getWindow, answer = async () => null) {
       if (asked || nl === -1) return;
       asked = true;
       let prompt = 'Password:';
-      try { prompt = JSON.parse(buf.slice(0, nl)); } catch { // keep the default prompt
+      try {
+        prompt = JSON.parse(buf.slice(0, nl));
+      } catch {
+        // keep the default prompt
       }
       const id = nextId++;
       pending.set(id, (value) => conn.end(JSON.stringify({ value }) + '\n'));
       conn.on('close', () => pending.delete(id));
-      answer(prompt).catch(() => null).then((value) => {
-        if (value != null) return reply(id, value);
-        const win = getWindow();
-        if (!win || win.isDestroyed()) return reply(id, null);
-        win.webContents.send('askpass:prompt', id, prompt);
-      });
+      answer(prompt)
+        .catch(() => null)
+        .then((value) => {
+          if (value != null) return reply(id, value);
+          const win = getWindow();
+          if (!win || win.isDestroyed()) return reply(id, null);
+          win.webContents.send('askpass:prompt', id, prompt);
+        });
     });
     conn.on('error', () => {});
   });

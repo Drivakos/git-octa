@@ -25,19 +25,39 @@ export default function Picker({ x, y, groups, placeholder, onClose }) {
   }, [onClose]);
 
   const match = (s) => s.toLowerCase().includes(q.toLowerCase());
-  const visible = groups.map((g) => ({ ...g, items: g.items.filter((i) => match(i.label)) })).filter((g) => g.items.length);
+  const visible = groups
+    .map((g) => ({ ...g, items: g.items.filter((i) => match(i.label)) }))
+    .filter((g) => g.items.length);
   const first = visible[0]?.items[0];
 
   return (
     <div className="picker" ref={ref} style={pos}>
-      <input autoFocus placeholder={placeholder} value={q} spellCheck={false} onChange={(e) => setQ(e.target.value)}
-        onKeyDown={(e) => { if (e.key === 'Enter' && first) { onClose(); first.onSelect(); } }} />
+      <input
+        autoFocus
+        placeholder={placeholder}
+        value={q}
+        spellCheck={false}
+        onChange={(e) => setQ(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter' && first) {
+            onClose();
+            first.onSelect();
+          }
+        }}
+      />
       <div className="picker-list">
         {visible.map((g) => (
           <div key={g.title}>
             <div className="picker-group">{g.title}</div>
             {g.items.map((i) => (
-              <button key={i.key} className={i.current ? 'current' : ''} onClick={() => { onClose(); i.onSelect(); }}>
+              <button
+                key={i.key}
+                className={i.current ? 'current' : ''}
+                onClick={() => {
+                  onClose();
+                  i.onSelect();
+                }}
+              >
                 <Icon name={i.current ? 'check' : i.icon} size={13} />
                 <span>{i.label}</span>
               </button>

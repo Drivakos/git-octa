@@ -14,8 +14,13 @@ export default function SigningDialog({ initial, close, onCopy }) {
   useEffect(() => {
     let live = true;
     setKeys([]);
-    api.git('signingKeys', v.format).then((k) => live && setKeys(k)).catch(() => {});
-    return () => { live = false; };
+    api
+      .git('signingKeys', v.format)
+      .then((k) => live && setKeys(k))
+      .catch(() => {});
+    return () => {
+      live = false;
+    };
   }, [v.format, gen]);
 
   // "Generate new GPG Key": it becomes the signing key here.
@@ -43,50 +48,109 @@ export default function SigningDialog({ initial, close, onCopy }) {
       <div className="field">
         <span>Format</span>
         <span className="seg">
-          <button type="button" className={!ssh ? 'on' : ''} onClick={() => set({ format: 'openpgp', key: initial.format === 'ssh' ? '' : initial.key })}>OpenPGP</button>
-          <button type="button" className={ssh ? 'on' : ''} onClick={() => set({ format: 'ssh', key: initial.format === 'ssh' ? initial.key : '' })}>SSH</button>
+          <button
+            type="button"
+            className={!ssh ? 'on' : ''}
+            onClick={() => set({ format: 'openpgp', key: initial.format === 'ssh' ? '' : initial.key })}
+          >
+            OpenPGP
+          </button>
+          <button
+            type="button"
+            className={ssh ? 'on' : ''}
+            onClick={() => set({ format: 'ssh', key: initial.format === 'ssh' ? initial.key : '' })}
+          >
+            SSH
+          </button>
         </span>
       </div>
       <label className="field">
         <span>Signing key</span>
-        <input list="octa-signing-keys" spellCheck={false} value={v.key} onChange={(e) => set({ key: e.target.value })}
-          placeholder={ssh ? 'Path to signing key, e.g. ~/.ssh/id_ed25519.pub' : 'Key ID (empty: the key for your commit email)'} />
-        <datalist id="octa-signing-keys">{keys.map((k) => <option key={k.id} value={k.id}>{k.label}</option>)}</datalist>
+        <input
+          list="octa-signing-keys"
+          spellCheck={false}
+          value={v.key}
+          onChange={(e) => set({ key: e.target.value })}
+          placeholder={
+            ssh ? 'Path to signing key, e.g. ~/.ssh/id_ed25519.pub' : 'Key ID (empty: the key for your commit email)'
+          }
+        />
+        <datalist id="octa-signing-keys">
+          {keys.map((k) => (
+            <option key={k.id} value={k.id}>
+              {k.label}
+            </option>
+          ))}
+        </datalist>
       </label>
-      {keys.length > 0 && <p className="muted small">{ssh ? 'Keys in ~/.ssh' : 'Your GPG keys'}: {keys.map((k) => k.label).join(', ')}</p>}
-      {!ssh && keys.length === 0 && <p className="muted small">No GPG secret keys found. Generate one below, or enter a key ID.</p>}
+      {keys.length > 0 && (
+        <p className="muted small">
+          {ssh ? 'Keys in ~/.ssh' : 'Your GPG keys'}: {keys.map((k) => k.label).join(', ')}
+        </p>
+      )}
+      {!ssh && keys.length === 0 && (
+        <p className="muted small">No GPG secret keys found. Generate one below, or enter a key ID.</p>
+      )}
       {!ssh && (
         <div className="gpg-generate">
-          <input type="password" placeholder="Passphrase (optional)" value={passphrase} onChange={(e) => setPassphrase(e.target.value)} disabled={gen === 'busy'} />
-          <button type="button" onClick={generate} disabled={gen === 'busy'}>{gen === 'busy' ? 'Generating…' : 'Generate new GPG Key'}</button>
+          <input
+            type="password"
+            placeholder="Passphrase (optional)"
+            value={passphrase}
+            onChange={(e) => setPassphrase(e.target.value)}
+            disabled={gen === 'busy'}
+          />
+          <button type="button" onClick={generate} disabled={gen === 'busy'}>
+            {gen === 'busy' ? 'Generating…' : 'Generate new GPG Key'}
+          </button>
         </div>
       )}
-      {!ssh && <p className="muted small">This will create a 4096 bit key with the name and email of your commits that expires in 2 years.</p>}
+      {!ssh && (
+        <p className="muted small">
+          This will create a 4096 bit key with the name and email of your commits that expires in 2 years.
+        </p>
+      )}
       {gen?.done && <p className="small ok-text">{gen.done}</p>}
       {gen?.error && <pre className="error-text small">{gen.error}</pre>}
       <label className="field">
         <span>{ssh ? 'GPG SSH program (optional)' : 'GPG program (optional)'}</span>
-        <input spellCheck={false} value={ssh ? v.sshProgram : v.program} placeholder={ssh ? 'ssh-keygen' : 'gpg'}
-          onChange={(e) => set(ssh ? { sshProgram: e.target.value } : { program: e.target.value })} />
+        <input
+          spellCheck={false}
+          value={ssh ? v.sshProgram : v.program}
+          placeholder={ssh ? 'ssh-keygen' : 'gpg'}
+          onChange={(e) => set(ssh ? { sshProgram: e.target.value } : { program: e.target.value })}
+        />
       </label>
       <label className="check">
-        <input type="checkbox" checked={v.signCommits} onChange={(e) => set({ signCommits: e.target.checked })} /> Sign Commits by Default
+        <input type="checkbox" checked={v.signCommits} onChange={(e) => set({ signCommits: e.target.checked })} /> Sign
+        Commits by Default
       </label>
       <label className="check">
-        <input type="checkbox" checked={v.signTags} onChange={(e) => set({ signTags: e.target.checked })} /> Sign Tags by Default
+        <input type="checkbox" checked={v.signTags} onChange={(e) => set({ signTags: e.target.checked })} /> Sign Tags
+        by Default
       </label>
       <div className="field">
         <span>Save for</span>
         <span className="seg">
-          <button type="button" className={global ? 'on' : ''} onClick={() => setGlobal(true)}>All repositories</button>
-          <button type="button" className={!global ? 'on' : ''} onClick={() => setGlobal(false)}>This repository</button>
+          <button type="button" className={global ? 'on' : ''} onClick={() => setGlobal(true)}>
+            All repositories
+          </button>
+          <button type="button" className={!global ? 'on' : ''} onClick={() => setGlobal(false)}>
+            This repository
+          </button>
         </span>
       </div>
       <div className="dialog-actions">
         {missingKey && <span className="warn-text">{missingKey}</span>}
-        <button type="button" onClick={onCopy} disabled={ssh && !initial.key}>Copy Public Key</button>
-        <button type="button" onClick={() => close(null)}>Cancel</button>
-        <button type="submit" className="primary" disabled={!!missingKey}>Save</button>
+        <button type="button" onClick={onCopy} disabled={ssh && !initial.key}>
+          Copy Public Key
+        </button>
+        <button type="button" onClick={() => close(null)}>
+          Cancel
+        </button>
+        <button type="submit" className="primary" disabled={!!missingKey}>
+          Save
+        </button>
       </div>
     </form>
   );

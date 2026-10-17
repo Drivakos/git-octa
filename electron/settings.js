@@ -75,9 +75,10 @@ function update(patch) {
 // to a fixed password, which only obfuscates; the settings page says so.
 function keyStorage() {
   const encrypted = safeStorage.isEncryptionAvailable();
-  const backend = process.platform === 'linux' && safeStorage.getSelectedStorageBackend
-    ? safeStorage.getSelectedStorageBackend()
-    : null;
+  const backend =
+    process.platform === 'linux' && safeStorage.getSelectedStorageBackend
+      ? safeStorage.getSelectedStorageBackend()
+      : null;
   return { encrypted: encrypted && backend !== 'basic_text', backend };
 }
 
@@ -85,7 +86,7 @@ function getKey(provider) {
   const stored = readJson('secrets.json', {})[provider];
   if (!stored) return '';
   try {
-    return stored.enc ? safeStorage.decryptString(Buffer.from(stored.enc, 'base64')) : stored.plain ?? '';
+    return stored.enc ? safeStorage.decryptString(Buffer.from(stored.enc, 'base64')) : (stored.plain ?? '');
   } catch {
     return '';
   }
@@ -95,7 +96,8 @@ function setKey(provider, key) {
   const all = readJson('secrets.json', {});
   const value = String(key ?? '').trim();
   if (!value) delete all[provider];
-  else if (safeStorage.isEncryptionAvailable()) all[provider] = { enc: safeStorage.encryptString(value).toString('base64') };
+  else if (safeStorage.isEncryptionAvailable())
+    all[provider] = { enc: safeStorage.encryptString(value).toString('base64') };
   else all[provider] = { plain: value };
   writeJson('secrets.json', all);
 }

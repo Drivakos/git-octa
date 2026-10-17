@@ -42,27 +42,141 @@ import xml from 'highlight.js/lib/languages/xml';
 import yaml from 'highlight.js/lib/languages/yaml';
 
 const LANGUAGES = {
-  bash, c, cmake, cpp, csharp, css, dart, dockerfile, elixir, go, graphql, groovy, haskell, ini, java, javascript, json,
-  kotlin, less, lua, makefile, markdown, objectivec, perl, php, powershell, protobuf, python, r, ruby, rust, scala, scss,
-  sql, swift, typescript, xml, yaml,
+  bash,
+  c,
+  cmake,
+  cpp,
+  csharp,
+  css,
+  dart,
+  dockerfile,
+  elixir,
+  go,
+  graphql,
+  groovy,
+  haskell,
+  ini,
+  java,
+  javascript,
+  json,
+  kotlin,
+  less,
+  lua,
+  makefile,
+  markdown,
+  objectivec,
+  perl,
+  php,
+  powershell,
+  protobuf,
+  python,
+  r,
+  ruby,
+  rust,
+  scala,
+  scss,
+  sql,
+  swift,
+  typescript,
+  xml,
+  yaml,
 };
 for (const [name, lang] of Object.entries(LANGUAGES)) hljs.registerLanguage(name, lang);
 
 const BY_EXT = {
-  js: 'javascript', mjs: 'javascript', cjs: 'javascript', jsx: 'javascript', ts: 'typescript', mts: 'typescript', cts: 'typescript', tsx: 'typescript',
-  json: 'json', jsonc: 'json', json5: 'json', css: 'css', scss: 'scss', sass: 'scss', less: 'less',
-  html: 'xml', htm: 'xml', xhtml: 'xml', xml: 'xml', svg: 'xml', vue: 'xml', svelte: 'xml', plist: 'xml', csproj: 'xml', xaml: 'xml',
-  md: 'markdown', markdown: 'markdown', py: 'python', pyw: 'python', rb: 'ruby', rake: 'ruby', gemspec: 'ruby', go: 'go', rs: 'rust',
-  java: 'java', kt: 'kotlin', kts: 'kotlin', scala: 'scala', groovy: 'groovy', gradle: 'groovy',
-  c: 'c', h: 'c', cc: 'cpp', cpp: 'cpp', cxx: 'cpp', hpp: 'cpp', hh: 'cpp', hxx: 'cpp', m: 'objectivec', mm: 'objectivec',
-  cs: 'csharp', php: 'php', sh: 'bash', bash: 'bash', zsh: 'bash', ps1: 'powershell', psm1: 'powershell',
-  yml: 'yaml', yaml: 'yaml', toml: 'ini', ini: 'ini', cfg: 'ini', conf: 'ini', properties: 'ini', sql: 'sql', swift: 'swift', lua: 'lua',
-  pl: 'perl', pm: 'perl', r: 'r', dart: 'dart', ex: 'elixir', exs: 'elixir', hs: 'haskell', graphql: 'graphql', gql: 'graphql',
-  proto: 'protobuf', cmake: 'cmake', mk: 'makefile',
+  js: 'javascript',
+  mjs: 'javascript',
+  cjs: 'javascript',
+  jsx: 'javascript',
+  ts: 'typescript',
+  mts: 'typescript',
+  cts: 'typescript',
+  tsx: 'typescript',
+  json: 'json',
+  jsonc: 'json',
+  json5: 'json',
+  css: 'css',
+  scss: 'scss',
+  sass: 'scss',
+  less: 'less',
+  html: 'xml',
+  htm: 'xml',
+  xhtml: 'xml',
+  xml: 'xml',
+  svg: 'xml',
+  vue: 'xml',
+  svelte: 'xml',
+  plist: 'xml',
+  csproj: 'xml',
+  xaml: 'xml',
+  md: 'markdown',
+  markdown: 'markdown',
+  py: 'python',
+  pyw: 'python',
+  rb: 'ruby',
+  rake: 'ruby',
+  gemspec: 'ruby',
+  go: 'go',
+  rs: 'rust',
+  java: 'java',
+  kt: 'kotlin',
+  kts: 'kotlin',
+  scala: 'scala',
+  groovy: 'groovy',
+  gradle: 'groovy',
+  c: 'c',
+  h: 'c',
+  cc: 'cpp',
+  cpp: 'cpp',
+  cxx: 'cpp',
+  hpp: 'cpp',
+  hh: 'cpp',
+  hxx: 'cpp',
+  m: 'objectivec',
+  mm: 'objectivec',
+  cs: 'csharp',
+  php: 'php',
+  sh: 'bash',
+  bash: 'bash',
+  zsh: 'bash',
+  ps1: 'powershell',
+  psm1: 'powershell',
+  yml: 'yaml',
+  yaml: 'yaml',
+  toml: 'ini',
+  ini: 'ini',
+  cfg: 'ini',
+  conf: 'ini',
+  properties: 'ini',
+  sql: 'sql',
+  swift: 'swift',
+  lua: 'lua',
+  pl: 'perl',
+  pm: 'perl',
+  r: 'r',
+  dart: 'dart',
+  ex: 'elixir',
+  exs: 'elixir',
+  hs: 'haskell',
+  graphql: 'graphql',
+  gql: 'graphql',
+  proto: 'protobuf',
+  cmake: 'cmake',
+  mk: 'makefile',
 };
 const BY_NAME = {
-  dockerfile: 'dockerfile', containerfile: 'dockerfile', makefile: 'makefile', gnumakefile: 'makefile', 'cmakelists.txt': 'cmake',
-  gemfile: 'ruby', rakefile: 'ruby', '.bashrc': 'bash', '.zshrc': 'bash', '.profile': 'bash', '.gitconfig': 'ini', '.editorconfig': 'ini',
+  dockerfile: 'dockerfile',
+  containerfile: 'dockerfile',
+  makefile: 'makefile',
+  gnumakefile: 'makefile',
+  'cmakelists.txt': 'cmake',
+  gemfile: 'ruby',
+  rakefile: 'ruby',
+  '.bashrc': 'bash',
+  '.zshrc': 'bash',
+  '.profile': 'bash',
+  '.gitconfig': 'ini',
+  '.editorconfig': 'ini',
 };
 
 // Past these sizes colouring would make the view slow, so it is skipped.
@@ -85,7 +199,13 @@ function splitLines(html) {
   const open = [];
   let cur = '';
   for (const m of html.matchAll(/(<span[^>]*>)|(<\/span>)|(\n)|([^<\n]+)/g)) {
-    if (m[1]) { open.push(m[1]); cur += m[1]; } else if (m[2]) { open.pop(); cur += m[2]; } else if (m[3]) {
+    if (m[1]) {
+      open.push(m[1]);
+      cur += m[1];
+    } else if (m[2]) {
+      open.pop();
+      cur += m[2];
+    } else if (m[3]) {
       out.push(cur + '</span>'.repeat(open.length));
       cur = open.join('');
     } else cur += m[4];
@@ -113,11 +233,17 @@ export function markHtml(html, [from, to]) {
   let pos = 0;
   let out = '';
   for (const m of html.matchAll(/(<[^>]+>)|([^<]+)/g)) {
-    if (m[1]) { out += m[1]; continue; }
+    if (m[1]) {
+      out += m[1];
+      continue;
+    }
     let inMark = false;
     for (const ch of m[2].match(/&[#\w]+;|[\s\S]/g)) {
       const want = pos >= from && pos < to;
-      if (want !== inMark) { out += want ? '<span class="word">' : '</span>'; inMark = want; }
+      if (want !== inMark) {
+        out += want ? '<span class="word">' : '</span>';
+        inMark = want;
+      }
       out += ch;
       pos++;
     }
@@ -133,12 +259,26 @@ export function highlightHunk(lines, lang) {
   const oldSide = [];
   const newSide = [];
   lines.forEach((l, i) => {
-    if (l.t === 'ctx') { oldSide.push(i); newSide.push(i); } else if (l.t === 'del') oldSide.push(i); else if (l.t === 'add') newSide.push(i);
+    if (l.t === 'ctx') {
+      oldSide.push(i);
+      newSide.push(i);
+    } else if (l.t === 'del') oldSide.push(i);
+    else if (l.t === 'add') newSide.push(i);
   });
-  const oldHtml = highlightLines(oldSide.map((i) => lines[i].text), lang);
-  const newHtml = highlightLines(newSide.map((i) => lines[i].text), lang);
+  const oldHtml = highlightLines(
+    oldSide.map((i) => lines[i].text),
+    lang,
+  );
+  const newHtml = highlightLines(
+    newSide.map((i) => lines[i].text),
+    lang,
+  );
   if (!oldHtml || !newHtml) return lines;
-  oldSide.forEach((i, k) => { if (lines[i].t === 'del') lines[i].html = oldHtml[k]; });
-  newSide.forEach((i, k) => { lines[i].html = newHtml[k]; });
+  oldSide.forEach((i, k) => {
+    if (lines[i].t === 'del') lines[i].html = oldHtml[k];
+  });
+  newSide.forEach((i, k) => {
+    lines[i].html = newHtml[k];
+  });
   return lines;
 }

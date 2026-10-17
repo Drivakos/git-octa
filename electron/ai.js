@@ -4,7 +4,12 @@
 // <details> tags.
 const settings = require('./settings');
 
-const ANTHROPIC_FALLBACK_MODELS = new Set(['claude-fable-5-1', 'claude-opus-5-5', 'claude-opus-5', 'claude-sonnet-5-5']);
+const ANTHROPIC_FALLBACK_MODELS = new Set([
+  'claude-fable-5-1',
+  'claude-opus-5-5',
+  'claude-opus-5',
+  'claude-sonnet-5-5',
+]);
 const AZURE_API_VERSION = '2025-03-01-preview';
 
 // `limit` is the model's input window in tokens; the diff is cut to fit it.
@@ -22,7 +27,15 @@ const PROVIDERS = {
     baseUrl: 'https://api.anthropic.com/v1',
     keyUrl: 'https://console.anthropic.com/settings/keys',
     model: 'claude-opus-5-5',
-    models: ['claude-opus-5-5', 'claude-sonnet-5-5', 'claude-haiku-5-5', 'claude-fable-5-1', 'claude-opus-5', 'claude-sonnet-5', 'claude-haiku-4-5'],
+    models: [
+      'claude-opus-5-5',
+      'claude-sonnet-5-5',
+      'claude-haiku-5-5',
+      'claude-fable-5-1',
+      'claude-opus-5',
+      'claude-sonnet-5',
+      'claude-haiku-4-5',
+    ],
     limit: 1000000,
   },
   google: {
@@ -31,7 +44,13 @@ const PROVIDERS = {
     baseUrl: 'https://generativelanguage.googleapis.com/v1beta/openai',
     keyUrl: 'https://aistudio.google.com/apikey',
     model: 'gemini-2.5-flash',
-    models: ['gemini-3.1-pro-preview', 'gemini-3-flash-preview', 'gemini-2.5-pro', 'gemini-2.5-flash', 'gemini-2.5-flash-lite'],
+    models: [
+      'gemini-3.1-pro-preview',
+      'gemini-3-flash-preview',
+      'gemini-2.5-pro',
+      'gemini-2.5-flash',
+      'gemini-2.5-flash-lite',
+    ],
     limit: 1048576,
   },
   azure: {
@@ -52,7 +71,7 @@ const PROVIDERS = {
     models: [],
     limit: 200000,
     optionalKey: true,
-    urlHelp: 'The URL of your Ollama server\'s OpenAI-compatible API (where /chat/completions is).',
+    urlHelp: "The URL of your Ollama server's OpenAI-compatible API (where /chat/completions is).",
   },
   custom: {
     label: 'Custom (OpenAI-compatible URL)',
@@ -62,7 +81,8 @@ const PROVIDERS = {
     models: [],
     limit: 200000,
     optionalKey: true,
-    urlHelp: 'The full URL of an OpenAI-compatible API (where /chat/completions is), e.g. OpenRouter, LM Studio or vLLM.',
+    urlHelp:
+      'The full URL of an OpenAI-compatible API (where /chat/completions is), e.g. OpenRouter, LM Studio or vLLM.',
   },
 };
 
@@ -175,7 +195,8 @@ function headers(cfg) {
 
 function check(cfg) {
   if (!cfg.baseUrl) throw new Error(`Set the ${cfg.def.label} URL in Preferences > AI first.`);
-  if (!cfg.key && !cfg.def.optionalKey) throw new Error(`No API key set for ${cfg.def.label}. Add one in Preferences > AI.`);
+  if (!cfg.key && !cfg.def.optionalKey)
+    throw new Error(`No API key set for ${cfg.def.label}. Add one in Preferences > AI.`);
 }
 
 // Providers report errors as JSON ({ error: { message } } or { error: "..." }).
@@ -189,10 +210,17 @@ async function request(url, init) {
   }
   const text = await res.text();
   let body = null;
-  try { body = JSON.parse(text); } catch { /* not JSON */ }
+  try {
+    body = JSON.parse(text);
+  } catch {
+    /* not JSON */
+  }
   if (!res.ok) {
     const err = Array.isArray(body) ? body[0] : body;
-    const message = typeof err?.error === 'string' ? err.error : err?.error?.message || err?.message || text.slice(0, 300) || res.statusText;
+    const message =
+      typeof err?.error === 'string'
+        ? err.error
+        : err?.error?.message || err?.message || text.slice(0, 300) || res.statusText;
     throw new Error(`${res.status} from ${new URL(url).host}: ${message}`);
   }
   if (body === null) throw new Error(`Unexpected response from ${new URL(url).host}`);
@@ -211,8 +239,14 @@ async function complete(cfg, prompt) {
       body.fallbacks = 'default';
     }
     const r = await request(join(cfg.baseUrl, '/messages'), { method: 'POST', headers: h, body: JSON.stringify(body) });
-    if (r.stop_reason === 'refusal') throw new Error(`The model declined this request${r.stop_details?.category ? ` (${r.stop_details.category})` : ''}.`);
-    return (r.content ?? []).filter((b) => b.type === 'text').map((b) => b.text).join('');
+    if (r.stop_reason === 'refusal')
+      throw new Error(
+        `The model declined this request${r.stop_details?.category ? ` (${r.stop_details.category})` : ''}.`,
+      );
+    return (r.content ?? [])
+      .filter((b) => b.type === 'text')
+      .map((b) => b.text)
+      .join('');
   }
   const url = join(cfg.baseUrl, '/chat/completions');
   const r = await request(cfg.id === 'azure' ? withApiVersion(url) : url, {
@@ -235,7 +269,9 @@ async function listModels(id) {
   }
   check(cfg);
   const r = await request(join(cfg.baseUrl, '/models'), { method: 'GET', headers: headers(cfg), timeout: 20000 });
-  const ids = (r.data ?? r.models ?? []).map((m) => String(m.id ?? m.name ?? '').replace(/^models\//, '')).filter(Boolean);
+  const ids = (r.data ?? r.models ?? [])
+    .map((m) => String(m.id ?? m.name ?? '').replace(/^models\//, ''))
+    .filter(Boolean);
   return [...new Set(ids)].sort();
 }
 
@@ -245,23 +281,39 @@ async function test(id) {
   check(cfg);
   if (cfg.id === 'azure') {
     const u = new URL(cfg.baseUrl);
-    await request(withApiVersion(`${u.origin}/openai/models`), { method: 'GET', headers: headers(cfg), timeout: 20000 });
+    await request(withApiVersion(`${u.origin}/openai/models`), {
+      method: 'GET',
+      headers: headers(cfg),
+      timeout: 20000,
+    });
     return { message: 'Connection works.' };
   }
   const models = await listModels(id);
-  return { message: cfg.def.optionalKey ? `Connected: ${models.length} model${models.length === 1 ? '' : 's'} available.` : 'API key is valid.', models };
+  return {
+    message: cfg.def.optionalKey
+      ? `Connected: ${models.length} model${models.length === 1 ? '' : 's'} available.`
+      : 'API key is valid.',
+    models,
+  };
 }
 
 function instructions(feature) {
   const { global, [feature]: own } = settings.get().ai.instructions;
-  const text = [global, own].map((s) => (s ?? '').trim()).filter(Boolean).join('\n');
+  const text = [global, own]
+    .map((s) => (s ?? '').trim())
+    .filter(Boolean)
+    .join('\n');
   return text ? `\nAlso follow these instructions from the user:\n${text}\n` : '';
 }
 
 // Fills {{name}} placeholders; the diff is cut so the prompt fits the model,
 // at roughly 3 characters per token.
 function fill(template, values, limitTokens) {
-  const other = template.length + Object.entries(values).filter(([k]) => k !== 'diff').reduce((n, [, v]) => n + String(v).length, 0);
+  const other =
+    template.length +
+    Object.entries(values)
+      .filter(([k]) => k !== 'diff')
+      .reduce((n, [, v]) => n + String(v).length, 0);
   const budget = Math.max(4000, Math.floor(limitTokens * 3) - other);
   let { diff } = values;
   let truncated = false;
@@ -297,20 +349,28 @@ function requireEnabled() {
 async function commitMessage(context) {
   const cfg = requireEnabled();
   if (!context.diff.trim()) throw new Error('There are no staged changes to describe. Stage some changes first.');
-  const { prompt, truncated } = fill(TEMPLATES.commitMessage, {
-    diff: context.diff,
-    branch: context.branch || '(detached HEAD)',
-    repoMessages: context.repoMessages.join('\n---\n'),
-    authorMessages: context.authorMessages.join('\n---\n'),
-    instructions: instructions('commitMessage'),
-  }, cfg.def.limit);
+  const { prompt, truncated } = fill(
+    TEMPLATES.commitMessage,
+    {
+      diff: context.diff,
+      branch: context.branch || '(detached HEAD)',
+      repoMessages: context.repoMessages.join('\n---\n'),
+      authorMessages: context.authorMessages.join('\n---\n'),
+      instructions: instructions('commitMessage'),
+    },
+    cfg.def.limit,
+  );
   return { ...parse(await complete(cfg, prompt)), truncated, provider: cfg.def.label, model: cfg.model };
 }
 
 async function stashMessage(context) {
   const cfg = requireEnabled();
   if (!context.diff.trim()) throw new Error('There are no changes to describe.');
-  const { prompt, truncated } = fill(TEMPLATES.stashMessage, { diff: context.diff, instructions: instructions('stashMessage') }, cfg.def.limit);
+  const { prompt, truncated } = fill(
+    TEMPLATES.stashMessage,
+    { diff: context.diff, instructions: instructions('stashMessage') },
+    cfg.def.limit,
+  );
   return { message: parse(await complete(cfg, prompt)).summary, truncated };
 }
 
@@ -322,7 +382,11 @@ function parseRegroup(text, units) {
   const seen = new Set();
   const commits = [];
   for (const m of text.matchAll(/<commit>([\s\S]*?)<\/commit>/gi)) {
-    const ids = (tag(m[1], 'changes') ?? '').split(/[^\d]+/).filter(Boolean).map(Number).filter((id) => known.has(id) && !seen.has(id));
+    const ids = (tag(m[1], 'changes') ?? '')
+      .split(/[^\d]+/)
+      .filter(Boolean)
+      .map(Number)
+      .filter((id) => known.has(id) && !seen.has(id));
     ids.forEach((id) => seen.add(id));
     const summary = tag(m[1], 'subject') ?? '';
     if (ids.length) commits.push({ summary, body: tag(m[1], 'details') ?? '', units: ids });
@@ -335,15 +399,21 @@ function parseRegroup(text, units) {
 
 async function regroup(context) {
   const cfg = requireEnabled();
-  const changes = context.units.map((u) => `<change id="${u.id}" file="${u.file}">\n${u.text.trimEnd()}\n</change>`).join('\n');
-  const { prompt, truncated } = fill(TEMPLATES.regroup, {
-    diff: changes,
-    originalMessages: context.messages.join('\n---\n'),
-    branch: context.branch || '(detached HEAD)',
-    repoMessages: context.repoMessages.join('\n---\n'),
-    authorMessages: context.authorMessages.join('\n---\n'),
-    instructions: instructions('regroup'),
-  }, cfg.def.limit);
+  const changes = context.units
+    .map((u) => `<change id="${u.id}" file="${u.file}">\n${u.text.trimEnd()}\n</change>`)
+    .join('\n');
+  const { prompt, truncated } = fill(
+    TEMPLATES.regroup,
+    {
+      diff: changes,
+      originalMessages: context.messages.join('\n---\n'),
+      branch: context.branch || '(detached HEAD)',
+      repoMessages: context.repoMessages.join('\n---\n'),
+      authorMessages: context.authorMessages.join('\n---\n'),
+      instructions: instructions('regroup'),
+    },
+    cfg.def.limit,
+  );
   if (truncated) throw new Error('These commits are too large for the model to regroup. Select fewer commits.');
   return { ...parseRegroup(await complete(cfg, prompt), context.units), provider: cfg.def.label, model: cfg.model };
 }
@@ -355,10 +425,32 @@ function describe() {
     ai: s.ai,
     keys: settings.keyStatus(),
     keyStorage: settings.keyStorage(),
-    providers: Object.fromEntries(Object.entries(PROVIDERS).map(([id, p]) => [id, {
-      label: p.label, baseUrl: p.baseUrl, keyUrl: p.keyUrl, model: p.model, models: p.models, optionalKey: !!p.optionalKey, urlHelp: p.urlHelp ?? null,
-    }])),
+    providers: Object.fromEntries(
+      Object.entries(PROVIDERS).map(([id, p]) => [
+        id,
+        {
+          label: p.label,
+          baseUrl: p.baseUrl,
+          keyUrl: p.keyUrl,
+          model: p.model,
+          models: p.models,
+          optionalKey: !!p.optionalKey,
+          urlHelp: p.urlHelp ?? null,
+        },
+      ]),
+    ),
   };
 }
 
-module.exports = { PROVIDERS, describe, test, listModels, commitMessage, stashMessage, regroup, fill, parse, parseRegroup };
+module.exports = {
+  PROVIDERS,
+  describe,
+  test,
+  listModels,
+  commitMessage,
+  stashMessage,
+  regroup,
+  fill,
+  parse,
+  parseRegroup,
+};

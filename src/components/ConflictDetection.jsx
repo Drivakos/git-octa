@@ -27,7 +27,17 @@ function Option({ icon, children, onClick, disabled, title }) {
   );
 }
 
-export default function ConflictDetection({ repoPath, status, refs, enabled, busy, prefsEpoch, onResolve, onSelectSha, onOpenPrefs }) {
+export default function ConflictDetection({
+  repoPath,
+  status,
+  refs,
+  enabled,
+  busy,
+  prefsEpoch,
+  onResolve,
+  onSelectSha,
+  onOpenPrefs,
+}) {
   const [settings, setSettings] = useState(null);
   const [result, setResult] = useState(null);
   const [open, setOpen] = useState(false);
@@ -38,7 +48,10 @@ export default function ConflictDetection({ repoPath, status, refs, enabled, bus
   useEffect(() => {
     setSettings(null);
     setResult(null);
-    api.repoSettings(repoPath).then(setSettings).catch(() => setSettings({}));
+    api
+      .repoSettings(repoPath)
+      .then(setSettings)
+      .catch(() => setSettings({}));
   }, [repoPath, prefsEpoch]);
 
   const conf = settings?.conflict ?? {};
@@ -60,19 +73,35 @@ export default function ConflictDetection({ repoPath, status, refs, enabled, bus
   }, [rulesKey]);
 
   useEffect(() => {
-    if (!on || !status?.branch) { setResult(null); return undefined; }
+    if (!on || !status?.branch) {
+      setResult(null);
+      return undefined;
+    }
     const soon = setTimeout(check, 800);
     const timer = setInterval(() => document.hasFocus() && check(), EVERY);
-    return () => { clearTimeout(soon); clearInterval(timer); };
+    return () => {
+      clearTimeout(soon);
+      clearInterval(timer);
+    };
   }, [on, key, check, status?.branch]);
 
   useEffect(() => {
     if (!open) return undefined;
-    const away = (e) => { if (!boxRef.current?.contains(e.target)) setOpen(false); };
-    const esc = (e) => { if (e.key === 'Escape') { e.stopPropagation(); setOpen(false); } };
+    const away = (e) => {
+      if (!boxRef.current?.contains(e.target)) setOpen(false);
+    };
+    const esc = (e) => {
+      if (e.key === 'Escape') {
+        e.stopPropagation();
+        setOpen(false);
+      }
+    };
     window.addEventListener('mousedown', away);
     window.addEventListener('keydown', esc, true);
-    return () => { window.removeEventListener('mousedown', away); window.removeEventListener('keydown', esc, true); };
+    return () => {
+      window.removeEventListener('mousedown', away);
+      window.removeEventListener('keydown', esc, true);
+    };
   }, [open]);
 
   // Nothing to show mid-merge or rebase, when no target branch was found, or
@@ -83,13 +112,22 @@ export default function ConflictDetection({ repoPath, status, refs, enabled, bus
   const tip = conflicted
     ? `A conflict was detected with ${base.name}. Click for details and ways to resolve it.`
     : `No conflicts detected against ${base.name}`;
-  const pick = (fn) => () => { setOpen(false); fn(); };
+  const pick = (fn) => () => {
+    setOpen(false);
+    fn();
+  };
 
   return (
     <div className={`tool cd ${conflicted ? 'conflict' : 'clean'} ${open ? 'on' : ''}`} ref={boxRef}>
       <span className="tool-label">{conflicted ? 'Conflicts' : 'No conflicts'}</span>
       <span className="tool-row">
-        <button className="tool-btn" title={open ? undefined : tip} onClick={() => setOpen((o) => !o)} aria-expanded={open} data-test="conflict-detection">
+        <button
+          className="tool-btn"
+          title={open ? undefined : tip}
+          onClick={() => setOpen((o) => !o)}
+          aria-expanded={open}
+          data-test="conflict-detection"
+        >
           <Icon name={conflicted ? 'warning' : 'check'} size={19} />
           {conflicted && <span className="badge warn">{conflicts.length}</span>}
         </button>
@@ -102,10 +140,22 @@ export default function ConflictDetection({ repoPath, status, refs, enabled, bus
           </div>
           <p className="cd-explain">
             Your current branch{' '}
-            <button className="branch-pill" onClick={pick(() => onSelectSha(result.headSha))} title="Show this commit in the graph">{branch}</button>
+            <button
+              className="branch-pill"
+              onClick={pick(() => onSelectSha(result.headSha))}
+              title="Show this commit in the graph"
+            >
+              {branch}
+            </button>
             {conflicted ? ' will cause conflicts' : ' will not cause conflicts'} when merging with its target branch{' '}
-            <button className="branch-pill from" onClick={pick(() => onSelectSha(base.sha))}
-              title={`Chosen because ${SOURCE[base.source] ?? 'it matched your rules'}. Show it in the graph.`}>{base.name}</button>.
+            <button
+              className="branch-pill from"
+              onClick={pick(() => onSelectSha(base.sha))}
+              title={`Chosen because ${SOURCE[base.source] ?? 'it matched your rules'}. Show it in the graph.`}
+            >
+              {base.name}
+            </button>
+            .
           </p>
           {conflicted && (
             <>
@@ -115,7 +165,11 @@ export default function ConflictDetection({ repoPath, status, refs, enabled, bus
               </button>
               {showFiles && (
                 <ul className="cd-files">
-                  {conflicts.map((f) => <li key={f} className="mono" title={f}><Icon name="file" size={12} /> {f}</li>)}
+                  {conflicts.map((f) => (
+                    <li key={f} className="mono" title={f}>
+                      <Icon name="file" size={12} /> {f}
+                    </li>
+                  ))}
                 </ul>
               )}
             </>
@@ -123,17 +177,27 @@ export default function ConflictDetection({ repoPath, status, refs, enabled, bus
           <div className="cd-options">
             {conflicted && (
               <>
-                <Option icon="branch" disabled={!!busy} onClick={pick(() => onResolve('rebase', base.name))}
-                  title={`Rebase ${branch} onto ${base.name}`}>
+                <Option
+                  icon="branch"
+                  disabled={!!busy}
+                  onClick={pick(() => onResolve('rebase', base.name))}
+                  title={`Rebase ${branch} onto ${base.name}`}
+                >
                   Rebase onto <strong>{base.name}</strong>
                 </Option>
-                <Option icon="pull" disabled={!!busy} onClick={pick(() => onResolve('merge', base.name))}
-                  title={`Merge ${base.name} into ${branch}`}>
+                <Option
+                  icon="pull"
+                  disabled={!!busy}
+                  onClick={pick(() => onResolve('merge', base.name))}
+                  title={`Merge ${base.name} into ${branch}`}
+                >
                   Merge <strong>{base.name}</strong> into this branch
                 </Option>
               </>
             )}
-            <Option icon="gear" onClick={pick(() => onOpenPrefs('conflicts'))}>Set target branches in settings</Option>
+            <Option icon="gear" onClick={pick(() => onOpenPrefs('conflicts'))}>
+              Set target branches in settings
+            </Option>
           </div>
         </div>
       )}

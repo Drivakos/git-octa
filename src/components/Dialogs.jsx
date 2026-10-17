@@ -13,12 +13,15 @@ export function useDialogs() {
     [],
   );
 
-  const api = useMemo(() => ({
-    prompt: (opts) => open({ kind: 'prompt', ...opts }),
-    confirm: (opts) => open({ kind: 'confirm', ...opts }),
-    choose: (opts) => open({ kind: 'choose', ...opts }),
-    custom: (render, opts = {}) => open({ kind: 'custom', render, ...opts }),
-  }), [open]);
+  const api = useMemo(
+    () => ({
+      prompt: (opts) => open({ kind: 'prompt', ...opts }),
+      confirm: (opts) => open({ kind: 'confirm', ...opts }),
+      choose: (opts) => open({ kind: 'choose', ...opts }),
+      custom: (render, opts = {}) => open({ kind: 'custom', render, ...opts }),
+    }),
+    [open],
+  );
 
   const current = queue[0];
   const close = (value) => {
@@ -45,7 +48,11 @@ export function Modal({ children, onClose, wide, full }) {
 
 function Dialog({ d, close }) {
   if (d.kind === 'custom') {
-    return <Modal wide={d.wide} full={d.full} onClose={() => close(null)}>{d.render({ close })}</Modal>;
+    return (
+      <Modal wide={d.wide} full={d.full} onClose={() => close(null)}>
+        {d.render({ close })}
+      </Modal>
+    );
   }
   if (d.kind === 'confirm') {
     return (
@@ -69,7 +76,12 @@ function Dialog({ d, close }) {
         <div className="dialog-actions">
           <button onClick={() => close(null)}>Cancel</button>
           {d.choices.map((c, i) => (
-            <button key={c.label} autoFocus={i === d.choices.length - 1} className={c.danger ? 'danger' : c.primary ? 'primary' : ''} onClick={() => close(c.value)}>
+            <button
+              key={c.label}
+              autoFocus={i === d.choices.length - 1}
+              className={c.danger ? 'danger' : c.primary ? 'primary' : ''}
+              onClick={() => close(c.value)}
+            >
               {c.label}
             </button>
           ))}
@@ -98,7 +110,12 @@ function PromptForm({ d, close }) {
   };
   return (
     <Modal onClose={() => close(null)}>
-      <form onSubmit={(e) => { e.preventDefault(); close(vals); }}>
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
+          close(vals);
+        }}
+      >
         <h3>{d.title}</h3>
         {d.message && <pre className="dialog-msg">{d.message}</pre>}
         {d.fields.map((f, i) =>
@@ -110,8 +127,14 @@ function PromptForm({ d, close }) {
           ) : f.type === 'textarea' ? (
             <label className="field" key={f.name}>
               {f.label && <span>{f.label}</span>}
-              <textarea rows={f.rows ?? 5} autoFocus={i === 0} value={vals[f.name]} placeholder={f.placeholder} spellCheck={false}
-                onChange={(e) => set(f.name, e.target.value)} />
+              <textarea
+                rows={f.rows ?? 5}
+                autoFocus={i === 0}
+                value={vals[f.name]}
+                placeholder={f.placeholder}
+                spellCheck={false}
+                onChange={(e) => set(f.name, e.target.value)}
+              />
               {f.help && <span className="muted small">{f.help}</span>}
             </label>
           ) : (
@@ -127,7 +150,13 @@ function PromptForm({ d, close }) {
                   onChange={(e) => set(f.name, e.target.value)}
                 />
                 {f.generate && (
-                  <button type="button" className="ai-btn" title={f.generateLabel ?? 'Generate with AI'} disabled={!!generating} onClick={() => generate(f)}>
+                  <button
+                    type="button"
+                    className="ai-btn"
+                    title={f.generateLabel ?? 'Generate with AI'}
+                    disabled={!!generating}
+                    onClick={() => generate(f)}
+                  >
                     {generating === f.name ? <span className="spinner" /> : <Icon name="sparkles" size={15} />}
                   </button>
                 )}
@@ -136,8 +165,12 @@ function PromptForm({ d, close }) {
           ),
         )}
         <div className="dialog-actions">
-          <button type="button" onClick={() => close(null)}>Cancel</button>
-          <button type="submit" className="primary">{d.submitLabel ?? 'OK'}</button>
+          <button type="button" onClick={() => close(null)}>
+            Cancel
+          </button>
+          <button type="submit" className="primary">
+            {d.submitLabel ?? 'OK'}
+          </button>
         </div>
       </form>
     </Modal>

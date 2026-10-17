@@ -53,7 +53,9 @@ function createWindow() {
   }
   menu.init(win);
   win.loadFile(path.join(__dirname, '..', 'dist', 'index.html'));
-  win.on('closed', () => { win = null; });
+  win.on('closed', () => {
+    win = null;
+  });
 }
 
 // Every handler returns { ok, data } / { ok, error } so error messages
@@ -122,10 +124,14 @@ const installed = (bin) => which(bin) !== null;
 // files (VS Code's `code`, for one) through cmd.exe; paths there can't
 // contain quotes, so quoting every word is enough.
 function spawnDetached(file, args, cwd) {
-  const child = process.platform === 'win32' && /\.(cmd|bat)$/i.test(file)
-    ? spawn(process.env.ComSpec || 'cmd.exe', ['/d', '/s', '/c', `"${[file, ...args].map((a) => `"${String(a).replace(/"/g, '')}"`).join(' ')}"`],
-      { cwd, detached: true, stdio: 'ignore', windowsVerbatimArguments: true, windowsHide: true })
-    : spawn(file, args, { cwd, detached: true, stdio: 'ignore' });
+  const child =
+    process.platform === 'win32' && /\.(cmd|bat)$/i.test(file)
+      ? spawn(
+          process.env.ComSpec || 'cmd.exe',
+          ['/d', '/s', '/c', `"${[file, ...args].map((a) => `"${String(a).replace(/"/g, '')}"`).join(' ')}"`],
+          { cwd, detached: true, stdio: 'ignore', windowsVerbatimArguments: true, windowsHide: true },
+        )
+      : spawn(file, args, { cwd, detached: true, stdio: 'ignore' });
   child.on('error', () => {});
   child.unref();
 }
@@ -135,32 +141,33 @@ function spawnDetached(file, args, cwd) {
 // whether the terminal itself is installed.
 const macApp = (name) => () => fs.existsSync(`/Applications/${name}.app`);
 const gitBash = path.join(process.env.ProgramFiles || 'C:\\Program Files', 'Git', 'git-bash.exe');
-const TERMINALS = {
-  linux: [
-    ['konsole', 'Konsole', (d) => ['konsole', '--workdir', d]],
-    ['gnome-terminal', 'GNOME Terminal', (d) => ['gnome-terminal', `--working-directory=${d}`]],
-    ['kgx', 'Console', (d) => ['kgx', `--working-directory=${d}`]],
-    ['xfce4-terminal', 'Xfce Terminal', (d) => ['xfce4-terminal', `--working-directory=${d}`]],
-    ['alacritty', 'Alacritty', (d) => ['alacritty', '--working-directory', d]],
-    ['kitty', 'kitty', (d) => ['kitty', '--directory', d]],
-    ['wezterm', 'WezTerm', (d) => ['wezterm', 'start', '--cwd', d]],
-    ['foot', 'foot', (d) => ['foot', `--working-directory=${d}`]],
-    ['xterm', 'xterm', () => ['xterm']],
-  ],
-  darwin: [
-    ['iterm', 'iTerm', (d) => ['open', '-a', 'iTerm', d], macApp('iTerm')],
-    ['warp', 'Warp', (d) => ['open', '-a', 'Warp', d], macApp('Warp')],
-    ['ghostty', 'Ghostty', (d) => ['open', '-a', 'Ghostty', d], macApp('Ghostty')],
-    ['terminal', 'Terminal', (d) => ['open', '-a', 'Terminal', d], () => true],
-  ],
-  win32: [
-    ['wt', 'Windows Terminal', (d) => ['wt', '-d', d]],
-    ['git-bash', 'Git Bash', (d) => [gitBash, `--cd=${d}`]],
-    ['pwsh', 'PowerShell', () => ['pwsh', '-NoExit']],
-    ['powershell', 'Windows PowerShell', () => ['powershell', '-NoExit']],
-    ['cmd', 'Command Prompt', () => ['cmd']],
-  ],
-}[process.platform] ?? [];
+const TERMINALS =
+  {
+    linux: [
+      ['konsole', 'Konsole', (d) => ['konsole', '--workdir', d]],
+      ['gnome-terminal', 'GNOME Terminal', (d) => ['gnome-terminal', `--working-directory=${d}`]],
+      ['kgx', 'Console', (d) => ['kgx', `--working-directory=${d}`]],
+      ['xfce4-terminal', 'Xfce Terminal', (d) => ['xfce4-terminal', `--working-directory=${d}`]],
+      ['alacritty', 'Alacritty', (d) => ['alacritty', '--working-directory', d]],
+      ['kitty', 'kitty', (d) => ['kitty', '--directory', d]],
+      ['wezterm', 'WezTerm', (d) => ['wezterm', 'start', '--cwd', d]],
+      ['foot', 'foot', (d) => ['foot', `--working-directory=${d}`]],
+      ['xterm', 'xterm', () => ['xterm']],
+    ],
+    darwin: [
+      ['iterm', 'iTerm', (d) => ['open', '-a', 'iTerm', d], macApp('iTerm')],
+      ['warp', 'Warp', (d) => ['open', '-a', 'Warp', d], macApp('Warp')],
+      ['ghostty', 'Ghostty', (d) => ['open', '-a', 'Ghostty', d], macApp('Ghostty')],
+      ['terminal', 'Terminal', (d) => ['open', '-a', 'Terminal', d], () => true],
+    ],
+    win32: [
+      ['wt', 'Windows Terminal', (d) => ['wt', '-d', d]],
+      ['git-bash', 'Git Bash', (d) => [gitBash, `--cd=${d}`]],
+      ['pwsh', 'PowerShell', () => ['pwsh', '-NoExit']],
+      ['powershell', 'Windows PowerShell', () => ['powershell', '-NoExit']],
+      ['cmd', 'Command Prompt', () => ['cmd']],
+    ],
+  }[process.platform] ?? [];
 const terminalInstalled = ([, , argv, available]) => (available ? available() : installed(argv('')[0]));
 
 // Editors offered in Preferences > External Tools when installed: id, name,
@@ -196,18 +203,27 @@ function systemFonts() {
     const mono = spacing === '100' || spacing === '90';
     fonts.set(family, fonts.get(family) || mono);
   }
-  const fallback = spawnSync('fc-match', ['monospace', '--format', '%{family[0]}'], { encoding: 'utf8' }).stdout?.trim() || null;
-  return { fonts: [...fonts].map(([family, mono]) => ({ family, mono })).sort((a, b) => a.family.localeCompare(b.family)), monospace: fallback };
+  const fallback =
+    spawnSync('fc-match', ['monospace', '--format', '%{family[0]}'], { encoding: 'utf8' }).stdout?.trim() || null;
+  return {
+    fonts: [...fonts].map(([family, mono]) => ({ family, mono })).sort((a, b) => a.family.localeCompare(b.family)),
+    monospace: fallback,
+  };
 }
 
 // What Preferences > External Tools can offer on this machine.
 async function detectTools() {
   const [mergeTools, diffTools] = await Promise.all([git.availableTools('merge'), git.availableTools('diff')]);
   return {
-    mergeTools, diffTools,
+    mergeTools,
+    diffTools,
     editors: EDITORS.filter(([bin]) => installed(bin)).map(([id, label, file, repo]) => ({ id, label, file, repo })),
     terminals: TERMINALS.filter(terminalInstalled).map(([id, label, argv]) => ({
-      id, label, command: argv('%d').map((a) => (/\s/.test(a) ? `"${a}"` : a)).join(' '),
+      id,
+      label,
+      command: argv('%d')
+        .map((a) => (/\s/.test(a) ? `"${a}"` : a))
+        .join(' '),
     })),
   };
 }
@@ -231,7 +247,9 @@ function runTool(cmd, vars, cwd) {
 function openTerminal(dir) {
   const custom = settings.get().tools.terminal.trim();
   if (custom) return runTool(custom, { d: dir }, dir);
-  const preferred = process.env.TERMINAL ? [[process.env.TERMINAL, process.env.TERMINAL, () => [process.env.TERMINAL]]] : [];
+  const preferred = process.env.TERMINAL
+    ? [[process.env.TERMINAL, process.env.TERMINAL, () => [process.env.TERMINAL]]]
+    : [];
   for (const terminal of [...preferred, ...TERMINALS]) {
     if (!terminalInstalled(terminal)) continue;
     const [bin, ...args] = terminal[2](dir);
@@ -245,8 +263,11 @@ function openTerminal(dir) {
 function applyGeneral() {
   const { general: g, tools: t } = settings.get();
   git.setOptions({
-    prune: g.autoPrune !== false, submodules: !!g.updateSubmodules, deleteOrig: g.deleteOrig !== false,
-    mergeTool: t.mergeTool || '', diffTool: t.diffTool ?? 'merge',
+    prune: g.autoPrune !== false,
+    submodules: !!g.updateSubmodules,
+    deleteOrig: g.deleteOrig !== false,
+    mergeTool: t.mergeTool || '',
+    diffTool: t.diffTool ?? 'merge',
   });
   git.setSsh(settings.get().ssh);
 }
@@ -255,12 +276,20 @@ function applyGeneral() {
 // one is made from the global git config. With syncGitconfig the active
 // profile is written to ~/.gitconfig; without it the
 // app's own git commands use it and ~/.gitconfig is left alone.
-const clean = (v) => String(v ?? '').trim().replace(/[\0\r\n]/g, '');
+const clean = (v) =>
+  String(v ?? '')
+    .trim()
+    .replace(/[\0\r\n]/g, '');
 async function profilesGet() {
   let p = settings.get().profiles;
   if (!p.list.length) {
     const cfg = await git.globalConfig().catch(() => ({}));
-    const first = { id: 'default', name: 'Default Profile', authorName: cfg['user.name'] || '', authorEmail: cfg['user.email'] || '' };
+    const first = {
+      id: 'default',
+      name: 'Default Profile',
+      authorName: cfg['user.name'] || '',
+      authorEmail: cfg['user.email'] || '',
+    };
     settings.update({ profiles: { list: [first], active: first.id } });
     p = settings.get().profiles;
   }
@@ -303,7 +332,8 @@ async function generateSshKey() {
   const dir = sshDir();
   await fs.promises.mkdir(dir, { recursive: true, mode: 0o700 });
   let file = path.join(dir, 'git_octa_ed25519');
-  for (let n = 2; fs.existsSync(file) || fs.existsSync(`${file}.pub`); n++) file = path.join(dir, `git_octa_ed25519_${n}`);
+  for (let n = 2; fs.existsSync(file) || fs.existsSync(`${file}.pub`); n++)
+    file = path.join(dir, `git_octa_ed25519_${n}`);
   const email = (await git.globalConfig().catch(() => ({})))['user.email'] || 'git-octa';
   const r = spawnSync('ssh-keygen', ['-q', '-t', 'ed25519', '-N', '', '-C', email, '-f', file], { encoding: 'utf8' });
   if (r.error || r.status !== 0) throw new Error(`Couldn't generate the key: ${r.error?.message || r.stderr.trim()}`);
@@ -318,9 +348,14 @@ async function gitExecutables() {
   const b = git.bundledGit();
   const bundled = b && { version: await git.gitVersion(b.bin, b.env) };
   // The bundled choice in a build without one runs the git on PATH.
-  const version = chosen === git.BUNDLED && bundled ? bundled.version : await git.gitVersion(chosen === git.BUNDLED ? 'git' : chosen || 'git');
+  const version =
+    chosen === git.BUNDLED && bundled
+      ? bundled.version
+      : await git.gitVersion(chosen === git.BUNDLED ? 'git' : chosen || 'git');
   return {
-    path: chosen, version, minimum: git.GIT_MINIMUM,
+    path: chosen,
+    version,
+    minimum: git.GIT_MINIMUM,
     outdated: !!version && !git.versionAtLeast(version, git.GIT_MINIMUM),
     bundled,
     found: await git.findGits(chosen && chosen !== git.BUNDLED ? chosen : undefined),
@@ -380,17 +415,30 @@ app.whenReady().then(async () => {
   // then (with `github.clone`) cloned here, given its first commit and pushed.
   handle('repo:create', async (opts = {}) => {
     const name = String(opts.name ?? '').trim();
-    if (!name || /[\\/\0]/.test(name) || name === '.' || name === '..') throw new Error('Enter a name for the repository');
-    if (typeof opts.parent !== 'string' || !path.isAbsolute(opts.parent)) throw new Error('Choose where to create the repository');
+    if (!name || /[\\/\0]/.test(name) || name === '.' || name === '..')
+      throw new Error('Enter a name for the repository');
+    if (typeof opts.parent !== 'string' || !path.isAbsolute(opts.parent))
+      throw new Error('Choose where to create the repository');
     const dir = path.join(opts.parent, name);
     const branch = String(opts.branch ?? '').trim() || undefined;
-    const texts = opts.gitignore || opts.license ? await hosting.templateTexts({ gitignore: opts.gitignore, license: opts.license }) : {};
+    const texts =
+      opts.gitignore || opts.license
+        ? await hosting.templateTexts({ gitignore: opts.gitignore, license: opts.license })
+        : {};
     if (opts.github) {
-      const created = await hosting.createRepo({ owner: opts.github.owner, name, description: opts.github.description, private: opts.github.private });
+      const created = await hosting.createRepo({
+        owner: opts.github.owner,
+        name,
+        description: opts.github.description,
+        private: opts.github.private,
+      });
       if (!opts.github.clone) return { created };
       await git.clone(created.cloneUrl, dir);
       let { warning } = await git.createRepo(dir, { branch, ...texts });
-      if (!warning) await git.ops.push(dir).catch((e) => { warning = `Created ${created.slug}, but pushing the first commit failed: ${e.message}`; });
+      if (!warning)
+        await git.ops.push(dir).catch((e) => {
+          warning = `Created ${created.slug}, but pushing the first commit failed: ${e.message}`;
+        });
       return { ...(await openRepo(dir)), created, warning };
     }
     const { warning } = await git.createRepo(dir, { branch, ...texts });
@@ -400,8 +448,14 @@ app.whenReady().then(async () => {
   handle('init:accounts', () => hosting.accounts());
   handle('repo:clone', async (url, dest, opts) => {
     await git.clone(url, dest, {
-      depth: opts?.depth, since: opts?.since, branch: opts?.branch, flags: opts?.flags, submodules: !!opts?.submodules, sparse: Array.isArray(opts?.sparse) ? opts.sparse : null,
-      sparseCone: opts?.sparseCone !== false, blobless: !!opts?.blobless,
+      depth: opts?.depth,
+      since: opts?.since,
+      branch: opts?.branch,
+      flags: opts?.flags,
+      submodules: !!opts?.submodules,
+      sparse: Array.isArray(opts?.sparse) ? opts.sparse : null,
+      sparseCone: opts?.sparseCone !== false,
+      blobless: !!opts?.blobless,
     });
     return openRepo(dest);
   });
@@ -444,7 +498,10 @@ app.whenReady().then(async () => {
     if (!openRepos.has(repo)) throw new Error('That repository is not open');
     const full = path.resolve(repo, String(file ?? ''));
     if (full !== repo && !full.startsWith(repo + path.sep)) throw new Error('Path is outside the repository');
-    if (full === repo || (fs.existsSync(full) && fs.statSync(full).isDirectory())) return shell.openPath(full).then((err) => { if (err) throw new Error(err); });
+    if (full === repo || (fs.existsSync(full) && fs.statSync(full).isDirectory()))
+      return shell.openPath(full).then((err) => {
+        if (err) throw new Error(err);
+      });
     if (!fs.existsSync(full)) throw new Error(`${file} is not in the working copy`);
     shell.showItemInFolder(full);
     return null;
@@ -480,7 +537,8 @@ app.whenReady().then(async () => {
     const next = await hosting.connectWait();
     if (next && win && !win.isDestroyed()) {
       if (win.isMinimized()) win.restore();
-      win.show(); win.focus();
+      win.show();
+      win.focus();
     }
     return next;
   });
@@ -492,7 +550,8 @@ app.whenReady().then(async () => {
     const w = BrowserWindow.fromWebContents(e.sender);
     if (!w) return;
     if (w.isMinimized()) w.restore();
-    w.show(); w.focus();
+    w.show();
+    w.focus();
   });
   // Preferences > UI: native window chrome follows the app theme.
   ipcMain.on('window:theme', (_e, theme) => {
@@ -505,7 +564,13 @@ app.whenReady().then(async () => {
   });
 
   // Preferences. Only these sections can be written from the page.
-  const prefs = async () => ({ ...ai.describe(), tools: settings.get().tools, general: settings.get().general, ssh: settings.get().ssh, credentialHelpers: await git.credentialHelpers() });
+  const prefs = async () => ({
+    ...ai.describe(),
+    tools: settings.get().tools,
+    general: settings.get().general,
+    ssh: settings.get().ssh,
+    credentialHelpers: await git.credentialHelpers(),
+  });
   handle('settings:get', () => prefs());
   handle('settings:update', (patch) => {
     const allowed = {};
@@ -519,18 +584,30 @@ app.whenReady().then(async () => {
   handle('ssh:generate', () => generateSshKey());
   handle('profiles:get', () => profilesGet());
   handle('dialog:folder', async (title, defaultPath) => {
-    const r = await dialog.showOpenDialog(win, { title: String(title || 'Choose a folder'), defaultPath: typeof defaultPath === 'string' ? defaultPath : undefined, properties: ['openDirectory', 'showHiddenFiles'] });
+    const r = await dialog.showOpenDialog(win, {
+      title: String(title || 'Choose a folder'),
+      defaultPath: typeof defaultPath === 'string' ? defaultPath : undefined,
+      properties: ['openDirectory', 'showHiddenFiles'],
+    });
     return r.canceled ? null : r.filePaths[0];
   });
   handle('profiles:save', (next) => profilesSave(next));
   handle('ssh:browse', async (kind) => {
-    const r = await dialog.showOpenDialog(win, { title: kind === 'public' ? 'Choose your SSH public key' : 'Choose your SSH private key', defaultPath: sshDir(), properties: ['openFile', 'showHiddenFiles'] });
+    const r = await dialog.showOpenDialog(win, {
+      title: kind === 'public' ? 'Choose your SSH public key' : 'Choose your SSH private key',
+      defaultPath: sshDir(),
+      properties: ['openFile', 'showHiddenFiles'],
+    });
     if (r.canceled) return settings.get().ssh;
     const file = r.filePaths[0];
     // Picking one half fills in the other when it sits next to it.
-    const patch = kind === 'public'
-      ? { publicKey: file, ...(file.endsWith('.pub') && fs.existsSync(file.slice(0, -4)) ? { privateKey: file.slice(0, -4) } : {}) }
-      : { privateKey: file, ...(fs.existsSync(`${file}.pub`) ? { publicKey: `${file}.pub` } : {}) };
+    const patch =
+      kind === 'public'
+        ? {
+            publicKey: file,
+            ...(file.endsWith('.pub') && fs.existsSync(file.slice(0, -4)) ? { privateKey: file.slice(0, -4) } : {}),
+          }
+        : { privateKey: file, ...(fs.existsSync(`${file}.pub`) ? { publicKey: `${file}.pub` } : {}) };
     settings.update({ ssh: patch });
     applyGeneral();
     return settings.get().ssh;
@@ -552,7 +629,10 @@ app.whenReady().then(async () => {
   handle('gitexe:get', () => gitExecutables());
   handle('gitexe:set', (p) => setGitExecutable(p));
   handle('gitexe:browse', async () => {
-    const r = await dialog.showOpenDialog(win, { title: 'Choose a git executable', properties: ['openFile', 'showHiddenFiles'] });
+    const r = await dialog.showOpenDialog(win, {
+      title: 'Choose a git executable',
+      properties: ['openFile', 'showHiddenFiles'],
+    });
     return r.canceled ? null : setGitExecutable(r.filePaths[0]);
   });
   // Preferences > Commit Signing: the global git config.
@@ -628,7 +708,12 @@ app.whenReady().then(async () => {
     if (!openRepos.has(repo)) throw new Error('That repository is not open');
     const plan = await git.ops.regroupPlan(repo, newest, oldest);
     const ctx = await git.ops.aiCommitContext(repo, newest);
-    const proposal = await ai.regroup({ ...plan, branch: ctx.branch, repoMessages: ctx.repoMessages, authorMessages: ctx.authorMessages });
+    const proposal = await ai.regroup({
+      ...plan,
+      branch: ctx.branch,
+      repoMessages: ctx.repoMessages,
+      authorMessages: ctx.authorMessages,
+    });
     return { plan, ...proposal };
   });
   handle('ai:stashMessage', async (repo) => {

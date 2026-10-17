@@ -33,7 +33,10 @@ function MenuList({ items, onClose, style, innerRef, nested }) {
         disabled={item.disabled}
         onMouseEnter={() => setOpen(item.submenu ? idx : null)}
         onClick={() => {
-          if (item.submenu) { setOpen(idx); return; }
+          if (item.submenu) {
+            setOpen(idx);
+            return;
+          }
           onClose();
           item.onClick();
         }}
@@ -47,7 +50,14 @@ function MenuList({ items, onClose, style, innerRef, nested }) {
 
   const openItem = open == null ? null : items.filter((x) => x !== '-')[open];
   return (
-    <div className={`context-menu ${nested ? 'nested' : ''}`} ref={(el) => { ref.current = el; if (innerRef) innerRef.current = el; }} style={style}>
+    <div
+      className={`context-menu ${nested ? 'nested' : ''}`}
+      ref={(el) => {
+        ref.current = el;
+        if (innerRef) innerRef.current = el;
+      }}
+      style={style}
+    >
       {rows}
       {openItem?.submenu && subPos && <MenuList items={openItem.submenu} onClose={onClose} style={subPos} nested />}
     </div>

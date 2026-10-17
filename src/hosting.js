@@ -14,11 +14,13 @@ export function slugOf(url) {
 export function defaultPullRequestFilters(login) {
   const me = login && (/\s/.test(login) ? `"${login}"` : login);
   return [
-    ...(me ? [
-      { id: 'my', name: 'My Pull Requests', query: `author:${me}` },
-      { id: 'assigned', name: 'Assigned To Me', query: `assignee:${me}` },
-      { id: 'review', name: 'Awaiting My Review', query: `review-requested:${me}` },
-    ] : []),
+    ...(me
+      ? [
+          { id: 'my', name: 'My Pull Requests', query: `author:${me}` },
+          { id: 'assigned', name: 'Assigned To Me', query: `assignee:${me}` },
+          { id: 'review', name: 'Awaiting My Review', query: `review-requested:${me}` },
+        ]
+      : []),
     { id: 'all', name: 'All Pull Requests', query: '' },
   ];
 }
@@ -45,7 +47,10 @@ const PROPS = {
     base: (p, v) => lower(p.base?.ref) === lower(v),
     head: (p, v) => lower(p.head?.ref) === lower(v),
     draft: (p, v) => String(p.draft) === lower(v),
-    no: (p, v) => ({ assignee: isEmpty(p.assignees), label: isEmpty(p.labels), 'review-requested': isEmpty(p.reviewers) })[lower(v)] ?? false,
+    no: (p, v) =>
+      ({ assignee: isEmpty(p.assignees), label: isEmpty(p.labels), 'review-requested': isEmpty(p.reviewers) })[
+        lower(v)
+      ] ?? false,
   },
   issue: {
     author: (i, v) => lower(i.author) === lower(v),
@@ -53,7 +58,8 @@ const PROPS = {
     label: (i, v) => has(i.labels, v),
     milestone: (i, v) => lower(i.milestone) === lower(v),
     state: (_i, v) => lower(v) === 'open', // only open issues are loaded
-    no: (i, v) => ({ assignee: isEmpty(i.assignees), label: isEmpty(i.labels), milestone: !i.milestone })[lower(v)] ?? false,
+    no: (i, v) =>
+      ({ assignee: isEmpty(i.assignees), label: isEmpty(i.labels), milestone: !i.milestone })[lower(v)] ?? false,
   },
 };
 
@@ -64,7 +70,9 @@ export function parseQuery(query, kind = 'pr') {
   for (const m of String(query ?? '').matchAll(re)) {
     if (m[2]) {
       if (!PROPS[kind][m[2]]) return [[], new Error(`Invalid property name ${m[2]}`)];
-      const values = [...m[3].matchAll(/"((?:[^"\\]|\\.)*)"|([^,]+)/g)].map((v) => (v[1] ?? v[2]).replace(/\\(.)/g, '$1'));
+      const values = [...m[3].matchAll(/"((?:[^"\\]|\\.)*)"|([^,]+)/g)].map((v) =>
+        (v[1] ?? v[2]).replace(/\\(.)/g, '$1'),
+      );
       terms.push({ prop: m[2], not: m[1] === '-', values });
     } else terms.push({ text: m[4] ?? m[5] });
   }
@@ -84,4 +92,8 @@ export function matches(item, query, kind = 'pr') {
 
 // The branch name for an issue: "<number>-<title>", spaces to
 // dashes, other characters dropped, at most 40 characters.
-export const issueBranchName = (issue) => `${issue.number}-${issue.title.toLowerCase()}`.replace(/\s+/g, '-').replace(/[^A-Za-z0-9_-]/g, '').slice(0, 40);
+export const issueBranchName = (issue) =>
+  `${issue.number}-${issue.title.toLowerCase()}`
+    .replace(/\s+/g, '-')
+    .replace(/[^A-Za-z0-9_-]/g, '')
+    .slice(0, 40);

@@ -35,7 +35,11 @@ let tokenPromise = null;
 function token() {
   tokenPromise ??= new Promise((resolve) => {
     let saved = '';
-    try { saved = require('./settings').getKey('github'); } catch { /* outside Electron */ }
+    try {
+      saved = require('./settings').getKey('github');
+    } catch {
+      /* outside Electron */
+    }
     if (saved) return resolve({ token: saved, source: 'saved' });
     const env = process.env.GITHUB_TOKEN || process.env.GH_TOKEN;
     if (env) return resolve({ token: env.trim(), source: 'env' });
@@ -44,7 +48,8 @@ function token() {
     const next = (i) => {
       if (i >= bins.length) return resolve({ token: '', source: null });
       execFile(bins[i], ['auth', 'token', '--hostname', 'github.com'], { timeout: 5000 }, (err, out) => {
-        if (err || !out.trim()) next(i + 1); else resolve({ token: out.trim(), source: 'gh' });
+        if (err || !out.trim()) next(i + 1);
+        else resolve({ token: out.trim(), source: 'gh' });
       });
     };
     next(0);
@@ -60,30 +65,62 @@ function resetToken() {
 
 // `accept: 'full'` also returns GitHub's rendered HTML for bodies.
 async function request(path, { method = 'GET', body, accept } = {}) {
-  const headers = { Accept: accept === 'full' ? 'application/vnd.github.full+json' : 'application/vnd.github+json', 'User-Agent': 'git-octa', 'X-GitHub-Api-Version': '2022-11-28' };
+  const headers = {
+    Accept: accept === 'full' ? 'application/vnd.github.full+json' : 'application/vnd.github+json',
+    'User-Agent': 'git-octa',
+    'X-GitHub-Api-Version': '2022-11-28',
+  };
   const { token: tok } = await token();
   if (tok) headers.Authorization = `Bearer ${tok}`;
   if (body !== undefined) headers['Content-Type'] = 'application/json';
-  const res = await fetch(path.startsWith('http') ? path : `${API}${path}`, { method, headers, body: body === undefined ? undefined : JSON.stringify(body), signal: AbortSignal.timeout(15000) });
+  const res = await fetch(path.startsWith('http') ? path : `${API}${path}`, {
+    method,
+    headers,
+    body: body === undefined ? undefined : JSON.stringify(body),
+    signal: AbortSignal.timeout(15000),
+  });
   if (res.ok) {
     const text = await res.text();
-    return { body: text ? JSON.parse(text) : null, next: /<([^>]+)>;\s*rel="next"/.exec(res.headers.get('link') ?? '')?.[1] };
+    return {
+      body: text ? JSON.parse(text) : null,
+      next: /<([^>]+)>;\s*rel="next"/.exec(res.headers.get('link') ?? '')?.[1],
+    };
   }
-  if (method !== 'GET' && (res.status === 403 || res.status === 404) && !tok) throw new Error('Connect GitHub in Preferences > Integrations to do this.');
+  if (method !== 'GET' && (res.status === 403 || res.status === 404) && !tok)
+    throw new Error('Connect GitHub in Preferences > Integrations to do this.');
   if (method !== 'GET' && res.status === 405) {
-    const detail = await res.json().then((b) => b?.message).catch(() => '');
+    const detail = await res
+      .json()
+      .then((b) => b?.message)
+      .catch(() => '');
     throw new Error(detail || 'GitHub refused the request.');
   }
   if (res.status === 422) {
     const b = await res.json().catch(() => ({}));
-    throw new Error([b.message, ...(b.errors ?? []).map((e) => (typeof e === 'string' ? e : e.message ?? e.code))].filter(Boolean).join(': ') || 'GitHub rejected the request.');
+    throw new Error(
+      [b.message, ...(b.errors ?? []).map((e) => (typeof e === 'string' ? e : (e.message ?? e.code)))]
+        .filter(Boolean)
+        .join(': ') || 'GitHub rejected the request.',
+    );
   }
   if (res.status === 401) throw new Error('GitHub rejected the token. Update it in Preferences > Integrations.');
   if ((res.status === 403 || res.status === 429) && res.headers.get('x-ratelimit-remaining') === '0') {
-    throw new Error(tok ? 'GitHub API rate limit reached. Try again later.' : 'GitHub API rate limit reached. Connect GitHub in Preferences > Integrations for a higher limit.');
+    throw new Error(
+      tok
+        ? 'GitHub API rate limit reached. Try again later.'
+        : 'GitHub API rate limit reached. Connect GitHub in Preferences > Integrations for a higher limit.',
+    );
   }
-  if (res.status === 404) throw new Error(tok ? 'Repository not found on GitHub, or the token cannot read it.' : 'Repository not found. If it is private, connect GitHub in Preferences > Integrations.');
-  const detail = await res.json().then((b) => b?.message).catch(() => '');
+  if (res.status === 404)
+    throw new Error(
+      tok
+        ? 'Repository not found on GitHub, or the token cannot read it.'
+        : 'Repository not found. If it is private, connect GitHub in Preferences > Integrations.',
+    );
+  const detail = await res
+    .json()
+    .then((b) => b?.message)
+    .catch(() => '');
   throw new Error(`GitHub: ${res.status}${detail ? ` ${detail}` : ''}`);
 }
 
@@ -103,7 +140,9 @@ async function user() {
   if (login !== undefined) return login;
   const { token: tok } = await token();
   if (!tok) return (login = null);
-  login = await request('/user').then(({ body }) => body.login ?? null).catch(() => undefined);
+  login = await request('/user')
+    .then(({ body }) => body.login ?? null)
+    .catch(() => undefined);
   return login ?? null;
 }
 
@@ -120,7 +159,13 @@ function pullRequest(p) {
     reviewers: logins(p.requested_reviewers),
     labels: (p.labels ?? []).map((l) => l.name),
     draft: Boolean(p.draft),
-    head: { ref: p.head?.ref, sha: p.head?.sha, repo: p.head?.repo?.full_name ?? null, owner: p.head?.repo?.owner?.login ?? p.head?.user?.login ?? null, cloneUrl: p.head?.repo?.clone_url ?? null },
+    head: {
+      ref: p.head?.ref,
+      sha: p.head?.sha,
+      repo: p.head?.repo?.full_name ?? null,
+      owner: p.head?.repo?.owner?.login ?? p.head?.user?.login ?? null,
+      cloneUrl: p.head?.repo?.clone_url ?? null,
+    },
     base: { ref: p.base?.ref, repo: p.base?.repo?.full_name ?? null },
     created: p.created_at,
     updated: p.updated_at,
@@ -145,18 +190,37 @@ function issue(i) {
 // --- One pull request or issue, for the right panel ----------------------
 
 const person = (u) => (u ? { login: u.login, avatar: u.avatar_url } : null);
-const comment = (c) => ({ id: c.id, user: person(c.user), body: c.body ?? '', html: c.body_html ?? null, created: c.created_at });
+const comment = (c) => ({
+  id: c.id,
+  user: person(c.user),
+  body: c.body ?? '',
+  html: c.body_html ?? null,
+  created: c.created_at,
+});
 
 // Check runs and commit statuses as one list: success, failure or pending.
 async function checks(slug, ref) {
   const [runs, status] = await Promise.all([
-    request(`/repos/${slug}/commits/${ref}/check-runs?per_page=100`).then(({ body }) => body.check_runs ?? []).catch(() => []),
-    request(`/repos/${slug}/commits/${ref}/status`).then(({ body }) => body.statuses ?? []).catch(() => []),
+    request(`/repos/${slug}/commits/${ref}/check-runs?per_page=100`)
+      .then(({ body }) => body.check_runs ?? [])
+      .catch(() => []),
+    request(`/repos/${slug}/commits/${ref}/status`)
+      .then(({ body }) => body.statuses ?? [])
+      .catch(() => []),
   ]);
-  const runState = (r) => (r.status !== 'completed' ? 'pending' : ['success', 'neutral', 'skipped'].includes(r.conclusion) ? 'success' : 'failure');
+  const runState = (r) =>
+    r.status !== 'completed'
+      ? 'pending'
+      : ['success', 'neutral', 'skipped'].includes(r.conclusion)
+        ? 'success'
+        : 'failure';
   return [
     ...runs.map((r) => ({ name: r.name, state: runState(r), url: r.html_url })),
-    ...status.map((st) => ({ name: st.context, state: st.state === 'error' ? 'failure' : st.state, url: st.target_url })),
+    ...status.map((st) => ({
+      name: st.context,
+      state: st.state === 'error' ? 'failure' : st.state,
+      url: st.target_url,
+    })),
   ];
 }
 
@@ -179,9 +243,17 @@ async function pullRequestDetails(slug, number) {
     milestone: p.milestone?.title ?? null,
     stats: { commits: p.commits, additions: p.additions, deletions: p.deletions, files: p.changed_files },
     base: { ref: p.base?.ref, sha: p.base?.sha, repo: p.base?.repo?.full_name ?? null },
-    reviews: reviews.filter((r) => r.state !== 'PENDING' || r.body).map((r) => ({ ...comment({ ...r, created_at: r.submitted_at }), state: r.state })),
+    reviews: reviews
+      .filter((r) => r.state !== 'PENDING' || r.body)
+      .map((r) => ({ ...comment({ ...r, created_at: r.submitted_at }), state: r.state })),
     comments: comments.map(comment),
-    files: files.map((f) => ({ path: f.filename, orig: f.previous_filename ?? null, status: f.status, additions: f.additions, deletions: f.deletions })),
+    files: files.map((f) => ({
+      path: f.filename,
+      orig: f.previous_filename ?? null,
+      status: f.status,
+      additions: f.additions,
+      deletions: f.deletions,
+    })),
     checks: await checks(slug, p.head?.sha),
   };
 }
@@ -192,7 +264,14 @@ async function issueDetails(slug, number) {
     request(`/repos/${slug}/issues/${n}`, { accept: 'full' }),
     pages(`/repos/${slug}/issues/${n}/comments?per_page=100`, { accept: 'full' }),
   ]);
-  return { ...issue(i), state: i.state, stateReason: i.state_reason ?? null, body: i.body ?? '', html: i.body_html ?? null, comments: comments.map(comment) };
+  return {
+    ...issue(i),
+    state: i.state,
+    stateReason: i.state_reason ?? null,
+    body: i.body ?? '',
+    html: i.body_html ?? null,
+    comments: comments.map(comment),
+  };
 }
 
 // What the current user may do there, and the names to pick from when
@@ -206,7 +285,11 @@ async function repoInfo(slug) {
   return {
     defaultBranch: r.default_branch,
     canPush: Boolean(r.permissions?.push),
-    mergeMethods: { merge: r.allow_merge_commit !== false, squash: r.allow_squash_merge !== false, rebase: r.allow_rebase_merge !== false },
+    mergeMethods: {
+      merge: r.allow_merge_commit !== false,
+      squash: r.allow_squash_merge !== false,
+      rebase: r.allow_rebase_merge !== false,
+    },
     labels: labels.map((l) => l.name),
     assignees: logins(assignees),
   };
@@ -217,10 +300,22 @@ const actions = {
   pullRequest: (slug, number) => pullRequestDetails(slug, number),
   issue: (slug, number) => issueDetails(slug, number),
   repoInfo: (slug) => repoInfo(slug),
-  comment: async (slug, number, body) => comment((await request(`/repos/${slug}/issues/${Number(number)}/comments`, { method: 'POST', body: { body: text(body) }, accept: 'full' })).body),
+  comment: async (slug, number, body) =>
+    comment(
+      (
+        await request(`/repos/${slug}/issues/${Number(number)}/comments`, {
+          method: 'POST',
+          body: { body: text(body) },
+          accept: 'full',
+        })
+      ).body,
+    ),
   review: async (slug, number, event, body) => {
     if (!['COMMENT', 'APPROVE', 'REQUEST_CHANGES'].includes(event)) throw new Error(`Unknown review: ${event}`);
-    await request(`/repos/${slug}/pulls/${Number(number)}/reviews`, { method: 'POST', body: { event, body: text(body) } });
+    await request(`/repos/${slug}/pulls/${Number(number)}/reviews`, {
+      method: 'POST',
+      body: { event, body: text(body) },
+    });
   },
   merge: async (slug, number, { method, title, message, sha }) => {
     if (!['merge', 'squash', 'rebase'].includes(method)) throw new Error(`Unknown merge method: ${method}`);
@@ -230,20 +325,40 @@ const actions = {
   },
   setState: async (slug, number, kind, state) => {
     if (!['open', 'closed'].includes(state)) throw new Error(`Unknown state: ${state}`);
-    await request(`/repos/${slug}/${kind === 'pr' ? 'pulls' : 'issues'}/${Number(number)}`, { method: 'PATCH', body: { state } });
+    await request(`/repos/${slug}/${kind === 'pr' ? 'pulls' : 'issues'}/${Number(number)}`, {
+      method: 'PATCH',
+      body: { state },
+    });
   },
   deleteBranch: async (slug, ref) => {
-    await request(`/repos/${slug}/git/refs/heads/${String(ref).split('/').map(encodeURIComponent).join('/')}`, { method: 'DELETE' });
+    await request(`/repos/${slug}/git/refs/heads/${String(ref).split('/').map(encodeURIComponent).join('/')}`, {
+      method: 'DELETE',
+    });
   },
   createPullRequest: async (slug, { head, base, title, body, draft, reviewers = [], assignees = [], labels = [] }) => {
-    const { body: p } = await request(`/repos/${slug}/pulls`, { method: 'POST', body: { head: text(head, 512), base: text(base, 512), title: text(title, 1024), body: text(body), draft: Boolean(draft) } });
+    const { body: p } = await request(`/repos/${slug}/pulls`, {
+      method: 'POST',
+      body: {
+        head: text(head, 512),
+        base: text(base, 512),
+        title: text(title, 1024),
+        body: text(body),
+        draft: Boolean(draft),
+      },
+    });
     const list = (v) => (Array.isArray(v) ? v.map((x) => text(x, 256)).filter(Boolean) : []);
     const warnings = [];
     if (list(reviewers).length) {
-      await request(`/repos/${slug}/pulls/${p.number}/requested_reviewers`, { method: 'POST', body: { reviewers: list(reviewers) } }).catch((e) => warnings.push(`Reviewers: ${e.message}`));
+      await request(`/repos/${slug}/pulls/${p.number}/requested_reviewers`, {
+        method: 'POST',
+        body: { reviewers: list(reviewers) },
+      }).catch((e) => warnings.push(`Reviewers: ${e.message}`));
     }
     if (list(assignees).length || list(labels).length) {
-      await request(`/repos/${slug}/issues/${p.number}`, { method: 'PATCH', body: { assignees: list(assignees), labels: list(labels) } }).catch((e) => warnings.push(`Assignees and labels: ${e.message}`));
+      await request(`/repos/${slug}/issues/${p.number}`, {
+        method: 'PATCH',
+        body: { assignees: list(assignees), labels: list(labels) },
+      }).catch((e) => warnings.push(`Assignees and labels: ${e.message}`));
     }
     return { number: p.number, url: p.html_url, warnings };
   },
@@ -270,17 +385,25 @@ async function list(repo) {
   const remotes = await githubRemotes(repo);
   if (!remotes.length) return { remotes: [], user: null, connected: false };
   const [{ token: tok }, me] = await Promise.all([token(), user()]);
-  const repos = await Promise.all(remotes.map(async ({ remote, slug }) => {
-    try {
-      const [pulls, issues] = await Promise.all([
-        pages(`/repos/${slug}/pulls?state=open&per_page=100`),
-        pages(`/repos/${slug}/issues?state=open&per_page=100`),
-      ]);
-      return { remote, slug, url: `https://github.com/${slug}`, pulls: pulls.map(pullRequest), issues: issues.filter((i) => !i.pull_request).map(issue) };
-    } catch (e) {
-      return { remote, slug, url: `https://github.com/${slug}`, pulls: [], issues: [], error: e.message };
-    }
-  }));
+  const repos = await Promise.all(
+    remotes.map(async ({ remote, slug }) => {
+      try {
+        const [pulls, issues] = await Promise.all([
+          pages(`/repos/${slug}/pulls?state=open&per_page=100`),
+          pages(`/repos/${slug}/issues?state=open&per_page=100`),
+        ]);
+        return {
+          remote,
+          slug,
+          url: `https://github.com/${slug}`,
+          pulls: pulls.map(pullRequest),
+          issues: issues.filter((i) => !i.pull_request).map(issue),
+        };
+      } catch (e) {
+        return { remote, slug, url: `https://github.com/${slug}`, pulls: [], issues: [], error: e.message };
+      }
+    }),
+  );
   return { remotes: repos, user: me, connected: Boolean(tok) };
 }
 
@@ -288,7 +411,7 @@ async function list(repo) {
 async function call(repo, action, slug, ...args) {
   if (!Object.hasOwn(actions, action)) throw new Error(`Unknown GitHub action: ${action}`);
   const known = (await githubRemotes(repo)).some((r) => r.slug.toLowerCase() === String(slug).toLowerCase());
-  if (!known) throw new Error('That repository is not one of this repository\'s GitHub remotes');
+  if (!known) throw new Error("That repository is not one of this repository's GitHub remotes");
   return actions[action](slug, ...args);
 }
 
@@ -298,12 +421,20 @@ function templates(repo) {
   const path = require('node:path');
   const out = [];
   const add = (file) => {
-    try { out.push({ name: path.relative(repo, file), body: fs.readFileSync(file, 'utf8') }); } catch { /* not there */ }
+    try {
+      out.push({ name: path.relative(repo, file), body: fs.readFileSync(file, 'utf8') });
+    } catch {
+      /* not there */
+    }
   };
   for (const dir of ['.github', 'docs', '']) {
     for (const name of ['pull_request_template.md', 'PULL_REQUEST_TEMPLATE.md']) add(path.join(repo, dir, name));
     const many = path.join(repo, dir, 'PULL_REQUEST_TEMPLATE');
-    try { for (const f of fs.readdirSync(many)) if (f.endsWith('.md')) add(path.join(many, f)); } catch { /* none */ }
+    try {
+      for (const f of fs.readdirSync(many)) if (f.endsWith('.md')) add(path.join(many, f));
+    } catch {
+      /* none */
+    }
   }
   return out.filter((t, i) => out.findIndex((x) => x.name.toLowerCase() === t.name.toLowerCase()) === i);
 }
@@ -340,11 +471,15 @@ async function accounts() {
 
 // A new, empty repository on GitHub for `owner` (the user or an organization).
 async function createRepo({ owner, name, description, private: priv } = {}) {
-  if (!/^[\w.-]{1,100}$/.test(String(name ?? '')) || /^\.+$/.test(name)) throw new Error('Repository names may use letters, digits, ".", "-" and "_"');
+  if (!/^[\w.-]{1,100}$/.test(String(name ?? '')) || /^\.+$/.test(name))
+    throw new Error('Repository names may use letters, digits, ".", "-" and "_"');
   const me = await user();
   if (!me) throw new Error('Connect GitHub in Preferences > Integrations to do this.');
   const path = !owner || owner === me ? '/user/repos' : `/orgs/${encodeURIComponent(owner)}/repos`;
-  const { body } = await request(path, { method: 'POST', body: { name, description: String(description ?? '').slice(0, 350), private: Boolean(priv) } });
+  const { body } = await request(path, {
+    method: 'POST',
+    body: { name, description: String(description ?? '').slice(0, 350), private: Boolean(priv) },
+  });
   return { url: body.html_url, cloneUrl: body.clone_url, slug: body.full_name };
 }
 
@@ -359,8 +494,10 @@ const clientSecret = () => process.env.GITOCTA_GITHUB_CLIENT_SECRET ?? CLIENT_SE
 
 async function oauth(path, body) {
   const res = await fetch(`${WEB}${path}`, {
-    method: 'POST', headers: { Accept: 'application/json', 'Content-Type': 'application/json', 'User-Agent': 'git-octa' },
-    body: JSON.stringify({ client_id: clientId(), ...body }), signal: AbortSignal.timeout(15000),
+    method: 'POST',
+    headers: { Accept: 'application/json', 'Content-Type': 'application/json', 'User-Agent': 'git-octa' },
+    body: JSON.stringify({ client_id: clientId(), ...body }),
+    signal: AbortSignal.timeout(15000),
   });
   const out = await res.json().catch(() => ({}));
   if (!res.ok && !out.error) throw new Error(`GitHub: ${res.status}`);
@@ -379,24 +516,44 @@ function browserFlow() {
   const verifier = b64(crypto.randomBytes(32));
   const challenge = b64(crypto.createHash('sha256').update(verifier).digest());
   let settle;
-  const result = new Promise((resolve, reject) => { settle = { resolve, reject }; });
+  const result = new Promise((resolve, reject) => {
+    settle = { resolve, reject };
+  });
   result.catch(() => {});
   const server = http.createServer((req, res) => {
     const url = new URL(req.url, 'http://127.0.0.1');
-    if (url.pathname !== '/callback') { res.writeHead(404); return res.end(); }
+    if (url.pathname !== '/callback') {
+      res.writeHead(404);
+      return res.end();
+    }
     const ok = url.searchParams.get('state') === state;
     const code = url.searchParams.get('code');
     res.writeHead(ok ? 200 : 400, { 'Content-Type': 'text/html; charset=utf-8' });
-    if (!ok) return res.end(PAGE('Git Octa', 'This sign-in link is not the one Git Octa started. Connect again from Preferences.'));
+    if (!ok)
+      return res.end(
+        PAGE('Git Octa', 'This sign-in link is not the one Git Octa started. Connect again from Preferences.'),
+      );
     if (!code) {
       res.end(PAGE('Not connected', 'GitHub access was not granted. You can close this tab.'));
-      return settle.reject(new Error(url.searchParams.get('error') === 'access_denied' ? 'GitHub access was denied.' : url.searchParams.get('error_description') || 'GitHub did not authorize Git Octa.'));
+      return settle.reject(
+        new Error(
+          url.searchParams.get('error') === 'access_denied'
+            ? 'GitHub access was denied.'
+            : url.searchParams.get('error_description') || 'GitHub did not authorize Git Octa.',
+        ),
+      );
     }
     res.end(PAGE('Git Octa is connected to GitHub', 'You can close this tab and go back to Git Octa.'));
     settle.resolve(code);
   });
   let open = true;
-  const close = () => { if (open) { open = false; server.close(); server.closeAllConnections?.(); } };
+  const close = () => {
+    if (open) {
+      open = false;
+      server.close();
+      server.closeAllConnections?.();
+    }
+  };
   const timer = setTimeout(() => settle.reject(new Error('GitHub sign-in timed out. Connect again.')), 10 * 60 * 1000);
   return new Promise((resolve, reject) => {
     server.once('error', reject).listen(0, '127.0.0.1', () => {
@@ -406,15 +563,28 @@ function browserFlow() {
       resolve({
         kind: 'browser',
         start: { mode: 'browser', uri },
-        cancel() { cancelled = true; settle.resolve(null); clearTimeout(timer); close(); },
+        cancel() {
+          cancelled = true;
+          settle.resolve(null);
+          clearTimeout(timer);
+          close();
+        },
         async wait() {
           try {
             const code = await result;
             if (!code || cancelled) return null;
-            const r = await oauth('/login/oauth/access_token', { client_secret: clientSecret(), code, redirect_uri: redirect, code_verifier: verifier });
+            const r = await oauth('/login/oauth/access_token', {
+              client_secret: clientSecret(),
+              code,
+              redirect_uri: redirect,
+              code_verifier: verifier,
+            });
             if (!r.access_token) throw new Error(r.error_description || r.error || 'GitHub did not return a token.');
             return r.access_token;
-          } finally { clearTimeout(timer); close(); }
+          } finally {
+            clearTimeout(timer);
+            close();
+          }
         },
       });
     });
@@ -429,13 +599,18 @@ async function deviceFlow() {
   return {
     kind: 'device',
     start: { mode: 'device', userCode: r.user_code, uri: r.verification_uri, expiresIn: r.expires_in },
-    cancel() { d.cancelled = true; },
+    cancel() {
+      d.cancelled = true;
+    },
     async wait() {
       while (!d.cancelled) {
         if (Date.now() > d.expires) throw new Error('The code expired. Connect again.');
         await sleep(d.interval);
         if (d.cancelled) break;
-        const t = await oauth('/login/oauth/access_token', { device_code: r.device_code, grant_type: 'urn:ietf:params:oauth:grant-type:device_code' });
+        const t = await oauth('/login/oauth/access_token', {
+          device_code: r.device_code,
+          grant_type: 'urn:ietf:params:oauth:grant-type:device_code',
+        });
         if (t.access_token) return t.access_token;
         if (t.error === 'slow_down') d.interval = t.interval ?? d.interval + 5;
         else if (t.error === 'access_denied') throw new Error('GitHub access was denied.');
@@ -506,4 +681,21 @@ async function status() {
   }
 }
 
-module.exports = { list, call, templates, initTemplates, templateTexts, accounts, createRepo, status, resetToken, slugOf, token, connectStart, connectWait, connectCancel, credential, API };
+module.exports = {
+  list,
+  call,
+  templates,
+  initTemplates,
+  templateTexts,
+  accounts,
+  createRepo,
+  status,
+  resetToken,
+  slugOf,
+  token,
+  connectStart,
+  connectWait,
+  connectCancel,
+  credential,
+  API,
+};

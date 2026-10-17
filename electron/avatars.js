@@ -22,10 +22,15 @@ async function repoSlug(repo) {
 }
 
 async function lookup(repo, rawEmail) {
-  const email = String(rawEmail ?? '').trim().toLowerCase();
+  const email = String(rawEmail ?? '')
+    .trim()
+    .toLowerCase();
   if (!email) return null;
   const m = NOREPLY.exec(email);
-  if (m) return m[1] ? `https://avatars.githubusercontent.com/u/${m[1]}?s=${SIZE}` : `https://avatars.githubusercontent.com/${m[2]}?s=${SIZE}`;
+  if (m)
+    return m[1]
+      ? `https://avatars.githubusercontent.com/u/${m[1]}?s=${SIZE}`
+      : `https://avatars.githubusercontent.com/${m[2]}?s=${SIZE}`;
   if (!repo || !(await repoSlug(repo))) return null;
   return `https://avatars.githubusercontent.com/u/e?email=${encodeURIComponent(email)}&s=${SIZE}`;
 }

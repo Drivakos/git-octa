@@ -5,7 +5,25 @@ import path from 'node:path';
 import assert from 'node:assert/strict';
 const require = createRequire(import.meta.url);
 const APP = process.argv[2] ?? path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
-const { ops, init, createRepo, fillLicense, clone, splitFlags, toplevel, setOptions, setSsh, setIdentity, setEncoding, keepSubmodulesUpdated, setGitPath, bundledGit, findGits, gitVersion, versionAtLeast } = require(APP + '/electron/git.js');
+const {
+  ops,
+  init,
+  createRepo,
+  fillLicense,
+  clone,
+  splitFlags,
+  toplevel,
+  setOptions,
+  setSsh,
+  setIdentity,
+  setEncoding,
+  keepSubmodulesUpdated,
+  setGitPath,
+  bundledGit,
+  findGits,
+  gitVersion,
+  versionAtLeast,
+} = require(APP + '/electron/git.js');
 const { layoutGraph, withStashes, pinnedChain, refOwners, labelIds, ownedBy } = await import(APP + '/src/graph.js');
 const { parseDiff, hunkPatch, linesPatch, revertPatch } = await import(APP + '/src/diff.js');
 const { langFor, highlightLines, markHtml, highlightHunk } = await import(APP + '/src/highlight.js');
@@ -36,7 +54,10 @@ const ok = (m) => console.log(`ok ${++step} - ${m}`);
 
 try {
   const bare = path.join(tmp, 'remote.git');
-  fs.mkdirSync(bare); await new Promise((res) => require('node:child_process').execFile('git', ['init', '--bare', '-b', 'master', bare], res));
+  fs.mkdirSync(bare);
+  await new Promise((res) =>
+    require('node:child_process').execFile('git', ['init', '--bare', '-b', 'master', bare], res),
+  );
 
   const repo = path.join(tmp, 'work');
   await init(repo);
@@ -49,7 +70,8 @@ try {
   write(top, '.gitignore', 'node_modules/\n');
   let st = await ops.status(top);
   assert.equal(st.untracked.length, 2);
-  await ops.stage(top, ['a.txt']); await ops.unstage(top, ['a.txt']);
+  await ops.stage(top, ['a.txt']);
+  await ops.unstage(top, ['a.txt']);
   assert.equal((await ops.status(top)).staged.length, 0);
   ok('stage/unstage before first commit');
 
@@ -62,13 +84,15 @@ try {
 
   // two separate hunks; stage only the second
   const lines = fs.readFileSync(path.join(top, 'a.txt'), 'utf8').split('\n');
-  lines[1] = 'line 2 CHANGED'; lines[17] = 'line 18 CHANGED';
+  lines[1] = 'line 2 CHANGED';
+  lines[17] = 'line 18 CHANGED';
   write(top, 'a.txt', lines.join('\n'));
   const files = parseDiff(await ops.fileDiff(top, 'a.txt', 'unstaged'));
   assert.equal(files[0].hunks.length, 2);
   await ops.applyPatch(top, hunkPatch(files[0], files[0].hunks[1]), { cached: true });
   const stagedDiff = await ops.fileDiff(top, 'a.txt', 'staged');
-  assert.match(stagedDiff, /line 18 CHANGED/); assert.doesNotMatch(stagedDiff, /line 2 CHANGED/);
+  assert.match(stagedDiff, /line 18 CHANGED/);
+  assert.doesNotMatch(stagedDiff, /line 2 CHANGED/);
   const staged = parseDiff(stagedDiff);
   await ops.applyPatch(top, hunkPatch(staged[0], staged[0].hunks[0]), { cached: true, reverse: true });
   assert.equal((await ops.fileDiff(top, 'a.txt', 'staged')).trim(), '');
@@ -85,18 +109,25 @@ try {
   const addIdx = h.hunks[0].lines.findIndex((l) => l === '+line 10b NEW');
   await ops.applyPatch(top, linesPatch(h, h.hunks[0], new Set([addIdx])), { cached: true });
   const stagedOnly = await ops.fileDiff(top, 'a.txt', 'staged');
-  assert.match(stagedOnly, /^\+line 10b NEW$/m); assert.doesNotMatch(stagedOnly, /CHANGED/);
+  assert.match(stagedOnly, /^\+line 10b NEW$/m);
+  assert.doesNotMatch(stagedOnly, /CHANGED/);
   h = parseDiff(stagedOnly)[0];
-  await ops.applyPatch(top, linesPatch(h, h.hunks[0], new Set([h.hunks[0].lines.indexOf('+line 10b NEW')]), true), { cached: true, reverse: true });
+  await ops.applyPatch(top, linesPatch(h, h.hunks[0], new Set([h.hunks[0].lines.indexOf('+line 10b NEW')]), true), {
+    cached: true,
+    reverse: true,
+  });
   assert.equal((await ops.fileDiff(top, 'a.txt', 'staged')).trim(), '');
   h = parseDiff(await ops.fileDiff(top, 'a.txt', 'unstaged'))[0];
-  const pair = new Set(h.hunks[0].lines.map((l, i) => (/^[-+]line 10( CHANGED)?$/.test(l) ? i : -1)).filter((i) => i >= 0));
+  const pair = new Set(
+    h.hunks[0].lines.map((l, i) => (/^[-+]line 10( CHANGED)?$/.test(l) ? i : -1)).filter((i) => i >= 0),
+  );
   await ops.applyPatch(top, linesPatch(h, h.hunks[0], pair, true), { cached: false, reverse: true });
   assert.equal(fs.readFileSync(path.join(top, 'a.txt'), 'utf8'), base.replace('line 10\n', 'line 10\nline 10b NEW\n'));
   write(top, 'a.txt', base);
   ok('stage, unstage and discard individual lines');
 
-  await ops.stage(top, ['a.txt']); await ops.commit(top, 'Change line 18', false);
+  await ops.stage(top, ['a.txt']);
+  await ops.commit(top, 'Change line 18', false);
   await ops.commit(top, 'Change line 18 (amended)', true);
   assert.equal(await ops.lastMessage(top), 'Change line 18 (amended)');
   ok('commit + amend');
@@ -109,13 +140,16 @@ try {
 
   await ops.createBranch(top, 'feature', undefined, true);
   write(top, 'a.txt', fs.readFileSync(path.join(top, 'a.txt'), 'utf8').replace('line 5', 'line 5 FEATURE'));
-  await ops.stageAll(top); await ops.commit(top, 'Feature change', false);
+  await ops.stageAll(top);
+  await ops.commit(top, 'Feature change', false);
   await ops.checkout(top, branchName);
   write(top, 'a.txt', fs.readFileSync(path.join(top, 'a.txt'), 'utf8').replace('line 5', 'line 5 MAIN'));
-  await ops.stageAll(top); await ops.commit(top, 'Main change', false);
+  await ops.stageAll(top);
+  await ops.commit(top, 'Main change', false);
   await assert.rejects(ops.merge(top, 'feature'));
   st = await ops.status(top);
-  assert.equal(st.operation, 'merge'); assert.equal(st.conflicted.length, 1);
+  assert.equal(st.operation, 'merge');
+  assert.equal(st.conflicted.length, 1);
   assert.match(await ops.mergeMessage(top), /Merge branch 'feature'/);
   await ops.abort(top, 'merge');
   assert.equal((await ops.status(top)).operation, null);
@@ -132,13 +166,15 @@ try {
   ok('merge conflict detected, abort, resolve theirs, merge commit + merge commit diff');
 
   const g = layoutGraph(log);
-  assert.equal(g.rows.length, log.length); assert.ok(g.maxCols >= 2);
+  assert.equal(g.rows.length, log.length);
+  assert.ok(g.maxCols >= 2);
   ok(`graph layout: ${g.rows.length} rows, ${g.maxCols} lanes`);
 
   write(top, 'b.txt', 'stash me\n');
   await ops.stashPush(top, 'wip stuff');
   let stashes = await ops.stashes(top);
-  assert.equal(stashes.length, 1); assert.equal(stashes[0].message, 'On ' + branchName + ': wip stuff');
+  assert.equal(stashes.length, 1);
+  assert.equal(stashes[0].message, 'On ' + branchName + ': wip stuff');
   assert.ok(!fs.existsSync(path.join(top, 'b.txt')));
   await ops.stashPop(top, 'stash@{0}');
   assert.ok(fs.existsSync(path.join(top, 'b.txt')));
@@ -163,7 +199,9 @@ try {
   const other = path.join(tmp, 'other');
   await clone(bare, other);
   write(other, 'c.txt', 'from clone\n');
-  await ops.stageAll(other); await ops.commit(other, 'From clone', false); await ops.push(other);
+  await ops.stageAll(other);
+  await ops.commit(other, 'From clone', false);
+  await ops.push(other);
   await ops.fetch(top);
   assert.equal((await ops.status(top)).behind, 1);
   await ops.pull(top);
@@ -189,18 +227,26 @@ try {
   ok('revert, hard reset, detached checkout, push refuses detached');
 
   // --- pull and conflict handling ---------------------------------------
-  const commitAll = async (r, m) => { await ops.stageAll(r); await ops.commit(r, m, false); };
+  const commitAll = async (r, m) => {
+    await ops.stageAll(r);
+    await ops.commit(r, m, false);
+  };
   const read = (r, f) => fs.readFileSync(path.join(r, f), 'utf8');
   const up2 = path.join(tmp, 'up2.git');
   await new Promise((res) => require('node:child_process').execFile('git', ['init', '--bare', up2], res));
-  const a = path.join(tmp, 'a'); const b = path.join(tmp, 'b');
+  const a = path.join(tmp, 'a');
+  const b = path.join(tmp, 'b');
   await init(a);
-  write(a, 'f.txt', '1\n2\n3\n'); write(a, 'g.txt', 'keep\n');
+  write(a, 'f.txt', '1\n2\n3\n');
+  write(a, 'g.txt', 'keep\n');
   await commitAll(a, 'init');
-  await ops.addRemote(a, 'origin', up2); await ops.push(a);
+  await ops.addRemote(a, 'origin', up2);
+  await ops.push(a);
   await clone(up2, b);
 
-  write(b, 'f.txt', '1\nUP\n3\n'); await commitAll(b, 'up'); await ops.push(b);
+  write(b, 'f.txt', '1\nUP\n3\n');
+  await commitAll(b, 'up');
+  await ops.push(b);
   write(a, 'f.txt', '1\n2\n3\nLOCAL\n');
   await ops.pull(a);
   assert.equal(read(a, 'f.txt'), '1\nUP\n3\nLOCAL\n');
@@ -208,8 +254,13 @@ try {
   await ops.discard(a, ['f.txt']);
   ok('pull with uncommitted changes auto-stashes and restores them');
 
-  write(b, 'f.txt', '1\nUP2\n3\n'); fs.rmSync(path.join(b, 'g.txt')); await commitAll(b, 'up2'); await ops.push(b);
-  write(a, 'f.txt', '1\nMINE\n3\n'); write(a, 'g.txt', 'changed\n'); await commitAll(a, 'mine');
+  write(b, 'f.txt', '1\nUP2\n3\n');
+  fs.rmSync(path.join(b, 'g.txt'));
+  await commitAll(b, 'up2');
+  await ops.push(b);
+  write(a, 'f.txt', '1\nMINE\n3\n');
+  write(a, 'g.txt', 'changed\n');
+  await commitAll(a, 'mine');
   await assert.rejects(ops.pull(a), /CONFLICT/);
   st = await ops.status(a);
   assert.equal(st.operation, 'merge');
@@ -217,7 +268,10 @@ try {
   await ops.resolveTheirs(a, 'g.txt');
   assert.ok(!fs.existsSync(path.join(a, 'g.txt')));
   st = await ops.status(a);
-  assert.deepEqual(st.conflicted.map((c) => c.path), ['f.txt']);
+  assert.deepEqual(
+    st.conflicted.map((c) => c.path),
+    ['f.txt'],
+  );
   assert.ok(st.resolved.includes('g.txt'));
   await ops.markConflicted(a, ['g.txt']);
   st = await ops.status(a);
@@ -227,19 +281,25 @@ try {
   await ops.resolveOurs(a, 'f.txt');
   assert.equal((await ops.status(a)).conflicted.length, 0);
   await ops.commit(a, await ops.mergeMessage(a), false);
-  assert.equal(read(a, 'g.txt'), 'changed\n'); assert.equal(read(a, 'f.txt'), '1\nMINE\n3\n');
+  assert.equal(read(a, 'g.txt'), 'changed\n');
+  assert.equal(read(a, 'f.txt'), '1\nMINE\n3\n');
   ok('modify/delete conflict: take deleted side, mark conflicted again, keep modified; merge commit');
 
   const main = (await ops.status(a)).branch;
   await ops.createBranch(a, 'rb', undefined, true);
-  write(a, 'h.txt', 'one\n'); await commitAll(a, 'rb1');
-  write(a, 'k.txt', 'k\n'); await commitAll(a, 'rb2');
+  write(a, 'h.txt', 'one\n');
+  await commitAll(a, 'rb1');
+  write(a, 'k.txt', 'k\n');
+  await commitAll(a, 'rb2');
   await ops.checkout(a, main);
-  write(a, 'h.txt', 'h1\nh2\nh3\nh4\nh5\n'); await commitAll(a, 'main h');
+  write(a, 'h.txt', 'h1\nh2\nh3\nh4\nh5\n');
+  await commitAll(a, 'main h');
   await ops.checkout(a, 'rb');
   await assert.rejects(ops.rebase(a, main));
   st = await ops.status(a);
-  assert.equal(st.operation, 'rebase'); assert.equal(st.rebaseStep, 1); assert.equal(st.rebaseTotal, 2);
+  assert.equal(st.operation, 'rebase');
+  assert.equal(st.rebaseStep, 1);
+  assert.equal(st.rebaseTotal, 2);
   await ops.rebaseSkip(a);
   st = await ops.status(a);
   assert.equal(st.operation, null);
@@ -247,7 +307,8 @@ try {
   assert.equal(read(a, 'h.txt'), 'h1\nh2\nh3\nh4\nh5\n');
   ok('rebase reports step X of Y; skip drops the conflicting commit');
 
-  write(a, 'h.txt', 'H1\nh2\nh3\nh4\nh5\n'); await commitAll(a, 'rb3');
+  write(a, 'h.txt', 'H1\nh2\nh3\nh4\nh5\n');
+  await commitAll(a, 'rb3');
   const rb3 = (await ops.log(a))[0].sha;
   await ops.checkout(a, main);
   write(a, 'h.txt', 'h1\nh2\nh3\nh4\nh5 dirty\n');
@@ -263,27 +324,38 @@ try {
   assert.equal((await ops.log(a))[0].sha, headBefore);
   assert.ok((await ops.status(a)).staged.some((f) => f.path === 'h.txt'));
   assert.equal(read(a, 'h.txt'), 'h1\nh2\nh3\nh4\nh5\n');
-  await ops.unstageAll(a); await ops.discardAll(a);
+  await ops.unstageAll(a);
+  await ops.discardAll(a);
   await ops.fetch(a, true);
   ok('revert without committing stages the changes; quiet fetch');
 
-  write(a, 'm.txt', 'x\nshared\ny\nz\n'); await commitAll(a, 'm base');
+  write(a, 'm.txt', 'x\nshared\ny\nz\n');
+  await commitAll(a, 'm base');
   await ops.createBranch(a, 'mc', undefined, true);
-  write(a, 'm.txt', 'x\nshared\nMC\nz\n'); await commitAll(a, 'mc');
+  write(a, 'm.txt', 'x\nshared\nMC\nz\n');
+  await commitAll(a, 'mc');
   await ops.checkout(a, main);
-  write(a, 'm.txt', 'x\nshared\nMAIN\nz\n'); await commitAll(a, 'main m');
+  write(a, 'm.txt', 'x\nshared\nMAIN\nz\n');
+  await commitAll(a, 'main m');
   await assert.rejects(ops.merge(a, 'mc'), /CONFLICT/);
   const parts = await ops.conflictParts(a, 'm.txt');
   const segs = parseDiff3(parts.merged);
   assert.equal(conflictCount(segs), 1);
   assert.deepEqual(segs[1], { a: ['MAIN\n'], base: ['y\n'], b: ['MC\n'] });
-  assert.match(compose(segs, emptyPicks(segs), { a: 'main', b: 'mc' }), /^x\nshared\n<<<<<<< main\nMAIN\n=======\nMC\n>>>>>>> mc\nz\n$/);
+  assert.match(
+    compose(segs, emptyPicks(segs), { a: 'main', b: 'mc' }),
+    /^x\nshared\n<<<<<<< main\nMAIN\n=======\nMC\n>>>>>>> mc\nz\n$/,
+  );
   const both = compose(segs, [{ a: new Set([0]), b: new Set([0]) }]);
   assert.equal(both, 'x\nshared\nMAIN\nMC\nz\n');
-  await ops.writeFile(a, 'm.txt', both); await ops.stage(a, ['m.txt']);
+  await ops.writeFile(a, 'm.txt', both);
+  await ops.stage(a, ['m.txt']);
   await ops.commit(a, await ops.mergeMessage(a), false);
   assert.equal(read(a, 'm.txt'), 'x\nshared\nMAIN\nMC\nz\n');
-  assert.equal(compose(parseDiff3('a\n<<<<<<< x\n1\n=======\n2\n>>>>>>> y\nend'), [{ a: new Set(), b: new Set([0]) }]), 'a\n2\nend');
+  assert.equal(
+    compose(parseDiff3('a\n<<<<<<< x\n1\n=======\n2\n>>>>>>> y\nend'), [{ a: new Set(), b: new Set([0]) }]),
+    'a\n2\nend',
+  );
   await assert.rejects(ops.mergetool(a, 'm.txt'), /no merge tool set/);
   ok('three-way merge: diff3 parts from the index, take lines from both sides, save; merge tool needs merge.tool');
 
@@ -292,14 +364,20 @@ try {
   {
     const seen = path.join(tmp, 'difftool-seen');
     const tool = path.join(tmp, 'fake-difftool.sh');
-    const g = (r, ...args) => require('node:child_process').execFileSync('git', ['-C', r, ...args], { encoding: 'utf8' });
+    const g = (r, ...args) =>
+      require('node:child_process').execFileSync('git', ['-C', r, ...args], { encoding: 'utf8' });
     fs.writeFileSync(tool, `#!/bin/sh\nprintf '%s|%s\\n' "$(cat "$1")" "$(cat "$2")" >> "${seen}"\n`, { mode: 0o755 });
     g(a, 'config', 'difftool.fake.cmd', `"${tool}" "$LOCAL" "$REMOTE"`);
     await assert.rejects(ops.difftool(a, 'm.txt', 'unstaged'), /no diff tool set/);
     setOptions({ diffTool: 'fake' });
-    write(a, 'd.txt', 'one'); await ops.stage(a, ['d.txt']); await ops.commit(a, 'add d', false);
-    write(a, 'd.txt', 'two'); await ops.stage(a, ['d.txt']); await ops.commit(a, 'change d', false);
-    write(a, 'd.txt', 'three'); await ops.stage(a, ['d.txt']);
+    write(a, 'd.txt', 'one');
+    await ops.stage(a, ['d.txt']);
+    await ops.commit(a, 'add d', false);
+    write(a, 'd.txt', 'two');
+    await ops.stage(a, ['d.txt']);
+    await ops.commit(a, 'change d', false);
+    write(a, 'd.txt', 'three');
+    await ops.stage(a, ['d.txt']);
     write(a, 'd.txt', 'four');
     await ops.difftool(a, 'd.txt', 'unstaged');
     await ops.difftool(a, 'd.txt', 'staged');
@@ -313,18 +391,24 @@ try {
   {
     const { setEol, withEol } = await import(APP + '/src/eol.js');
     assert.equal(withEol('a\r\nb\n'), 'a\r\nb\n');
-    setEol('lf'); assert.equal(withEol('a\r\nb\n'), 'a\nb\n');
-    setEol('crlf'); assert.equal(withEol('a\r\nb\n'), 'a\r\nb\r\n');
+    setEol('lf');
+    assert.equal(withEol('a\r\nb\n'), 'a\nb\n');
+    setEol('crlf');
+    assert.equal(withEol('a\r\nb\n'), 'a\r\nb\r\n');
     setEol('auto');
   }
-  ok('external diff tool: unstaged, staged and committed changes; refuses terminal tools and asks for a tool when none is set; end-of-line setting for saved files');
+  ok(
+    'external diff tool: unstaged, staged and committed changes; refuses terminal tools and asks for a tool when none is set; end-of-line setting for saved files',
+  );
 
   // Preferences > SSH: with the agent off, ssh gets only the chosen key.
   {
-    const bin = path.join(tmp, 'fake-ssh-bin'); fs.mkdirSync(bin);
+    const bin = path.join(tmp, 'fake-ssh-bin');
+    fs.mkdirSync(bin);
     const log = path.join(tmp, 'ssh-args');
     fs.writeFileSync(path.join(bin, 'ssh'), `#!/bin/sh\nprintf '%s\\n' "$@" > '${log}'\nexit 1\n`, { mode: 0o755 });
-    const PATH = process.env.PATH; process.env.PATH = `${bin}:${PATH}`;
+    const PATH = process.env.PATH;
+    process.env.PATH = `${bin}:${PATH}`;
     await ops.addRemote(a, 'sshremote', 'ssh://git@example.invalid/x.git');
     const key = path.join(tmp, "my keys/it's_ed25519");
     setSsh({ useAgent: false, privateKey: key });
@@ -336,30 +420,50 @@ try {
     process.env.PATH = PATH;
     await ops.removeRemote(a, 'sshremote');
   }
-  ok('SSH: with the local agent off, git connects with only the chosen private key (paths with spaces and quotes); with it on, ssh is left alone');
+  ok(
+    'SSH: with the local agent off, git connects with only the chosen private key (paths with spaces and quotes); with it on, ssh is left alone',
+  );
 
   // Preferences > Profiles without ".gitconfig updated": the app's commits
   // use the active profile, whatever the config says.
   {
     const saved = {};
-    for (const k of ['GIT_AUTHOR_NAME', 'GIT_AUTHOR_EMAIL', 'GIT_COMMITTER_NAME', 'GIT_COMMITTER_EMAIL']) { saved[k] = process.env[k]; delete process.env[k]; }
-    const g = (...args) => require('node:child_process').execFileSync('git', ['-C', a, ...args], { encoding: 'utf8' }).trim();
-    g('config', 'user.name', 'Repo Person'); g('config', 'user.email', 'repo@example.com');
+    for (const k of ['GIT_AUTHOR_NAME', 'GIT_AUTHOR_EMAIL', 'GIT_COMMITTER_NAME', 'GIT_COMMITTER_EMAIL']) {
+      saved[k] = process.env[k];
+      delete process.env[k];
+    }
+    const g = (...args) =>
+      require('node:child_process')
+        .execFileSync('git', ['-C', a, ...args], { encoding: 'utf8' })
+        .trim();
+    g('config', 'user.name', 'Repo Person');
+    g('config', 'user.email', 'repo@example.com');
     setIdentity({ name: 'Work Me', email: 'me@work.example' });
-    write(a, 'profile.txt', 'x'); await ops.stage(a, ['profile.txt']); await ops.commit(a, 'as work', false);
-    assert.equal(g('log', '-1', '--format=%an <%ae> / %cn <%ce>'), 'Work Me <me@work.example> / Work Me <me@work.example>');
+    write(a, 'profile.txt', 'x');
+    await ops.stage(a, ['profile.txt']);
+    await ops.commit(a, 'as work', false);
+    assert.equal(
+      g('log', '-1', '--format=%an <%ae> / %cn <%ce>'),
+      'Work Me <me@work.example> / Work Me <me@work.example>',
+    );
     setIdentity(null);
-    write(a, 'profile.txt', 'y'); await ops.stage(a, ['profile.txt']); await ops.commit(a, 'as configured', false);
+    write(a, 'profile.txt', 'y');
+    await ops.stage(a, ['profile.txt']);
+    await ops.commit(a, 'as configured', false);
     assert.equal(g('log', '-1', '--format=%an <%ae>'), 'Repo Person <repo@example.com>');
-    g('config', '--unset', 'user.name'); g('config', '--unset', 'user.email');
+    g('config', '--unset', 'user.name');
+    g('config', '--unset', 'user.email');
     Object.assign(process.env, saved);
   }
-  ok('profiles: the active profile authors the app\'s commits when .gitconfig is not kept updated; otherwise git config applies');
+  ok(
+    "profiles: the active profile authors the app's commits when .gitconfig is not kept updated; otherwise git config applies",
+  );
 
   // Preferences > Encoding: diffs, blame and files read in the repo's encoding.
   {
     fs.writeFileSync(path.join(a, 'latin.txt'), Buffer.from([0x63, 0x61, 0x66, 0xe9, 0x0a]));
-    await ops.stage(a, ['latin.txt']); await ops.commit(a, 'latin-1 file', false);
+    await ops.stage(a, ['latin.txt']);
+    await ops.commit(a, 'latin-1 file', false);
     fs.writeFileSync(path.join(a, 'latin.txt'), Buffer.from([0x63, 0x61, 0x66, 0xe9, 0x21, 0x0a]));
     assert.match(await ops.fileDiff(a, 'latin.txt', 'unstaged'), /\+caf�!/);
     setEncoding(a, 'windows-1252');
@@ -369,29 +473,49 @@ try {
     // Staging a hunk writes the file's own bytes back.
     const [lf] = parseDiff(await ops.fileDiff(a, 'latin.txt', 'unstaged'));
     await ops.applyPatch(a, hunkPatch(lf, lf.hunks[0]), { cached: true });
-    assert.deepEqual([...require('node:child_process').execFileSync('git', ['-C', a, 'show', ':latin.txt'])], [0x63, 0x61, 0x66, 0xe9, 0x21, 0x0a]);
+    assert.deepEqual(
+      [...require('node:child_process').execFileSync('git', ['-C', a, 'show', ':latin.txt'])],
+      [0x63, 0x61, 0x66, 0xe9, 0x21, 0x0a],
+    );
     require('node:child_process').execFileSync('git', ['-C', a, 'reset', '-q', '--', 'latin.txt']);
     setEncoding(a, 'shift_jis');
     assert.throws(() => ops.applyPatch(a, hunkPatch(lf, lf.hunks[0]), { cached: true }), /Stage the whole file/);
     setEncoding(a, 'utf-8');
     require('node:child_process').execFileSync('git', ['-C', a, 'checkout', '--', 'latin.txt']);
   }
-  ok('encoding: a windows-1252 file reads correctly in diffs, blame and file views once the repository encoding is set, and staging a hunk keeps its bytes');
+  ok(
+    'encoding: a windows-1252 file reads correctly in diffs, blame and file views once the repository encoding is set, and staging a hunk keeps its bytes',
+  );
 
   // ignore, restore from commit, compare with working copy
   const { ignorePattern, coauthors } = await import(APP + '/src/util.js');
-  assert.deepEqual(coauthors('fix it\n\nbody\n\nCo-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>\nco-authored-by:Ann Lee <ann@x.io>\nCo-authored-by: no email'),
-    [{ name: 'Claude Opus 5.5', email: 'noreply@anthropic.com' }, { name: 'Ann Lee', email: 'ann@x.io' }]);
-  write(a, 'build.log', 'x\n'); write(a, 'odd [1].txt', 'y\n');
+  assert.deepEqual(
+    coauthors(
+      'fix it\n\nbody\n\nCo-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>\nco-authored-by:Ann Lee <ann@x.io>\nCo-authored-by: no email',
+    ),
+    [
+      { name: 'Claude Opus 5.5', email: 'noreply@anthropic.com' },
+      { name: 'Ann Lee', email: 'ann@x.io' },
+    ],
+  );
+  write(a, 'build.log', 'x\n');
+  write(a, 'odd [1].txt', 'y\n');
   await ops.ignore(a, ignorePattern('build.log'));
   await ops.ignore(a, ignorePattern('odd [1].txt'));
   await ops.ignore(a, ignorePattern('build.log'));
   assert.equal(read(a, '.gitignore'), '/build.log\n/odd \\[1].txt\n');
-  assert.deepEqual((await ops.status(a)).untracked.map((f) => f.path), ['.gitignore']);
+  assert.deepEqual(
+    (await ops.status(a)).untracked.map((f) => f.path),
+    ['.gitignore'],
+  );
   await ops.ignore(a, '*.txt', ['f.txt']);
   st = await ops.status(a);
-  assert.ok(st.staged.some((f) => f.path === 'f.txt' && f.status === 'D')); assert.ok(fs.existsSync(path.join(a, 'f.txt')));
-  await ops.reset(a, (await ops.log(a))[0].sha, 'hard'); fs.rmSync(path.join(a, '.gitignore')); fs.rmSync(path.join(a, 'build.log')); fs.rmSync(path.join(a, 'odd [1].txt'));
+  assert.ok(st.staged.some((f) => f.path === 'f.txt' && f.status === 'D'));
+  assert.ok(fs.existsSync(path.join(a, 'f.txt')));
+  await ops.reset(a, (await ops.log(a))[0].sha, 'hard');
+  fs.rmSync(path.join(a, '.gitignore'));
+  fs.rmSync(path.join(a, 'build.log'));
+  fs.rmSync(path.join(a, 'odd [1].txt'));
   const firstM = (await ops.log(a)).find((c) => c.subject === 'm base').sha;
   write(a, 'm.txt', 'local edit\n');
   assert.match(await ops.compareFileDiff(a, firstM, 'm.txt'), /^-y$/m);
@@ -401,33 +525,52 @@ try {
   ok('ignore (escaped, deduplicated, stop tracking), restore file from commit, compare with working copy');
 
   // stash one file, apply a single file from a stash, reword a stash
-  write(a, 'm.txt', 'stash me\n'); write(a, 'h.txt', 'keep me\n'); write(a, 'new.txt', 'untracked\n');
+  write(a, 'm.txt', 'stash me\n');
+  write(a, 'h.txt', 'keep me\n');
+  write(a, 'new.txt', 'untracked\n');
   await ops.stashFiles(a, ['m.txt', 'new.txt'], 'just m');
-  assert.equal(read(a, 'h.txt'), 'keep me\n'); assert.ok(!fs.existsSync(path.join(a, 'new.txt')));
+  assert.equal(read(a, 'h.txt'), 'keep me\n');
+  assert.ok(!fs.existsSync(path.join(a, 'new.txt')));
   assert.notEqual(read(a, 'm.txt'), 'stash me\n');
   await ops.stashPush(a, 'second');
   let sl = await ops.stashes(a);
-  assert.deepEqual(sl.map((x) => x.message), [`On ${main}: second`, `On ${main}: just m`]);
+  assert.deepEqual(
+    sl.map((x) => x.message),
+    [`On ${main}: second`, `On ${main}: just m`],
+  );
   await ops.stashRename(a, 'stash@{1}', 'renamed m');
   sl = await ops.stashes(a);
   // the reworded stash keeps its place and its commit
-  assert.deepEqual(sl.map((x) => x.message), [`On ${main}: second`, `On ${main}: renamed m`]);
-  assert.deepEqual(sl.map((x) => x.name), ['second', 'renamed m']);
+  assert.deepEqual(
+    sl.map((x) => x.message),
+    [`On ${main}: second`, `On ${main}: renamed m`],
+  );
+  assert.deepEqual(
+    sl.map((x) => x.name),
+    ['second', 'renamed m'],
+  );
   const hPath = path.join(a, 'h.txt');
   const hBefore = fs.existsSync(hPath) ? read(a, 'h.txt') : null;
   write(a, 'h.txt', 'described\n');
   await ops.stashPush(a, 'with a body\n\nline one\nline two');
   sl = await ops.stashes(a);
-  assert.deepEqual([sl[0].message, sl[0].name, sl[0].body], [`On ${main}: with a body`, 'with a body', 'line one\nline two']);
+  assert.deepEqual(
+    [sl[0].message, sl[0].name, sl[0].body],
+    [`On ${main}: with a body`, 'with a body', 'line one\nline two'],
+  );
   await ops.stashPop(a, 'stash@{0}');
-  if (hBefore === null) fs.rmSync(hPath); else write(a, 'h.txt', hBefore);
+  if (hBefore === null) fs.rmSync(hPath);
+  else write(a, 'h.txt', hBefore);
   await ops.stashApplyFile(a, 'stash@{1}', 'new.txt');
   await ops.stashApplyFile(a, 'stash@{1}', 'm.txt');
-  assert.equal(read(a, 'new.txt'), 'untracked\n'); assert.equal(read(a, 'm.txt'), 'stash me\n');
-  await ops.stashDrop(a, 'stash@{1}'); await ops.stashPop(a, 'stash@{0}');
+  assert.equal(read(a, 'new.txt'), 'untracked\n');
+  assert.equal(read(a, 'm.txt'), 'stash me\n');
+  await ops.stashDrop(a, 'stash@{1}');
+  await ops.stashPop(a, 'stash@{0}');
   assert.equal(read(a, 'h.txt'), 'keep me\n');
   assert.ok((await ops.status(a)).untracked.some((f) => f.path === 'new.txt'));
-  await ops.reset(a, (await ops.log(a))[0].sha, 'hard'); fs.rmSync(path.join(a, 'new.txt'));
+  await ops.reset(a, (await ops.log(a))[0].sha, 'hard');
+  fs.rmSync(path.join(a, 'new.txt'));
   ok('stash selected files, edit a stash message, apply single files (tracked and untracked) from a stash');
 
   // push a branch to a chosen remote, fetch one remote, edit a remote's URL
@@ -447,7 +590,8 @@ try {
   // skip hooks
   const hook = path.join(a, '.git', 'hooks', 'pre-commit');
   fs.writeFileSync(hook, '#!/bin/sh\necho blocked by hook >&2\nexit 1\n', { mode: 0o755 });
-  write(a, 'm.txt', 'hooked\n'); await ops.stageAll(a);
+  write(a, 'm.txt', 'hooked\n');
+  await ops.stageAll(a);
   await assert.rejects(ops.commit(a, 'blocked', false), /blocked by hook/);
   await ops.commit(a, 'skips hooks\n\nCo-authored-by: Ada <ada@example.com>', false, true);
   assert.match(await ops.lastMessage(a), /Co-authored-by: Ada <ada@example.com>/);
@@ -456,12 +600,21 @@ try {
 
   // interactive rebase: reorder, reword, squash, drop
   const ib = (await ops.log(a))[0].sha;
-  for (const n of ['one', 'two', 'three', 'four']) { write(a, `${n}.txt`, `${n}\n`); await commitAll(a, `add ${n}`); }
+  for (const n of ['one', 'two', 'three', 'four']) {
+    write(a, `${n}.txt`, `${n}\n`);
+    await commitAll(a, `add ${n}`);
+  }
   const steps = await ops.rebaseCommits(a, ib);
-  assert.deepEqual(steps.map((c) => c.subject), ['add one', 'add two', 'add three', 'add four']);
+  assert.deepEqual(
+    steps.map((c) => c.subject),
+    ['add one', 'add two', 'add three', 'add four'],
+  );
   const [c1, c2, c3, c4] = steps;
   await assert.rejects(ops.rebaseInteractive(a, ib, [{ sha: c1.sha, action: 'squash' }]), /cannot be squashed/);
-  await assert.rejects(ops.rebaseInteractive(a, ib, [{ sha: c1.sha, action: 'reword', message: ' ' }]), /Enter a message/);
+  await assert.rejects(
+    ops.rebaseInteractive(a, ib, [{ sha: c1.sha, action: 'reword', message: ' ' }]),
+    /Enter a message/,
+  );
   write(a, 'm.txt', 'uncommitted\n');
   await ops.rebaseInteractive(a, ib, [
     { sha: c3.sha, action: 'reword', message: "add three (it's reworded)\n\nwith a body" },
@@ -471,11 +624,15 @@ try {
   ]);
   // the branch alone: in date order, other branches' commits made in the same second could come between
   const after = await ops.log(a, 3000, { solo: [`refs/heads/${main}`] });
-  assert.deepEqual(after.slice(0, 2).map((c) => c.subject), ['add one', "add three (it's reworded)"]);
+  assert.deepEqual(
+    after.slice(0, 2).map((c) => c.subject),
+    ['add one', "add three (it's reworded)"],
+  );
   assert.equal(after[2].sha, ib);
   assert.equal((await ops.commitInfo(a, after[1].sha)).message, "add three (it's reworded)\n\nwith a body");
   assert.match((await ops.commitInfo(a, after[0].sha)).message, /add one[\s\S]*add four/);
-  assert.ok(!fs.existsSync(path.join(a, 'two.txt'))); assert.ok(fs.existsSync(path.join(a, 'four.txt')));
+  assert.ok(!fs.existsSync(path.join(a, 'two.txt')));
+  assert.ok(fs.existsSync(path.join(a, 'four.txt')));
   assert.equal(read(a, 'm.txt'), 'uncommitted\n');
   assert.equal((await ops.status(a)).operation, null);
   await ops.discard(a, ['m.txt']);
@@ -483,12 +640,16 @@ try {
 
   // hide / solo branches in the graph
   await ops.createBranch(a, 'side', ib, false);
-  await ops.checkout(a, 'side'); write(a, 'side.txt', 's\n'); await commitAll(a, 'side only'); await ops.checkout(a, main);
+  await ops.checkout(a, 'side');
+  write(a, 'side.txt', 's\n');
+  await commitAll(a, 'side only');
+  await ops.checkout(a, main);
   const subjects = async (view) => (await ops.log(a, 3000, view)).map((c) => c.subject);
   assert.ok((await subjects()).includes('side only'));
   assert.ok(!(await subjects({ hide: ['refs/heads/side'] })).includes('side only'));
   const solo = await subjects({ solo: ['refs/heads/side'] });
-  assert.ok(solo.includes('side only')); assert.ok(solo.includes('add one'));
+  assert.ok(solo.includes('side only'));
+  assert.ok(solo.includes('add one'));
   assert.ok(!(await subjects({ solo: ['refs/remotes/backup/rb'] })).includes('side only'));
   await assert.rejects(ops.log(a, 10, { hide: ['--all'] }), /Invalid ref/);
   ok('graph log can hide branches or solo some (HEAD always shown); refs validated');
@@ -502,23 +663,49 @@ try {
   assert.equal((await ops.status(shallowDir)).shallow, false);
   assert.ok((await ops.log(shallowDir)).length > 1);
 
-  const sub = path.join(tmp, 'sub'); await init(sub); write(sub, 'lib.txt', 'lib\n'); await commitAll(sub, 'lib');
-  await new Promise((res, rej) => require('node:child_process').execFile('git', ['-c', 'protocol.file.allow=always', 'submodule', 'add', '-q', sub, 'vendor/lib'], { cwd: a }, (e) => (e ? rej(e) : res())));
+  const sub = path.join(tmp, 'sub');
+  await init(sub);
+  write(sub, 'lib.txt', 'lib\n');
+  await commitAll(sub, 'lib');
+  await new Promise((res, rej) =>
+    require('node:child_process').execFile(
+      'git',
+      ['-c', 'protocol.file.allow=always', 'submodule', 'add', '-q', sub, 'vendor/lib'],
+      { cwd: a },
+      (e) => (e ? rej(e) : res()),
+    ),
+  );
   await commitAll(a, 'add submodule');
-  assert.deepEqual((await ops.submodules(a)).map((m) => `${m.path}:${m.state}`), ['vendor/lib:ok']);
+  assert.deepEqual(
+    (await ops.submodules(a)).map((m) => `${m.path}:${m.state}`),
+    ['vendor/lib:ok'],
+  );
   const withSub = path.join(tmp, 'with-sub');
-  process.env.GIT_CONFIG_COUNT = '1'; process.env.GIT_CONFIG_KEY_0 = 'protocol.file.allow'; process.env.GIT_CONFIG_VALUE_0 = 'always';
+  process.env.GIT_CONFIG_COUNT = '1';
+  process.env.GIT_CONFIG_KEY_0 = 'protocol.file.allow';
+  process.env.GIT_CONFIG_VALUE_0 = 'always';
   await clone(a, withSub);
-  assert.deepEqual((await ops.submodules(withSub)).map((m) => m.state), ['uninitialized']);
+  assert.deepEqual(
+    (await ops.submodules(withSub)).map((m) => m.state),
+    ['uninitialized'],
+  );
   await ops.submoduleUpdate(withSub);
-  assert.deepEqual((await ops.submodules(withSub)).map((m) => m.state), ['ok']);
+  assert.deepEqual(
+    (await ops.submodules(withSub)).map((m) => m.state),
+    ['ok'],
+  );
   assert.equal(read(withSub, 'vendor/lib/lib.txt'), 'lib\n');
   const recursed = path.join(tmp, 'recursed');
   await clone(a, recursed, { submodules: true });
   assert.equal(read(recursed, 'vendor/lib/lib.txt'), 'lib\n');
   // "Keep submodules up to date": an action that moves HEAD also updates submodules
-  write(sub, 'lib2.txt', 'two\n'); await commitAll(sub, 'lib2');
-  await new Promise((res, rej) => require('node:child_process').execFile('git', ['pull', '-q'], { cwd: path.join(a, 'vendor/lib') }, (e) => (e ? rej(e) : res())));
+  write(sub, 'lib2.txt', 'two\n');
+  await commitAll(sub, 'lib2');
+  await new Promise((res, rej) =>
+    require('node:child_process').execFile('git', ['pull', '-q'], { cwd: path.join(a, 'vendor/lib') }, (e) =>
+      e ? rej(e) : res(),
+    ),
+  );
   await commitAll(a, 'bump lib');
   await ops.pull(withSub);
   await keepSubmodulesUpdated(withSub, 'pull');
@@ -529,7 +716,9 @@ try {
   await keepSubmodulesUpdated(withSub, 'pull');
   setOptions({ submodules: false });
   assert.equal(read(withSub, 'vendor/lib/lib2.txt'), 'two\n');
-  delete process.env.GIT_CONFIG_COUNT; delete process.env.GIT_CONFIG_KEY_0; delete process.env.GIT_CONFIG_VALUE_0;
+  delete process.env.GIT_CONFIG_COUNT;
+  delete process.env.GIT_CONFIG_KEY_0;
+  delete process.env.GIT_CONFIG_VALUE_0;
 
   const wtDir = path.join(tmp, 'a-side');
   await ops.addWorktree(a, wtDir, 'side', false);
@@ -537,7 +726,13 @@ try {
   await ops.addWorktree(a, wtNew, 'wt-new', true, ib);
   let wts = await ops.worktrees(a);
   assert.deepEqual(wts[0], { ...wts[0], main: true, branch: main, path: a });
-  assert.deepEqual(wts.slice(1).map((w) => w.branch).sort(), ['side', 'wt-new']);
+  assert.deepEqual(
+    wts
+      .slice(1)
+      .map((w) => w.branch)
+      .sort(),
+    ['side', 'wt-new'],
+  );
   await assert.rejects(ops.checkout(a, 'side'), /already (checked out|used by worktree) at/);
   write(wtNew, 'dirty.txt', 'x\n');
   await assert.rejects(ops.removeWorktree(a, wtNew, false), /untracked|modified/);
@@ -546,31 +741,57 @@ try {
   await assert.rejects(ops.removeWorktree(a, a, true), /Not a linked worktree/);
   wts = await ops.worktrees(a);
   assert.equal(wts.length, 1);
-  ok('shallow clone + fetch full history; submodules (status, init/update, clone with submodules, kept up to date after actions when enabled); worktrees (add, list, remove, force)');
+  ok(
+    'shallow clone + fetch full history; submodules (status, init/update, clone with submodules, kept up to date after actions when enabled); worktrees (add, list, remove, force)',
+  );
 
   // Git LFS: tracking via .gitattributes works without git-lfs; pulling needs it
   const hasLfs = (await ops.lfsInfo(a)).installed;
   write(a, '.gitattributes', '*.txt text\n');
-  await ops.lfsTrack(a, '*.psd'); await ops.lfsTrack(a, 'assets/big.bin'); await ops.lfsTrack(a, '*.psd');
-  assert.equal(read(a, '.gitattributes'), '*.txt text\n*.psd filter=lfs diff=lfs merge=lfs -text\nassets/big.bin filter=lfs diff=lfs merge=lfs -text\n');
+  await ops.lfsTrack(a, '*.psd');
+  await ops.lfsTrack(a, 'assets/big.bin');
+  await ops.lfsTrack(a, '*.psd');
+  assert.equal(
+    read(a, '.gitattributes'),
+    '*.txt text\n*.psd filter=lfs diff=lfs merge=lfs -text\nassets/big.bin filter=lfs diff=lfs merge=lfs -text\n',
+  );
   assert.deepEqual((await ops.lfsInfo(a)).patterns, ['*.psd', 'assets/big.bin']);
-  const attr = await new Promise((res) => require('node:child_process').execFile('git', ['check-attr', 'filter', '--', 'x.psd'], { cwd: a }, (e, out) => res(out)));
+  const attr = await new Promise((res) =>
+    require('node:child_process').execFile('git', ['check-attr', 'filter', '--', 'x.psd'], { cwd: a }, (e, out) =>
+      res(out),
+    ),
+  );
   assert.match(attr, /x\.psd: filter: lfs/);
   await ops.lfsUntrack(a, '*.psd');
   assert.deepEqual((await ops.lfsInfo(a)).patterns, ['assets/big.bin']);
   await assert.rejects(ops.lfsTrack(a, 'two words'), /Invalid LFS pattern/);
   if (!hasLfs) await assert.rejects(ops.lfsPull(a), /git-lfs is not installed/);
   fs.rmSync(path.join(a, '.gitattributes'));
-  ok(`Git LFS: track / untrack patterns in .gitattributes (git sees filter=lfs); pull ${hasLfs ? 'available' : 'explains that git-lfs is missing'}`);
+  ok(
+    `Git LFS: track / untrack patterns in .gitattributes (git sees filter=lfs); pull ${hasLfs ? 'available' : 'explains that git-lfs is missing'}`,
+  );
 
   // sparse checkout: clone only some folders (blobless), then change, reapply, disable
-  const sh = (cmd, args, env = {}) => new Promise((res, rej) => require('node:child_process').execFile(cmd, args, { cwd: tmp, env: { ...process.env, ...env } }, (e, out) => (e ? rej(e) : res(out))));
+  const sh = (cmd, args, env = {}) =>
+    new Promise((res, rej) =>
+      require('node:child_process').execFile(cmd, args, { cwd: tmp, env: { ...process.env, ...env } }, (e, out) =>
+        e ? rej(e) : res(out),
+      ),
+    );
   const sps = path.join(tmp, 'sparse-src');
   await init(sps);
-  for (const f of ['README.md', 'src/a.txt', 'docs/b.txt', 'other/c.txt']) { fs.mkdirSync(path.dirname(path.join(sps, f)), { recursive: true }); write(sps, f, `${f}\n`); }
-  await ops.stageAll(sps); await ops.commit(sps, 'Layout', false);
+  for (const f of ['README.md', 'src/a.txt', 'docs/b.txt', 'other/c.txt']) {
+    fs.mkdirSync(path.dirname(path.join(sps, f)), { recursive: true });
+    write(sps, f, `${f}\n`);
+  }
+  await ops.stageAll(sps);
+  await ops.commit(sps, 'Layout', false);
   await sh('git', ['-C', sps, 'config', 'uploadpack.allowFilter', 'true']);
-  const listFiles = (r) => fs.readdirSync(r, { recursive: true }).filter((f) => !f.startsWith('.git') && fs.statSync(path.join(r, f)).isFile()).sort();
+  const listFiles = (r) =>
+    fs
+      .readdirSync(r, { recursive: true })
+      .filter((f) => !f.startsWith('.git') && fs.statSync(path.join(r, f)).isFile())
+      .sort();
   const spd = path.join(tmp, 'sparse');
   await clone(`file://${sps}`, spd, { sparse: ['src/'], blobless: true });
   assert.deepEqual(listFiles(spd), ['README.md', 'src/a.txt']);
@@ -594,21 +815,35 @@ try {
   await clone(`file://${sps}`, spr, { sparse: [] });
   assert.deepEqual(listFiles(spr), ['README.md']);
   await assert.rejects(async () => ops.sparseSet(spd, ['../outside']), /Invalid path/);
-  ok('sparse checkout: blobless clone of chosen folders (root files always), change folders, root files only, file patterns (non-cone, also when cloning), reapply, disable');
+  ok(
+    'sparse checkout: blobless clone of chosen folders (root files always), change folders, root files only, file patterns (non-cone, also when cloning), reapply, disable',
+  );
 
   // Gitflow: init, feature, release (tagged), hotfix finished after resolving a conflict
   const gf = path.join(tmp, 'gitflow');
   await init(gf);
-  write(gf, 'app.txt', 'v0\n'); await ops.stageAll(gf); await ops.commit(gf, 'Initial', false);
+  write(gf, 'app.txt', 'v0\n');
+  await ops.stageAll(gf);
+  await ops.commit(gf, 'Initial', false);
   const prod = (await ops.status(gf)).branch;
   assert.equal((await ops.gitflowConfig(gf)).initialized, false);
   await assert.rejects(ops.gitflowStart(gf, 'feature', 'x'), /Initialize Gitflow first/);
-  await ops.gitflowInit(gf, { master: prod, develop: 'develop', prefix: { feature: 'feature/', release: 'release/', hotfix: 'hotfix/' }, versionTag: 'v' });
+  await ops.gitflowInit(gf, {
+    master: prod,
+    develop: 'develop',
+    prefix: { feature: 'feature/', release: 'release/', hotfix: 'hotfix/' },
+    versionTag: 'v',
+  });
   const gcfg = await ops.gitflowConfig(gf);
-  assert.deepEqual([gcfg.initialized, gcfg.master, gcfg.develop, gcfg.prefix.release, gcfg.versionTag], [true, prod, 'develop', 'release/', 'v']);
+  assert.deepEqual(
+    [gcfg.initialized, gcfg.master, gcfg.develop, gcfg.prefix.release, gcfg.versionTag],
+    [true, prod, 'develop', 'release/', 'v'],
+  );
   assert.equal(await ops.gitflowStart(gf, 'feature', 'login'), 'feature/login');
   assert.equal((await ops.status(gf)).branch, 'feature/login');
-  write(gf, 'login.txt', 'login\n'); await ops.stageAll(gf); await ops.commit(gf, 'Add login', false);
+  write(gf, 'login.txt', 'login\n');
+  await ops.stageAll(gf);
+  await ops.commit(gf, 'Add login', false);
   write(gf, 'login.txt', 'dirty\n');
   await ops.gitflowFinish(gf, 'feature', 'login');
   let gst = await ops.status(gf);
@@ -617,31 +852,48 @@ try {
   assert.equal(read(gf, 'login.txt'), 'dirty\n');
   assert.equal((await ops.stashes(gf)).length, 0);
   await ops.discard(gf, ['login.txt']);
-  assert.equal((await ops.refs(gf)).local.some((b) => b.name === 'feature/login'), false);
+  assert.equal(
+    (await ops.refs(gf)).local.some((b) => b.name === 'feature/login'),
+    false,
+  );
   assert.match((await ops.log(gf, 1))[0].subject, /^Merge branch 'feature\/login' into develop$/);
   await assert.rejects(ops.gitflowFinish(gf, 'feature', 'login'), /No feature to finish/);
   await ops.gitflowStart(gf, 'release', '1.0');
-  write(gf, 'app.txt', 'v1.0\n'); await ops.stageAll(gf); await ops.commit(gf, 'Bump version', false);
+  write(gf, 'app.txt', 'v1.0\n');
+  await ops.stageAll(gf);
+  await ops.commit(gf, 'Bump version', false);
   await ops.gitflowFinish(gf, 'release', '1.0', { tagMessage: 'First release' });
   const grefs = await ops.refs(gf);
   const prodSha = grefs.local.find((b) => b.name === prod).sha;
   assert.equal(grefs.tags.find((t) => t.name === 'v1.0')?.sha, prodSha);
   assert.equal(read(gf, 'app.txt'), 'v1.0\n');
   assert.equal((await ops.status(gf)).branch, 'develop');
-  assert.equal(grefs.local.some((b) => b.name === 'release/1.0'), false);
+  assert.equal(
+    grefs.local.some((b) => b.name === 'release/1.0'),
+    false,
+  );
   // a hotfix that conflicts with develop
-  write(gf, 'app.txt', 'v1.1-dev\n'); await ops.stageAll(gf); await ops.commit(gf, 'Develop work', false);
+  write(gf, 'app.txt', 'v1.1-dev\n');
+  await ops.stageAll(gf);
+  await ops.commit(gf, 'Develop work', false);
   await ops.gitflowStart(gf, 'hotfix', '1.0.1');
   assert.equal((await ops.status(gf)).oid, prodSha);
-  write(gf, 'app.txt', 'v1.0.1\n'); await ops.stageAll(gf); await ops.commit(gf, 'Fix', false);
+  write(gf, 'app.txt', 'v1.0.1\n');
+  await ops.stageAll(gf);
+  await ops.commit(gf, 'Fix', false);
   await assert.rejects(ops.gitflowFinish(gf, 'hotfix', '1.0.1', { keepBranch: false }), /Finish Hotfix again/);
   assert.equal((await ops.status(gf)).operation, 'merge');
   await assert.rejects(ops.gitflowFinish(gf, 'hotfix', '1.0.1'), /merge in progress/);
-  write(gf, 'app.txt', 'v1.1-dev\n'); await ops.stage(gf, ['app.txt']); await ops.commit(gf, 'Merge hotfix into develop', false);
+  write(gf, 'app.txt', 'v1.1-dev\n');
+  await ops.stage(gf, ['app.txt']);
+  await ops.commit(gf, 'Merge hotfix into develop', false);
   await ops.gitflowFinish(gf, 'hotfix', '1.0.1');
   const hrefs = await ops.refs(gf);
   assert.ok(hrefs.tags.some((t) => t.name === 'v1.0.1'));
-  assert.equal(hrefs.local.some((b) => b.name === 'hotfix/1.0.1'), false);
+  assert.equal(
+    hrefs.local.some((b) => b.name === 'hotfix/1.0.1'),
+    false,
+  );
   assert.equal(read(gf, 'app.txt'), 'v1.1-dev\n');
   // support branches start from a tag and are never finished
   assert.equal(await ops.gitflowStart(gf, 'support', '1.x', 'v1.0'), 'support/1.x');
@@ -649,7 +901,9 @@ try {
   await assert.rejects(ops.gitflowFinish(gf, 'support', '1.x'), /not finished/);
   await assert.rejects(ops.gitflowStart(gf, 'support', '2.x', 'v9'), /does not exist/);
   await assert.rejects(ops.gitflowInit(gf, { master: 'nope', develop: 'develop' }), /no branch named nope/);
-  ok('Gitflow: initialize (git-flow config), start/finish feature (auto-stashing local changes), release with tag, hotfix finished again after resolving its conflict, support branch from a tag');
+  ok(
+    'Gitflow: initialize (git-flow config), start/finish feature (auto-stashing local changes), release with tag, hotfix finished again after resolving its conflict, support branch from a tag',
+  );
 
   // ignoring several selected files at once
   const ign = path.join(tmp, 'ign');
@@ -663,25 +917,47 @@ try {
   // several selected commits: combined diff, cherry-pick, revert, patch, squash, drop
   const mc = path.join(tmp, 'multi');
   await init(mc);
-  for (const n of [1, 2, 3, 4, 5]) { write(mc, `f${n}.txt`, `${n}\n`); await ops.stageAll(mc); await ops.commit(mc, `C${n}\n\nbody ${n}`, false); }
+  for (const n of [1, 2, 3, 4, 5]) {
+    write(mc, `f${n}.txt`, `${n}\n`);
+    await ops.stageAll(mc);
+    await ops.commit(mc, `C${n}\n\nbody ${n}`, false);
+  }
   const mlog = await ops.log(mc); // newest first: C5..C1
   const bySubject = (n) => mlog.find((c) => c.subject === `C${n}`);
-  assert.deepEqual(combinedRange([bySubject(4), bySubject(3), bySubject(2)]), { from: bySubject(1).sha, to: bySubject(4).sha });
+  assert.deepEqual(combinedRange([bySubject(4), bySubject(3), bySubject(2)]), {
+    from: bySubject(1).sha,
+    to: bySubject(4).sha,
+  });
   assert.deepEqual(combinedRange([bySubject(2), bySubject(1)]), { from: null, to: bySubject(2).sha });
   assert.deepEqual(combinedRange([bySubject(5), bySubject(2)]), { from: bySubject(2).sha, to: bySubject(5).sha });
   assert.equal(combinedRange([bySubject(5), bySubject(3), bySubject(1)]), null);
-  assert.deepEqual((await ops.rangeFiles(mc, bySubject(1).sha, bySubject(4).sha)).map((f) => f.path), ['f2.txt', 'f3.txt', 'f4.txt']);
-  assert.deepEqual((await ops.rangeFiles(mc, null, bySubject(2).sha)).map((f) => f.path), ['f1.txt', 'f2.txt']);
+  assert.deepEqual(
+    (await ops.rangeFiles(mc, bySubject(1).sha, bySubject(4).sha)).map((f) => f.path),
+    ['f2.txt', 'f3.txt', 'f4.txt'],
+  );
+  assert.deepEqual(
+    (await ops.rangeFiles(mc, null, bySubject(2).sha)).map((f) => f.path),
+    ['f1.txt', 'f2.txt'],
+  );
   assert.match(await ops.rangeFileDiff(mc, bySubject(1).sha, bySubject(4).sha, 'f3.txt'), /^\+3$/m);
   const mpatch = await ops.formatPatches(mc, [bySubject(2).sha, bySubject(4).sha]);
   assert.equal((mpatch.match(/^Subject: /gm) ?? []).length, 2);
   // cherry-pick C2 and C4 onto a branch from C1, then revert both
   await ops.createBranch(mc, 'side', bySubject(1).sha, true);
   await ops.cherryPickMany(mc, [bySubject(2).sha, bySubject(4).sha]);
-  assert.deepEqual((await ops.log(mc, 10, { solo: ['refs/heads/side'] })).map((c) => c.subject), ['C4', 'C2', 'C1']);
+  assert.deepEqual(
+    (await ops.log(mc, 10, { solo: ['refs/heads/side'] })).map((c) => c.subject),
+    ['C4', 'C2', 'C1'],
+  );
   const picked2 = (await ops.log(mc, 2, { solo: ['refs/heads/side'] })).map((c) => c.sha);
   await ops.revertMany(mc, picked2);
-  assert.deepEqual(fs.readdirSync(mc).filter((f) => f.endsWith('.txt')).sort(), ['f1.txt']);
+  assert.deepEqual(
+    fs
+      .readdirSync(mc)
+      .filter((f) => f.endsWith('.txt'))
+      .sort(),
+    ['f1.txt'],
+  );
   const mainName = (await ops.refs(mc)).local.find((b) => b.name !== 'side').name;
   await ops.checkout(mc, mainName);
   const mainOnly = { solo: [`refs/heads/${mainName}`] };
@@ -689,37 +965,68 @@ try {
   let branch = await ops.rebaseCommits(mc, bySubject(1).sha);
   assert.throws(() => planRebase(branch, new Set([bySubject(2).sha, bySubject(4).sha]), 'squash'), /contiguous/);
   assert.throws(() => planRebase(branch, new Set([bySubject(1).sha]), 'drop'), /current branch/);
-  await ops.rebaseInteractive(mc, bySubject(1).sha, planRebase(branch, new Set([2, 3, 4].map((n) => bySubject(n).sha)), 'squash'));
+  await ops.rebaseInteractive(
+    mc,
+    bySubject(1).sha,
+    planRebase(branch, new Set([2, 3, 4].map((n) => bySubject(n).sha)), 'squash'),
+  );
   let squashed = await ops.log(mc, 10, mainOnly);
-  assert.deepEqual(squashed.map((c) => c.subject), ['C5', 'C2', 'C1']);
+  assert.deepEqual(
+    squashed.map((c) => c.subject),
+    ['C5', 'C2', 'C1'],
+  );
   assert.match((await ops.commitInfo(mc, squashed[1].sha)).message, /^C2\n\nbody 2\n\nC3\n\nbody 3\n\nC4\n\nbody 4$/);
   branch = await ops.rebaseCommits(mc, squashed[2].sha);
   await ops.rebaseInteractive(mc, squashed[2].sha, planRebase(branch, new Set([squashed[0].sha]), 'drop'));
-  assert.deepEqual((await ops.log(mc, 10, mainOnly)).map((c) => c.subject), ['C2', 'C1']);
-  assert.deepEqual(fs.readdirSync(mc).filter((f) => f.endsWith('.txt')).sort(), ['f1.txt', 'f2.txt', 'f3.txt', 'f4.txt']);
+  assert.deepEqual(
+    (await ops.log(mc, 10, mainOnly)).map((c) => c.subject),
+    ['C2', 'C1'],
+  );
+  assert.deepEqual(
+    fs
+      .readdirSync(mc)
+      .filter((f) => f.endsWith('.txt'))
+      .sort(),
+    ['f1.txt', 'f2.txt', 'f3.txt', 'f4.txt'],
+  );
   // move commits up / down: C3 and C4 go above C5, then C5 back below them... on a fresh line of commits
-  for (const n of [6, 7, 8]) { write(mc, `f${n}.txt`, `${n}\n`); await ops.stageAll(mc); await ops.commit(mc, `C${n}`, false); }
+  for (const n of [6, 7, 8]) {
+    write(mc, `f${n}.txt`, `${n}\n`);
+    await ops.stageAll(mc);
+    await ops.commit(mc, `C${n}`, false);
+  }
   const line = async () => (await ops.log(mc, 10, mainOnly)).map((c) => c.subject);
   const at = async (subject) => (await ops.log(mc, 10, mainOnly)).find((c) => c.subject === subject);
   let six = await at('C6');
-  await ops.rebaseInteractive(mc, six.parents[0], planMove(await ops.rebaseCommits(mc, six.parents[0]), new Set([six.sha, (await at('C7')).sha]), 'up'));
+  await ops.rebaseInteractive(
+    mc,
+    six.parents[0],
+    planMove(await ops.rebaseCommits(mc, six.parents[0]), new Set([six.sha, (await at('C7')).sha]), 'up'),
+  );
   assert.deepEqual(await line(), ['C7', 'C6', 'C8', 'C2', 'C1']);
   const eight = await at('C8');
   const below = (await at('C2')).sha;
   assert.throws(() => planMove([], new Set([eight.sha]), 'down'), /current branch/);
-  await ops.rebaseInteractive(mc, below, planMove(await ops.rebaseCommits(mc, below), new Set([(await at('C6')).sha, (await at('C7')).sha]), 'down'));
+  await ops.rebaseInteractive(
+    mc,
+    below,
+    planMove(await ops.rebaseCommits(mc, below), new Set([(await at('C6')).sha, (await at('C7')).sha]), 'down'),
+  );
   assert.deepEqual(await line(), ['C8', 'C7', 'C6', 'C2', 'C1']);
   const top3 = await ops.rebaseCommits(mc, below);
   assert.throws(() => planMove(top3, new Set([top3[2].sha]), 'up'), /already the newest/);
   assert.throws(() => planMove(top3, new Set([top3[0].sha, top3[2].sha]), 'up'), /contiguous/);
-  ok('several commits: combined diff for a contiguous range or two commits, cherry-pick N, revert N, one patch, squash N (messages combined), drop N, move N up / down');
+  ok(
+    'several commits: combined diff for a contiguous range or two commits, cherry-pick N, revert N, one patch, squash N (messages combined), drop N, move N up / down',
+  );
 
   // image / binary diffs read each version of the file
   const img = path.join(tmp, 'img');
   await init(img);
   const png = (n) => Buffer.concat([Buffer.from('89504e470d0a1a0a', 'hex'), Buffer.alloc(n, 7), Buffer.from([0])]);
   fs.writeFileSync(path.join(img, 'logo.png'), png(10));
-  await ops.stageAll(img); await ops.commit(img, 'Add logo', false);
+  await ops.stageAll(img);
+  await ops.commit(img, 'Add logo', false);
   const first = (await ops.log(img))[0].sha;
   fs.writeFileSync(path.join(img, 'logo.png'), png(20));
   await ops.stage(img, ['logo.png']);
@@ -737,18 +1044,44 @@ try {
   const sig = path.join(tmp, 'sig');
   await init(sig);
   await sh('ssh-keygen', ['-q', '-t', 'ed25519', '-N', '', '-C', 'test@example.com', '-f', path.join(tmp, 'sshkey')]);
-  await ops.setSigningConfig(sig, { format: 'ssh', key: path.join(tmp, 'sshkey.pub'), signCommits: true, signTags: false, program: '', sshProgram: '' }, false);
-  assert.deepEqual(await ops.signingConfig(sig), { format: 'ssh', key: path.join(tmp, 'sshkey.pub'), signCommits: true, signTags: false, program: '', sshProgram: '' });
-  write(sig, 's.txt', 'one\n'); await ops.stageAll(sig); await ops.commit(sig, 'Signed by default', false);
+  await ops.setSigningConfig(
+    sig,
+    {
+      format: 'ssh',
+      key: path.join(tmp, 'sshkey.pub'),
+      signCommits: true,
+      signTags: false,
+      program: '',
+      sshProgram: '',
+    },
+    false,
+  );
+  assert.deepEqual(await ops.signingConfig(sig), {
+    format: 'ssh',
+    key: path.join(tmp, 'sshkey.pub'),
+    signCommits: true,
+    signTags: false,
+    program: '',
+    sshProgram: '',
+  });
+  write(sig, 's.txt', 'one\n');
+  await ops.stageAll(sig);
+  await ops.commit(sig, 'Signed by default', false);
   let info = await ops.commitInfo(sig, (await ops.log(sig))[0].sha);
-  assert.equal(info.signature.type, 'ssh'); assert.equal(info.signature.valid, false);
+  assert.equal(info.signature.type, 'ssh');
+  assert.equal(info.signature.valid, false);
   assert.match(info.signature.message, /allowedSignersFile/);
   assert.equal(info.message, 'Signed by default');
   fs.writeFileSync(path.join(tmp, 'allowed'), `test@example.com ${read(tmp, 'sshkey.pub')}`);
   await sh('git', ['-C', sig, 'config', 'gpg.ssh.allowedSignersFile', path.join(tmp, 'allowed')]);
   info = await ops.commitInfo(sig, info.sha);
-  assert.deepEqual([info.signature.valid, info.signature.signer, info.signature.message], [true, 'test@example.com', 'Verification completed successfully']);
-  write(sig, 's.txt', 'two\n'); await ops.stageAll(sig); await ops.commit(sig, 'Not signed', false, false, false);
+  assert.deepEqual(
+    [info.signature.valid, info.signature.signer, info.signature.message],
+    [true, 'test@example.com', 'Verification completed successfully'],
+  );
+  write(sig, 's.txt', 'two\n');
+  await ops.stageAll(sig);
+  await ops.commit(sig, 'Not signed', false, false, false);
   assert.equal((await ops.commitInfo(sig, (await ops.log(sig))[0].sha)).signature, null);
   assert.equal(await ops.publicKey(sig), read(tmp, 'sshkey.pub').trim());
   await ops.createTag(sig, 'v-signed', info.sha, 'Signed tag', true);
@@ -757,7 +1090,8 @@ try {
   await ops.createTag(sig, 'v-light', info.sha, '');
   assert.equal((await sh('git', ['-C', sig, 'cat-file', '-t', 'v-light'])).trim(), 'commit');
   await ops.setSigningConfig(sig, { key: path.join(tmp, 'nope.pub') }, false);
-  write(sig, 's.txt', 'three\n'); await ops.stageAll(sig);
+  write(sig, 's.txt', 'three\n');
+  await ops.stageAll(sig);
   await assert.rejects(ops.commit(sig, 'Bad key', false, false, true), /could not be signed/);
   // "global" writes the user's global config (here a temp file)
   const globalCfg = path.join(tmp, 'gitconfig');
@@ -766,21 +1100,38 @@ try {
   assert.match(read(tmp, 'gitconfig'), /gpgsign = true/);
   process.env.GIT_CONFIG_GLOBAL = '/dev/null';
   const home = process.env.HOME;
-  process.env.HOME = tmp; fs.mkdirSync(path.join(tmp, '.ssh')); fs.copyFileSync(path.join(tmp, 'sshkey.pub'), path.join(tmp, '.ssh', 'id_test.pub'));
-  assert.deepEqual(await ops.signingKeys(sig, 'ssh'), [{ id: path.join(tmp, '.ssh', 'id_test.pub'), label: 'id_test.pub (test@example.com)' }]);
+  process.env.HOME = tmp;
+  fs.mkdirSync(path.join(tmp, '.ssh'));
+  fs.copyFileSync(path.join(tmp, 'sshkey.pub'), path.join(tmp, '.ssh', 'id_test.pub'));
+  assert.deepEqual(await ops.signingKeys(sig, 'ssh'), [
+    { id: path.join(tmp, '.ssh', 'id_test.pub'), label: 'id_test.pub (test@example.com)' },
+  ]);
   process.env.HOME = home;
   // GPG, in a private GNUPGHOME
   const gnupg = path.join(tmp, 'gnupg');
   fs.mkdirSync(gnupg, { mode: 0o700 });
   process.env.GNUPGHOME = gnupg;
   try {
-    await sh('gpg', ['--batch', '--passphrase', '', '--quick-gen-key', 'Test User <test@example.com>', 'ed25519', 'sign', '1y']);
+    await sh('gpg', [
+      '--batch',
+      '--passphrase',
+      '',
+      '--quick-gen-key',
+      'Test User <test@example.com>',
+      'ed25519',
+      'sign',
+      '1y',
+    ]);
     const keys = await ops.signingKeys(sig, 'openpgp');
-    assert.equal(keys.length, 1); assert.match(keys[0].label, /^Test User <test@example.com> \([0-9A-F]{16}\)$/);
+    assert.equal(keys.length, 1);
+    assert.match(keys[0].label, /^Test User <test@example.com> \([0-9A-F]{16}\)$/);
     await ops.setSigningConfig(sig, { format: 'openpgp', key: keys[0].id }, false);
     await ops.commit(sig, 'GPG signed', false, false, true);
     info = await ops.commitInfo(sig, (await ops.log(sig))[0].sha);
-    assert.deepEqual([info.signature.type, info.signature.valid, info.signature.key, info.signature.trust], ['gpg', true, keys[0].id, 'ultimate']);
+    assert.deepEqual(
+      [info.signature.type, info.signature.valid, info.signature.key, info.signature.trust],
+      ['gpg', true, keys[0].id, 'ultimate'],
+    );
     assert.match(await ops.publicKey(sig), /BEGIN PGP PUBLIC KEY BLOCK/);
     const generated = await ops.gpgGenerateKey(sig, 'a passphrase');
     assert.match(generated.label, /^Test User <test@example.com> \([0-9A-F]{16}\)$/);
@@ -792,57 +1143,102 @@ try {
     await sh('gpgconf', ['--kill', 'gpg-agent']).catch(() => {});
     delete process.env.GNUPGHOME;
   }
-  ok('commit signing: generate a GPG key (4096-bit, passphrase via stdin); SSH and GPG signing by default or per commit, signed tags, signature status and details, keys, public key, global or repo config');
+  ok(
+    'commit signing: generate a GPG key (4096-bit, passphrase via stdin); SSH and GPG signing by default or per commit, signed tags, signature status and details, keys, public key, global or repo config',
+  );
 
   {
     // AI commit message context: staged diff (or HEAD's change when amending), branch, recent messages
-    const r = path.join(tmp, 'ai'); await init(r); const t = await toplevel(r);
-    const g = (...a) => new Promise((res, rej) => require('node:child_process').execFile('git', a, { cwd: t }, (e, o) => (e ? rej(e) : res(o))));
+    const r = path.join(tmp, 'ai');
+    await init(r);
+    const t = await toplevel(r);
+    const g = (...a) =>
+      new Promise((res, rej) =>
+        require('node:child_process').execFile('git', a, { cwd: t }, (e, o) => (e ? rej(e) : res(o))),
+      );
     await g('config', 'user.email', 'test@example.com');
-    write(t, 'one.txt', 'one\n'); await g('add', 'one.txt'); await g('commit', '-qm', 'feat: one');
-    write(t, 'two.txt', 'two\n'); await g('add', 'two.txt'); await g('commit', '-qm', 'fix: two', '--author', 'Other <other@example.com>');
-    write(t, 'three.txt', 'hello\n'); await g('add', 'three.txt');
+    write(t, 'one.txt', 'one\n');
+    await g('add', 'one.txt');
+    await g('commit', '-qm', 'feat: one');
+    write(t, 'two.txt', 'two\n');
+    await g('add', 'two.txt');
+    await g('commit', '-qm', 'fix: two', '--author', 'Other <other@example.com>');
+    write(t, 'three.txt', 'hello\n');
+    await g('add', 'three.txt');
     const ctx = await ops.aiCommitContext(t);
-    assert.match(ctx.diff, /\+hello/); assert.doesNotMatch(ctx.diff, /two/);
+    assert.match(ctx.diff, /\+hello/);
+    assert.doesNotMatch(ctx.diff, /two/);
     assert.equal(ctx.branch, (await g('branch', '--show-current')).trim());
     assert.deepEqual(ctx.repoMessages, ['fix: two', 'feat: one']);
     assert.deepEqual(ctx.authorMessages, ['feat: one']);
     const amendCtx = await ops.aiCommitContext(t, true);
-    assert.match(amendCtx.diff, /\+two/); assert.match(amendCtx.diff, /\+hello/);
+    assert.match(amendCtx.diff, /\+two/);
+    assert.match(amendCtx.diff, /\+hello/);
     write(t, 'four.txt', 'new\n');
     assert.match((await ops.aiStashContext(t)).diff, /\+hello[\s\S]*Untracked files:\nfour\.txt/);
 
     const ai = require(APP + '/electron/ai.js');
-    const { prompt, truncated } = ai.fill('A {{diff}} B {{branch}} C {{missing}}', { diff: 'x'.repeat(50000), branch: 'main' }, 1000);
+    const { prompt, truncated } = ai.fill(
+      'A {{diff}} B {{branch}} C {{missing}}',
+      { diff: 'x'.repeat(50000), branch: 'main' },
+      1000,
+    );
     assert.ok(truncated && prompt.includes('diff truncated') && prompt.includes('B main C ') && prompt.length < 10000);
-    assert.equal(ai.fill('{{diff}}', { diff: 'has {{branch}} inside', branch: 'b' }, 1000).prompt, 'has {{branch}} inside');
-    assert.deepEqual(ai.parse('Sure!\n<subject> feat: x </subject>\n<details>\nWhy.\n</details>'), { summary: 'feat: x', body: 'Why.' });
+    assert.equal(
+      ai.fill('{{diff}}', { diff: 'has {{branch}} inside', branch: 'b' }, 1000).prompt,
+      'has {{branch}} inside',
+    );
+    assert.deepEqual(ai.parse('Sure!\n<subject> feat: x </subject>\n<details>\nWhy.\n</details>'), {
+      summary: 'feat: x',
+      body: 'Why.',
+    });
     assert.deepEqual(ai.parse('fix: y\n\nbecause'), { summary: 'fix: y', body: 'because' });
     assert.deepEqual(ai.parse('<subject>Add stash</subject>'), { summary: 'Add stash', body: '' });
   }
-  ok('AI context: staged diff (amend adds the commit being amended), branch, last main-branch messages overall and by the author; stash diff with untracked files; prompt filling cuts long diffs; <subject>/<details> parsing with a plain-text fallback');
+  ok(
+    'AI context: staged diff (amend adds the commit being amended), branch, last main-branch messages overall and by the author; stash diff with untracked files; prompt filling cuts long diffs; <subject>/<details> parsing with a plain-text fallback',
+  );
 
   {
     // Conflict prevention: base branch from the reflog, from %(is-base), rules
-    const t = path.join(tmp, 'cp'); const o = path.join(tmp, 'cp-origin');
-    const run = (cwd, ...a) => new Promise((res, rej) => require('node:child_process').execFile('git', a, { cwd }, (e, out) => (e ? rej(e) : res(out))));
-    fs.mkdirSync(o); await run(o, 'init', '-q', '-b', 'main');
-    write(o, 'f.txt', 'a\nb\nc\n'); write(o, 'g.txt', '1\n'); await run(o, 'add', '.'); await run(o, 'commit', '-qm', 'init');
+    const t = path.join(tmp, 'cp');
+    const o = path.join(tmp, 'cp-origin');
+    const run = (cwd, ...a) =>
+      new Promise((res, rej) =>
+        require('node:child_process').execFile('git', a, { cwd }, (e, out) => (e ? rej(e) : res(out))),
+      );
+    fs.mkdirSync(o);
+    await run(o, 'init', '-q', '-b', 'main');
+    write(o, 'f.txt', 'a\nb\nc\n');
+    write(o, 'g.txt', '1\n');
+    await run(o, 'add', '.');
+    await run(o, 'commit', '-qm', 'init');
     await run(tmp, 'clone', '-q', o, t);
     await run(t, 'switch', '-qc', 'feature', 'origin/main');
-    write(t, 'f.txt', 'a\nOURS\nc\n'); await run(t, 'commit', '-qam', 'ours');
+    write(t, 'f.txt', 'a\nOURS\nc\n');
+    await run(t, 'commit', '-qam', 'ours');
     let cc = await ops.conflictCheck(t, []);
-    assert.equal(cc.branch, 'feature'); assert.equal(cc.base.name, 'origin/main'); assert.equal(cc.base.source, 'reflog');
-    assert.equal(cc.base.remote, 'origin'); assert.deepEqual(cc.conflicts, []); assert.equal(cc.ahead, 1); assert.equal(cc.behind, 0);
-    write(o, 'f.txt', 'a\nTHEIRS\nc\n'); write(o, 'g.txt', '2\n'); await run(o, 'commit', '-qam', 'theirs');
+    assert.equal(cc.branch, 'feature');
+    assert.equal(cc.base.name, 'origin/main');
+    assert.equal(cc.base.source, 'reflog');
+    assert.equal(cc.base.remote, 'origin');
+    assert.deepEqual(cc.conflicts, []);
+    assert.equal(cc.ahead, 1);
+    assert.equal(cc.behind, 0);
+    write(o, 'f.txt', 'a\nTHEIRS\nc\n');
+    write(o, 'g.txt', '2\n');
+    await run(o, 'commit', '-qam', 'theirs');
     await run(t, 'fetch', '-q');
     cc = await ops.conflictCheck(t, []);
-    assert.deepEqual(cc.conflicts, ['f.txt']); assert.equal(cc.behind, 1);
+    assert.deepEqual(cc.conflicts, ['f.txt']);
+    assert.equal(cc.behind, 1);
     assert.equal((await ops.status(t)).unstaged.length, 0, 'merge-tree leaves the working tree alone');
     // a reset makes the reflog untrustworthy; %(is-base) still finds origin/main (never origin/HEAD)
-    await run(t, 'reset', '-q', '--soft', 'HEAD~1'); await run(t, 'commit', '-qm', 'ours again');
+    await run(t, 'reset', '-q', '--soft', 'HEAD~1');
+    await run(t, 'commit', '-qm', 'ours again');
     cc = await ops.conflictCheck(t, []);
-    assert.equal(cc.base.name, 'origin/main'); assert.notEqual(cc.base.source, 'reflog');
+    assert.equal(cc.base.name, 'origin/main');
+    assert.notEqual(cc.base.source, 'reflog');
     // rules: an excluded remote leaves nothing to compare against
     assert.equal((await ops.conflictCheck(t, ['!origin/**'])).base, null);
     assert.equal((await ops.conflictCheck(t, ['origin/ma*'])).base.name, 'origin/main');
@@ -851,24 +1247,35 @@ try {
     await run(t, 'branch', 'develop', 'origin/main');
     assert.equal((await ops.conflictCheck(t, ['refs/heads/develop'])).base.name, 'develop');
     // every branch is covered: main is compared with its upstream (a pull that would conflict)
-    write(t, 'g.txt', 'local\n'); await run(t, 'stash', '-q');
-    await run(t, 'switch', '-q', 'main'); write(t, 'g.txt', 'mine\n'); await run(t, 'commit', '-qam', 'local g');
+    write(t, 'g.txt', 'local\n');
+    await run(t, 'stash', '-q');
+    await run(t, 'switch', '-q', 'main');
+    write(t, 'g.txt', 'mine\n');
+    await run(t, 'commit', '-qam', 'local g');
     cc = await ops.conflictCheck(t, []);
-    assert.equal(cc.base.name, 'origin/main'); assert.equal(cc.base.source, 'upstream'); assert.deepEqual(cc.conflicts, ['g.txt']);
+    assert.equal(cc.base.name, 'origin/main');
+    assert.equal(cc.base.source, 'upstream');
+    assert.deepEqual(cc.conflicts, ['g.txt']);
     // a repository without remotes uses its local branches
-    await run(o, 'switch', '-qc', 'topic'); write(o, 'g.txt', 'topic\n'); await run(o, 'commit', '-qam', 'topic g');
+    await run(o, 'switch', '-qc', 'topic');
+    write(o, 'g.txt', 'topic\n');
+    await run(o, 'commit', '-qam', 'topic g');
     cc = await ops.conflictCheck(o, []);
-    assert.equal(cc.base.name, 'main'); assert.deepEqual(cc.conflicts, []);
+    assert.equal(cc.base.name, 'main');
+    assert.deepEqual(cc.conflicts, []);
     await run(o, 'switch', '-q', 'main');
     assert.equal((await ops.conflictCheck(o, [])).base, null, 'local main without an upstream has no target');
     await run(t, 'switch', '-q', '--detach');
     assert.equal((await ops.conflictCheck(t, [])).branch, null);
     // Auto-Prune: fetch drops remote branches deleted on the remote only when on
-    await run(o, 'branch', 'gone'); await run(t, 'fetch', '-q');
+    await run(o, 'branch', 'gone');
+    await run(t, 'fetch', '-q');
     await run(o, 'branch', '-D', 'gone');
-    setOptions({ prune: false }); await ops.fetch(t);
+    setOptions({ prune: false });
+    await ops.fetch(t);
     assert.ok((await ops.refs(t)).remote.some((r) => r.name === 'origin/gone'));
-    setOptions({ prune: true }); await ops.fetch(t);
+    setOptions({ prune: true });
+    await ops.fetch(t);
     assert.ok(!(await ops.refs(t)).remote.some((r) => r.name === 'origin/gone'));
     // fetch goes remote by remote and reports which failed (skipFetchAll is skipped)
     await run(t, 'remote', 'add', 'broken', path.join(tmp, 'missing.git'));
@@ -876,26 +1283,42 @@ try {
     await run(t, 'config', 'remote.skipped.skipFetchAll', 'true');
     let fr = await ops.fetch(t, true);
     assert.deepEqual(fr.fetched, ['origin']);
-    assert.deepEqual(fr.failed.map((f) => f.remote), ['broken']);
+    assert.deepEqual(
+      fr.failed.map((f) => f.remote),
+      ['broken'],
+    );
     assert.ok(fr.failed[0].error.length > 0);
-    await run(t, 'remote', 'remove', 'broken'); await run(t, 'remote', 'remove', 'skipped');
+    await run(t, 'remote', 'remove', 'broken');
+    await run(t, 'remote', 'remove', 'skipped');
     fr = await ops.fetch(t);
     assert.deepEqual(fr, { fetched: ['origin'], failed: [] });
     // Show All Commits: limit 0 loads every commit
     assert.equal((await ops.log(t, 1)).length, 1);
-    const stashIndexes = (await run(t, 'log', '-g', '--format=%P', 'refs/stash')).split('\n').map((l) => l.split(' ')[1]).filter(Boolean);
-    assert.equal((await ops.log(t, 0)).length, Number((await run(t, 'rev-list', '--exclude=refs/stash', '--all', ...stashIndexes, '--count')).trim()));
+    const stashIndexes = (await run(t, 'log', '-g', '--format=%P', 'refs/stash'))
+      .split('\n')
+      .map((l) => l.split(' ')[1])
+      .filter(Boolean);
+    assert.equal(
+      (await ops.log(t, 0)).length,
+      Number((await run(t, 'rev-list', '--exclude=refs/stash', '--all', ...stashIndexes, '--count')).trim()),
+    );
   }
-  ok('conflict prevention: base branch from the reflog or %(is-base), rules include/exclude, merge-tree reports conflicting files without touching the working tree, ahead/behind; auto-prune on/off; log limit 0 loads all commits');
+  ok(
+    'conflict prevention: base branch from the reflog or %(is-base), rules include/exclude, merge-tree reports conflicting files without touching the working tree, ahead/behind; auto-prune on/off; log limit 0 loads all commits',
+  );
 
   {
     // Preferences > Experimental > Git Executable: every command goes through the chosen binary
-    const bin = path.join(tmp, 'bin'); fs.mkdirSync(bin);
+    const bin = path.join(tmp, 'bin');
+    fs.mkdirSync(bin);
     const log = path.join(tmp, 'git-calls.log');
     const wrapper = path.join(bin, 'git');
     const real = (await findGits())[0].path;
     fs.writeFileSync(wrapper, `#!/bin/sh\necho "$1" >> '${log}'\nexec '${real}' "$@"\n`, { mode: 0o755 });
-    assert.ok((await findGits(wrapper)).some((g) => g.path === wrapper && /^\d+\.\d+/.test(g.version)), 'custom git listed with its version');
+    assert.ok(
+      (await findGits(wrapper)).some((g) => g.path === wrapper && /^\d+\.\d+/.test(g.version)),
+      'custom git listed with its version',
+    );
     assert.equal(await gitVersion(path.join(tmp, 'nope')), null);
     setGitPath(wrapper);
     await ops.status(top);
@@ -904,15 +1327,29 @@ try {
     const before = fs.readFileSync(log, 'utf8');
     await ops.status(top);
     assert.equal(fs.readFileSync(log, 'utf8'), before, 'back on the git under test');
-    assert.ok(versionAtLeast('2.56.0', '2.38.0') && versionAtLeast('2.38.0', '2.38.0') && !versionAtLeast('2.37.9', '2.38.0') && versionAtLeast('2.40.0.windows.1', '2.38.0'));
+    assert.ok(
+      versionAtLeast('2.56.0', '2.38.0') &&
+        versionAtLeast('2.38.0', '2.38.0') &&
+        !versionAtLeast('2.37.9', '2.38.0') &&
+        versionAtLeast('2.40.0.windows.1', '2.38.0'),
+    );
   }
-  ok('git executable: other installs are found with their versions, a chosen binary runs every command, versions compare numerically');
+  ok(
+    'git executable: other installs are found with their versions, a chosen binary runs every command, versions compare numerically',
+  );
 
   {
     const rw = path.join(tmp, 'reword');
     await init(rw);
-    const g = (...a) => new Promise((res, rej) => require('node:child_process').execFile('git', a, { cwd: rw }, (e, o) => (e ? rej(e) : res(o.trim()))));
-    for (const n of [1, 2, 3]) { write(rw, 'f.txt', `v${n}\n`); await ops.stage(rw, ['f.txt']); await ops.commit(rw, `c${n}`); }
+    const g = (...a) =>
+      new Promise((res, rej) =>
+        require('node:child_process').execFile('git', a, { cwd: rw }, (e, o) => (e ? rej(e) : res(o.trim()))),
+      );
+    for (const n of [1, 2, 3]) {
+      write(rw, 'f.txt', `v${n}\n`);
+      await ops.stage(rw, ['f.txt']);
+      await ops.commit(rw, `c${n}`);
+    }
     const [c3, c2, c1] = (await g('rev-list', 'HEAD')).split('\n');
     write(rw, 'f.txt', 'dirty\n');
     const tree = await g('rev-parse', 'HEAD^{tree}');
@@ -926,22 +1363,38 @@ try {
     assert.equal(n3, await g('rev-parse', 'HEAD'));
     assert.notEqual(n3, c3);
     await assert.rejects(() => ops.rewordCommit(rw, c1, 'root'), /first commit/);
-    await g('checkout', '--', 'f.txt'); await g('switch', '-q', '-c', 'side', c1);
+    await g('checkout', '--', 'f.txt');
+    await g('switch', '-q', '-c', 'side', c1);
     await assert.rejects(() => ops.rewordCommit(rw, n2, 'x'), /checked-out branch/);
   }
-  ok('reword any commit on the branch: later commits replayed with the same trees, local changes kept; HEAD amended; root and other branches refused');
+  ok(
+    'reword any commit on the branch: later commits replayed with the same trees, local changes kept; HEAD amended; root and other branches refused',
+  );
 
   {
     const rc = path.join(tmp, 'regroup');
     await init(rc);
-    const g = (...a) => new Promise((res, rej) => require('node:child_process').execFile('git', a, { cwd: rc }, (e, o) => (e ? rej(e) : res(o.trim()))));
+    const g = (...a) =>
+      new Promise((res, rej) =>
+        require('node:child_process').execFile('git', a, { cwd: rc }, (e, o) => (e ? rej(e) : res(o.trim()))),
+      );
     const lines = (edit) => Array.from({ length: 30 }, (_, i) => edit[i + 1] ?? `line ${i + 1}`).join('\n') + '\n';
-    write(rc, 'a.txt', lines({})); write(rc, 'b.txt', 'b\n'); write(rc, 'gone.txt', 'bye\n');
-    await ops.stage(rc, ['a.txt', 'b.txt', 'gone.txt']); await ops.commit(rc, 'base');
-    write(rc, 'a.txt', lines({ 2: 'two', 28: 'twenty-eight' })); write(rc, 'c.txt', 'new\n'); fs.rmSync(path.join(rc, 'gone.txt'));
-    await ops.stage(rc, ['a.txt', 'c.txt', 'gone.txt']); await ops.commit(rc, 'mixed bag');
-    write(rc, 'b.txt', 'b changed\n'); await ops.stage(rc, ['b.txt']); await ops.commit(rc, 'tweak b');
-    write(rc, 'd.txt', 'later\n'); await ops.stage(rc, ['d.txt']); await ops.commit(rc, 'later commit\n\nwith body');
+    write(rc, 'a.txt', lines({}));
+    write(rc, 'b.txt', 'b\n');
+    write(rc, 'gone.txt', 'bye\n');
+    await ops.stage(rc, ['a.txt', 'b.txt', 'gone.txt']);
+    await ops.commit(rc, 'base');
+    write(rc, 'a.txt', lines({ 2: 'two', 28: 'twenty-eight' }));
+    write(rc, 'c.txt', 'new\n');
+    fs.rmSync(path.join(rc, 'gone.txt'));
+    await ops.stage(rc, ['a.txt', 'c.txt', 'gone.txt']);
+    await ops.commit(rc, 'mixed bag');
+    write(rc, 'b.txt', 'b changed\n');
+    await ops.stage(rc, ['b.txt']);
+    await ops.commit(rc, 'tweak b');
+    write(rc, 'd.txt', 'later\n');
+    await ops.stage(rc, ['d.txt']);
+    await ops.commit(rc, 'later commit\n\nwith body');
     const [later, newest, oldest] = (await g('rev-list', 'HEAD')).split('\n');
     write(rc, 'a.txt', lines({ 2: 'two', 15: 'local edit', 28: 'twenty-eight' }));
     const headTree = await g('rev-parse', 'HEAD^{tree}');
@@ -950,7 +1403,13 @@ try {
     const byText = (re) => plan.units.find((u) => re.test(u.text)).id;
     assert.equal(plan.units.length, 5, 'two hunks of a.txt, c.txt added, gone.txt deleted, b.txt');
     assert.deepEqual(plan.messages, ['mixed bag', 'tweak b']);
-    const [h2, h28, add, del, b] = [byText(/^\+two$/m), byText(/twenty-eight/), byText(/new file mode/), byText(/deleted file mode/), byText(/b changed/)];
+    const [h2, h28, add, del, b] = [
+      byText(/^\+two$/m),
+      byText(/twenty-eight/),
+      byText(/new file mode/),
+      byText(/deleted file mode/),
+      byText(/b changed/),
+    ];
     // Hunks applied out of file order still land exactly.
     const commits = [
       { message: 'feat: the later hunk and a new file', units: [h28, add] },
@@ -958,73 +1417,126 @@ try {
       { message: 'feat: the early hunk\n\nwith a body', units: [h2] },
     ];
     await assert.rejects(() => ops.regroupApply(rc, { head: oldest, newest, oldest, commits }), /branch changed/);
-    await assert.rejects(() => ops.regroupApply(rc, { head: plan.head, newest, oldest, commits: commits.slice(1) }), /not in any commit/);
+    await assert.rejects(
+      () => ops.regroupApply(rc, { head: plan.head, newest, oldest, commits: commits.slice(1) }),
+      /not in any commit/,
+    );
     const tip = await ops.regroupApply(rc, { head: plan.head, newest, oldest, commits });
     assert.equal(tip, await g('rev-parse', 'HEAD'));
     assert.equal(await g('rev-parse', 'HEAD^{tree}'), headTree);
-    assert.equal(await g('log', '--format=%s', 'HEAD'), 'later commit\nfeat: the early hunk\nfix: b\nfeat: the later hunk and a new file\nbase');
+    assert.equal(
+      await g('log', '--format=%s', 'HEAD'),
+      'later commit\nfeat: the early hunk\nfix: b\nfeat: the later hunk and a new file\nbase',
+    );
     assert.equal(await g('log', '-1', '--format=%B', 'HEAD'), 'later commit\n\nwith body');
     assert.notEqual(tip, later);
     assert.equal(await g('show', 'HEAD~3:a.txt'), lines({ 28: 'twenty-eight' }).trim());
-    assert.equal(fs.readFileSync(path.join(rc, 'a.txt'), 'utf8'), lines({ 2: 'two', 15: 'local edit', 28: 'twenty-eight' }));
+    assert.equal(
+      fs.readFileSync(path.join(rc, 'a.txt'), 'utf8'),
+      lines({ 2: 'two', 15: 'local edit', 28: 'twenty-eight' }),
+    );
     assert.match(await g('status', '--porcelain'), /^ ?M a\.txt$/);
     const root = await g('rev-parse', 'HEAD~4');
     await assert.rejects(() => ops.regroupPlan(rc, root, root), /first commit/);
   }
-  ok('regroup: hunks and whole files regrouped into new commits (any order), later commits replayed with the same tree, local changes kept; stale or incomplete plans refused');
+  ok(
+    'regroup: hunks and whole files regrouped into new commits (any order), later commits replayed with the same tree, local changes kept; stale or incomplete plans refused',
+  );
 
   {
     // The graph layout: commit-date order, stashes walked
     // through their index commits, columns kept until a parent is reached.
     const gr = path.join(tmp, 'graph');
     await init(gr);
-    const g = (...a) => new Promise((res, rej) => require('node:child_process').execFile('git', a, { cwd: gr }, (e, out) => (e ? rej(e) : res(out.trim()))));
+    const g = (...a) =>
+      new Promise((res, rej) =>
+        require('node:child_process').execFile('git', a, { cwd: gr }, (e, out) => (e ? rej(e) : res(out.trim()))),
+      );
     let when = 1700000000;
     const commitAt = async (m) => {
       when += 60;
       write(gr, 'f.txt', `${m}\n`);
       await g('add', '-A');
-      await new Promise((res, rej) => require('node:child_process').execFile('git', ['commit', '-qm', m], {
-        cwd: gr, env: { ...process.env, GIT_AUTHOR_DATE: `@${when} +0000`, GIT_COMMITTER_DATE: `@${when} +0000` },
-      }, (e) => (e ? rej(e) : res())));
+      await new Promise((res, rej) =>
+        require('node:child_process').execFile(
+          'git',
+          ['commit', '-qm', m],
+          {
+            cwd: gr,
+            env: { ...process.env, GIT_AUTHOR_DATE: `@${when} +0000`, GIT_COMMITTER_DATE: `@${when} +0000` },
+          },
+          (e) => (e ? rej(e) : res()),
+        ),
+      );
     };
     await commitAt('root');
     const main = await g('symbolic-ref', '--short', 'HEAD');
-    await g('switch', '-qc', 'side'); await commitAt('side 1');
-    await g('switch', '-q', main); await commitAt('main 1');
-    await g('switch', '-q', 'side'); await commitAt('side 2');
+    await g('switch', '-qc', 'side');
+    await commitAt('side 1');
+    await g('switch', '-q', main);
+    await commitAt('main 1');
+    await g('switch', '-q', 'side');
+    await commitAt('side 2');
     // a stash on a commit that is then amended away
-    await commitAt('to amend'); write(gr, 'f.txt', 'stashed\n'); await g('stash', '-q');
+    await commitAt('to amend');
+    write(gr, 'f.txt', 'stashed\n');
+    await g('stash', '-q');
     const oldBase = await g('rev-parse', 'HEAD');
     await g('commit', '-q', '--amend', '-m', 'amended');
     const log = await ops.log(gr);
     assert.deepEqual(log.map((c) => c.subject).slice(0, 3), [
-      'amended', `index on side: ${oldBase.slice(0, 7)} to amend`, 'to amend']);
+      'amended',
+      `index on side: ${oldBase.slice(0, 7)} to amend`,
+      'to amend',
+    ]);
     const [stash] = await ops.stashes(gr);
-    assert.equal(stash.index, log[1].sha); assert.ok(log[1].stashIndex); assert.equal(log[2].sha, oldBase);
+    assert.equal(stash.index, log[1].sha);
+    assert.ok(log[1].stashIndex);
+    assert.equal(log[2].sha, oldBase);
     const rows = withStashes(log, [stash]);
-    assert.equal(rows[1].sha, stash.sha); assert.deepEqual(rows[1].parents, [oldBase]); assert.ok(!rows.some((c) => c.stashIndex));
+    assert.equal(rows[1].sha, stash.sha);
+    assert.deepEqual(rows[1].parents, [oldBase]);
+    assert.ok(!rows.some((c) => c.stashIndex));
     const { rows: lay } = layoutGraph(rows);
     const col = (m) => lay[rows.findIndex((c) => c.subject === m)].col;
     // amended (0) and the stash (1) both lead to side 2: the stash's column
     // runs to the old base, which then joins side 2's column
-    assert.deepEqual(['amended', stash.name, 'to amend', 'side 2', 'main 1', 'side 1', 'root'].map(col), [0, 1, 1, 0, 1, 0, 0]);
+    assert.deepEqual(
+      ['amended', stash.name, 'to amend', 'side 2', 'main 1', 'side 1', 'root'].map(col),
+      [0, 1, 1, 0, 1, 0, 0],
+    );
     const at = (m) => lay[rows.findIndex((c) => c.subject === m)];
     assert.ok(at(stash.name).edges.get(1).start.dashed && at('to amend').edges.get(1).end.dashed);
     assert.ok(!at('to amend').edges.get(1).start.dashed && at('side 2').edges.get(1).end);
     // main 1 is a second tip: its line stays in column 1 down to root and joins it there
     assert.ok(at('side 1').edges.get(1).pass && at('root').edges.get(1).end && !at('root').edges.get(1).end.dashed);
   }
-  ok('graph: commit-date order, a stash shows through its index commit even when its base was amended away; columns and edges');
+  ok(
+    'graph: commit-date order, a stash shows through its index commit even when its base was amended away; columns and edges',
+  );
 
   {
     // GitHub pull requests and issues against a mock API: GitHub remotes
     // (one per repository), paging, a private repository's error, and
     // the default filters.
-    const { slugOf, defaultPullRequestFilters, defaultIssueFilters, matches, parseQuery, issueBranchName } = await import(APP + '/src/hosting.js');
+    const { slugOf, defaultPullRequestFilters, defaultIssueFilters, matches, parseQuery, issueBranchName } =
+      await import(APP + '/src/hosting.js');
     const pr = (number, author, extra = {}) => ({
-      number, title: `PR ${number}`, html_url: `https://github.com/ada/demo/pull/${number}`, user: { login: author }, assignees: [], requested_reviewers: [], labels: [], draft: false,
-      head: { ref: `branch-${number}`, sha: 'a'.repeat(40), repo: { full_name: 'ada/demo', owner: { login: 'ada' }, clone_url: 'https://github.com/ada/demo.git' } }, base: { ref: 'main', repo: { full_name: 'ada/demo' } }, ...extra,
+      number,
+      title: `PR ${number}`,
+      html_url: `https://github.com/ada/demo/pull/${number}`,
+      user: { login: author },
+      assignees: [],
+      requested_reviewers: [],
+      labels: [],
+      draft: false,
+      head: {
+        ref: `branch-${number}`,
+        sha: 'a'.repeat(40),
+        repo: { full_name: 'ada/demo', owner: { login: 'ada' }, clone_url: 'https://github.com/ada/demo.git' },
+      },
+      base: { ref: 'main', repo: { full_name: 'ada/demo' } },
+      ...extra,
     });
     const seen = [];
     const writes = [];
@@ -1034,45 +1546,145 @@ try {
       seen.push(`${req.headers.authorization} ${req.url}`);
       let raw = '';
       for await (const chunk of req) raw += chunk;
-      const json = (status, body, headers = {}) => { res.writeHead(status, { 'content-type': 'application/json', ...headers }); res.end(JSON.stringify(body)); };
+      const json = (status, body, headers = {}) => {
+        res.writeHead(status, { 'content-type': 'application/json', ...headers });
+        res.end(JSON.stringify(body));
+      };
       if (req.method !== 'GET') {
         writes.push({ method: req.method, url: req.url, body: raw ? JSON.parse(raw) : null });
-        if (req.url === '/repos/ada/demo/issues/2/comments') return json(201, { id: 7, user: { login: 'ada' }, body: JSON.parse(raw).body, created_at: '2026-01-02T00:00:00Z' });
+        if (req.url === '/repos/ada/demo/issues/2/comments')
+          return json(201, {
+            id: 7,
+            user: { login: 'ada' },
+            body: JSON.parse(raw).body,
+            created_at: '2026-01-02T00:00:00Z',
+          });
         if (req.url === '/repos/ada/demo/pulls/2/merge') return json(200, { merged: true });
-        if (req.url === '/repos/ada/demo/pulls') return json(201, { number: 9, html_url: 'https://github.com/ada/demo/pull/9' });
-        if (req.url === '/repos/ada/demo/pulls/9/requested_reviewers') return json(422, { message: 'Validation Failed', errors: ['Review cannot be requested from pull request author.'] });
+        if (req.url === '/repos/ada/demo/pulls')
+          return json(201, { number: 9, html_url: 'https://github.com/ada/demo/pull/9' });
+        if (req.url === '/repos/ada/demo/pulls/9/requested_reviewers')
+          return json(422, {
+            message: 'Validation Failed',
+            errors: ['Review cannot be requested from pull request author.'],
+          });
         if (req.url === '/repos/ada/demo/issues/9') return json(200, {});
         // Connect to GitHub: the browser flow's code exchange (with PKCE) and the device flow.
         const b = raw ? JSON.parse(raw) : {};
         if (req.url === '/login/oauth/access_token' && b.code) {
-          const pkce = crypto.createHash('sha256').update(b.code_verifier ?? '').digest('base64url') === oauthChallenge;
-          return json(200, b.client_id === 'octa-client' && b.client_secret === 'octa-secret' && b.code === 'octa-code' && pkce && b.redirect_uri?.startsWith('http://127.0.0.1:') ? { access_token: 'gho_browser' } : { error: 'bad_verification_code' });
+          const pkce =
+            crypto
+              .createHash('sha256')
+              .update(b.code_verifier ?? '')
+              .digest('base64url') === oauthChallenge;
+          return json(
+            200,
+            b.client_id === 'octa-client' &&
+              b.client_secret === 'octa-secret' &&
+              b.code === 'octa-code' &&
+              pkce &&
+              b.redirect_uri?.startsWith('http://127.0.0.1:')
+              ? { access_token: 'gho_browser' }
+              : { error: 'bad_verification_code' },
+          );
         }
-        if (req.url === '/login/device/code') return json(200, { device_code: 'dc', user_code: 'ABCD-EFGH', verification_uri: 'https://github.com/login/device', expires_in: 900, interval: 0.05 });
+        if (req.url === '/login/device/code')
+          return json(200, {
+            device_code: 'dc',
+            user_code: 'ABCD-EFGH',
+            verification_uri: 'https://github.com/login/device',
+            expires_in: 900,
+            interval: 0.05,
+          });
         if (req.url === '/login/oauth/access_token' && b.device_code === 'dc') {
-          return json(200, writes.filter((w) => w.body?.device_code).length < 2 ? { error: 'authorization_pending' } : { access_token: 'gho_device' });
+          return json(
+            200,
+            writes.filter((w) => w.body?.device_code).length < 2
+              ? { error: 'authorization_pending' }
+              : { access_token: 'gho_device' },
+          );
         }
         return json(404, { message: 'Not Found' });
       }
       if (req.url === '/repos/ada/demo/pulls/2') {
-        return json(200, { ...pr(2, 'bob'), body: 'Fixes **it**', body_html: '<p>Fixes <strong>it</strong></p><script>alert(1)</script>', state: 'open', merged: false, mergeable: true, mergeable_state: 'clean', commits: 2, additions: 3, deletions: 1, changed_files: 2, base: { ref: 'main', sha: 'c'.repeat(40), repo: { full_name: 'ada/demo' } } });
+        return json(200, {
+          ...pr(2, 'bob'),
+          body: 'Fixes **it**',
+          body_html: '<p>Fixes <strong>it</strong></p><script>alert(1)</script>',
+          state: 'open',
+          merged: false,
+          mergeable: true,
+          mergeable_state: 'clean',
+          commits: 2,
+          additions: 3,
+          deletions: 1,
+          changed_files: 2,
+          base: { ref: 'main', sha: 'c'.repeat(40), repo: { full_name: 'ada/demo' } },
+        });
       }
-      if (req.url.startsWith('/repos/ada/demo/pulls/2/reviews')) return json(200, [{ id: 1, user: { login: 'carol' }, state: 'APPROVED', body: '', submitted_at: '2026-01-01T00:00:00Z' }]);
-      if (req.url.startsWith('/repos/ada/demo/issues/2/comments')) return json(200, [{ id: 2, user: { login: 'bob' }, body: 'hi', body_html: '<p>hi</p>', created_at: '2026-01-01T01:00:00Z' }]);
-      if (req.url.startsWith('/repos/ada/demo/pulls/2/files')) return json(200, [{ filename: 'a.txt', status: 'modified', additions: 1, deletions: 0 }, { filename: 'b.txt', previous_filename: 'c.txt', status: 'renamed', additions: 0, deletions: 0 }]);
-      if (req.url.startsWith(`/repos/ada/demo/commits/${'a'.repeat(40)}/check-runs`)) return json(200, { check_runs: [{ name: 'ci', status: 'completed', conclusion: 'success', html_url: 'https://ci' }, { name: 'e2e', status: 'in_progress' }] });
-      if (req.url === `/repos/ada/demo/commits/${'a'.repeat(40)}/status`) return json(200, { statuses: [{ context: 'lint', state: 'error' }] });
+      if (req.url.startsWith('/repos/ada/demo/pulls/2/reviews'))
+        return json(200, [
+          { id: 1, user: { login: 'carol' }, state: 'APPROVED', body: '', submitted_at: '2026-01-01T00:00:00Z' },
+        ]);
+      if (req.url.startsWith('/repos/ada/demo/issues/2/comments'))
+        return json(200, [
+          { id: 2, user: { login: 'bob' }, body: 'hi', body_html: '<p>hi</p>', created_at: '2026-01-01T01:00:00Z' },
+        ]);
+      if (req.url.startsWith('/repos/ada/demo/pulls/2/files'))
+        return json(200, [
+          { filename: 'a.txt', status: 'modified', additions: 1, deletions: 0 },
+          { filename: 'b.txt', previous_filename: 'c.txt', status: 'renamed', additions: 0, deletions: 0 },
+        ]);
+      if (req.url.startsWith(`/repos/ada/demo/commits/${'a'.repeat(40)}/check-runs`))
+        return json(200, {
+          check_runs: [
+            { name: 'ci', status: 'completed', conclusion: 'success', html_url: 'https://ci' },
+            { name: 'e2e', status: 'in_progress' },
+          ],
+        });
+      if (req.url === `/repos/ada/demo/commits/${'a'.repeat(40)}/status`)
+        return json(200, { statuses: [{ context: 'lint', state: 'error' }] });
       if (req.url === '/user') return json(200, { login: 'ada' });
       if (req.url === '/repos/ada/demo/pulls?state=open&per_page=100') {
-        return json(200, [pr(1, 'ada'), pr(2, 'bob', { requested_reviewers: [{ login: 'ada' }], labels: [{ name: 'bug' }], draft: true })], { link: `<http://${req.headers.host}/repos/ada/demo/pulls?state=open&per_page=100&page=2>; rel="next"` });
+        return json(
+          200,
+          [
+            pr(1, 'ada'),
+            pr(2, 'bob', { requested_reviewers: [{ login: 'ada' }], labels: [{ name: 'bug' }], draft: true }),
+          ],
+          { link: `<http://${req.headers.host}/repos/ada/demo/pulls?state=open&per_page=100&page=2>; rel="next"` },
+        );
       }
       if (req.url === '/repos/ada/demo/pulls?state=open&per_page=100&page=2') {
-        return json(200, [pr(3, 'bob', { assignees: [{ login: 'ada' }], head: { ref: 'fix', sha: 'b'.repeat(40), repo: { full_name: 'bob/demo', owner: { login: 'bob' }, clone_url: 'https://github.com/bob/demo.git' } } })]);
+        return json(200, [
+          pr(3, 'bob', {
+            assignees: [{ login: 'ada' }],
+            head: {
+              ref: 'fix',
+              sha: 'b'.repeat(40),
+              repo: { full_name: 'bob/demo', owner: { login: 'bob' }, clone_url: 'https://github.com/bob/demo.git' },
+            },
+          }),
+        ]);
       }
       if (req.url === '/repos/ada/demo/issues?state=open&per_page=100') {
         return json(200, [
-          { number: 4, title: 'Login fails', html_url: 'https://github.com/ada/demo/issues/4', user: { login: 'bob' }, assignees: [{ login: 'ada' }], labels: [{ name: 'bug' }], comments: 2 },
-          { number: 5, title: 'Docs', html_url: 'https://github.com/ada/demo/issues/5', user: { login: 'bob' }, assignees: [], labels: [] },
+          {
+            number: 4,
+            title: 'Login fails',
+            html_url: 'https://github.com/ada/demo/issues/4',
+            user: { login: 'bob' },
+            assignees: [{ login: 'ada' }],
+            labels: [{ name: 'bug' }],
+            comments: 2,
+          },
+          {
+            number: 5,
+            title: 'Docs',
+            html_url: 'https://github.com/ada/demo/issues/5',
+            user: { login: 'bob' },
+            assignees: [],
+            labels: [],
+          },
           { number: 1, title: 'PR 1', pull_request: {}, user: { login: 'ada' } },
         ]);
       }
@@ -1087,26 +1699,69 @@ try {
     try {
       const gh = path.join(tmp, 'gh');
       await init(gh);
-      for (const [n, u] of [['origin', 'https://github.com/ada/demo.git'], ['mirror', 'git@github.com:ada/demo.git'], ['private', 'https://github.com/ada/private'], ['lab', 'https://gitlab.com/ada/demo.git']]) {
+      for (const [n, u] of [
+        ['origin', 'https://github.com/ada/demo.git'],
+        ['mirror', 'git@github.com:ada/demo.git'],
+        ['private', 'https://github.com/ada/private'],
+        ['lab', 'https://gitlab.com/ada/demo.git'],
+      ]) {
         await ops.addRemote(gh, n, u);
       }
       const list = await hosting.list(gh);
       assert.equal(list.user, 'ada');
       assert.equal(list.connected, true);
-      assert.deepEqual(list.remotes.map((r) => [r.remote, r.slug]), [['origin', 'ada/demo'], ['private', 'ada/private']]);
+      assert.deepEqual(
+        list.remotes.map((r) => [r.remote, r.slug]),
+        [
+          ['origin', 'ada/demo'],
+          ['private', 'ada/private'],
+        ],
+      );
       const [origin, priv] = list.remotes;
-      assert.deepEqual(origin.pulls.map((p) => p.number), [1, 2, 3]);
-      assert.deepEqual(origin.issues.map((i) => i.number), [4, 5]);
+      assert.deepEqual(
+        origin.pulls.map((p) => p.number),
+        [1, 2, 3],
+      );
+      assert.deepEqual(
+        origin.issues.map((i) => i.number),
+        [4, 5],
+      );
       assert.match(priv.error, /not found/i);
-      assert.deepEqual(origin.pulls[2].head, { ref: 'fix', sha: 'b'.repeat(40), repo: 'bob/demo', owner: 'bob', cloneUrl: 'https://github.com/bob/demo.git' });
+      assert.deepEqual(origin.pulls[2].head, {
+        ref: 'fix',
+        sha: 'b'.repeat(40),
+        repo: 'bob/demo',
+        owner: 'bob',
+        cloneUrl: 'https://github.com/bob/demo.git',
+      });
       assert.ok(seen.every((s) => s.startsWith('Bearer test-token ')));
 
-      const byFilter = (filters, items, kind) => Object.fromEntries(filters.map((f) => [f.name, items.filter((it) => matches(it, f.query, kind)).map((it) => it.number)]));
-      assert.deepEqual(byFilter(defaultPullRequestFilters('ada'), origin.pulls, 'pr'), { 'My Pull Requests': [1], 'Assigned To Me': [3], 'Awaiting My Review': [2], 'All Pull Requests': [1, 2, 3] });
-      assert.deepEqual(byFilter(defaultIssueFilters('ada'), origin.issues, 'issue'), { 'All Open Issues': [4, 5], 'My Open Issues': [4] });
-      assert.deepEqual(defaultPullRequestFilters(null).map((f) => f.name), ['All Pull Requests']);
-      assert.deepEqual(origin.pulls.filter((p) => matches(p, '-label:bug author:ada,bob', 'pr')).map((p) => p.number), [1, 3]);
-      assert.deepEqual(origin.pulls.filter((p) => matches(p, 'draft:true "PR 2"', 'pr')).map((p) => p.number), [2]);
+      const byFilter = (filters, items, kind) =>
+        Object.fromEntries(
+          filters.map((f) => [f.name, items.filter((it) => matches(it, f.query, kind)).map((it) => it.number)]),
+        );
+      assert.deepEqual(byFilter(defaultPullRequestFilters('ada'), origin.pulls, 'pr'), {
+        'My Pull Requests': [1],
+        'Assigned To Me': [3],
+        'Awaiting My Review': [2],
+        'All Pull Requests': [1, 2, 3],
+      });
+      assert.deepEqual(byFilter(defaultIssueFilters('ada'), origin.issues, 'issue'), {
+        'All Open Issues': [4, 5],
+        'My Open Issues': [4],
+      });
+      assert.deepEqual(
+        defaultPullRequestFilters(null).map((f) => f.name),
+        ['All Pull Requests'],
+      );
+      assert.deepEqual(
+        origin.pulls.filter((p) => matches(p, '-label:bug author:ada,bob', 'pr')).map((p) => p.number),
+        [1, 3],
+      );
+      assert.deepEqual(
+        origin.pulls.filter((p) => matches(p, 'draft:true "PR 2"', 'pr')).map((p) => p.number),
+        [2],
+      );
       assert.match(parseQuery('nope:1', 'pr')[1].message, /Invalid property name nope/);
       assert.equal(slugOf('git@github.com:ada/demo.git'), 'ada/demo');
       assert.equal(slugOf('https://gitlab.com/ada/demo.git'), null);
@@ -1118,32 +1773,88 @@ try {
       assert.equal(detail.html, '<p>Fixes <strong>it</strong></p><script>alert(1)</script>'); // sanitized in the page
       assert.deepEqual(detail.stats, { commits: 2, additions: 3, deletions: 1, files: 2 });
       assert.equal(detail.base.sha, 'c'.repeat(40));
-      assert.deepEqual(detail.reviews.map((r) => [r.user.login, r.state]), [['carol', 'APPROVED']]);
-      assert.deepEqual(detail.comments.map((c) => [c.user.login, c.html]), [['bob', '<p>hi</p>']]);
-      assert.deepEqual(detail.files, [{ path: 'a.txt', orig: null, status: 'modified', additions: 1, deletions: 0 }, { path: 'b.txt', orig: 'c.txt', status: 'renamed', additions: 0, deletions: 0 }]);
-      assert.deepEqual(detail.checks.map((c) => [c.name, c.state]), [['ci', 'success'], ['e2e', 'pending'], ['lint', 'failure']]);
+      assert.deepEqual(
+        detail.reviews.map((r) => [r.user.login, r.state]),
+        [['carol', 'APPROVED']],
+      );
+      assert.deepEqual(
+        detail.comments.map((c) => [c.user.login, c.html]),
+        [['bob', '<p>hi</p>']],
+      );
+      assert.deepEqual(detail.files, [
+        { path: 'a.txt', orig: null, status: 'modified', additions: 1, deletions: 0 },
+        { path: 'b.txt', orig: 'c.txt', status: 'renamed', additions: 0, deletions: 0 },
+      ]);
+      assert.deepEqual(
+        detail.checks.map((c) => [c.name, c.state]),
+        [
+          ['ci', 'success'],
+          ['e2e', 'pending'],
+          ['lint', 'failure'],
+        ],
+      );
       assert.equal((await hosting.call(gh, 'comment', 'ada/demo', 2, 'Looks good')).body, 'Looks good');
-      await hosting.call(gh, 'merge', 'ada/demo', 2, { method: 'squash', title: 'Fix crash (#2)', message: '', sha: 'a'.repeat(40) });
-      assert.deepEqual(writes.find((w) => w.url.endsWith('/merge')), { method: 'PUT', url: '/repos/ada/demo/pulls/2/merge', body: { merge_method: 'squash', sha: 'a'.repeat(40), commit_title: 'Fix crash (#2)', commit_message: '' } });
-      const created = await hosting.call(gh, 'createPullRequest', 'ada/demo', { head: 'bob:fix', base: 'main', title: 'Fix', body: 'b', draft: true, reviewers: ['ada'], labels: ['bug'] });
+      await hosting.call(gh, 'merge', 'ada/demo', 2, {
+        method: 'squash',
+        title: 'Fix crash (#2)',
+        message: '',
+        sha: 'a'.repeat(40),
+      });
+      assert.deepEqual(
+        writes.find((w) => w.url.endsWith('/merge')),
+        {
+          method: 'PUT',
+          url: '/repos/ada/demo/pulls/2/merge',
+          body: { merge_method: 'squash', sha: 'a'.repeat(40), commit_title: 'Fix crash (#2)', commit_message: '' },
+        },
+      );
+      const created = await hosting.call(gh, 'createPullRequest', 'ada/demo', {
+        head: 'bob:fix',
+        base: 'main',
+        title: 'Fix',
+        body: 'b',
+        draft: true,
+        reviewers: ['ada'],
+        labels: ['bug'],
+      });
       assert.deepEqual([created.number, created.url], [9, 'https://github.com/ada/demo/pull/9']);
       assert.match(created.warnings[0], /^Reviewers: Validation Failed: Review cannot be requested/);
-      assert.deepEqual(writes.find((w) => w.url === '/repos/ada/demo/pulls').body, { head: 'bob:fix', base: 'main', title: 'Fix', body: 'b', draft: true });
-      assert.deepEqual(writes.find((w) => w.url === '/repos/ada/demo/issues/9').body, { assignees: [], labels: ['bug'] });
-      await assert.rejects(() => hosting.call(gh, 'pullRequest', 'evil/repo', 1), /not one of this repository's GitHub remotes/);
+      assert.deepEqual(writes.find((w) => w.url === '/repos/ada/demo/pulls').body, {
+        head: 'bob:fix',
+        base: 'main',
+        title: 'Fix',
+        body: 'b',
+        draft: true,
+      });
+      assert.deepEqual(writes.find((w) => w.url === '/repos/ada/demo/issues/9').body, {
+        assignees: [],
+        labels: ['bug'],
+      });
+      await assert.rejects(
+        () => hosting.call(gh, 'pullRequest', 'evil/repo', 1),
+        /not one of this repository's GitHub remotes/,
+      );
       await assert.rejects(() => hosting.call(gh, 'nope', 'ada/demo'), /Unknown GitHub action/);
-      await assert.rejects(() => hosting.call(gh, 'merge', 'ada/demo', 2, { method: 'octopus' }), /Unknown merge method/);
+      await assert.rejects(
+        () => hosting.call(gh, 'merge', 'ada/demo', 2, { method: 'octopus' }),
+        /Unknown merge method/,
+      );
       fs.mkdirSync(path.join(gh, '.github', 'PULL_REQUEST_TEMPLATE'), { recursive: true });
       write(gh, '.github/pull_request_template.md', '## What\n');
       write(gh, '.github/PULL_REQUEST_TEMPLATE/bug.md', '## Bug\n');
-      assert.deepEqual(hosting.templates(gh).map((t) => t.name), ['.github/pull_request_template.md', '.github/PULL_REQUEST_TEMPLATE/bug.md']);
+      assert.deepEqual(
+        hosting.templates(gh).map((t) => t.name),
+        ['.github/pull_request_template.md', '.github/PULL_REQUEST_TEMPLATE/bug.md'],
+      );
 
       // Connect to GitHub: authorize in the browser, which
       // GitHub sends back to Git Octa (a one-off 127.0.0.1 server, PKCE).
       process.env.GITOCTA_GITHUB_CLIENT_ID = 'octa-client';
       process.env.GITOCTA_GITHUB_CLIENT_SECRET = 'octa-secret';
       let saved = null;
-      const save = (t) => { saved = t; };
+      const save = (t) => {
+        saved = t;
+      };
       let start = await hosting.connectStart();
       assert.equal(start.mode, 'browser');
       let auth = new URL(start.uri);
@@ -1154,7 +1865,11 @@ try {
       oauthChallenge = auth.searchParams.get('code_challenge');
       const back = new URL(auth.searchParams.get('redirect_uri'));
       assert.equal(back.hostname, '127.0.0.1');
-      assert.equal((await fetch(`${back}?code=octa-code&state=forged`)).status, 400, 'a callback with another state is refused');
+      assert.equal(
+        (await fetch(`${back}?code=octa-code&state=forged`)).status,
+        400,
+        'a callback with another state is refused',
+      );
       const page = await fetch(`${back}?code=octa-code&state=${auth.searchParams.get('state')}`);
       assert.ok((await page.text()).includes('Git Octa is connected to GitHub'));
       await hosting.connectWait(save);
@@ -1165,13 +1880,18 @@ try {
       start = await hosting.connectStart();
       auth = new URL(start.uri);
       const denied = assert.rejects(hosting.connectWait(save), /denied/);
-      await fetch(`${auth.searchParams.get('redirect_uri')}?error=access_denied&state=${auth.searchParams.get('state')}`);
+      await fetch(
+        `${auth.searchParams.get('redirect_uri')}?error=access_denied&state=${auth.searchParams.get('state')}`,
+      );
       await denied;
       start = await hosting.connectStart();
       const cancelled = hosting.connectWait(save);
       hosting.connectCancel();
       assert.equal(await cancelled, null);
-      await assert.rejects(() => fetch(new URL(start.uri).searchParams.get('redirect_uri')), 'cancel closes the callback server');
+      await assert.rejects(
+        () => fetch(new URL(start.uri).searchParams.get('redirect_uri')),
+        'cancel closes the callback server',
+      );
 
       // Without a client secret: GitHub's device flow (a code to enter on GitHub).
       process.env.GITOCTA_GITHUB_CLIENT_SECRET = '';
@@ -1188,23 +1908,37 @@ try {
       delete process.env.GITOCTA_GITHUB_CLIENT_SECRET;
     }
   }
-  ok('github: pull requests and issues per repository, paging, errors per repository, default filters and query syntax; pull request details, comment, merge, create with reviewers and labels, templates, only the repository\'s own GitHub remotes; Connect to GitHub in the browser (PKCE redirect back to the app, forged state refused, denied, cancelled) or with a device code');
+  ok(
+    "github: pull requests and issues per repository, paging, errors per repository, default filters and query syntax; pull request details, comment, merge, create with reviewers and labels, templates, only the repository's own GitHub remotes; Connect to GitHub in the browser (PKCE redirect back to the app, forged state refused, denied, cancelled) or with a device code",
+  );
 
   // drag and drop: act on a branch that isn't checked out
   {
     const d = path.join(tmp, 'dnd');
     const g = (...a) => require('node:child_process').execFileSync('git', a, { cwd: d, encoding: 'utf8' }).trim();
-    fs.mkdirSync(d); g('init', '-b', 'main');
-    write(d, 'a.txt', 'a\n'); g('add', '.'); g('commit', '-m', 'base');
-    g('switch', '-c', 'feature'); write(d, 'f.txt', 'f\n'); g('add', '.'); g('commit', '-m', 'feature work');
-    g('switch', 'main'); g('branch', 'behind', 'main~0');
-    write(d, 'm.txt', 'm\n'); g('add', '.'); g('commit', '-m', 'main work');
+    fs.mkdirSync(d);
+    g('init', '-b', 'main');
+    write(d, 'a.txt', 'a\n');
+    g('add', '.');
+    g('commit', '-m', 'base');
+    g('switch', '-c', 'feature');
+    write(d, 'f.txt', 'f\n');
+    g('add', '.');
+    g('commit', '-m', 'feature work');
+    g('switch', 'main');
+    g('branch', 'behind', 'main~0');
+    write(d, 'm.txt', 'm\n');
+    g('add', '.');
+    g('commit', '-m', 'main work');
     // fast-forward a branch that isn't checked out; refuse a non-fast-forward
     await ops.fastForwardBranch(d, 'behind', 'main');
     assert.equal(g('rev-parse', 'behind'), g('rev-parse', 'main'));
     await assert.rejects(ops.fastForwardBranch(d, 'feature', 'main'), /Cannot fast-forward feature to main/);
     // the commits an interactive rebase of another branch would replay
-    assert.deepEqual((await ops.rebaseCommits(d, g('rev-parse', 'main'), 'feature')).map((c) => c.subject), ['feature work']);
+    assert.deepEqual(
+      (await ops.rebaseCommits(d, g('rev-parse', 'main'), 'feature')).map((c) => c.subject),
+      ['feature work'],
+    );
     // rebase another branch onto the checked-out one: git checks it out
     await ops.rebase(d, 'main', 'feature');
     assert.equal(g('branch', '--show-current'), 'feature');
@@ -1214,7 +1948,12 @@ try {
     require('node:child_process').execFileSync('git', ['init', '--bare', '-b', 'main', bare2]);
     g('remote', 'add', 'origin', bare2);
     await ops.pushTo(d, 'origin', 'feature', 'review/feature');
-    assert.equal(require('node:child_process').execFileSync('git', ['rev-parse', 'review/feature'], { cwd: bare2, encoding: 'utf8' }).trim(), g('rev-parse', 'feature'));
+    assert.equal(
+      require('node:child_process')
+        .execFileSync('git', ['rev-parse', 'review/feature'], { cwd: bare2, encoding: 'utf8' })
+        .trim(),
+      g('rev-parse', 'feature'),
+    );
     assert.equal(g('rev-parse', '--abbrev-ref', 'feature@{upstream}'), 'origin/review/feature');
 
     // Merge into a branch that isn't checked out: local changes
@@ -1226,14 +1965,22 @@ try {
     write(d, 'a.txt', 'a edited\n');
     let r = await ops.mergeInto(d, 'main', 'into');
     assert.equal(g('branch', '--show-current'), 'main');
-    assert.equal(g('rev-list', '--parents', '-n', '1', 'into').split(' ').length, 3, 'a merge commit, not a fast-forward');
+    assert.equal(
+      g('rev-list', '--parents', '-n', '1', 'into').split(' ').length,
+      3,
+      'a merge commit, not a fast-forward',
+    );
     assert.equal(fs.readFileSync(path.join(d, 'dirty.txt'), 'utf8'), 'local\n');
     assert.equal(fs.readFileSync(path.join(d, 'a.txt'), 'utf8'), 'a edited\n');
     assert.equal(g('stash', 'list'), '');
     g('checkout', '--', 'a.txt');
     // A conflict stops on the target; cancelling aborts, comes back and restores.
-    g('switch', '-q', '-c', 'c1', 'main'); write(d, 'a.txt', 'one\n'); g('commit', '-qam', 'c1');
-    g('switch', '-q', '-c', 'c2', 'main'); write(d, 'a.txt', 'two\n'); g('commit', '-qam', 'c2');
+    g('switch', '-q', '-c', 'c1', 'main');
+    write(d, 'a.txt', 'one\n');
+    g('commit', '-qam', 'c1');
+    g('switch', '-q', '-c', 'c2', 'main');
+    write(d, 'a.txt', 'two\n');
+    g('commit', '-qam', 'c2');
     g('switch', '-q', 'main');
     r = await ops.mergeInto(d, 'c1', 'c2');
     assert.ok(r.conflict);
@@ -1245,47 +1992,77 @@ try {
     assert.equal(g('stash', 'list'), '');
     assert.equal(g('rev-parse', 'c2~1'), g('rev-parse', 'main'), 'c2 left as it was');
     // The plain merge makes a merge commit too.
-    g('branch', 'ahead', 'main'); g('switch', '-q', 'ahead'); write(d, 'h.txt', 'h\n'); g('add', 'h.txt'); g('commit', '-qm', 'ahead'); g('switch', '-q', 'main');
+    g('branch', 'ahead', 'main');
+    g('switch', '-q', 'ahead');
+    write(d, 'h.txt', 'h\n');
+    g('add', 'h.txt');
+    g('commit', '-qm', 'ahead');
+    g('switch', '-q', 'main');
     await ops.merge(d, 'ahead', false, true);
     assert.equal(g('rev-list', '--parents', '-n', '1', 'HEAD').split(' ').length, 3);
 
     // "Rebase onto X > N selected commits": only the newest commits move.
     g('switch', '-q', '-c', 'sel', 'main');
-    for (const n of ['s1', 's2']) { write(d, `${n}.txt`, n); g('add', `${n}.txt`); g('commit', '-qm', n); }
+    for (const n of ['s1', 's2']) {
+      write(d, `${n}.txt`, n);
+      g('add', `${n}.txt`);
+      g('commit', '-qm', n);
+    }
     await ops.rebase(d, 'c1', undefined, g('rev-parse', 'sel~2'));
     assert.equal(g('rev-parse', 'sel~2'), g('rev-parse', 'c1'));
     assert.equal(g('log', '--format=%s', '-2', 'sel'), 's2\ns1');
     // ...and interactively, with the steps applied.
     g('switch', '-q', '-c', 'sel2', 'main');
-    for (const n of ['t1', 't2']) { write(d, `${n}.txt`, n); g('add', `${n}.txt`); g('commit', '-qm', n); }
+    for (const n of ['t1', 't2']) {
+      write(d, `${n}.txt`, n);
+      g('add', `${n}.txt`);
+      g('commit', '-qm', n);
+    }
     const base = g('rev-parse', 'sel2~2');
-    const steps = (await ops.rebaseCommits(d, base)).map((c) => ({ sha: c.sha, action: c.subject === 't1' ? 'drop' : 'pick' }));
+    const steps = (await ops.rebaseCommits(d, base)).map((c) => ({
+      sha: c.sha,
+      action: c.subject === 't1' ? 'drop' : 'pick',
+    }));
     await ops.rebaseInteractive(d, base, steps, undefined, g('rev-parse', 'c2'));
     assert.equal(g('rev-parse', 'sel2~1'), g('rev-parse', 'c2'));
     assert.equal(g('log', '--format=%s', '-1', 'sel2'), 't2');
   }
-  ok('drag and drop: fast-forward a branch that is not checked out (non-fast-forwards refused), rebase or list commits of another branch, push to a differently named remote branch; merge into another branch (stash, merge commit, back; conflict stops there, cancel restores); rebase only the selected commits, also interactively');
+  ok(
+    'drag and drop: fast-forward a branch that is not checked out (non-fast-forwards refused), rebase or list commits of another branch, push to a differently named remote branch; merge into another branch (stash, merge commit, back; conflict stops there, cancel restores); rebase only the selected commits, also interactively',
+  );
 
   {
     // Everyday basics: tags, remotes, files, folders, search.
     const d = path.join(tmp, 'basics');
     const origin = path.join(tmp, 'basics-origin.git');
-    const g = (...args) => require('node:child_process').execFileSync('git', ['-C', d, ...args], { encoding: 'utf8' }).trim();
+    const g = (...args) =>
+      require('node:child_process')
+        .execFileSync('git', ['-C', d, ...args], { encoding: 'utf8' })
+        .trim();
     require('node:child_process').execFileSync('git', ['init', '-q', '--bare', '-b', 'main', origin]);
     await init(d);
     write(d, 'a.txt', 'one\n  two\nthree\n');
-    await ops.stageAll(d); await ops.commit(d, 'First\n\nThe body mentions a needle', false);
-    write(d, 'b.txt', 'b\n'); await ops.stageAll(d); await ops.commit(d, 'Second', false);
+    await ops.stageAll(d);
+    await ops.commit(d, 'First\n\nThe body mentions a needle', false);
+    write(d, 'b.txt', 'b\n');
+    await ops.stageAll(d);
+    await ops.commit(d, 'Second', false);
     const [second, first] = (await ops.log(d)).map((c) => c.sha);
     g('remote', 'add', 'origin', origin);
 
     // Tags: lightweight, then annotated in place; pushed and deleted remotely.
     await ops.createTag(d, 'light', first, '', undefined);
     let tags = (await ops.refs(d)).tags;
-    assert.deepEqual(tags.map((t) => [t.name, t.sha, t.annotated]), [['light', first, false]]);
+    assert.deepEqual(
+      tags.map((t) => [t.name, t.sha, t.annotated]),
+      [['light', first, false]],
+    );
     await ops.annotateTag(d, 'light', 'Now annotated', false);
     tags = (await ops.refs(d)).tags;
-    assert.deepEqual(tags.map((t) => [t.sha, t.annotated]), [[first, true]]);
+    assert.deepEqual(
+      tags.map((t) => [t.sha, t.annotated]),
+      [[first, true]],
+    );
     assert.equal(g('cat-file', '-t', 'refs/tags/light'), 'tag');
     await assert.rejects(() => ops.annotateTag(d, 'light', '  '), /needs a message/);
     await ops.pushTag(d, 'origin', 'light');
@@ -1322,29 +2099,47 @@ try {
     g('checkout', '--', 'a.txt');
 
     // A folder's changes as one patch, new files included.
-    fs.mkdirSync(path.join(d, 'pkg')); write(d, 'pkg/x.txt', 'x\n'); write(d, 'b.txt', 'b2\n');
+    fs.mkdirSync(path.join(d, 'pkg'));
+    write(d, 'pkg/x.txt', 'x\n');
+    write(d, 'b.txt', 'b2\n');
     const patch = await ops.wipPatch(d, ['pkg/x.txt', 'b.txt'], false);
-    assert.match(patch, /\+\+\+ b\/pkg\/x\.txt/); assert.match(patch, /\+b2/);
-    g('checkout', '--', 'b.txt'); fs.rmSync(path.join(d, 'pkg'), { recursive: true }); fs.rmSync(path.join(d, 'bin.dat')); fs.rmSync(path.join(d, 'crlf.txt'));
+    assert.match(patch, /\+\+\+ b\/pkg\/x\.txt/);
+    assert.match(patch, /\+b2/);
+    g('checkout', '--', 'b.txt');
+    fs.rmSync(path.join(d, 'pkg'), { recursive: true });
+    fs.rmSync(path.join(d, 'bin.dat'));
+    fs.rmSync(path.join(d, 'crlf.txt'));
 
     // Commit search over the whole history: bodies, authors, sha prefixes.
     assert.deepEqual(await ops.searchCommits(d, 'NEEDLE'), [{ sha: first, index: 1 }]);
-    assert.deepEqual((await ops.searchCommits(d, 'test user')).map((c) => c.sha), [second, first]);
+    assert.deepEqual(
+      (await ops.searchCommits(d, 'test user')).map((c) => c.sha),
+      [second, first],
+    );
     assert.deepEqual(await ops.searchCommits(d, second.slice(0, 8)), [{ sha: second, index: 0 }]);
     assert.deepEqual(await ops.searchCommits(d, 'no such text'), []);
 
     // A submodule from a local repository.
-    Object.assign(process.env, { GIT_CONFIG_COUNT: '1', GIT_CONFIG_KEY_0: 'protocol.file.allow', GIT_CONFIG_VALUE_0: 'always' });
+    Object.assign(process.env, {
+      GIT_CONFIG_COUNT: '1',
+      GIT_CONFIG_KEY_0: 'protocol.file.allow',
+      GIT_CONFIG_VALUE_0: 'always',
+    });
     try {
       g('push', '-q', 'origin', 'HEAD:refs/heads/main');
       await ops.submoduleAdd(d, origin, 'libs/sub');
     } finally {
       for (const k of ['GIT_CONFIG_COUNT', 'GIT_CONFIG_KEY_0', 'GIT_CONFIG_VALUE_0']) delete process.env[k];
     }
-    assert.deepEqual((await ops.submodules(d)).map((m) => m.path), ['libs/sub']);
+    assert.deepEqual(
+      (await ops.submodules(d)).map((m) => m.path),
+      ['libs/sub'],
+    );
     assert.match(fs.readFileSync(path.join(d, '.gitmodules'), 'utf8'), /path = libs\/sub/);
   }
-  ok('tags (create, annotate, push, delete from remote), push URLs, File View text, editing with CRLF kept, create/delete files, ignore whitespace, folder patches, whole-history commit search, add a submodule');
+  ok(
+    'tags (create, annotate, push, delete from remote), push URLs, File View text, editing with CRLF kept, create/delete files, ignore whitespace, folder patches, whole-history commit search, add a submodule',
+  );
 
   {
     // "Pin to Left": the pinned branch's line keeps column 0.
@@ -1363,16 +2158,20 @@ try {
     const r = path.join(tmp, 'revert');
     await init(r);
     const g = (...a) => require('node:child_process').execFileSync('git', a, { cwd: r, encoding: 'utf8' });
-    const lines = (n, edit = {}) => Array.from({ length: n }, (_, i) => edit[i + 1] ?? `line ${i + 1}`).join('\n') + '\n';
+    const lines = (n, edit = {}) =>
+      Array.from({ length: n }, (_, i) => edit[i + 1] ?? `line ${i + 1}`).join('\n') + '\n';
     write(r, 'two hunks.txt', lines(30));
     write(r, 'old-name.txt', lines(5));
     write(r, 'gone.txt', 'keep me\n');
-    g('add', '-A'); g('commit', '-qm', 'base');
+    g('add', '-A');
+    g('commit', '-qm', 'base');
     write(r, 'two hunks.txt', lines(30, { 2: 'line 2 changed', 28: 'line 28 changed' }));
-    g('mv', 'old-name.txt', 'new-name.txt'); write(r, 'new-name.txt', lines(5, { 3: 'line 3 changed' }));
+    g('mv', 'old-name.txt', 'new-name.txt');
+    write(r, 'new-name.txt', lines(5, { 3: 'line 3 changed' }));
     write(r, 'added.txt', 'new file\n');
     g('rm', '-q', 'gone.txt');
-    g('add', '-A'); g('commit', '-qm', 'change');
+    g('add', '-A');
+    g('commit', '-qm', 'change');
     const sha = g('rev-parse', 'HEAD').trim();
     const revert = async (file, status, hunk = 0, orig) => {
       const [f] = parseDiff(await ops.commitFileDiff(r, sha, file, orig));
@@ -1387,7 +2186,10 @@ try {
     assert.equal(fs.readFileSync(path.join(r, 'added.txt'), 'utf8'), '');
     await revert('gone.txt', 'D');
     assert.equal(fs.readFileSync(path.join(r, 'gone.txt'), 'utf8'), 'keep me\n');
-    assert.match(revertPatch({ header: [] }, { header: '@@ -1 +1 @@', lines: [] }, 'M', 'a"b.txt'), /^diff --git "a\/a\\"b.txt" "b\/a\\"b.txt"$/m);
+    assert.match(
+      revertPatch({ header: [] }, { header: '@@ -1 +1 @@', lines: [] }, 'M', 'a"b.txt'),
+      /^diff --git "a\/a\\"b.txt" "b\/a\\"b.txt"$/m,
+    );
   }
   ok('revert one hunk of a commit in the working copy: modified, renamed, added and deleted files');
 
@@ -1402,12 +2204,27 @@ try {
     assert.match(html[0], /^<span class="hljs-keyword">const<\/span>/);
     assert.match(html[1], /^<span class="hljs-comment">two \*\/<\/span>/);
     assert.ok(html[1].includes('&quot;&lt;x&gt;&quot;'), 'text is escaped');
-    assert.equal(markHtml('<span class="k">let</span> ab', [2, 5]), '<span class="k">le<span class="word">t</span></span><span class="word"> a</span>b');
-    const hunk = highlightHunk([{ t: 'ctx', text: '/* c' }, { t: 'del', text: 'old */' }, { t: 'add', text: 'x */' }], 'javascript');
-    assert.ok(hunk.every((l) => l.html.includes('hljs-comment')), 'each side coloured as its own text');
+    assert.equal(
+      markHtml('<span class="k">let</span> ab', [2, 5]),
+      '<span class="k">le<span class="word">t</span></span><span class="word"> a</span>b',
+    );
+    const hunk = highlightHunk(
+      [
+        { t: 'ctx', text: '/* c' },
+        { t: 'del', text: 'old */' },
+        { t: 'add', text: 'x */' },
+      ],
+      'javascript',
+    );
+    assert.ok(
+      hunk.every((l) => l.html.includes('hljs-comment')),
+      'each side coloured as its own text',
+    );
     assert.equal(highlightLines(['a'.repeat(5000)], 'javascript'), null);
   }
-  ok('syntax highlighting: languages by file name, lines split with open spans, word marks, each diff side apart, long lines skipped');
+  ok(
+    'syntax highlighting: languages by file name, lines split with open spans, word marks, each diff side apart, long lines skipped',
+  );
 
   {
     // The Changes column: files and lines per commit, a merge against its
@@ -1416,17 +2233,21 @@ try {
     await init(r);
     const g = (...a) => require('node:child_process').execFileSync('git', a, { cwd: r, encoding: 'utf8' }).trim();
     write(r, 'a.txt', 'one\ntwo\nthree\n');
-    g('add', '-A'); g('commit', '-qm', 'root');
+    g('add', '-A');
+    g('commit', '-qm', 'root');
     const root = g('rev-parse', 'HEAD');
     const base = g('symbolic-ref', '--short', 'HEAD');
     write(r, 'a.txt', 'one\nTWO\nthree\nfour\n');
     fs.writeFileSync(path.join(r, 'pic.bin'), Buffer.from([0, 1, 2, 0, 255]));
-    g('add', '-A'); g('commit', '-qm', 'edit');
+    g('add', '-A');
+    g('commit', '-qm', 'edit');
     const edit = g('rev-parse', 'HEAD');
     g('switch', '-qc', 'side', root);
     write(r, 'b.txt', 'b\n');
-    g('add', '-A'); g('commit', '-qm', 'side');
-    g('switch', '-q', base); g('merge', '-q', '--no-edit', 'side');
+    g('add', '-A');
+    g('commit', '-qm', 'side');
+    g('switch', '-q', base);
+    g('merge', '-q', '--no-edit', 'side');
     const merge = g('rev-parse', 'HEAD');
     const stats = await ops.commitStats(r, [root, edit, merge, 'f'.repeat(40), '--all']);
     assert.deepEqual(stats[root], { files: 1, additions: 3, deletions: 0 });
@@ -1443,19 +2264,39 @@ try {
     const main = L('main', { local: { name: 'main' }, remotes: [{ name: 'origin/main' }] });
     const side = L('side', { local: { name: 'side' } });
     const tag = L('v1', { tag: { name: 'v1' } });
-    const owners = refOwners(commits, new Map([['m', [main]], ['s', [side]], ['t', [tag]]]));
+    const owners = refOwners(
+      commits,
+      new Map([
+        ['m', [main]],
+        ['s', [side]],
+        ['t', [tag]],
+      ]),
+    );
     assert.equal(owners.get('h').inherited, owners.get('m').own);
     assert.equal(owners.get('t').inherited[0].name, 'main', 'a tagged row keeps its branch');
-    assert.equal(owners.get('b').inherited[0].name, 'side', 'between two children it is the first parent of, the newer wins');
+    assert.equal(
+      owners.get('b').inherited[0].name,
+      'side',
+      'between two children it is the first parent of, the newer wins',
+    );
     const ids = labelIds(main);
     assert.deepEqual(ids, ['h:main', 'r:origin/main']);
     assert.ok(['m', 'h', 't'].every((sha) => ownedBy(owners.get(sha), ids, false)));
     assert.ok(!ownedBy(owners.get('s'), ids, false) && !ownedBy(owners.get('b'), ids, false));
     // A commit prefers the child it is the first parent of, however new the other.
-    const fp = refOwners([c('A', ['q', 'p']), c('B', ['p']), c('q', ['p']), c('p', [])], new Map([['A', [L('feat')]], ['B', [L('main2')]]]));
+    const fp = refOwners(
+      [c('A', ['q', 'p']), c('B', ['p']), c('q', ['p']), c('p', [])],
+      new Map([
+        ['A', [L('feat')]],
+        ['B', [L('main2')]],
+      ]),
+    );
     assert.equal(fp.get('p').inherited[0].name, 'main2');
     assert.equal(fp.get('q').inherited[0].name, 'feat');
-    assert.ok(ownedBy(owners.get('t'), labelIds(tag), true) && !ownedBy(owners.get('h'), labelIds(tag), true), 'a tag highlights its own row');
+    assert.ok(
+      ownedBy(owners.get('t'), labelIds(tag), true) && !ownedBy(owners.get('h'), labelIds(tag), true),
+      'a tag highlights its own row',
+    );
     assert.ok(ownedBy(owners.get('m'), ['r:origin/main'], false), 'a remote branch matches the label it shares');
   }
   ok('Changes column stats (merges, binary files, unknown shas) and the labels each graph row belongs to');
@@ -1464,40 +2305,78 @@ try {
     // Smart Branch Visibility: the branch, its upstream and its base.
     const origin = path.join(tmp, 'smart-origin.git');
     const r = path.join(tmp, 'smart');
-    const sh = (cwd, ...a) => require('node:child_process').execFileSync('git', a, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
+    const sh = (cwd, ...a) =>
+      require('node:child_process')
+        .execFileSync('git', a, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] })
+        .trim();
     sh(tmp, 'init', '-q', '--bare', '-b', 'main', origin);
     sh(tmp, 'clone', '-q', origin, r);
-    write(r, 'a.txt', 'a\n'); sh(r, 'add', '-A'); sh(r, 'commit', '-qm', 'one');
+    write(r, 'a.txt', 'a\n');
+    sh(r, 'add', '-A');
+    sh(r, 'commit', '-qm', 'one');
     sh(r, 'push', '-q', '-u', 'origin', 'main');
     sh(r, 'remote', 'set-head', 'origin', 'main');
-    sh(r, 'branch', 'develop'); sh(r, 'push', '-q', 'origin', 'develop');
-    sh(r, 'switch', '-qc', 'feature', 'main'); sh(r, 'push', '-q', '-u', 'origin', 'feature');
+    sh(r, 'branch', 'develop');
+    sh(r, 'push', '-q', 'origin', 'develop');
+    sh(r, 'switch', '-qc', 'feature', 'main');
+    sh(r, 'push', '-q', '-u', 'origin', 'feature');
     sh(r, 'branch', 'other', 'main');
     const sorted = async (...a) => (await ops.smartBranches(r, ...a)).sort();
-    assert.deepEqual(await sorted(), ['refs/heads/feature', 'refs/remotes/origin/feature', 'refs/remotes/origin/main'], 'created from main: its upstream');
-    assert.deepEqual(await sorted('develop'), ['refs/heads/feature', 'refs/remotes/origin/develop', 'refs/remotes/origin/feature'], 'a pull request\'s target comes first');
+    assert.deepEqual(
+      await sorted(),
+      ['refs/heads/feature', 'refs/remotes/origin/feature', 'refs/remotes/origin/main'],
+      'created from main: its upstream',
+    );
+    assert.deepEqual(
+      await sorted('develop'),
+      ['refs/heads/feature', 'refs/remotes/origin/develop', 'refs/remotes/origin/feature'],
+      "a pull request's target comes first",
+    );
     sh(r, 'switch', '-q', 'main');
-    assert.deepEqual(await sorted(), ['refs/heads/main', 'refs/remotes/origin/main'], 'the default branch and the local branches tracking it');
+    assert.deepEqual(
+      await sorted(),
+      ['refs/heads/main', 'refs/remotes/origin/main'],
+      'the default branch and the local branches tracking it',
+    );
     sh(r, 'switch', '-qc', 'from-sha', sh(r, 'rev-parse', 'HEAD'));
-    assert.deepEqual(await sorted(), ['refs/heads/from-sha', 'refs/heads/main', 'refs/remotes/origin/main'], 'no base branch: the default branch');
+    assert.deepEqual(
+      await sorted(),
+      ['refs/heads/from-sha', 'refs/heads/main', 'refs/remotes/origin/main'],
+      'no base branch: the default branch',
+    );
     sh(r, 'switch', '-q', '--detach');
     assert.deepEqual(await ops.smartBranches(r), [], 'nothing on a detached HEAD');
   }
-  ok('Smart Branch Visibility picks the branch, its upstream and its base (pull request target, start point, default branch)');
+  ok(
+    'Smart Branch Visibility picks the branch, its upstream and its base (pull request target, start point, default branch)',
+  );
 
   {
     // The Init form: branch, README / LICENSE.md / .gitignore, "Initial commit".
     const r = path.join(tmp, 'created', 'my-app');
-    const sh = (cwd, ...a) => require('node:child_process').execFileSync('git', a, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
-    const out = await createRepo(r, { branch: 'trunk', gitignore: 'node_modules/\n', license: 'Copyright (c) [year] [fullname]\n' });
+    const sh = (cwd, ...a) =>
+      require('node:child_process')
+        .execFileSync('git', a, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] })
+        .trim();
+    const out = await createRepo(r, {
+      branch: 'trunk',
+      gitignore: 'node_modules/\n',
+      license: 'Copyright (c) [year] [fullname]\n',
+    });
     assert.deepEqual(out, {});
     assert.equal(sh(r, 'branch', '--show-current'), 'trunk');
     assert.equal(sh(r, 'log', '--format=%s'), 'Initial commit');
     assert.deepEqual(sh(r, 'ls-files').split('\n').sort(), ['.gitignore', 'LICENSE.md', 'README.md']);
     assert.equal(fs.readFileSync(path.join(r, 'README.md'), 'utf8'), '# my-app\n');
-    assert.equal(fs.readFileSync(path.join(r, 'LICENSE.md'), 'utf8'), `Copyright (c) ${new Date().getFullYear()} Test User\n`);
+    assert.equal(
+      fs.readFileSync(path.join(r, 'LICENSE.md'), 'utf8'),
+      `Copyright (c) ${new Date().getFullYear()} Test User\n`,
+    );
     await assert.rejects(() => createRepo(r, {}), /already a Git repository/);
-    await assert.rejects(() => createRepo(path.join(tmp, 'created', 'bad'), { branch: 'bad..name' }), /not a valid branch name/);
+    await assert.rejects(
+      () => createRepo(path.join(tmp, 'created', 'bad'), { branch: 'bad..name' }),
+      /not a valid branch name/,
+    );
     assert.ok(!fs.existsSync(path.join(tmp, 'created', 'bad')), 'nothing is created for an invalid branch');
     // An empty clone (a repository just made on GitHub) gets its first commit
     // on the chosen branch; an existing README is kept.
@@ -1509,45 +2388,87 @@ try {
     assert.deepEqual(await createRepo(cl, { branch: 'dev' }), {});
     assert.equal(sh(cl, 'branch', '--show-current'), 'dev');
     assert.equal(fs.readFileSync(path.join(cl, 'README.md'), 'utf8'), 'mine\n');
-    assert.equal(fillLicense('[yyyy] [username] <[email]>', { name: 'Ada', email: 'a@x' }), `${new Date().getFullYear()} Ada <a@x>`);
+    assert.equal(
+      fillLicense('[yyyy] [username] <[email]>', { name: 'Ada', email: 'a@x' }),
+      `${new Date().getFullYear()} Ada <a@x>`,
+    );
   }
-  ok('create a repository: default branch, README / LICENSE.md / .gitignore committed, empty clones too; invalid branch and existing repositories refused');
+  ok(
+    'create a repository: default branch, README / LICENSE.md / .gitignore committed, empty clones too; invalid branch and existing repositories refused',
+  );
 
   {
     // Clone: one branch, history since a date, custom flags.
     const src = path.join(tmp, 'clone-src');
-    const sh = (cwd, env, ...a) => require('node:child_process').execFileSync('git', a, { cwd, encoding: 'utf8', env: { ...process.env, ...env }, stdio: ['ignore', 'pipe', 'ignore'] }).trim();
+    const sh = (cwd, env, ...a) =>
+      require('node:child_process')
+        .execFileSync('git', a, {
+          cwd,
+          encoding: 'utf8',
+          env: { ...process.env, ...env },
+          stdio: ['ignore', 'pipe', 'ignore'],
+        })
+        .trim();
     await init(src);
     const at = (date) => ({ GIT_AUTHOR_DATE: date, GIT_COMMITTER_DATE: date });
-    for (const [i, date] of [[1, '2020-01-01T12:00:00Z'], [2, '2021-01-01T12:00:00Z'], [3, '2022-01-01T12:00:00Z']]) {
-      write(src, 'f.txt', `${i}\n`); sh(src, {}, 'add', '-A'); sh(src, at(date), 'commit', '-qm', `c${i}`);
+    for (const [i, date] of [
+      [1, '2020-01-01T12:00:00Z'],
+      [2, '2021-01-01T12:00:00Z'],
+      [3, '2022-01-01T12:00:00Z'],
+    ]) {
+      write(src, 'f.txt', `${i}\n`);
+      sh(src, {}, 'add', '-A');
+      sh(src, at(date), 'commit', '-qm', `c${i}`);
     }
     sh(src, {}, 'branch', 'side');
     const a = path.join(tmp, 'clone-since');
-    await clone(`file://${src}`, a, { since: '2020-06-01', branch: 'side', flags: '--origin up --config "user.name=Cloned Name"' });
+    await clone(`file://${src}`, a, {
+      since: '2020-06-01',
+      branch: 'side',
+      flags: '--origin up --config "user.name=Cloned Name"',
+    });
     assert.equal(sh(a, {}, 'log', '--format=%s').split('\n').join(','), 'c3,c2');
     assert.equal(sh(a, {}, 'branch', '--show-current'), 'side');
-    assert.equal(sh(a, {}, 'for-each-ref', '--format=%(refname)', 'refs/remotes'), 'refs/remotes/up/side', 'only that branch, from the remote named by --origin');
+    assert.equal(
+      sh(a, {}, 'for-each-ref', '--format=%(refname)', 'refs/remotes'),
+      'refs/remotes/up/side',
+      'only that branch, from the remote named by --origin',
+    );
     assert.equal(sh(a, {}, 'config', 'user.name'), 'Cloned Name');
     await assert.rejects(() => clone(`file://${src}`, path.join(tmp, 'c-bad1'), { since: '2020-13-01' }), /valid date/);
     await assert.rejects(() => clone(`file://${src}`, path.join(tmp, 'c-bad2'), { since: '2999-01-01' }), /future/);
-    await assert.rejects(() => clone(`file://${src}`, path.join(tmp, 'c-bad3'), { branch: 'a..b' }), /not a valid branch name/);
-    await assert.rejects(() => clone(`file://${src}`, path.join(tmp, 'c-bad4'), { flags: '-- /etc' }), /cannot include/);
+    await assert.rejects(
+      () => clone(`file://${src}`, path.join(tmp, 'c-bad3'), { branch: 'a..b' }),
+      /not a valid branch name/,
+    );
+    await assert.rejects(
+      () => clone(`file://${src}`, path.join(tmp, 'c-bad4'), { flags: '-- /etc' }),
+      /cannot include/,
+    );
     assert.deepEqual(splitFlags(`--a "b c" -d='e f'`), ['--a', 'b c', '-d=e f']);
   }
   ok('clone one branch, history since a date and custom flags (quoted values); bad dates, branches and "--" refused');
 
   {
     // Submodule panel: state, URL, discard, commit, delete.
-    const sh = (cwd, ...a) => require('node:child_process').execFileSync('git', a, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
+    const sh = (cwd, ...a) =>
+      require('node:child_process')
+        .execFileSync('git', a, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] })
+        .trim();
     const lib = path.join(tmp, 'sm-lib');
     await init(lib);
-    write(lib, 'a.txt', 'a\n'); sh(lib, 'add', '-A'); sh(lib, 'commit', '-qm', 'lib one');
+    write(lib, 'a.txt', 'a\n');
+    sh(lib, 'add', '-A');
+    sh(lib, 'commit', '-qm', 'lib one');
     const one = sh(lib, 'rev-parse', 'HEAD');
-    write(lib, 'b.txt', 'b\n'); sh(lib, 'add', '-A'); sh(lib, 'commit', '-qm', 'lib two');
+    write(lib, 'b.txt', 'b\n');
+    sh(lib, 'add', '-A');
+    sh(lib, 'commit', '-qm', 'lib two');
     const r = path.join(tmp, 'sm-parent');
     await init(r);
-    write(r, 'x.txt', 'x\n'); sh(r, 'add', '-A'); sh(r, 'commit', '-qm', 'base');
+    write(r, 'x.txt', 'x\n');
+    sh(r, 'add', '-A');
+    sh(r, 'commit', '-qm', 'base');
     sh(r, '-c', 'protocol.file.allow=always', 'submodule', 'add', '-q', lib, 'deps/lib');
     let info = await ops.submoduleInfo(r, 'deps/lib');
     assert.ok(info.isNew && !info.isUninitialized && !info.isOutOfSync && !info.isDirty, 'added, not committed');
@@ -1561,7 +2482,8 @@ try {
     // Out of sync and dirty, then discarded back to the recorded commit.
     const dir = path.join(r, 'deps/lib');
     sh(dir, 'checkout', '-q', one);
-    write(dir, 'a.txt', 'changed\n'); write(dir, 'junk.txt', 'junk\n');
+    write(dir, 'a.txt', 'changed\n');
+    write(dir, 'junk.txt', 'junk\n');
     info = await ops.submoduleInfo(r, 'deps/lib');
     assert.ok(info.isOutOfSync && info.isDirty);
     assert.equal(info.recordedCommit.subject, 'lib two');
@@ -1580,7 +2502,8 @@ try {
     assert.equal((await ops.submoduleInfo(r, 'deps/lib')).url, 'https://example.com/lib.git');
     sh(r, 'commit', '-qam', 'url');
 
-    write(r, 'other.txt', 'staged elsewhere\n'); sh(r, 'add', 'other.txt');
+    write(r, 'other.txt', 'staged elsewhere\n');
+    sh(r, 'add', 'other.txt');
     await ops.submoduleRemove(r, 'deps/lib', true);
     assert.equal(sh(r, 'log', '-1', '--format=%s'), 'Removed submodule deps/lib');
     assert.deepEqual(sh(r, 'show', '--name-only', '--format=', 'HEAD').split('\n').sort(), ['.gitmodules', 'deps/lib']);
@@ -1588,14 +2511,21 @@ try {
     assert.ok(!fs.existsSync(dir) && !fs.existsSync(path.join(r, '.git', 'modules', 'deps', 'lib')));
     assert.deepEqual(await ops.submodules(r), []);
   }
-  ok('submodule panel: new / out of sync / dirty states, commit the pointer, discard changes, edit URL, delete and commit only that');
+  ok(
+    'submodule panel: new / out of sync / dirty states, commit the pointer, discard changes, edit URL, delete and commit only that',
+  );
 
   {
     // Worktrees: lock with a reason, unlock, prune a missing one, force-remove a locked one.
-    const sh = (cwd, ...a) => require('node:child_process').execFileSync('git', a, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
+    const sh = (cwd, ...a) =>
+      require('node:child_process')
+        .execFileSync('git', a, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] })
+        .trim();
     const r = path.join(tmp, 'wt-main');
     await init(r);
-    write(r, 'a.txt', 'a\n'); sh(r, 'add', '-A'); sh(r, 'commit', '-qm', 'one');
+    write(r, 'a.txt', 'a\n');
+    sh(r, 'add', '-A');
+    sh(r, 'commit', '-qm', 'one');
     const w1 = path.join(tmp, 'wt-one');
     const w2 = path.join(tmp, 'wt-two');
     sh(r, 'worktree', 'add', '-q', '-b', 'one', w1);
@@ -1628,22 +2558,33 @@ try {
     fs.mkdirSync(bin);
     const real = GIT_MODE === 'bundled' ? bundledGit().bin : (await findGits())[0].path;
     const wrapper = path.join(bin, 'git');
-    fs.writeFileSync(wrapper, `#!/bin/sh\nif [ "$1" = lfs ]; then\n  shift; echo "$@" >> "$LFS_LOG"\n  [ "$1" = version ] && echo "git-lfs/3.5.1 (stub)"\n  exit 0\nfi\nexec '${real}' "$@"\n`, { mode: 0o755 });
+    fs.writeFileSync(
+      wrapper,
+      `#!/bin/sh\nif [ "$1" = lfs ]; then\n  shift; echo "$@" >> "$LFS_LOG"\n  [ "$1" = version ] && echo "git-lfs/3.5.1 (stub)"\n  exit 0\nfi\nexec '${real}' "$@"\n`,
+      { mode: 0o755 },
+    );
     setGitPath(wrapper);
     process.env.LFS_LOG = log;
     try {
       await assert.rejects(() => ops.lfsCommand(r, 'push'), /no remotes/);
-      require('node:child_process').execFileSync('git', ['remote', 'add', 'upstream', 'https://example.com/x.git'], { cwd: r });
+      require('node:child_process').execFileSync('git', ['remote', 'add', 'upstream', 'https://example.com/x.git'], {
+        cwd: r,
+      });
       for (const c of ['fetch', 'checkout', 'push', 'prune']) await ops.lfsCommand(r, c);
       await assert.rejects(() => ops.lfsCommand(r, 'smudge'), /Unknown LFS command/);
-      const calls = fs.readFileSync(log, 'utf8').split('\n').filter((l) => l && l !== 'version');
+      const calls = fs
+        .readFileSync(log, 'utf8')
+        .split('\n')
+        .filter((l) => l && l !== 'version');
       assert.deepEqual(calls, ['fetch', 'checkout', 'push --all upstream', 'prune']);
     } finally {
       setGitPath(GIT_MODE);
     }
     const hasLfs = (await ops.lfsInfo(r)).installed;
     if (!hasLfs) await assert.rejects(() => ops.lfsCommand(r, 'fetch'), /git-lfs is not installed/);
-    ok(`LFS commands: fetch, checkout, push --all to the default remote, prune; ${hasLfs ? 'git-lfs installed' : 'refused without git-lfs'}`);
+    ok(
+      `LFS commands: fetch, checkout, push --all to the default remote, prune; ${hasLfs ? 'git-lfs installed' : 'refused without git-lfs'}`,
+    );
   }
 
   await assert.rejects(async () => ops.checkout(top, '--orphan'), /Invalid name/);

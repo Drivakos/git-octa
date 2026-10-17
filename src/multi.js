@@ -5,7 +5,8 @@
 // commits (one against the other). `commits` are newest first.
 // Returns { from, to } (`from` null: before the first commit) or null.
 export function combinedRange(commits) {
-  if (commits.length === 2 && commits[0].parents[0] !== commits[1].sha) return { from: commits[1].sha, to: commits[0].sha };
+  if (commits.length === 2 && commits[0].parents[0] !== commits[1].sha)
+    return { from: commits[1].sha, to: commits[0].sha };
   for (let i = 0; i < commits.length - 1; i++) {
     if (commits[i].parents.length > 1 || commits[i].parents[0] !== commits[i + 1].sha) return null;
   }
@@ -20,11 +21,16 @@ export function combinedRange(commits) {
 // the selection can't be squashed or dropped that way.
 export function planRebase(branch, selected, action) {
   const picked = branch.filter((c) => selected.has(c.sha));
-  if (picked.length !== selected.size) throw new Error(`Only commits on the current branch can be ${action === 'drop' ? 'dropped' : 'squashed'}.`);
-  if (branch.some((c) => c.merge)) throw new Error('There are merge commits between the selection and HEAD; an interactive rebase would flatten them.');
+  if (picked.length !== selected.size)
+    throw new Error(`Only commits on the current branch can be ${action === 'drop' ? 'dropped' : 'squashed'}.`);
+  if (branch.some((c) => c.merge))
+    throw new Error(
+      'There are merge commits between the selection and HEAD; an interactive rebase would flatten them.',
+    );
   if (action === 'squash') {
     const first = branch.indexOf(picked[0]);
-    if (picked.some((c, i) => branch[first + i] !== c)) throw new Error('Select a contiguous range of commits to squash.');
+    if (picked.some((c, i) => branch[first + i] !== c))
+      throw new Error('Select a contiguous range of commits to squash.');
     if (picked.length < 2) throw new Error('Select at least two commits to squash.');
   }
   return branch.map((c) => ({
@@ -39,8 +45,12 @@ export function planRebase(branch, selected, action) {
 export function planMove(branch, selected, direction) {
   const idx = branch.map((c, i) => (selected.has(c.sha) ? i : -1)).filter((i) => i >= 0);
   if (idx.length !== selected.size) throw new Error('Only commits on the current branch can be moved.');
-  if (branch.some((c) => c.merge)) throw new Error('There are merge commits between the selection and HEAD; an interactive rebase would flatten them.');
-  if (idx.some((v, i) => i > 0 && v !== idx[i - 1] + 1)) throw new Error('Select a contiguous range of commits to move.');
+  if (branch.some((c) => c.merge))
+    throw new Error(
+      'There are merge commits between the selection and HEAD; an interactive rebase would flatten them.',
+    );
+  if (idx.some((v, i) => i > 0 && v !== idx[i - 1] + 1))
+    throw new Error('Select a contiguous range of commits to move.');
   const [first, last] = [idx[0], idx[idx.length - 1]];
   const order = [...branch];
   if (direction === 'up') {

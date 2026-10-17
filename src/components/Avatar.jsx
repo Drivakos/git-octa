@@ -17,12 +17,13 @@ async function sha256(text) {
   return [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, '0')).join('');
 }
 
-const loads = (url) => new Promise((resolve) => {
-  const img = new Image();
-  img.onload = () => resolve(url);
-  img.onerror = () => resolve(null);
-  img.src = url;
-});
+const loads = (url) =>
+  new Promise((resolve) => {
+    const img = new Image();
+    img.onload = () => resolve(url);
+    img.onerror = () => resolve(null);
+    img.src = url;
+  });
 
 const sources = {
   github: (key, repo) => githubAvatar(repo, key).then((url) => url && loads(url)),
@@ -32,8 +33,12 @@ const sources = {
 function lookup(source, email, repo) {
   const key = (email ?? '').trim().toLowerCase();
   if (!key) return Promise.resolve(null);
-  const id = `${source}\0${source === 'github' ? repo ?? '' : ''}\0${key}`;
-  if (!cache.has(id)) cache.set(id, sources[source](key, repo).catch(() => null));
+  const id = `${source}\0${source === 'github' ? (repo ?? '') : ''}\0${key}`;
+  if (!cache.has(id))
+    cache.set(
+      id,
+      sources[source](key, repo).catch(() => null),
+    );
   return cache.get(id);
 }
 
@@ -49,10 +54,15 @@ export function useAvatarUrl(email) {
       for (const source of [github && 'github', gravatar && 'gravatar'].filter(Boolean)) {
         const u = await lookup(source, email, repo);
         if (!live) return;
-        if (u) { setUrl(u); return; }
+        if (u) {
+          setUrl(u);
+          return;
+        }
       }
     })();
-    return () => { live = false; };
+    return () => {
+      live = false;
+    };
   }, [email, github, gravatar, repo]);
   return url;
 }
@@ -62,7 +72,9 @@ export default function Avatar({ email, name, big, size, title }) {
   const cls = `avatar ${big ? 'big' : ''} ${size ? `s${size}` : ''}`;
   if (url) return <img className={cls} src={url} alt="" title={title} />;
   return (
-    <span className={cls} title={title} style={{ background: `hsl(${hue(email)} 40% 32%)` }}>{initials(name)}</span>
+    <span className={cls} title={title} style={{ background: `hsl(${hue(email)} 40% 32%)` }}>
+      {initials(name)}
+    </span>
   );
 }
 
@@ -74,11 +86,15 @@ export function SvgAvatar({ id, email, name, cx, cy, r, ring }) {
       <circle cx={cx} cy={cy} r={r} fill={`hsl(${hue(email)} 40% 32%)`} stroke={ring} strokeWidth="2.5" />
       {url ? (
         <>
-          <clipPath id={`av-${id}`}><circle cx={cx} cy={cy} r={r - 1.5} /></clipPath>
+          <clipPath id={`av-${id}`}>
+            <circle cx={cx} cy={cy} r={r - 1.5} />
+          </clipPath>
           <image href={url} x={cx - r} y={cy - r} width={r * 2} height={r * 2} clipPath={`url(#av-${id})`} />
         </>
       ) : (
-        <text x={cx} y={cy + 3.5} textAnchor="middle" fontSize="9" fontWeight="700" fill="#fff">{initials(name)}</text>
+        <text x={cx} y={cy + 3.5} textAnchor="middle" fontSize="9" fontWeight="700" fill="#fff">
+          {initials(name)}
+        </text>
       )}
     </g>
   );

@@ -12,7 +12,17 @@ const Sizes = createContext({ sizes: {}, setSize: () => {} });
 function Count({ value }) {
   if (value == null) return null;
   const [n, all] = Array.isArray(value) ? value : [value, value];
-  return <span className="count">{n === all ? n : <><b>{n}</b>/<span>{all}</span></>}</span>;
+  return (
+    <span className="count">
+      {n === all ? (
+        n
+      ) : (
+        <>
+          <b>{n}</b>/<span>{all}</span>
+        </>
+      )}
+    </span>
+  );
 }
 
 // The warning shown in place of the Remote section's icon.
@@ -22,16 +32,31 @@ function Section({ id, icon, warning, title, count, collapsed, toggle, action, o
   const { sizes, setSize } = useContext(Sizes);
   const height = collapsed ? undefined : sizes[id];
   return (
-    <section className={`side-section ${collapsed ? '' : 'open'} ${height ? 'sized' : ''}`} style={height ? { flexBasis: height } : undefined}>
+    <section
+      className={`side-section ${collapsed ? '' : 'open'} ${height ? 'sized' : ''}`}
+      style={height ? { flexBasis: height } : undefined}
+    >
       {!collapsed && <ResizeTop min={72} onResize={(h) => setSize(id, h)} />}
       <div className="side-head" onClick={() => toggle(id)} onContextMenu={onContext}>
         <Icon name="chevron" size={12} className={collapsed ? '' : 'rot90'} />
         {warning ? (
-          <span className="side-warning" title={warning} data-test={`${id}-warning`}><Icon name="warning" size={14} /></span>
-        ) : <Icon name={icon} size={14} />}
+          <span className="side-warning" title={warning} data-test={`${id}-warning`}>
+            <Icon name="warning" size={14} />
+          </span>
+        ) : (
+          <Icon name={icon} size={14} />
+        )}
         <span className="side-title">{title}</span>
         {action && (
-          <button className="icon-btn tiny side-action" title={action.title} onClick={(e) => { e.stopPropagation(); if (collapsed) toggle(id); action.onClick(e); }}>
+          <button
+            className="icon-btn tiny side-action"
+            title={action.title}
+            onClick={(e) => {
+              e.stopPropagation();
+              if (collapsed) toggle(id);
+              action.onClick(e);
+            }}
+          >
             <Icon name="plus" size={13} />
           </button>
         )}
@@ -49,16 +74,25 @@ function Rail({ refs, stashes, hosting, fetchFailed, onExpand }) {
     fetchFailed ? ['warning', 'Remote', refs.remote.length, FETCH_FAILED] : ['cloud', 'Remote', refs.remote.length],
     ['tag', 'Tags', refs.tags.length],
     ['stash', 'Stashes', stashes?.length ?? 0],
-    ...(hosting?.remotes.length ? [
-      ['pr', 'Pull Requests', hosting.remotes.reduce((n, r) => n + r.pulls.length, 0)],
-      ['issue', 'GitHub Issues', hosting.remotes.reduce((n, r) => n + r.issues.length, 0)],
-    ] : []),
+    ...(hosting?.remotes.length
+      ? [
+          ['pr', 'Pull Requests', hosting.remotes.reduce((n, r) => n + r.pulls.length, 0)],
+          ['issue', 'GitHub Issues', hosting.remotes.reduce((n, r) => n + r.issues.length, 0)],
+        ]
+      : []),
   ];
   return (
     <aside className="sidebar rail">
-      <button className="rail-btn expand" title="Show the left panel" onClick={onExpand}><Icon name="chevron" size={14} /></button>
+      <button className="rail-btn expand" title="Show the left panel" onClick={onExpand}>
+        <Icon name="chevron" size={14} />
+      </button>
       {items.map(([icon, title, count, warning]) => (
-        <button key={title} className={`rail-btn ${warning ? 'warning' : ''}`} title={warning ?? title} onClick={onExpand}>
+        <button
+          key={title}
+          className={`rail-btn ${warning ? 'warning' : ''}`}
+          title={warning ?? title}
+          onClick={onExpand}
+        >
           <Icon name={icon} size={16} />
           <span>{count}</span>
         </button>
@@ -76,10 +110,16 @@ function ViewToggle({ refname, current, refView, act }) {
   return (
     <span className={`ref-view ${hidden || soloed ? 'on' : ''}`} onClick={(e) => e.stopPropagation()}>
       {soloed ? (
-        <button className="icon-btn tiny" title="Stop soloing" onClick={() => act.toggleSolo(refname)}><Icon name="solo" size={12} /></button>
+        <button className="icon-btn tiny" title="Stop soloing" onClick={() => act.toggleSolo(refname)}>
+          <Icon name="solo" size={12} />
+        </button>
       ) : (
-        <button className="icon-btn tiny" title={hidden ? 'Show in graph' : current ? 'The checked-out branch is always shown' : 'Hide from graph'}
-          disabled={current && !hidden} onClick={() => act.toggleHide(refname)}>
+        <button
+          className="icon-btn tiny"
+          title={hidden ? 'Show in graph' : current ? 'The checked-out branch is always shown' : 'Hide from graph'}
+          disabled={current && !hidden}
+          onClick={() => act.toggleHide(refname)}
+        >
           <Icon name={dimmed ? 'eyeOff' : 'eye'} size={12} />
         </button>
       )}
@@ -89,11 +129,21 @@ function ViewToggle({ refname, current, refView, act }) {
 
 // A remote's badge: GitHub's mark for github.com remotes, else its initial.
 function RemoteAvatar({ name, url, github }) {
-  if (github || slugOf(url)) return <span className="remote-avatar github"><Icon name="github" size={12} /></span>;
+  if (github || slugOf(url))
+    return (
+      <span className="remote-avatar github">
+        <Icon name="github" size={12} />
+      </span>
+    );
   return <span className="remote-avatar">{name[0]?.toUpperCase()}</span>;
 }
 
-const FLOW_KINDS = [['feature', 'Feature'], ['release', 'Release'], ['hotfix', 'Hotfix'], ['support', 'Support']];
+const FLOW_KINDS = [
+  ['feature', 'Feature'],
+  ['release', 'Release'],
+  ['hotfix', 'Hotfix'],
+  ['support', 'Support'],
+];
 
 // Branch folders: names split on "/", with folders and
 // branches sorted together by name (case-insensitively) at each level.
@@ -107,7 +157,8 @@ function folderTree(items, nameOf, depth = 0) {
       folders.get(parts[depth]).push(item);
     } else nodes.push({ item, label: parts[depth] ?? nameOf(item) });
   }
-  for (const [folder, list] of folders) nodes.push({ folder, children: folderTree(list, nameOf, depth + 1), items: list });
+  for (const [folder, list] of folders)
+    nodes.push({ folder, children: folderTree(list, nameOf, depth + 1), items: list });
   return nodes.sort((a, b) => ((a.folder ?? a.label).toLowerCase() < (b.folder ?? b.label).toLowerCase() ? -1 : 1));
 }
 
@@ -122,14 +173,32 @@ function TreeRows({ nodes, path, depth, indent, collapsed, toggle, open, row, on
     const folderName = `${prefix}${n.folder}`;
     return (
       <div key={key}>
-        <div className={`side-item folder ${n.items.some((b) => b.current) ? 'has-current' : ''}`} style={{ paddingLeft: indent + depth * 14 }}
-          onClick={() => toggle(key)} onContextMenu={onFolderMenu ? (e) => onFolderMenu(e, folderName, n.items) : undefined}>
-          <span className="item-check"><Icon name="folder" size={12} /></span>
+        <div
+          className={`side-item folder ${n.items.some((b) => b.current) ? 'has-current' : ''}`}
+          style={{ paddingLeft: indent + depth * 14 }}
+          onClick={() => toggle(key)}
+          onContextMenu={onFolderMenu ? (e) => onFolderMenu(e, folderName, n.items) : undefined}
+        >
+          <span className="item-check">
+            <Icon name="folder" size={12} />
+          </span>
           <span className="item-name">{n.folder}</span>
           {folded && <span className="track muted">{n.items.length}</span>}
         </div>
-        {!folded && <TreeRows nodes={n.children} path={key} depth={depth + 1} indent={indent} collapsed={collapsed} toggle={toggle} open={open} row={row}
-          onFolderMenu={onFolderMenu} prefix={`${folderName}/`} />}
+        {!folded && (
+          <TreeRows
+            nodes={n.children}
+            path={key}
+            depth={depth + 1}
+            indent={indent}
+            collapsed={collapsed}
+            toggle={toggle}
+            open={open}
+            row={row}
+            onFolderMenu={onFolderMenu}
+            prefix={`${folderName}/`}
+          />
+        )}
       </div>
     );
   });
@@ -144,7 +213,9 @@ function HostingSection({ kind, hosting, loading, collapsed, toggle, act, menus,
   const pr = kind === 'pr';
   const id = pr ? 'pullRequests' : 'issues';
   const itemsOf = (r) => (pr ? r.pulls : r.issues);
-  const filters = (pr ? hosting?.prFilters : hosting?.issueFilters) ?? (pr ? defaultPullRequestFilters : defaultIssueFilters)(hosting?.user);
+  const filters =
+    (pr ? hosting?.prFilters : hosting?.issueFilters) ??
+    (pr ? defaultPullRequestFilters : defaultIssueFilters)(hosting?.user);
   const search = (item) => !q || `#${item.number} ${item.title}`.toLowerCase().includes(q.toLowerCase());
   const repos = (hosting?.remotes ?? []).map((r) => ({ ...r, items: itemsOf(r).filter(search) }));
   const count = repos.reduce((n, r) => n + r.items.length, 0);
@@ -153,43 +224,72 @@ function HostingSection({ kind, hosting, loading, collapsed, toggle, act, menus,
     ? { title: 'Create Pull Request', onClick: () => act.createPullRequest() }
     : { title: 'Create Issue', onClick: () => repos[0] && act.openUrl(`${repos[0].url}/issues/new`) };
   return (
-    <Section id={id} icon={pr ? 'pr' : 'issue'} title={pr ? 'Pull Requests' : 'GitHub Issues'} count={loading ? null : count}
-      collapsed={collapsed[id]} toggle={toggle} action={action}>
+    <Section
+      id={id}
+      icon={pr ? 'pr' : 'issue'}
+      title={pr ? 'Pull Requests' : 'GitHub Issues'}
+      count={loading ? null : count}
+      collapsed={collapsed[id]}
+      toggle={toggle}
+      action={action}
+    >
       <div className="side-search">
-        <input placeholder={pr ? 'Search pull requests' : 'Search issues'} value={q} onChange={(e) => setQ(e.target.value)} spellCheck={false} />
-        <button className="icon-btn tiny" title="Create a filter" onClick={() => act.editHostingFilter(kind, filters)}><Icon name="filter" size={12} /></button>
+        <input
+          placeholder={pr ? 'Search pull requests' : 'Search issues'}
+          value={q}
+          onChange={(e) => setQ(e.target.value)}
+          spellCheck={false}
+        />
+        <button className="icon-btn tiny" title="Create a filter" onClick={() => act.editHostingFilter(kind, filters)}>
+          <Icon name="filter" size={12} />
+        </button>
       </div>
       {loading && <div className="side-empty">Loading…</div>}
-      {errors.map((r) => <div key={r.remote} className="side-empty warn-text" title={r.error}>{r.remote}: {r.error}</div>)}
+      {errors.map((r) => (
+        <div key={r.remote} className="side-empty warn-text" title={r.error}>
+          {r.remote}: {r.error}
+        </div>
+      ))}
       {!loading && !hosting?.connected && (
-        <div className="side-empty link-row" onClick={act.openIntegrations}>Connect GitHub to see your {pr ? 'pull requests' : 'issues'}</div>
+        <div className="side-empty link-row" onClick={act.openIntegrations}>
+          Connect GitHub to see your {pr ? 'pull requests' : 'issues'}
+        </div>
       )}
-      {!loading && filters.map((f) => {
-        const key = `${id}:${f.id}`;
-        const lists = repos.map((r) => ({ ...r, items: r.items.filter((it) => matches(it, f.query, kind)) })).filter((r) => r.items.length);
-        return (
-          <div key={f.id}>
-            <div className="side-item group" title={f.query || undefined} onClick={() => toggle(key)} onContextMenu={(e) => menus.hostingFilter(e, kind, filters, f)}>
-              <Icon name="chevron" size={11} className={collapsed[key] ? '' : 'rot90'} />
-              <span className="item-name">{f.name}</span>
-              <span className="track muted">{lists.reduce((n, r) => n + r.items.length, 0)}</span>
+      {!loading &&
+        filters.map((f) => {
+          const key = `${id}:${f.id}`;
+          const lists = repos
+            .map((r) => ({ ...r, items: r.items.filter((it) => matches(it, f.query, kind)) }))
+            .filter((r) => r.items.length);
+          return (
+            <div key={f.id}>
+              <div
+                className="side-item group"
+                title={f.query || undefined}
+                onClick={() => toggle(key)}
+                onContextMenu={(e) => menus.hostingFilter(e, kind, filters, f)}
+              >
+                <Icon name="chevron" size={11} className={collapsed[key] ? '' : 'rot90'} />
+                <span className="item-name">{f.name}</span>
+                <span className="track muted">{lists.reduce((n, r) => n + r.items.length, 0)}</span>
+              </div>
+              {!collapsed[key] &&
+                lists.map((r) => {
+                  const rkey = `${key}:${r.remote}`;
+                  return (
+                    <div key={r.remote}>
+                      <div className="side-item group nested-group" title={r.slug} onClick={() => toggle(rkey)}>
+                        <Icon name="chevron" size={11} className={collapsed[rkey] ? '' : 'rot90'} />
+                        <RemoteAvatar name={r.remote} github />
+                        <span className="item-name">{r.remote}</span>
+                      </div>
+                      {!collapsed[rkey] && r.items.map((it) => row(it, r))}
+                    </div>
+                  );
+                })}
             </div>
-            {!collapsed[key] && lists.map((r) => {
-              const rkey = `${key}:${r.remote}`;
-              return (
-                <div key={r.remote}>
-                  <div className="side-item group nested-group" title={r.slug} onClick={() => toggle(rkey)}>
-                    <Icon name="chevron" size={11} className={collapsed[rkey] ? '' : 'rot90'} />
-                    <RemoteAvatar name={r.remote} github />
-                    <span className="item-name">{r.remote}</span>
-                  </div>
-                  {!collapsed[rkey] && r.items.map((it) => row(it, r))}
-                </div>
-              );
-            })}
-          </div>
-        );
-      })}
+          );
+        })}
     </Section>
   );
 }
@@ -198,28 +298,56 @@ function HostingSection({ kind, hosting, loading, collapsed, toggle, act, menus,
 // bottom of the panel.
 const DEFAULT_COLLAPSED = { pullRequests: true, issues: true, tags: true, submodules: true };
 
-export default function Sidebar({ refs, refView = { hide: [], solo: [] }, submodules = [], worktrees = [], lfs, gitflow, sparse, repoPath, stashes, hosting, fetchFailed, selection, onSelectSha, onSelectPullRequest, onSelectIssue, onSelectStash, act, menus, compact, onExpand, onCollapse }) {
+export default function Sidebar({
+  refs,
+  refView = { hide: [], solo: [] },
+  submodules = [],
+  worktrees = [],
+  lfs,
+  gitflow,
+  sparse,
+  repoPath,
+  stashes,
+  hosting,
+  fetchFailed,
+  selection,
+  onSelectSha,
+  onSelectPullRequest,
+  onSelectIssue,
+  onSelectStash,
+  act,
+  menus,
+  compact,
+  onExpand,
+  onCollapse,
+}) {
   const [q, setQ] = useState('');
   const [collapsed, setCollapsed] = useState(DEFAULT_COLLAPSED);
   // Local branches picked with Ctrl/Shift+click, for
   // "Delete {0} local branches" and the like.
   const [picked, setPicked] = useState([]);
   const anchor = useRef(null);
-  useEffect(() => { setPicked([]); }, [repoPath]);
+  useEffect(() => {
+    setPicked([]);
+  }, [repoPath]);
   const filterRef = useRef(null);
   const toggle = (id) => setCollapsed((c) => ({ ...c, [id]: !c[id] }));
   const [sizes, setSize] = useSizes('sideSizes');
 
   useEffect(() => {
     const onKey = (e) => {
-      if (e.ctrlKey && e.altKey && e.key.toLowerCase() === 'f') { e.preventDefault(); filterRef.current?.focus(); }
+      if (e.ctrlKey && e.altKey && e.key.toLowerCase() === 'f') {
+        e.preventDefault();
+        filterRef.current?.focus();
+      }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, []);
 
   if (!refs) return <aside className={`sidebar ${compact ? 'rail' : ''}`} />;
-  if (compact) return <Rail refs={refs} stashes={stashes} hosting={hosting} fetchFailed={fetchFailed} onExpand={onExpand} />;
+  if (compact)
+    return <Rail refs={refs} stashes={stashes} hosting={hosting} fetchFailed={fetchFailed} onExpand={onExpand} />;
 
   const match = (s) => !q || s.toLowerCase().includes(q.toLowerCase());
   const local = refs.local.filter((b) => match(b.name));
@@ -228,7 +356,8 @@ export default function Sidebar({ refs, refView = { hide: [], solo: [] }, submod
   const stashList = (stashes ?? []).filter((s) => match(s.name));
   const ratio = (shown, all) => (q ? [shown, all] : all);
   const selSha = selection.type === 'commit' ? selection.sha : null;
-  const isDimmed = (ref, current) => !current && (refView.hide.includes(ref) || (refView.solo.length > 0 && !refView.solo.includes(ref)));
+  const isDimmed = (ref, current) =>
+    !current && (refView.hide.includes(ref) || (refView.solo.length > 0 && !refView.solo.includes(ref)));
 
   // The header: how many refs the graph shows ("Viewing"), the
   // soloed view, or the filter's matches, with a way back to all of them.
@@ -238,8 +367,17 @@ export default function Sidebar({ refs, refView = { hide: [], solo: [] }, submod
     ...refs.tags.map((t) => [`refs/tags/${t.name}`, false]),
   ];
   const soloing = refView.solo.length > 0;
-  const shown = q ? local.length + remote.length + tags.length + stashList.length : allRefs.filter(([r, current]) => !isDimmed(r, current)).length;
-  const status = refView.smart && soloing ? ['Smart Branches', 'Turn Off', act.toggleSmartBranches] : soloing ? ['Soloing', 'Stop Soloing', act.showAllRefs] : q ? ['Filtering', 'Clear filter', () => setQ('')] : ['Viewing', 'Show All', act.showAllRefs];
+  const shown = q
+    ? local.length + remote.length + tags.length + stashList.length
+    : allRefs.filter(([r, current]) => !isDimmed(r, current)).length;
+  const status =
+    refView.smart && soloing
+      ? ['Smart Branches', 'Turn Off', act.toggleSmartBranches]
+      : soloing
+        ? ['Soloing', 'Stop Soloing', act.showAllRefs]
+        : q
+          ? ['Filtering', 'Clear filter', () => setQ('')]
+          : ['Viewing', 'Show All', act.showAllRefs];
 
   // Branches and tags drag onto each other, and onto the graph's labels.
   const dnd = (ref) => ({ ...dragSource(ref), ...dropTarget(ref, menus.refDrop) });
@@ -278,16 +416,36 @@ export default function Sidebar({ refs, refView = { hide: [], solo: [] }, submod
         className={`side-item ${b.current ? 'current' : ''} ${selSha === b.sha ? 'selected' : ''} ${picked.includes(b.name) && picked.length > 1 ? 'picked' : ''} ${isDimmed(`refs/heads/${b.name}`, b.current) ? 'dimmed' : ''}`}
         style={{ paddingLeft: pad }}
         title={b.upstream ? `${b.name} → ${b.upstream}` : b.name}
-        onClick={(e) => { if (!pickLocal(e, b)) onSelectSha(b.sha); }}
+        onClick={(e) => {
+          if (!pickLocal(e, b)) onSelectSha(b.sha);
+        }}
         onDoubleClick={() => !b.current && act.checkout(b.name, true)}
-        onContextMenu={(e) => (picked.length > 1 && picked.includes(b.name) ? menus.locals(e, pickedBranches) : menus.local(e, b))}
+        onContextMenu={(e) =>
+          picked.length > 1 && picked.includes(b.name) ? menus.locals(e, pickedBranches) : menus.local(e, b)
+        }
       >
-        <span className="item-check">{b.current ? <Icon name="check" size={12} /> : <Icon name="branch" size={12} />}</span>
+        <span className="item-check">
+          {b.current ? <Icon name="check" size={12} /> : <Icon name="branch" size={12} />}
+        </span>
         <span className="item-name">{label}</span>
-        {isPinned && <span className="track muted" title="Pinned to the left of the graph"><Icon name="pin" size={11} /></span>}
+        {isPinned && (
+          <span className="track muted" title="Pinned to the left of the graph">
+            <Icon name="pin" size={11} />
+          </span>
+        )}
         {t.gone && <span className="track muted">gone</span>}
-        {t.ahead > 0 && <span className="track">{t.ahead}<Icon name="push" size={11} /></span>}
-        {t.behind > 0 && <span className="track">{t.behind}<Icon name="pull" size={11} /></span>}
+        {t.ahead > 0 && (
+          <span className="track">
+            {t.ahead}
+            <Icon name="push" size={11} />
+          </span>
+        )}
+        {t.behind > 0 && (
+          <span className="track">
+            {t.behind}
+            <Icon name="pull" size={11} />
+          </span>
+        )}
         <ViewToggle refname={`refs/heads/${b.name}`} current={b.current} refView={refView} act={act} />
       </div>
     );
@@ -303,7 +461,9 @@ export default function Sidebar({ refs, refView = { hide: [], solo: [] }, submod
       onDoubleClick={() => act.checkoutRemote(b, true)}
       onContextMenu={(e) => menus.remoteBranch(e, b)}
     >
-      <span className="item-check"><Icon name="branch" size={12} /></span>
+      <span className="item-check">
+        <Icon name="branch" size={12} />
+      </span>
       <span className="item-name">{label}</span>
       <ViewToggle refname={`refs/remotes/${b.name}`} current={false} refView={refView} act={act} />
     </div>
@@ -311,19 +471,45 @@ export default function Sidebar({ refs, refView = { hide: [], solo: [] }, submod
 
   const hasGithub = refs.remotes.some((r) => slugOf(r.url));
   const pullRequestRow = (pr, repo) => (
-    <div key={pr.number} className={`side-item ${selection.type === 'pr' && selection.remote === repo.remote && selection.number === pr.number ? 'selected' : ''}`} style={{ paddingLeft: 52 }}
+    <div
+      key={pr.number}
+      className={`side-item ${selection.type === 'pr' && selection.remote === repo.remote && selection.number === pr.number ? 'selected' : ''}`}
+      style={{ paddingLeft: 52 }}
       title={`#${pr.number} ${pr.title}\n${pr.author ?? 'Someone'} wants to merge ${pr.head.owner && pr.head.repo !== pr.base.repo ? `${pr.head.owner}:` : ''}${pr.head.ref} into ${pr.base.ref}`}
-      onClick={() => onSelectPullRequest(repo, pr.number)} onDoubleClick={() => act.openUrl(pr.url)} onContextMenu={(e) => menus.pullRequest(e, pr, repo)}>
-      <span className={`item-check pr-icon ${pr.draft ? 'draft' : ''}`}><Icon name="pr" size={12} /></span>
-      <span className="item-name">#{pr.number} {pr.title}</span>
+      onClick={() => onSelectPullRequest(repo, pr.number)}
+      onDoubleClick={() => act.openUrl(pr.url)}
+      onContextMenu={(e) => menus.pullRequest(e, pr, repo)}
+    >
+      <span className={`item-check pr-icon ${pr.draft ? 'draft' : ''}`}>
+        <Icon name="pr" size={12} />
+      </span>
+      <span className="item-name">
+        #{pr.number} {pr.title}
+      </span>
     </div>
   );
   const issueRow = (issue, repo) => (
-    <div key={issue.number} className={`side-item ${selection.type === 'issue' && selection.remote === repo.remote && selection.number === issue.number ? 'selected' : ''}`} style={{ paddingLeft: 52 }}
-      title={[`#${issue.number} ${issue.title}`, issue.labels.length ? `Labels: ${issue.labels.join(', ')}` : '', issue.assignees.length ? `Assignees: ${issue.assignees.join(', ')}` : ''].filter(Boolean).join('\n')}
-      onClick={() => onSelectIssue(repo, issue.number)} onDoubleClick={() => act.openUrl(issue.url)} onContextMenu={(e) => menus.issue(e, issue)}>
-      <span className="item-check issue-icon"><Icon name="issue" size={12} /></span>
-      <span className="item-name">#{issue.number} {issue.title}</span>
+    <div
+      key={issue.number}
+      className={`side-item ${selection.type === 'issue' && selection.remote === repo.remote && selection.number === issue.number ? 'selected' : ''}`}
+      style={{ paddingLeft: 52 }}
+      title={[
+        `#${issue.number} ${issue.title}`,
+        issue.labels.length ? `Labels: ${issue.labels.join(', ')}` : '',
+        issue.assignees.length ? `Assignees: ${issue.assignees.join(', ')}` : '',
+      ]
+        .filter(Boolean)
+        .join('\n')}
+      onClick={() => onSelectIssue(repo, issue.number)}
+      onDoubleClick={() => act.openUrl(issue.url)}
+      onContextMenu={(e) => menus.issue(e, issue)}
+    >
+      <span className="item-check issue-icon">
+        <Icon name="issue" size={12} />
+      </span>
+      <span className="item-name">
+        #{issue.number} {issue.title}
+      </span>
     </div>
   );
 
@@ -331,160 +517,344 @@ export default function Sidebar({ refs, refView = { hide: [], solo: [] }, submod
     <aside className="sidebar">
       <div className="side-top">
         <div className="viewing">
-          <button className="icon-btn tiny collapse-btn" title="Collapse the left panel" onClick={onCollapse}><Icon name="chevron" size={13} className="rot180" /></button>
+          <button className="icon-btn tiny collapse-btn" title="Collapse the left panel" onClick={onCollapse}>
+            <Icon name="chevron" size={13} className="rot180" />
+          </button>
           {status[0]} <Count value={[shown, allRefs.length]} />
-          {(soloing || q || shown !== allRefs.length) && <button className="link small show-all" onClick={status[2]}>{status[1]}</button>}
+          {(soloing || q || shown !== allRefs.length) && (
+            <button className="link small show-all" onClick={status[2]}>
+              {status[1]}
+            </button>
+          )}
         </div>
         <div className="side-filter">
-          <input ref={filterRef} placeholder="Filter (Ctrl + Alt + f)" value={q} onChange={(e) => setQ(e.target.value)} spellCheck={false} />
+          <input
+            ref={filterRef}
+            placeholder="Filter (Ctrl + Alt + f)"
+            value={q}
+            onChange={(e) => setQ(e.target.value)}
+            spellCheck={false}
+          />
           <Icon name="search" size={13} />
         </div>
       </div>
       <Sizes.Provider value={{ sizes, setSize }}>
-      <div className="side-scroll">
-        {gitflow?.initialized && (
-          <Section id="gitflow" icon="branch" title="Gitflow" collapsed={collapsed.gitflow} toggle={toggle}
-            count={refs.local.filter((b) => FLOW_KINDS.some(([k]) => b.name.startsWith(gitflow.prefix[k]))).length}
-            action={{ title: 'Start a feature, release or hotfix', onClick: (e) => menus.gitflow(e) }}>
-            {FLOW_KINDS.map(([kind, Kind]) => {
-              const prefix = gitflow.prefix[kind];
-              const branches = local.filter((b) => b.name.startsWith(prefix) && b.name.length > prefix.length);
-              const key = `gitflow:${kind}`;
-              return (
-                <div key={kind}>
-                  <div className="side-item group" onClick={() => toggle(key)}>
-                    <Icon name="chevron" size={11} className={collapsed[key] ? '' : 'rot90'} />
-                    <span className="item-name">{Kind}</span>
-                    <span className="track muted">{branches.length}</span>
-                    <button className="icon-btn tiny" title={`Start ${Kind}`} onClick={(e) => { e.stopPropagation(); act.gitflowStart(kind); }}><Icon name="plus" size={12} /></button>
-                  </div>
-                  {!collapsed[key] && branches.map((b) => (
-                    <div key={b.name} {...dnd(localRef(b))} className={`side-item nested ${b.current ? 'current' : ''} ${selSha === b.sha ? 'selected' : ''}`} title={b.name}
-                      onClick={() => onSelectSha(b.sha)} onDoubleClick={() => !b.current && act.checkout(b.name, true)}
-                      onContextMenu={(e) => menus.local(e, b)}>
-                      <span className="item-name">{b.current && <Icon name="check" size={11} />} {b.name.slice(prefix.length)}</span>
+        <div className="side-scroll">
+          {gitflow?.initialized && (
+            <Section
+              id="gitflow"
+              icon="branch"
+              title="Gitflow"
+              collapsed={collapsed.gitflow}
+              toggle={toggle}
+              count={refs.local.filter((b) => FLOW_KINDS.some(([k]) => b.name.startsWith(gitflow.prefix[k]))).length}
+              action={{ title: 'Start a feature, release or hotfix', onClick: (e) => menus.gitflow(e) }}
+            >
+              {FLOW_KINDS.map(([kind, Kind]) => {
+                const prefix = gitflow.prefix[kind];
+                const branches = local.filter((b) => b.name.startsWith(prefix) && b.name.length > prefix.length);
+                const key = `gitflow:${kind}`;
+                return (
+                  <div key={kind}>
+                    <div className="side-item group" onClick={() => toggle(key)}>
+                      <Icon name="chevron" size={11} className={collapsed[key] ? '' : 'rot90'} />
+                      <span className="item-name">{Kind}</span>
+                      <span className="track muted">{branches.length}</span>
+                      <button
+                        className="icon-btn tiny"
+                        title={`Start ${Kind}`}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          act.gitflowStart(kind);
+                        }}
+                      >
+                        <Icon name="plus" size={12} />
+                      </button>
                     </div>
-                  ))}
+                    {!collapsed[key] &&
+                      branches.map((b) => (
+                        <div
+                          key={b.name}
+                          {...dnd(localRef(b))}
+                          className={`side-item nested ${b.current ? 'current' : ''} ${selSha === b.sha ? 'selected' : ''}`}
+                          title={b.name}
+                          onClick={() => onSelectSha(b.sha)}
+                          onDoubleClick={() => !b.current && act.checkout(b.name, true)}
+                          onContextMenu={(e) => menus.local(e, b)}
+                        >
+                          <span className="item-name">
+                            {b.current && <Icon name="check" size={11} />} {b.name.slice(prefix.length)}
+                          </span>
+                        </div>
+                      ))}
+                  </div>
+                );
+              })}
+            </Section>
+          )}
+          <Section
+            id="local"
+            icon="laptop"
+            title="Local"
+            count={ratio(local.length, refs.local.length)}
+            collapsed={collapsed.local}
+            toggle={toggle}
+            onContext={(e) => menus.localSection(e)}
+          >
+            {pickedBranches.length > 1 && (
+              <div className="side-empty picked-bar">
+                {pickedBranches.length} branches selected{' '}
+                <button className="link small" onClick={() => setPicked([])}>
+                  Clear
+                </button>
+              </div>
+            )}
+            <TreeRows
+              nodes={localTree}
+              path="local"
+              depth={0}
+              indent={18}
+              collapsed={collapsed}
+              toggle={toggle}
+              open={Boolean(q)}
+              row={localRow}
+              onFolderMenu={(e, folder, items) => menus.branchFolder(e, folder, items)}
+            />
+          </Section>
+
+          <Section
+            id="remote"
+            icon="cloud"
+            warning={fetchFailed ? FETCH_FAILED : null}
+            title="Remote"
+            count={ratio(remote.length, refs.remote.length)}
+            collapsed={collapsed.remote}
+            toggle={toggle}
+            action={{ title: 'Add remote', onClick: act.addRemote }}
+          >
+            {refs.remotes.map((r) => {
+              const branches = remote.filter((b) => b.remote === r.name);
+              const key = `remote:${r.name}`;
+              if (q && !branches.length) return null;
+              return (
+                <div key={r.name}>
+                  <div
+                    className="side-item group"
+                    title={r.url}
+                    onClick={() => toggle(key)}
+                    onContextMenu={(e) => menus.remote(e, r)}
+                  >
+                    <Icon name="chevron" size={11} className={collapsed[key] ? '' : 'rot90'} />
+                    <RemoteAvatar name={r.name} url={r.url} />
+                    <span className="item-name">{r.name}</span>
+                  </div>
+                  {!collapsed[key] && (
+                    <TreeRows
+                      nodes={folderTree(branches, (b) => b.branch)}
+                      path={key}
+                      depth={0}
+                      indent={36}
+                      collapsed={collapsed}
+                      toggle={toggle}
+                      open={Boolean(q)}
+                      row={remoteRow}
+                    />
+                  )}
                 </div>
               );
             })}
+            {refs.remotes.length === 0 && <div className="side-empty">No remotes. Use + to add one.</div>}
           </Section>
-        )}
-        <Section id="local" icon="laptop" title="Local" count={ratio(local.length, refs.local.length)} collapsed={collapsed.local} toggle={toggle}
-          onContext={(e) => menus.localSection(e)}>
-          {pickedBranches.length > 1 && (
-            <div className="side-empty picked-bar">
-              {pickedBranches.length} branches selected <button className="link small" onClick={() => setPicked([])}>Clear</button>
-            </div>
-          )}
-          <TreeRows nodes={localTree} path="local" depth={0} indent={18} collapsed={collapsed} toggle={toggle} open={Boolean(q)} row={localRow}
-            onFolderMenu={(e, folder, items) => menus.branchFolder(e, folder, items)} />
-        </Section>
 
-        <Section id="remote" icon="cloud" warning={fetchFailed ? FETCH_FAILED : null} title="Remote" count={ratio(remote.length, refs.remote.length)} collapsed={collapsed.remote} toggle={toggle}
-          action={{ title: 'Add remote', onClick: act.addRemote }}>
-          {refs.remotes.map((r) => {
-            const branches = remote.filter((b) => b.remote === r.name);
-            const key = `remote:${r.name}`;
-            if (q && !branches.length) return null;
-            return (
-              <div key={r.name}>
-                <div className="side-item group" title={r.url} onClick={() => toggle(key)} onContextMenu={(e) => menus.remote(e, r)}>
-                  <Icon name="chevron" size={11} className={collapsed[key] ? '' : 'rot90'} />
-                  <RemoteAvatar name={r.name} url={r.url} />
-                  <span className="item-name">{r.name}</span>
+          {worktrees.length > 0 && (
+            <Section
+              id="worktrees"
+              icon="folder"
+              title="Worktrees"
+              count={worktrees.length}
+              collapsed={collapsed.worktrees}
+              toggle={toggle}
+              action={{ title: 'Add a new worktree', onClick: () => act.createWorktree() }}
+            >
+              {worktrees.map((w) => (
+                <div
+                  key={w.path}
+                  className={`side-item ${w.path === repoPath ? 'current' : ''}`}
+                  title={w.path}
+                  onDoubleClick={() => w.path !== repoPath && act.openWorktree(w.path)}
+                  onContextMenu={(e) => menus.worktree(e, w)}
+                >
+                  <span className="item-check">
+                    {w.path === repoPath ? <Icon name="check" size={12} /> : <Icon name="folder" size={12} />}
+                  </span>
+                  <span className="item-name">
+                    {w.branch ?? (w.detached ? `detached ${w.sha?.slice(0, 7)}` : w.path)}
+                  </span>
+                  <span className="track muted" title={w.lockReason ? `Locked: ${w.lockReason}` : undefined}>
+                    {w.main ? 'main' : w.path.split('/').pop()}
+                    {w.locked ? ' · locked' : ''}
+                    {w.prunable ? ' · missing' : ''}
+                  </span>
                 </div>
-                {!collapsed[key] && (
-                  <TreeRows nodes={folderTree(branches, (b) => b.branch)} path={key} depth={0} indent={36} collapsed={collapsed} toggle={toggle} open={Boolean(q)} row={remoteRow} />
-                )}
-              </div>
-            );
-          })}
-          {refs.remotes.length === 0 && <div className="side-empty">No remotes. Use + to add one.</div>}
-        </Section>
-
-        {worktrees.length > 0 && (
-          <Section id="worktrees" icon="folder" title="Worktrees" count={worktrees.length} collapsed={collapsed.worktrees} toggle={toggle}
-            action={{ title: 'Add a new worktree', onClick: () => act.createWorktree() }}>
-            {worktrees.map((w) => (
-              <div key={w.path} className={`side-item ${w.path === repoPath ? 'current' : ''}`} title={w.path}
-                onDoubleClick={() => w.path !== repoPath && act.openWorktree(w.path)} onContextMenu={(e) => menus.worktree(e, w)}>
-                <span className="item-check">{w.path === repoPath ? <Icon name="check" size={12} /> : <Icon name="folder" size={12} />}</span>
-                <span className="item-name">{w.branch ?? (w.detached ? `detached ${w.sha?.slice(0, 7)}` : w.path)}</span>
-                <span className="track muted" title={w.lockReason ? `Locked: ${w.lockReason}` : undefined}>{w.main ? 'main' : w.path.split('/').pop()}{w.locked ? ' · locked' : ''}{w.prunable ? ' · missing' : ''}</span>
-              </div>
-            ))}
-          </Section>
-        )}
-        <Section id="stashes" icon="stash" title="Stashes" count={ratio(stashList.length, stashes?.length ?? 0)} collapsed={collapsed.stashes} toggle={toggle}
-          onContext={(e) => menus.stashSection(e)}>
-          {refView.hideStashes && stashList.length > 0 && <div className="side-empty">Hidden from the graph</div>}
-          {stashList.map((s) => (
-            <div key={s.ref}
-              className={`side-item ${selection.type === 'stash' && selection.ref === s.ref ? 'selected' : ''} ${refView.hideStashes ? 'dimmed' : ''}`}
-              title={[s.name, s.body].filter(Boolean).join('\n\n')} onClick={() => onSelectStash(s)} onContextMenu={(e) => menus.stash(e, s)}>
-              <span className="item-check" />
-              <span className="item-name">{s.name}</span>
-            </div>
-          ))}
-        </Section>
-        {hasGithub && ['pr', 'issue'].map((kind) => (
-          <HostingSection key={kind} kind={kind} hosting={hosting} loading={!hosting} collapsed={collapsed} toggle={toggle} act={act} menus={menus}
-            row={kind === 'pr' ? pullRequestRow : issueRow} />
-        ))}
-        {refs.tags.length > 0 && (
-          <Section id="tags" icon="tag" title="Tags" count={ratio(tags.length, refs.tags.length)} collapsed={collapsed.tags} toggle={toggle}
-            onContext={(e) => menus.tagSection(e)}>
-            {refView.hideTags && <div className="side-empty">Hidden from the graph</div>}
-            {tags.map((t) => (
-              <div key={t.name} {...dnd({ name: t.name, sha: t.sha, local: null, remotes: [], tag: t })} className={`side-item ${selSha === t.sha ? 'selected' : ''} ${refView.hideTags ? 'dimmed' : ''}`}
-                onClick={() => onSelectSha(t.sha)} onContextMenu={(e) => menus.tag(e, t)}>
-                <span className="item-check"><Icon name="tag" size={12} /></span>
-                <span className="item-name">{t.name}</span>
-              </div>
-            ))}
-          </Section>
-        )}
-        {(
-          <Section id="submodules" icon="file" title="Submodules" count={submodules.length} collapsed={collapsed.submodules} toggle={toggle}
-            action={{ title: 'Add a new submodule', onClick: act.addSubmodule }}>
-            {submodules.length === 0 && <div className="side-empty">No submodules. Use + to add one.</div>}
-            {submodules.map((m) => (
-              <div key={m.path} className={`side-item ${selection?.type === 'submodule' && selection.path === m.path ? 'selected' : ''}`} title={`${m.path} @ ${m.sha.slice(0, 7)}`}
-                onClick={() => act.selectSubmodule(m.path)}
-                onDoubleClick={() => m.state !== 'uninitialized' && act.openSubmodule(m.path)} onContextMenu={(e) => menus.submodule(e, m)}>
+              ))}
+            </Section>
+          )}
+          <Section
+            id="stashes"
+            icon="stash"
+            title="Stashes"
+            count={ratio(stashList.length, stashes?.length ?? 0)}
+            collapsed={collapsed.stashes}
+            toggle={toggle}
+            onContext={(e) => menus.stashSection(e)}
+          >
+            {refView.hideStashes && stashList.length > 0 && <div className="side-empty">Hidden from the graph</div>}
+            {stashList.map((s) => (
+              <div
+                key={s.ref}
+                className={`side-item ${selection.type === 'stash' && selection.ref === s.ref ? 'selected' : ''} ${refView.hideStashes ? 'dimmed' : ''}`}
+                title={[s.name, s.body].filter(Boolean).join('\n\n')}
+                onClick={() => onSelectStash(s)}
+                onContextMenu={(e) => menus.stash(e, s)}
+              >
                 <span className="item-check" />
-                <span className="item-name">{m.path}</span>
-                {m.state !== 'ok' && <span className={`track ${m.state === 'conflict' ? 'warn' : 'muted'}`}>{{ uninitialized: 'not initialized', changed: 'changed', conflict: 'conflict' }[m.state]}</span>}
+                <span className="item-name">{s.name}</span>
               </div>
             ))}
           </Section>
-        )}
-        {sparse?.enabled && (
-          <Section id="sparse" icon="folder" title={sparse.cone ? 'Sparse Checkout' : 'Sparse Checkout (patterns)'} count={sparse.paths.length} collapsed={collapsed.sparse} toggle={toggle}
-            action={{ title: 'Edit sparse checkout paths', onClick: act.sparseEdit }}>
-            {sparse.paths.length === 0 && <div className="side-empty" onContextMenu={(e) => menus.sparse(e)}>Top-level files only</div>}
-            {sparse.paths.map((p) => (
-              <div key={p} className="side-item" title={sparse.cone ? `${p}/ is checked out` : `Pattern: ${p}`} onContextMenu={(e) => menus.sparse(e)} onDoubleClick={act.sparseEdit}>
-                <span className="item-check"><Icon name={sparse.cone ? 'folder' : 'file'} size={12} /></span>
-                <span className="item-name mono">{sparse.cone ? `${p}/` : p}</span>
-              </div>
+          {hasGithub &&
+            ['pr', 'issue'].map((kind) => (
+              <HostingSection
+                key={kind}
+                kind={kind}
+                hosting={hosting}
+                loading={!hosting}
+                collapsed={collapsed}
+                toggle={toggle}
+                act={act}
+                menus={menus}
+                row={kind === 'pr' ? pullRequestRow : issueRow}
+              />
             ))}
-          </Section>
-        )}
-        {lfs?.patterns.length > 0 && (
-          <Section id="lfs" icon="cloud" title="LFS" count={lfs.patterns.length} collapsed={collapsed.lfs} toggle={toggle}
-            action={{ title: 'Add tracking pattern', onClick: act.lfsAddPattern }} onContext={(e) => menus.lfsPattern(e, null)}>
-            {!lfs.installed && <div className="side-empty warn-text" title="Install git-lfs to download LFS files">git-lfs is not installed; LFS files are pointers</div>}
-            {lfs.patterns.map((p) => (
-              <div key={p} className="side-item" title={`${p} is stored in Git LFS`} onContextMenu={(e) => menus.lfsPattern(e, p)}>
-                <span className="item-check" />
-                <span className="item-name mono">{p}</span>
-              </div>
-            ))}
-          </Section>
-        )}
-      </div>
+          {refs.tags.length > 0 && (
+            <Section
+              id="tags"
+              icon="tag"
+              title="Tags"
+              count={ratio(tags.length, refs.tags.length)}
+              collapsed={collapsed.tags}
+              toggle={toggle}
+              onContext={(e) => menus.tagSection(e)}
+            >
+              {refView.hideTags && <div className="side-empty">Hidden from the graph</div>}
+              {tags.map((t) => (
+                <div
+                  key={t.name}
+                  {...dnd({ name: t.name, sha: t.sha, local: null, remotes: [], tag: t })}
+                  className={`side-item ${selSha === t.sha ? 'selected' : ''} ${refView.hideTags ? 'dimmed' : ''}`}
+                  onClick={() => onSelectSha(t.sha)}
+                  onContextMenu={(e) => menus.tag(e, t)}
+                >
+                  <span className="item-check">
+                    <Icon name="tag" size={12} />
+                  </span>
+                  <span className="item-name">{t.name}</span>
+                </div>
+              ))}
+            </Section>
+          )}
+          {
+            <Section
+              id="submodules"
+              icon="file"
+              title="Submodules"
+              count={submodules.length}
+              collapsed={collapsed.submodules}
+              toggle={toggle}
+              action={{ title: 'Add a new submodule', onClick: act.addSubmodule }}
+            >
+              {submodules.length === 0 && <div className="side-empty">No submodules. Use + to add one.</div>}
+              {submodules.map((m) => (
+                <div
+                  key={m.path}
+                  className={`side-item ${selection?.type === 'submodule' && selection.path === m.path ? 'selected' : ''}`}
+                  title={`${m.path} @ ${m.sha.slice(0, 7)}`}
+                  onClick={() => act.selectSubmodule(m.path)}
+                  onDoubleClick={() => m.state !== 'uninitialized' && act.openSubmodule(m.path)}
+                  onContextMenu={(e) => menus.submodule(e, m)}
+                >
+                  <span className="item-check" />
+                  <span className="item-name">{m.path}</span>
+                  {m.state !== 'ok' && (
+                    <span className={`track ${m.state === 'conflict' ? 'warn' : 'muted'}`}>
+                      {{ uninitialized: 'not initialized', changed: 'changed', conflict: 'conflict' }[m.state]}
+                    </span>
+                  )}
+                </div>
+              ))}
+            </Section>
+          }
+          {sparse?.enabled && (
+            <Section
+              id="sparse"
+              icon="folder"
+              title={sparse.cone ? 'Sparse Checkout' : 'Sparse Checkout (patterns)'}
+              count={sparse.paths.length}
+              collapsed={collapsed.sparse}
+              toggle={toggle}
+              action={{ title: 'Edit sparse checkout paths', onClick: act.sparseEdit }}
+            >
+              {sparse.paths.length === 0 && (
+                <div className="side-empty" onContextMenu={(e) => menus.sparse(e)}>
+                  Top-level files only
+                </div>
+              )}
+              {sparse.paths.map((p) => (
+                <div
+                  key={p}
+                  className="side-item"
+                  title={sparse.cone ? `${p}/ is checked out` : `Pattern: ${p}`}
+                  onContextMenu={(e) => menus.sparse(e)}
+                  onDoubleClick={act.sparseEdit}
+                >
+                  <span className="item-check">
+                    <Icon name={sparse.cone ? 'folder' : 'file'} size={12} />
+                  </span>
+                  <span className="item-name mono">{sparse.cone ? `${p}/` : p}</span>
+                </div>
+              ))}
+            </Section>
+          )}
+          {lfs?.patterns.length > 0 && (
+            <Section
+              id="lfs"
+              icon="cloud"
+              title="LFS"
+              count={lfs.patterns.length}
+              collapsed={collapsed.lfs}
+              toggle={toggle}
+              action={{ title: 'Add tracking pattern', onClick: act.lfsAddPattern }}
+              onContext={(e) => menus.lfsPattern(e, null)}
+            >
+              {!lfs.installed && (
+                <div className="side-empty warn-text" title="Install git-lfs to download LFS files">
+                  git-lfs is not installed; LFS files are pointers
+                </div>
+              )}
+              {lfs.patterns.map((p) => (
+                <div
+                  key={p}
+                  className="side-item"
+                  title={`${p} is stored in Git LFS`}
+                  onContextMenu={(e) => menus.lfsPattern(e, p)}
+                >
+                  <span className="item-check" />
+                  <span className="item-name mono">{p}</span>
+                </div>
+              ))}
+            </Section>
+          )}
+        </div>
       </Sizes.Provider>
     </aside>
   );

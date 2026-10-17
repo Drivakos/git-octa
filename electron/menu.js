@@ -17,7 +17,8 @@ let win = null;
 const send = (cmd, ...args) => win?.webContents.send('menu:command', cmd, ...args);
 const item = (label, cmd, accelerator, extra = {}) => ({ label, accelerator, click: () => send(cmd), ...extra });
 // A shortcut the page handles: show it, don't register it.
-const shown = (label, cmd, accelerator, extra = {}) => item(label, cmd, accelerator, { registerAccelerator: false, ...extra });
+const shown = (label, cmd, accelerator, extra = {}) =>
+  item(label, cmd, accelerator, { registerAccelerator: false, ...extra });
 const sep = { type: 'separator' };
 
 function about() {
@@ -33,22 +34,32 @@ function about() {
 function template() {
   const mac = process.platform === 'darwin';
   const repo = { enabled: state.repo };
-  const favorites = state.favorites.slice(0, 9).map((f, i) => item(f.name, `favorite:${i}`, `CmdOrCtrl+Alt+${i + 1}`, { registerAccelerator: false, toolTip: f.path }));
+  const favorites = state.favorites
+    .slice(0, 9)
+    .map((f, i) =>
+      item(f.name, `favorite:${i}`, `CmdOrCtrl+Alt+${i + 1}`, { registerAccelerator: false, toolTip: f.path }),
+    );
   return [
-    ...(mac ? [{
-      label: app.name,
-      submenu: [
-        { label: `About ${app.name}`, click: about },
-        sep,
-        shown('Preferences…', 'preferences', 'Cmd+,'),
-        sep,
-        { role: 'services' },
-        sep,
-        { role: 'hide' }, { role: 'hideOthers' }, { role: 'unhide' },
-        sep,
-        { role: 'quit' },
-      ],
-    }] : []),
+    ...(mac
+      ? [
+          {
+            label: app.name,
+            submenu: [
+              { label: `About ${app.name}`, click: about },
+              sep,
+              shown('Preferences…', 'preferences', 'Cmd+,'),
+              sep,
+              { role: 'services' },
+              sep,
+              { role: 'hide' },
+              { role: 'hideOthers' },
+              { role: 'unhide' },
+              sep,
+              { role: 'quit' },
+            ],
+          },
+        ]
+      : []),
     {
       label: '&File',
       submenu: [
@@ -64,12 +75,14 @@ function template() {
         sep,
         item('Open External &Terminal', 'terminal', 'Alt+T', repo),
         item('Open in File Manager', 'fileManager', 'Alt+O', repo),
-        ...(mac ? [] : [
-          sep,
-          shown('&Preferences…', 'preferences', 'Ctrl+,'),
-          sep,
-          { label: 'E&xit', accelerator: 'Ctrl+Q', click: () => app.quit() },
-        ]),
+        ...(mac
+          ? []
+          : [
+              sep,
+              shown('&Preferences…', 'preferences', 'Ctrl+,'),
+              sep,
+              { label: 'E&xit', accelerator: 'Ctrl+Q', click: () => app.quit() },
+            ]),
       ],
     },
     {
@@ -87,16 +100,37 @@ function template() {
     {
       label: '&View',
       submenu: [
-        { label: `&Relaunch ${app.name}`, accelerator: 'CmdOrCtrl+Shift+R', click: () => { app.relaunch(); app.exit(0); } },
-        { label: 'Toggle &Full Screen', accelerator: mac ? 'Ctrl+Cmd+F' : 'F11', click: () => win?.setFullScreen(!win.isFullScreen()) },
+        {
+          label: `&Relaunch ${app.name}`,
+          accelerator: 'CmdOrCtrl+Shift+R',
+          click: () => {
+            app.relaunch();
+            app.exit(0);
+          },
+        },
+        {
+          label: 'Toggle &Full Screen',
+          accelerator: mac ? 'Ctrl+Cmd+F' : 'F11',
+          click: () => win?.setFullScreen(!win.isFullScreen()),
+        },
         sep,
         shown('&Increase Zoom', 'zoomIn', 'CmdOrCtrl+='),
         shown('Decrease Z&oom', 'zoomOut', 'CmdOrCtrl+-'),
         shown('&Reset Zoom', 'zoomReset', 'CmdOrCtrl+0'),
-        ...(app.isPackaged ? [] : [{
-          label: 'Developer',
-          submenu: [{ label: 'Toggle Developer &Tools', accelerator: 'CmdOrCtrl+Shift+I', click: () => win?.webContents.toggleDevTools() }],
-        }]),
+        ...(app.isPackaged
+          ? []
+          : [
+              {
+                label: 'Developer',
+                submenu: [
+                  {
+                    label: 'Toggle Developer &Tools',
+                    accelerator: 'CmdOrCtrl+Shift+I',
+                    click: () => win?.webContents.toggleDevTools(),
+                  },
+                ],
+              },
+            ]),
         {
           label: 'Tabs',
           submenu: [
@@ -112,8 +146,16 @@ function template() {
           submenu: favorites.length ? favorites : [{ label: 'No favorite repositories', enabled: false }],
         },
         sep,
-        shown('Show Left Panel', 'toggleLeft', 'CmdOrCtrl+J', { type: 'checkbox', checked: state.left, enabled: state.repo }),
-        shown('Show Commit Details Panel', 'toggleDetails', 'CmdOrCtrl+K', { type: 'checkbox', checked: state.details, enabled: state.repo }),
+        shown('Show Left Panel', 'toggleLeft', 'CmdOrCtrl+J', {
+          type: 'checkbox',
+          checked: state.left,
+          enabled: state.repo,
+        }),
+        shown('Show Commit Details Panel', 'toggleDetails', 'CmdOrCtrl+K', {
+          type: 'checkbox',
+          checked: state.details,
+          enabled: state.repo,
+        }),
       ],
     },
     ...(mac ? [{ role: 'windowMenu' }] : []),

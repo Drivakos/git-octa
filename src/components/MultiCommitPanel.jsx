@@ -8,7 +8,16 @@ import FileList, { ViewToggle } from './FileList.jsx';
 
 // "{0} commits selected" panel: the commits, what can be done
 // with them, and their combined diff when they form one change.
-export default function MultiCommitPanel({ commits, act, onRegroup, activeDiff, onOpenDiff, onSelectSha, fileView, setFileView }) {
+export default function MultiCommitPanel({
+  commits,
+  act,
+  onRegroup,
+  activeDiff,
+  onOpenDiff,
+  onSelectSha,
+  fileView,
+  setFileView,
+}) {
   const key = commits.map((c) => c.sha).join(',');
   // Keyed on the selection: the array itself is rebuilt on every render.
   const range = useMemo(() => combinedRange(commits), [key]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -20,31 +29,64 @@ export default function MultiCommitPanel({ commits, act, onRegroup, activeDiff, 
     let live = true;
     setFiles(null);
     setError(null);
-    if (range) api.git('rangeFiles', range.from, range.to).then((f) => live && setFiles(f)).catch((e) => live && setError(e.message));
-    return () => { live = false; };
+    if (range)
+      api
+        .git('rangeFiles', range.from, range.to)
+        .then((f) => live && setFiles(f))
+        .catch((e) => live && setError(e.message));
+    return () => {
+      live = false;
+    };
   }, [range]);
 
   const n = commits.length;
   return (
     <div className="panel commit-panel multi-commit">
-      <div className="commit-head"><span>{n} commits selected</span></div>
+      <div className="commit-head">
+        <span>{n} commits selected</span>
+      </div>
       <div className="multi-actions">
-        {onRegroup && <button className="btn-outline regroup-btn" onClick={onRegroup}><Icon name="sparkles" size={14} /> Regroup {n} commits with AI</button>}
-        <button className="btn-outline" onClick={() => act.cherryPickMany(commits)}>Cherry pick {n} commits</button>
-        <button className="btn-outline" onClick={() => act.revertMany(commits)}>Revert {n} commits</button>
-        <button className="btn-outline" onClick={() => act.rebaseSelection(commits, 'squash')}>Squash {n} commits</button>
-        <button className="btn-outline red" onClick={() => act.rebaseSelection(commits, 'drop')}>Drop {n} commits</button>
-        <button className="btn-outline" onClick={() => act.moveCommits(commits, 'up')}>Move {n} commits up</button>
-        <button className="btn-outline" onClick={() => act.moveCommits(commits, 'down')}>Move {n} commits down</button>
-        <button className="btn-outline" onClick={() => act.createPatches(commits)}>Create patch from commits</button>
+        {onRegroup && (
+          <button className="btn-outline regroup-btn" onClick={onRegroup}>
+            <Icon name="sparkles" size={14} /> Regroup {n} commits with AI
+          </button>
+        )}
+        <button className="btn-outline" onClick={() => act.cherryPickMany(commits)}>
+          Cherry pick {n} commits
+        </button>
+        <button className="btn-outline" onClick={() => act.revertMany(commits)}>
+          Revert {n} commits
+        </button>
+        <button className="btn-outline" onClick={() => act.rebaseSelection(commits, 'squash')}>
+          Squash {n} commits
+        </button>
+        <button className="btn-outline red" onClick={() => act.rebaseSelection(commits, 'drop')}>
+          Drop {n} commits
+        </button>
+        <button className="btn-outline" onClick={() => act.moveCommits(commits, 'up')}>
+          Move {n} commits up
+        </button>
+        <button className="btn-outline" onClick={() => act.moveCommits(commits, 'down')}>
+          Move {n} commits down
+        </button>
+        <button className="btn-outline" onClick={() => act.createPatches(commits)}>
+          Create patch from commits
+        </button>
       </div>
       <div className="multi-list">
         {commits.map((c) => (
-          <button key={c.sha} className="history-item" onClick={() => onSelectSha(c.sha)} title="Select only this commit">
+          <button
+            key={c.sha}
+            className="history-item"
+            onClick={() => onSelectSha(c.sha)}
+            title="Select only this commit"
+          >
             <Avatar email={c.email} name={c.author} />
             <span className="history-text">
               <span className="history-subject">{c.subject}</span>
-              <span className="muted small">{c.author} · <span className="mono">{short(c.sha)}</span></span>
+              <span className="muted small">
+                {c.author} · <span className="mono">{short(c.sha)}</span>
+              </span>
             </span>
           </button>
         ))}
@@ -58,15 +100,36 @@ export default function MultiCommitPanel({ commits, act, onRegroup, activeDiff, 
           {error && <p className="error-text pad">{error}</p>}
           <div className="file-scroll">
             {files && (
-              <FileList files={files} mode={fileView}
-                isActive={(f) => activeDiff?.kind === 'range' && activeDiff.to === range.to && activeDiff.from === range.from && activeDiff.path === f.path}
+              <FileList
+                files={files}
+                mode={fileView}
+                isActive={(f) =>
+                  activeDiff?.kind === 'range' &&
+                  activeDiff.to === range.to &&
+                  activeDiff.from === range.from &&
+                  activeDiff.path === f.path
+                }
                 onClose={() => onOpenDiff(null)}
-                onOpen={(f) => onOpenDiff({ kind: 'range', from: range.from, to: range.to, path: f.path, orig: f.orig, status: f.status, label })} />
+                onOpen={(f) =>
+                  onOpenDiff({
+                    kind: 'range',
+                    from: range.from,
+                    to: range.to,
+                    path: f.path,
+                    orig: f.orig,
+                    status: f.status,
+                    label,
+                  })
+                }
+              />
             )}
           </div>
         </>
       ) : (
-        <p className="muted pad small">A combined diff is not shown for this selection. Select a contiguous range of commits, or one or two items, to see their changes.</p>
+        <p className="muted pad small">
+          A combined diff is not shown for this selection. Select a contiguous range of commits, or one or two items, to
+          see their changes.
+        </p>
       )}
     </div>
   );

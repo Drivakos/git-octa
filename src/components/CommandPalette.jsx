@@ -34,17 +34,29 @@ export default function CommandPalette({ root, onClose }) {
   const listRef = useRef(null);
   const level = stack[stack.length - 1];
 
-  useEffect(() => { setStack([root]); setQuery(''); setIndex(0); }, [root]);
-  useEffect(() => { inputRef.current?.focus(); }, [stack]);
+  useEffect(() => {
+    setStack([root]);
+    setQuery('');
+    setIndex(0);
+  }, [root]);
+  useEffect(() => {
+    inputRef.current?.focus();
+  }, [stack]);
 
-  const items = useMemo(() => level.items
-    .map((it) => ({ it, s: score(`${it.label} ${it.keywords ?? ''}`, query.trim()) }))
-    .filter((x) => x.s > 0)
-    .sort((a, b) => b.s - a.s)
-    .map((x) => x.it)
-    .slice(0, 200), [level, query]);
+  const items = useMemo(
+    () =>
+      level.items
+        .map((it) => ({ it, s: score(`${it.label} ${it.keywords ?? ''}`, query.trim()) }))
+        .filter((x) => x.s > 0)
+        .sort((a, b) => b.s - a.s)
+        .map((x) => x.it)
+        .slice(0, 200),
+    [level, query],
+  );
 
-  useEffect(() => { setIndex(0); }, [query, level]);
+  useEffect(() => {
+    setIndex(0);
+  }, [query, level]);
   useEffect(() => {
     listRef.current?.children[index]?.scrollIntoView({ block: 'nearest' });
   }, [index]);
@@ -55,7 +67,10 @@ export default function CommandPalette({ root, onClose }) {
       setLoading(true);
       try {
         const next = await it.list();
-        if (next) { setStack((s) => [...s, next]); setQuery(''); }
+        if (next) {
+          setStack((s) => [...s, next]);
+          setQuery('');
+        }
       } finally {
         setLoading(false);
       }
@@ -66,13 +81,22 @@ export default function CommandPalette({ root, onClose }) {
   };
 
   const onKeyDown = (e) => {
-    if (e.key === 'ArrowDown') { e.preventDefault(); setIndex((i) => Math.min(items.length - 1, i + 1)); }
-    else if (e.key === 'ArrowUp') { e.preventDefault(); setIndex((i) => Math.max(0, i - 1)); }
-    else if (e.key === 'Enter') { e.preventDefault(); choose(items[index]); }
-    else if (e.key === 'Escape') {
+    if (e.key === 'ArrowDown') {
+      e.preventDefault();
+      setIndex((i) => Math.min(items.length - 1, i + 1));
+    } else if (e.key === 'ArrowUp') {
+      e.preventDefault();
+      setIndex((i) => Math.max(0, i - 1));
+    } else if (e.key === 'Enter') {
+      e.preventDefault();
+      choose(items[index]);
+    } else if (e.key === 'Escape') {
       e.preventDefault();
       e.stopPropagation();
-      if (stack.length > 1) { setStack((s) => s.slice(0, -1)); setQuery(''); } else onClose();
+      if (stack.length > 1) {
+        setStack((s) => s.slice(0, -1));
+        setQuery('');
+      } else onClose();
     } else if (e.key === 'Backspace' && !query && stack.length > 1) {
       setStack((s) => s.slice(0, -1));
     }
@@ -83,13 +107,24 @@ export default function CommandPalette({ root, onClose }) {
       <div className="palette" role="dialog" aria-label="Command palette">
         <div className="palette-input">
           {level.prefix && <span className="palette-prefix">{level.prefix}</span>}
-          <input ref={inputRef} value={query} placeholder={level.placeholder} spellCheck={false}
-            onChange={(e) => setQuery(e.target.value)} onKeyDown={onKeyDown} />
+          <input
+            ref={inputRef}
+            value={query}
+            placeholder={level.placeholder}
+            spellCheck={false}
+            onChange={(e) => setQuery(e.target.value)}
+            onKeyDown={onKeyDown}
+          />
           {loading && <span className="spinner" />}
         </div>
         <div className="palette-list" ref={listRef}>
           {items.map((it, i) => (
-            <button key={it.id ?? it.label} className={`palette-item ${i === index ? 'on' : ''}`} onMouseMove={() => setIndex(i)} onClick={() => choose(it)}>
+            <button
+              key={it.id ?? it.label}
+              className={`palette-item ${i === index ? 'on' : ''}`}
+              onMouseMove={() => setIndex(i)}
+              onClick={() => choose(it)}
+            >
               <span className="palette-label">{it.label}</span>
               {it.detail && <span className="palette-detail">{it.detail}</span>}
               {it.keys && <kbd>{it.keys}</kbd>}

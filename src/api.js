@@ -1,7 +1,9 @@
 // Renderer-side wrapper around the preload bridge. Every call resolves with
 // the data or throws an Error carrying git's own message.
 let repoPath = null;
-export const setRepo = (p) => { repoPath = p; };
+export const setRepo = (p) => {
+  repoPath = p;
+};
 
 async function unwrap(promise) {
   const r = await promise;

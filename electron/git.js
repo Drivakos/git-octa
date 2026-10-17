@@ -8,14 +8,23 @@ const os = require('node:os');
 const path = require('node:path');
 
 let extraEnv = {};
-const setEnv = (env) => { extraEnv = env; };
+const setEnv = (env) => {
+  extraEnv = env;
+};
 // Preferences > Encoding: each repository's file encoding, used to read
 // diffs, blame and files. Git's own output (paths, messages) stays UTF-8.
 const encodings = new Map();
-const setEncoding = (repo, enc) => { if (enc && enc.toLowerCase() !== 'utf-8') encodings.set(repo, enc); else encodings.delete(repo); };
+const setEncoding = (repo, enc) => {
+  if (enc && enc.toLowerCase() !== 'utf-8') encodings.set(repo, enc);
+  else encodings.delete(repo);
+};
 const textOf = (repo) => ({ decode: encodings.get(repo) });
 function decodeText(buf, enc) {
-  try { return new TextDecoder(enc).decode(buf); } catch { return buf.toString('utf8'); }
+  try {
+    return new TextDecoder(enc).decode(buf);
+  } catch {
+    return buf.toString('utf8');
+  }
 }
 // The way back for single-byte encodings (Windows 125x, ISO 8859, KOI8):
 // each of the 256 bytes decodes to its own character.
@@ -26,7 +35,9 @@ function byteMap(enc) {
     try {
       const chars = [...new TextDecoder(enc).decode(Uint8Array.from({ length: 256 }, (_, i) => i))];
       if (chars.length === 256) map = new Map(chars.map((c, i) => [c, i]));
-    } catch { /* unknown encoding */ }
+    } catch {
+      /* unknown encoding */
+    }
     byteMaps.set(enc, map);
   }
   return byteMaps.get(enc);
@@ -35,7 +46,10 @@ function byteMap(enc) {
 // into the file's bytes so `git apply` matches them.
 function encodePatch(patch, enc) {
   const map = byteMap(enc);
-  if (!map) throw new Error(`Staging parts of a file isn't possible in ${enc}. Stage the whole file, or set the encoding to UTF-8.`);
+  if (!map)
+    throw new Error(
+      `Staging parts of a file isn't possible in ${enc}. Stage the whole file, or set the encoding to UTF-8.`,
+    );
   const parts = patch.split(/(?<=\n)/).map((line) => {
     if (!/^[ +-]/.test(line) || /^(\+\+\+|---) /.test(line)) return Buffer.from(line, 'utf8');
     const bytes = [];
@@ -69,15 +83,25 @@ const shellQuote = (s) => `'${String(s).replace(/'/g, `'\\''`)}'`;
 // author applies to the app's commands only (git's command-line config scope).
 let identityEnv = {};
 const setIdentity = (who) => {
-  identityEnv = who?.name && who?.email
-    ? { GIT_CONFIG_COUNT: '2', GIT_CONFIG_KEY_0: 'user.name', GIT_CONFIG_VALUE_0: who.name, GIT_CONFIG_KEY_1: 'user.email', GIT_CONFIG_VALUE_1: who.email }
-    : {};
+  identityEnv =
+    who?.name && who?.email
+      ? {
+          GIT_CONFIG_COUNT: '2',
+          GIT_CONFIG_KEY_0: 'user.name',
+          GIT_CONFIG_VALUE_0: who.name,
+          GIT_CONFIG_KEY_1: 'user.email',
+          GIT_CONFIG_VALUE_1: who.email,
+        }
+      : {};
 };
-const setSsh = (prefs = {}) => { sshPrefs = prefs; };
+const setSsh = (prefs = {}) => {
+  sshPrefs = prefs;
+};
 function sshEnv() {
   const { useAgent, privateKey } = sshPrefs;
   const ssh = sshBin === 'ssh' ? 'ssh' : shellQuote(sshBin);
-  if (useAgent === false && privateKey && path.isAbsolute(privateKey)) return { GIT_SSH_COMMAND: `${ssh} -i ${shellQuote(privateKey)} -o IdentitiesOnly=yes` };
+  if (useAgent === false && privateKey && path.isAbsolute(privateKey))
+    return { GIT_SSH_COMMAND: `${ssh} -i ${shellQuote(privateKey)} -o IdentitiesOnly=yes` };
   // GIT_SSH ranks below the user's core.sshCommand, so their own choice still wins.
   return sshBin === 'ssh' ? {} : { GIT_SSH: sshBin };
 }
@@ -85,7 +109,11 @@ function sshEnv() {
 // A broken LD_PRELOAD in the user's environment makes every process print
 // "ld.so: object ... cannot be preloaded" (git relays the remote side's copy
 // as "remote: ..."); drop it so git's real message shows.
-const stripLoaderNoise = (text) => text.split('\n').filter((l) => !/^(remote: )?ERROR: ld\.so: object .* LD_PRELOAD/.test(l)).join('\n');
+const stripLoaderNoise = (text) =>
+  text
+    .split('\n')
+    .filter((l) => !/^(remote: )?ERROR: ld\.so: object .* LD_PRELOAD/.test(l))
+    .join('\n');
 
 // `raw` resolves with stdout as a Buffer (file contents), not a string;
 // `decode` names the character encoding of stdout (default UTF-8).
@@ -115,7 +143,12 @@ function run(cmd, cwd, args, { input, okCodes = [0], env, raw, decode } = {}) {
       const stderr = stripLoaderNoise(Buffer.concat(err).toString('utf8'));
       if (okCodes.includes(code)) resolve(raw ? Buffer.concat(out) : stdout);
       // Merge/rebase report conflicts on stdout, so keep both streams.
-      else reject(new Error([stderr.trim(), stdout.trim()].filter(Boolean).join('\n') || `${cmd} ${args[0]} exited with code ${code}`));
+      else
+        reject(
+          new Error(
+            [stderr.trim(), stdout.trim()].filter(Boolean).join('\n') || `${cmd} ${args[0]} exited with code ${code}`,
+          ),
+        );
     });
     child.stdin.on('error', () => {});
     child.stdin.end(input ?? undefined);
@@ -128,8 +161,10 @@ let bundled;
 function bundledGit() {
   if (bundled !== undefined) return bundled;
   const win = process.platform === 'win32';
-  const dir = [process.resourcesPath && path.join(process.resourcesPath, 'git'), path.join(__dirname, '..', 'vendor', 'git', `${process.platform}-${process.arch}`)]
-    .find((d) => d && existsSync(path.join(d, win ? 'cmd/git.exe' : 'bin/git')));
+  const dir = [
+    process.resourcesPath && path.join(process.resourcesPath, 'git'),
+    path.join(__dirname, '..', 'vendor', 'git', `${process.platform}-${process.arch}`),
+  ].find((d) => d && existsSync(path.join(d, win ? 'cmd/git.exe' : 'bin/git')));
   bundled = dir ? { dir, bin: path.join(dir, win ? 'cmd/git.exe' : 'bin/git'), env: bundledEnv(dir) } : null;
   return bundled;
 }
@@ -145,7 +180,9 @@ function bundledEnv(dir) {
     const sub = ['clangarm64', 'mingw64'].find((s) => existsSync(path.join(dir, s))) ?? 'mingw64';
     const key = Object.keys(process.env).find((k) => k.toUpperCase() === 'PATH') ?? 'PATH';
     // Hooks, merge tools and the rebase editor need its sh, cp and friends.
-    const PATH = [path.join(dir, sub, 'bin'), path.join(dir, 'usr', 'bin'), process.env[key]].filter(Boolean).join(path.delimiter);
+    const PATH = [path.join(dir, sub, 'bin'), path.join(dir, 'usr', 'bin'), process.env[key]]
+      .filter(Boolean)
+      .join(path.delimiter);
     return { GCM_INTERACTIVE, GIT_EXEC_PATH: path.join(dir, sub, 'libexec', 'git-core'), [key]: PATH };
   }
   const env = {
@@ -197,9 +234,32 @@ const pruneArg = () => (options.prune ? ['--prune'] : []);
 
 // "Keep submodules up to date": after an action that changes which commit is
 // checked out, update submodules to the commits it records.
-const MOVES_HEAD = new Set(['checkout', 'checkoutRemote', 'checkoutDetached', 'createBranch', 'merge', 'mergeInto', 'mergeIntoAbort', 'rebase', 'rebaseContinue',
-  'rebaseSkip', 'rebaseCommits', 'rebaseInteractive', 'rewordCommit', 'fastForward', 'pull', 'reset', 'cherryPick', 'cherryPickMany', 'revert',
-  'revertMany', 'gitflowStart', 'gitflowFinish', 'stashPop', 'stashApply']);
+const MOVES_HEAD = new Set([
+  'checkout',
+  'checkoutRemote',
+  'checkoutDetached',
+  'createBranch',
+  'merge',
+  'mergeInto',
+  'mergeIntoAbort',
+  'rebase',
+  'rebaseContinue',
+  'rebaseSkip',
+  'rebaseCommits',
+  'rebaseInteractive',
+  'rewordCommit',
+  'fastForward',
+  'pull',
+  'reset',
+  'cherryPick',
+  'cherryPickMany',
+  'revert',
+  'revertMany',
+  'gitflowStart',
+  'gitflowFinish',
+  'stashPop',
+  'stashApply',
+]);
 async function keepSubmodulesUpdated(repo, op) {
   if (!options.submodules || !MOVES_HEAD.has(op)) return;
   try {
@@ -214,7 +274,9 @@ async function keepSubmodulesUpdated(repo, op) {
 // prevention) and `git switch` / `git restore` stop working.
 const GIT_MINIMUM = '2.38.0';
 const versionAtLeast = (v, min) => {
-  const a = String(v).split('.').map((n) => parseInt(n, 10) || 0);
+  const a = String(v)
+    .split('.')
+    .map((n) => parseInt(n, 10) || 0);
   const b = min.split('.').map(Number);
   for (let i = 0; i < 3; i++) if ((a[i] ?? 0) !== b[i]) return (a[i] ?? 0) > b[i];
   return true;
@@ -232,8 +294,17 @@ async function gitVersion(bin, env) {
 // the usual install folders (one entry per real file), plus `extra`.
 async function findGits(extra) {
   const exe = process.platform === 'win32' ? 'git.exe' : 'git';
-  const dirs = [...(process.env.PATH ?? '').split(path.delimiter), '/usr/bin', '/usr/local/bin', '/bin',
-    '/opt/homebrew/bin', '/opt/local/bin', '/home/linuxbrew/.linuxbrew/bin', '/snap/bin', path.join(os.homedir(), '.local', 'bin')];
+  const dirs = [
+    ...(process.env.PATH ?? '').split(path.delimiter),
+    '/usr/bin',
+    '/usr/local/bin',
+    '/bin',
+    '/opt/homebrew/bin',
+    '/opt/local/bin',
+    '/home/linuxbrew/.linuxbrew/bin',
+    '/snap/bin',
+    path.join(os.homedir(), '.local', 'bin'),
+  ];
   const paths = [...dirs.filter(Boolean).map((d) => path.join(d, exe)), ...(extra ? [extra] : [])];
   const seen = new Set();
   const found = [];
@@ -276,7 +347,8 @@ function sha(value) {
 
 // A commit, optionally its first parent (`<sha>^`), or HEAD.
 function rev(value) {
-  if (typeof value !== 'string' || !/^([0-9a-f]{4,64}|HEAD)\^?$/i.test(value)) throw new Error(`Invalid revision: ${value}`);
+  if (typeof value !== 'string' || !/^([0-9a-f]{4,64}|HEAD)\^?$/i.test(value))
+    throw new Error(`Invalid revision: ${value}`);
   return value;
 }
 
@@ -302,13 +374,18 @@ const BLOB_PREVIEW = 25 * 1024 * 1024;
 
 // --- local changes in the way ---------------------------------------------
 
-const BLOCKED_BY_CHANGES = /would be overwritten by|Your index contains uncommitted changes|You have unstaged changes|Please commit your changes or stash them/i;
+const BLOCKED_BY_CHANGES =
+  /would be overwritten by|Your index contains uncommitted changes|You have unstaged changes|Please commit your changes or stash them/i;
 
 // `--autostash` (pull, merge, rebase) restores the changes itself when the
 // operation is committed, continued or aborted; git's hint says otherwise.
 function autostashHint(e) {
-  e.message = e.message.replace(/^Created autostash: \w+\n/m, '').replace(/When finished, apply stashed changes with `git stash pop`\n?/,
-    'Your uncommitted changes were stashed; they come back once you commit or abort.\n');
+  e.message = e.message
+    .replace(/^Created autostash: \w+\n/m, '')
+    .replace(
+      /When finished, apply stashed changes with `git stash pop`\n?/,
+      'Your uncommitted changes were stashed; they come back once you commit or abort.\n',
+    );
   throw e;
 }
 
@@ -335,7 +412,10 @@ async function withAutoStash(repo, message, fn) {
   try {
     await git(repo, ['stash', 'pop']);
   } catch (e) {
-    throw new Error(`Done, but reapplying your uncommitted changes caused conflicts. Resolve them; the changes are also kept in the stash.\n\n${e.message}`, { cause: e });
+    throw new Error(
+      `Done, but reapplying your uncommitted changes caused conflicts. Resolve them; the changes are also kept in the stash.\n\n${e.message}`,
+      { cause: e },
+    );
   }
   return '';
 }
@@ -357,14 +437,23 @@ const shq = (s) => `'${s.replace(/'/g, `'\\''`)}'`;
 
 // The Commit Signing preferences, as git config keys.
 const SIGNING = {
-  format: 'gpg.format', key: 'user.signingkey', signCommits: 'commit.gpgsign', signTags: 'tag.gpgSign',
-  program: 'gpg.program', sshProgram: 'gpg.ssh.program',
+  format: 'gpg.format',
+  key: 'user.signingkey',
+  signCommits: 'commit.gpgsign',
+  signTags: 'tag.gpgSign',
+  program: 'gpg.program',
+  sshProgram: 'gpg.ssh.program',
 };
 
 // Signing fails without a usable key or a way to ask for its passphrase.
 function signHint(e) {
-  if (/gpg failed to sign|failed to write commit object|signing failed|Couldn't load public key|No such file or directory.*\.pub|incorrect passphrase|agent refused/i.test(e.message)) {
-    e.message += '\n\nThe commit could not be signed. Check the signing key in Preferences > Commit Signing. For a GPG key with a passphrase, gpg-agent asks for it with its own (pinentry) window.';
+  if (
+    /gpg failed to sign|failed to write commit object|signing failed|Couldn't load public key|No such file or directory.*\.pub|incorrect passphrase|agent refused/i.test(
+      e.message,
+    )
+  ) {
+    e.message +=
+      '\n\nThe commit could not be signed. Check the signing key in Preferences > Commit Signing. For a GPG key with a passphrase, gpg-agent asks for it with its own (pinentry) window.';
   }
   throw e;
 }
@@ -399,21 +488,53 @@ async function parentsOf(repo, commit) {
 // commits: each hunk of a plainly modified file, or a whole file when it is
 // added, deleted, renamed, binary or changes mode (those don't split).
 async function changeUnits(repo, base, tip) {
-  const diff = await git(repo, ['-c', 'diff.noprefix=false', 'diff', '--binary', '--full-index', '-M', '--no-color', '--no-ext-diff',
-    '--src-prefix=a/', '--dst-prefix=b/', base, tip]);
+  const diff = await git(repo, [
+    '-c',
+    'diff.noprefix=false',
+    'diff',
+    '--binary',
+    '--full-index',
+    '-M',
+    '--no-color',
+    '--no-ext-diff',
+    '--src-prefix=a/',
+    '--dst-prefix=b/',
+    base,
+    tip,
+  ]);
   const units = [];
   for (const section of diff.split(/^(?=diff --git )/m).filter((x) => x.startsWith('diff --git '))) {
     const at = section.search(/^@@ /m);
     const header = at === -1 ? section : section.slice(0, at);
-    const file = /^\+\+\+ b\/(.*)$/m.exec(header)?.[1] ?? /^--- a\/(.*)$/m.exec(header)?.[1]
-      ?? /^rename to (.*)$/m.exec(header)?.[1] ?? /^diff --git a\/.* b\/(.*)$/m.exec(header)?.[1] ?? '?';
-    const plain = at !== -1 && header.trimEnd().split('\n').every((l) => /^(diff --git |index |--- |\+\+\+ )/.test(l));
-    const count = (t) => ({ added: (t.match(/^\+(?!\+\+ )/gm) ?? []).length, removed: (t.match(/^-(?!-- )/gm) ?? []).length });
+    const file =
+      /^\+\+\+ b\/(.*)$/m.exec(header)?.[1] ??
+      /^--- a\/(.*)$/m.exec(header)?.[1] ??
+      /^rename to (.*)$/m.exec(header)?.[1] ??
+      /^diff --git a\/.* b\/(.*)$/m.exec(header)?.[1] ??
+      '?';
+    const plain =
+      at !== -1 &&
+      header
+        .trimEnd()
+        .split('\n')
+        .every((l) => /^(diff --git |index |--- |\+\+\+ )/.test(l));
+    const count = (t) => ({
+      added: (t.match(/^\+(?!\+\+ )/gm) ?? []).length,
+      removed: (t.match(/^-(?!-- )/gm) ?? []).length,
+    });
     if (!plain) {
-      units.push({ id: units.length + 1, file, whole: true, header: '', text: section, ...count(section.slice(Math.max(0, at))) });
+      units.push({
+        id: units.length + 1,
+        file,
+        whole: true,
+        header: '',
+        text: section,
+        ...count(section.slice(Math.max(0, at))),
+      });
       continue;
     }
-    for (const hunk of section.slice(at).split(/^(?=@@ )/m)) units.push({ id: units.length + 1, file, whole: false, header, text: hunk, ...count(hunk) });
+    for (const hunk of section.slice(at).split(/^(?=@@ )/m))
+      units.push({ id: units.length + 1, file, whole: false, header, text: hunk, ...count(hunk) });
   }
   return units;
 }
@@ -424,8 +545,15 @@ function unitsPatch(units) {
   const out = [];
   let last = null;
   for (const u of [...units].sort((a, b) => a.id - b.id)) {
-    if (u.whole) { out.push(u.text); last = null; continue; }
-    if (last !== u.header) { out.push(u.header); last = u.header; }
+    if (u.whole) {
+      out.push(u.text);
+      last = null;
+      continue;
+    }
+    if (last !== u.header) {
+      out.push(u.header);
+      last = u.header;
+    }
     out.push(u.text);
   }
   return out.join('');
@@ -434,7 +562,10 @@ function unitsPatch(units) {
 // The tree `base` would have with these units applied, built in a throwaway
 // index so the working copy and the real index are never touched.
 async function treeWith(repo, base, units) {
-  const index = path.join(await gitDir(repo), `octa-regroup-${process.pid}-${Date.now()}-${Math.random().toString(36).slice(2)}`);
+  const index = path.join(
+    await gitDir(repo),
+    `octa-regroup-${process.pid}-${Date.now()}-${Math.random().toString(36).slice(2)}`,
+  );
   const env = { GIT_INDEX_FILE: index };
   try {
     await git(repo, ['read-tree', base], { env });
@@ -449,14 +580,16 @@ async function treeWith(repo, base, units) {
 // What can be regrouped: `oldest`..`newest` on the checked-out branch, with
 // no merge between them and HEAD (as for rewording).
 async function regroupRange(repo, newest, oldest) {
-  sha(newest); sha(oldest);
+  sha(newest);
+  sha(oldest);
   const head = (await git(repo, ['rev-parse', 'HEAD'])).trim();
   const parents = await parentsOf(repo, oldest);
   if (parents.length > 1) throw new Error("Merge commits can't be regrouped.");
   if (!parents.length) throw new Error("The repository's first commit can't be regrouped.");
   const base = parents[0];
   const list = await ops.rebaseCommits(repo, base);
-  if (list.some((c) => c.merge)) throw new Error('There are merge commits after these commits; regrouping them would flatten the merges.');
+  if (list.some((c) => c.merge))
+    throw new Error('There are merge commits after these commits; regrouping them would flatten the merges.');
   const from = list.findIndex((c) => c.sha === oldest);
   const to = list.findIndex((c) => c.sha === newest);
   if (from !== 0 || to < from) throw new Error('Select commits on the checked-out branch, one after another.');
@@ -469,12 +602,16 @@ async function regroupRange(repo, newest, oldest) {
 const GITFLOW_KINDS = ['feature', 'release', 'hotfix', 'support'];
 
 async function branchExists(repo, branch) {
-  return Boolean((await git(repo, ['rev-parse', '-q', '--verify', `refs/heads/${branch}`], { okCodes: [0, 1] })).trim());
+  return Boolean(
+    (await git(repo, ['rev-parse', '-q', '--verify', `refs/heads/${branch}`], { okCodes: [0, 1] })).trim(),
+  );
 }
 
 async function validBranch(repo, branch, what) {
   name(branch);
-  await git(repo, ['check-ref-format', '--branch', branch]).catch(() => { throw new Error(`"${branch}" is not a valid ${what}`); });
+  await git(repo, ['check-ref-format', '--branch', branch]).catch(() => {
+    throw new Error(`"${branch}" is not a valid ${what}`);
+  });
   return branch;
 }
 
@@ -500,7 +637,10 @@ async function init(dir) {
 // A license template's placeholders, filled in from the git identity.
 function fillLicense(text, { name = '', email = '' } = {}) {
   const year = String(new Date().getFullYear());
-  return text.replace(/\[(year|yyyy)\]/g, year).replace(/\[(fullname|username)\]/g, name).replace(/\[email\]/g, email);
+  return text
+    .replace(/\[(year|yyyy)\]/g, year)
+    .replace(/\[(fullname|username)\]/g, name)
+    .replace(/\[email\]/g, email);
 }
 
 // The Init form: a repository at `dir` (created if needed) on `branch`, with
@@ -512,10 +652,15 @@ async function createRepo(dir, { branch, gitignore, license } = {}) {
   if (typeof dir !== 'string' || !path.isAbsolute(dir)) throw new Error('Choose where to create the repository');
   if (branch) {
     name(branch);
-    await git(os.tmpdir(), ['check-ref-format', '--branch', branch]).catch(() => { throw new Error(`"${branch}" is not a valid branch name`); });
+    await git(os.tmpdir(), ['check-ref-format', '--branch', branch]).catch(() => {
+      throw new Error(`"${branch}" is not a valid branch name`);
+    });
   }
   await fs.mkdir(dir, { recursive: true });
-  const hasGit = await fs.stat(path.join(dir, '.git')).then(() => true, () => false);
+  const hasGit = await fs.stat(path.join(dir, '.git')).then(
+    () => true,
+    () => false,
+  );
   if (hasGit && (await git(dir, ['rev-parse', '-q', '--verify', 'HEAD'], { okCodes: [0, 1, 128] })).trim()) {
     throw new Error(`${dir} is already a Git repository`);
   }
@@ -523,12 +668,18 @@ async function createRepo(dir, { branch, gitignore, license } = {}) {
   else if (branch) await git(dir, ['symbolic-ref', 'HEAD', `refs/heads/${branch}`]);
 
   const files = ['README.md'];
-  const write = (file, text) => fs.writeFile(path.join(dir, file), text, { flag: 'wx' }).catch((e) => { if (e.code !== 'EEXIST') throw e; });
+  const write = (file, text) =>
+    fs.writeFile(path.join(dir, file), text, { flag: 'wx' }).catch((e) => {
+      if (e.code !== 'EEXIST') throw e;
+    });
   await write('README.md', `# ${path.basename(dir)}\n`);
   if (typeof license === 'string' && license) {
     // The commit's author, as git works it out (config or environment).
     const ident = /^(.*?) <([^>]*)>/.exec(await git(dir, ['var', 'GIT_AUTHOR_IDENT']).catch(() => '')) ?? [];
-    await fs.writeFile(path.join(dir, 'LICENSE.md'), fillLicense(license, { name: ident[1] ?? '', email: ident[2] ?? '' }));
+    await fs.writeFile(
+      path.join(dir, 'LICENSE.md'),
+      fillLicense(license, { name: ident[1] ?? '', email: ident[2] ?? '' }),
+    );
     files.push('LICENSE.md');
   }
   if (typeof gitignore === 'string' && gitignore) {
@@ -548,10 +699,19 @@ async function createRepo(dir, { branch, gitignore, license } = {}) {
 // or, with `cone` false, .gitignore-style patterns (files, globs, !negations).
 function sparsePaths(list, cone = true) {
   if (!Array.isArray(list)) throw new Error('Invalid sparse checkout paths');
-  return list.map((p) => (cone ? String(p).trim().replace(/^\/+|\/+$/g, '') : String(p).trim())).filter(Boolean).map((p) => {
-    if (p.startsWith('-') || /[\0\n\r]/.test(p) || p.split('/').includes('..')) throw new Error(`Invalid path: ${p}`);
-    return p;
-  });
+  return list
+    .map((p) =>
+      cone
+        ? String(p)
+            .trim()
+            .replace(/^\/+|\/+$/g, '')
+        : String(p).trim(),
+    )
+    .filter(Boolean)
+    .map((p) => {
+      if (p.startsWith('-') || /[\0\n\r]/.test(p) || p.split('/').includes('..')) throw new Error(`Invalid path: ${p}`);
+      return p;
+    });
 }
 
 const coneFlag = (cone) => (cone === false ? '--no-cone' : '--cone');
@@ -568,7 +728,11 @@ function splitFlags(text) {
   for (let m = re.exec(text); m; m = re.exec(text)) {
     const piece = m[1] ?? m[2] ?? m[3];
     // Pieces with no space between them make one word (--x="a b").
-    if (cur !== null && m.index === last) cur += piece; else { if (cur !== null) out.push(cur); cur = piece; }
+    if (cur !== null && m.index === last) cur += piece;
+    else {
+      if (cur !== null) out.push(cur);
+      cur = piece;
+    }
     last = re.lastIndex;
   }
   if (cur !== null) out.push(cur);
@@ -582,12 +746,15 @@ async function clone(url, dest, { depth, since, branch, flags, submodules, spars
   if (typeof dest !== 'string' || !path.isAbsolute(dest)) throw new Error('Choose a destination folder');
   if (branch) {
     name(branch);
-    await git(os.tmpdir(), ['check-ref-format', '--branch', branch]).catch(() => { throw new Error(`"${branch}" is not a valid branch name`); });
+    await git(os.tmpdir(), ['check-ref-format', '--branch', branch]).catch(() => {
+      throw new Error(`"${branch}" is not a valid branch name`);
+    });
   }
   if (since) {
     const day = /^(\d{4})-(\d{2})-(\d{2})$/.exec(since);
     const date = day && new Date(Date.UTC(+day[1], +day[2] - 1, +day[3]));
-    if (!date || date.getUTCMonth() !== +day[2] - 1 || date.getUTCDate() !== +day[3]) throw new Error("Enter a valid date in 'YYYY-MM-DD' format");
+    if (!date || date.getUTCMonth() !== +day[2] - 1 || date.getUTCDate() !== +day[3])
+      throw new Error("Enter a valid date in 'YYYY-MM-DD' format");
     if (date.getTime() > Date.now()) throw new Error('Date cannot be in the future');
   }
   const extra = typeof flags === 'string' ? splitFlags(flags) : [];
@@ -608,7 +775,8 @@ async function clone(url, dest, { depth, since, branch, flags, submodules, spars
   const folders = sparse ? sparsePaths(sparse, sparseCone) : null;
   if (folders) opts.push('--sparse');
   await git(parent, ['clone', ...opts, ...extra, '--', url.trim(), dest]);
-  if (folders && (folders.length || sparseCone === false)) await git(dest, ['sparse-checkout', 'set', coneFlag(sparseCone), '--', ...folders]);
+  if (folders && (folders.length || sparseCone === false))
+    await git(dest, ['sparse-checkout', 'set', coneFlag(sparseCone), '--', ...folders]);
 }
 
 // --- parsers -------------------------------------------------------------
@@ -616,7 +784,7 @@ async function clone(url, dest, { depth, since, branch, flags, submodules, spars
 function parseNameStatus(out) {
   const t = out.split('\0');
   const result = [];
-  for (let i = 0; i < t.length; ) {
+  for (let i = 0; i < t.length;) {
     const s = t[i++];
     if (!s) continue;
     if (s[0] === 'R' || s[0] === 'C') {
@@ -633,9 +801,15 @@ function parseNameStatus(out) {
 // names shown for it: "Merging <from> into <into>".
 async function operationState(repo, st) {
   const gitPath = async (p) => path.resolve(repo, (await git(repo, ['rev-parse', '--git-path', p])).trim());
-  const read = (p) => fs.readFile(p, 'utf8').then((t) => t.trim()).catch(() => '');
+  const read = (p) =>
+    fs
+      .readFile(p, 'utf8')
+      .then((t) => t.trim())
+      .catch(() => '');
   const nameOf = async (rev) => {
-    const n = (await git(repo, ['name-rev', '--name-only', '--no-undefined', '--exclude=tags/*', rev], { okCodes: [0, 128] })).trim();
+    const n = (
+      await git(repo, ['name-rev', '--name-only', '--no-undefined', '--exclude=tags/*', rev], { okCodes: [0, 128] })
+    ).trim();
     return n && !/\^|~/.test(n) ? n.replace(/^remotes\//, '') : (await git(repo, ['rev-parse', '--short', rev])).trim();
   };
   const into = st.branch ?? (st.oid ? st.oid.slice(0, 7) : 'HEAD');
@@ -647,9 +821,19 @@ async function operationState(repo, st) {
     // "Rebasing commit X out of Y"
     const step = Number(await read(path.join(d, dir === 'rebase-merge' ? 'msgnum' : 'next'))) || null;
     const total = Number(await read(path.join(d, dir === 'rebase-merge' ? 'end' : 'last'))) || null;
-    return { operation: 'rebase', operationFrom: head || into, operationInto: await nameOf(onto), rebaseStep: step, rebaseTotal: total };
+    return {
+      operation: 'rebase',
+      operationFrom: head || into,
+      operationInto: await nameOf(onto),
+      rebaseStep: step,
+      rebaseTotal: total,
+    };
   }
-  for (const [ref, kind] of [['MERGE_HEAD', 'merge'], ['CHERRY_PICK_HEAD', 'cherry-pick'], ['REVERT_HEAD', 'revert']]) {
+  for (const [ref, kind] of [
+    ['MERGE_HEAD', 'merge'],
+    ['CHERRY_PICK_HEAD', 'cherry-pick'],
+    ['REVERT_HEAD', 'revert'],
+  ]) {
     if (!(await git(repo, ['rev-parse', '-q', '--verify', ref], { okCodes: [0, 1] })).trim()) continue;
     let from;
     if (kind === 'merge') {
@@ -674,7 +858,10 @@ async function operationState(repo, st) {
 function ruleMatcher(rules) {
   const escape = (text) => text.replace(/[.+?^$(){}|[\]\\]/g, '\\$&');
   const toRegex = (glob) => {
-    const body = glob.split(/(\*\*|\*)/).map((part) => (part === '**' ? '.*' : part === '*' ? '[^/]*' : escape(part))).join('');
+    const body = glob
+      .split(/(\*\*|\*)/)
+      .map((part) => (part === '**' ? '.*' : part === '*' ? '[^/]*' : escape(part)))
+      .join('');
     return new RegExp(`^${body}$`);
   };
   const full = (p) => (p.startsWith('refs/') ? p : `refs/remotes/${p}`);
@@ -692,7 +879,8 @@ function ruleMatcher(rules) {
 function checkRules(rules) {
   if (rules == null) return [];
   if (!Array.isArray(rules) || rules.length > 100) throw new Error('Invalid base branch rules');
-  for (const r of rules) if (typeof r !== 'string' || /[\0\n\r]/.test(r)) throw new Error(`Invalid base branch rule: ${r}`);
+  for (const r of rules)
+    if (typeof r !== 'string' || /[\0\n\r]/.test(r)) throw new Error(`Invalid base branch rule: ${r}`);
   return rules;
 }
 
@@ -702,21 +890,32 @@ function checkRules(rules) {
 // a remote (origin/feature for feature) is kept apart as `upstream`: it is
 // the last resort, so every branch has something to be checked against.
 async function baseCandidates(repo, branch, rules) {
-  const out = await git(repo, ['for-each-ref', '--format=%(refname)%1f%(objectname)%1f%(symref)%1f%(upstream)', 'refs/heads', 'refs/remotes']);
-  const refs = out.split('\n').filter(Boolean).map((l) => {
-    const [ref, oid, symref, upstream] = l.split('\x1f');
-    return { ref, oid, symref, upstream };
-  });
+  const out = await git(repo, [
+    'for-each-ref',
+    '--format=%(refname)%1f%(objectname)%1f%(symref)%1f%(upstream)',
+    'refs/heads',
+    'refs/remotes',
+  ]);
+  const refs = out
+    .split('\n')
+    .filter(Boolean)
+    .map((l) => {
+      const [ref, oid, symref, upstream] = l.split('\x1f');
+      return { ref, oid, symref, upstream };
+    });
   // A branch tracking origin/main (not origin/<itself>) is meant to merge
   // there, so that upstream stays an ordinary candidate.
   const own = refs.find((r) => r.ref === `refs/heads/${branch}`)?.upstream;
   const sameBranch = own && own.replace(/^refs\/remotes\/[^/]+\//, '') === branch ? own : null;
   const { include, exclude } = ruleMatcher(rules);
-  const allowed = (r) => !exclude.some((re) => re.test(r.ref)) && (!include.length || include.some((re) => re.test(r.ref)));
+  const allowed = (r) =>
+    !exclude.some((re) => re.test(r.ref)) && (!include.length || include.some((re) => re.test(r.ref)));
   const hasRemotes = refs.some((r) => !r.symref && r.ref.startsWith('refs/remotes/'));
   const inScope = (r) => include.length || r.ref.startsWith(hasRemotes ? 'refs/remotes/' : 'refs/heads/');
-  const list = refs.filter((r) => !r.symref && r.ref !== `refs/heads/${branch}` && r.ref !== sameBranch && inScope(r) && allowed(r));
-  const upstream = sameBranch ? refs.find((r) => r.ref === sameBranch && allowed(r)) ?? null : null;
+  const list = refs.filter(
+    (r) => !r.symref && r.ref !== `refs/heads/${branch}` && r.ref !== sameBranch && inScope(r) && allowed(r),
+  );
+  const upstream = sameBranch ? (refs.find((r) => r.ref === sameBranch && allowed(r)) ?? null) : null;
   return { all: refs, list, upstream };
 }
 
@@ -746,7 +945,13 @@ async function detectBase(repo, branch, headSha, rules) {
   }
 
   try {
-    const out = await git(repo, ['for-each-ref', `--format=%(refname)%1f%(is-base:${headSha})`, '--no-contains', headSha, ...list.map((r) => r.ref)]);
+    const out = await git(repo, [
+      'for-each-ref',
+      `--format=%(refname)%1f%(is-base:${headSha})`,
+      '--no-contains',
+      headSha,
+      ...list.map((r) => r.ref),
+    ]);
     const line = out.split('\n').find((l) => l.split('\x1f')[1]?.trim());
     if (line) return { ...byRef.get(line.split('\x1f')[0]), source: 'is-base' };
   } catch {
@@ -775,9 +980,15 @@ async function graphRevs(repo, view = {}) {
   // A stash enters the graph as its index commit (the
   // stash's second parent, whose only parent is the commit the stash was
   // made on), so the walk reaches stash bases no branch points at any more.
-  const stashIndexes = solo.length ? [] : (await git(repo, ['log', '-g', '--format=%P', 'refs/stash'], { okCodes: [0, 128] }))
-    .split('\n').map((l) => l.split(' ')[1]).filter(Boolean);
-  const which = solo.length ? [...solo, 'HEAD'] : ['--exclude=refs/stash', ...hide.map((r) => `--exclude=${r}`), '--all', ...stashIndexes];
+  const stashIndexes = solo.length
+    ? []
+    : (await git(repo, ['log', '-g', '--format=%P', 'refs/stash'], { okCodes: [0, 128] }))
+        .split('\n')
+        .map((l) => l.split(' ')[1])
+        .filter(Boolean);
+  const which = solo.length
+    ? [...solo, 'HEAD']
+    : ['--exclude=refs/stash', ...hide.map((r) => `--exclude=${r}`), '--all', ...stashIndexes];
   return { which, stashIndexes };
 }
 
@@ -795,31 +1006,63 @@ const ops = {
     const out = await git(repo, [
       // limit 0 loads every commit (Preferences > General > Show All Commits).
       // The graph is in commit-date order, children before parents.
-      'log', ...which, '--date-order', ...(Number(limit) === 0 ? [] : [`--max-count=${Math.max(1, Number(limit) || 3000)}`]),
-      '--format=%H%x1f%P%x1f%an%x1f%ae%x1f%ct%x1f%s%x1f%b%x1e', '--',
+      'log',
+      ...which,
+      '--date-order',
+      ...(Number(limit) === 0 ? [] : [`--max-count=${Math.max(1, Number(limit) || 3000)}`]),
+      '--format=%H%x1f%P%x1f%an%x1f%ae%x1f%ct%x1f%s%x1f%b%x1e',
+      '--',
     ]);
     const indexes = new Set(stashIndexes);
-    return out.split('\x1e').map((s) => s.replace(/^\n/, '')).filter(Boolean).map((rec) => {
-      const [hash, parents, author, email, time, subject, body = ''] = rec.split('\x1f');
-      const description = body.split('\n').map((l) => l.trim()).find(Boolean) ?? '';
-      const c = { sha: hash, parents: parents ? parents.split(' ') : [], author, email, time: Number(time), subject, description };
-      if (indexes.has(hash)) c.stashIndex = true;
-      return c;
-    });
+    return out
+      .split('\x1e')
+      .map((s) => s.replace(/^\n/, ''))
+      .filter(Boolean)
+      .map((rec) => {
+        const [hash, parents, author, email, time, subject, body = ''] = rec.split('\x1f');
+        const description =
+          body
+            .split('\n')
+            .map((l) => l.trim())
+            .find(Boolean) ?? '';
+        const c = {
+          sha: hash,
+          parents: parents ? parents.split(' ') : [],
+          author,
+          email,
+          time: Number(time),
+          subject,
+          description,
+        };
+        if (indexes.has(hash)) c.stashIndex = true;
+        return c;
+      });
   },
 
   // The graph's Changes column: files changed and lines added / deleted per
   // commit, against its first parent (a stash against the commit it was made
   // on). Binary files count as changed with no lines.
   async commitStats(repo, shas) {
-    const list = [...new Set((Array.isArray(shas) ? shas : []).filter((s) => typeof s === 'string' && /^[0-9a-f]{40,64}$/.test(s)))].slice(0, 500);
+    const list = [
+      ...new Set((Array.isArray(shas) ? shas : []).filter((s) => typeof s === 'string' && /^[0-9a-f]{40,64}$/.test(s))),
+    ].slice(0, 500);
     if (!list.length) return {};
-    const walk = (revs) => git(repo, ['log', '--stdin', '--no-walk=unsorted', '--numstat', '--diff-merges=first-parent', '--format=%x1e%H', '--'], { input: `${revs.join('\n')}\n` });
+    const walk = (revs) =>
+      git(
+        repo,
+        ['log', '--stdin', '--no-walk=unsorted', '--numstat', '--diff-merges=first-parent', '--format=%x1e%H', '--'],
+        { input: `${revs.join('\n')}\n` },
+      );
     // A commit that is gone (history rewritten since the graph loaded) fails
     // the whole walk; walk again without it.
     const out = await walk(list).catch(async () => {
-      const known = await git(repo, ['cat-file', '--batch-check=%(objectname) %(objecttype)'], { input: `${list.join('\n')}\n` });
-      const commits = known.split('\n').filter((l) => l.endsWith(' commit')).map((l) => l.split(' ')[0]);
+      const known = await git(repo, ['cat-file', '--batch-check=%(objectname) %(objecttype)'], {
+        input: `${list.join('\n')}\n`,
+      });
+      const commits = known
+        .split('\n')
+        .filter((l) => l.endsWith(' commit'))
+        .map((l) => l.split(' ')[0]);
       return commits.length ? walk(commits) : '';
     });
     const stats = {};
@@ -894,19 +1137,26 @@ const ops = {
     if (base === head) base = null;
 
     const shown = new Set();
-    const add = (ref) => { if (ref && upstream.has(ref)) shown.add(ref); };
+    const add = (ref) => {
+      if (ref && upstream.has(ref)) shown.add(ref);
+    };
     // A local branch counts through its upstream; one without stands for itself.
-    const addBranch = (ref) => { if (upstream.get(ref)) add(upstream.get(ref)); else add(ref); };
+    const addBranch = (ref) => {
+      if (upstream.get(ref)) add(upstream.get(ref));
+      else add(ref);
+    };
     add(head);
     add(upstream.get(head));
     if (base) {
-      if (isRemote(base)) add(base); else addBranch(base);
+      if (isRemote(base)) add(base);
+      else addBranch(base);
       return [...shown];
     }
 
     // The default branch: the remote's (origin's first), then
     // init.defaultBranch, then main or master.
-    const target = async (remote) => (await git(repo, ['symbolic-ref', '--quiet', `refs/remotes/${remote}/HEAD`], { okCodes: [0, 1, 128] })).trim();
+    const target = async (remote) =>
+      (await git(repo, ['symbolic-ref', '--quiet', `refs/remotes/${remote}/HEAD`], { okCodes: [0, 1, 128] })).trim();
     const remote = remotes.find((x) => x.name === 'origin') ?? remotes[0];
     let def = remote ? await target(remote.name) : '';
     if (!def) {
@@ -944,7 +1194,9 @@ const ops = {
     const out = await git(repo, [
       'for-each-ref',
       '--format=%(refname)%1f%(objectname)%1f%(*objectname)%1f%(upstream:short)%1f%(upstream:track,nobracket)%1f%(HEAD)',
-      'refs/heads', 'refs/remotes', 'refs/tags',
+      'refs/heads',
+      'refs/remotes',
+      'refs/tags',
     ]);
     const res = { local: [], remote: [], tags: [], remotes };
     for (const line of out.split('\n')) {
@@ -968,8 +1220,16 @@ const ops = {
     const out = await git(repo, ['status', '--porcelain=v2', '-z', '--branch', '--untracked-files=all']);
     const parts = out.split('\0');
     const res = {
-      branch: null, oid: null, upstream: null, ahead: 0, behind: 0,
-      staged: [], unstaged: [], untracked: [], conflicted: [], operation: null,
+      branch: null,
+      oid: null,
+      upstream: null,
+      ahead: 0,
+      behind: 0,
+      staged: [],
+      unstaged: [],
+      untracked: [],
+      conflicted: [],
+      operation: null,
     };
     for (let i = 0; i < parts.length; i++) {
       const p = parts[i];
@@ -982,7 +1242,10 @@ const ops = {
         else if (key === 'branch.upstream') res.upstream = val;
         else if (key === 'branch.ab') {
           const m = /\+(\d+) -(\d+)/.exec(val);
-          if (m) { res.ahead = Number(m[1]); res.behind = Number(m[2]); }
+          if (m) {
+            res.ahead = Number(m[1]);
+            res.behind = Number(m[2]);
+          }
         }
       } else if (p[0] === '1' || p[0] === '2') {
         const fields = p.split(' ');
@@ -1005,7 +1268,14 @@ const ops = {
     res.resolved = [];
     if (res.operation) {
       const undo = await git(repo, ['ls-files', '--resolve-undo', '-z']);
-      res.resolved = [...new Set(undo.split('\0').filter(Boolean).map((l) => l.slice(l.indexOf('\t') + 1)))];
+      res.resolved = [
+        ...new Set(
+          undo
+            .split('\0')
+            .filter(Boolean)
+            .map((l) => l.slice(l.indexOf('\t') + 1)),
+        ),
+      ];
     }
     return res;
   },
@@ -1013,11 +1283,19 @@ const ops = {
   // Submodules: { path, sha, state: 'ok' | 'uninitialized' | 'changed' | 'conflict' }
   async submodules(repo) {
     const out = await git(repo, ['submodule', 'status'], { okCodes: [0, 1, 128] }).catch(() => '');
-    return out.split('\n').filter(Boolean).map((l) => {
-      const m = /^([ +\-U])([0-9a-f]+) (.+?)(?: \(.*\))?$/.exec(l);
-      if (!m) return null;
-      return { path: m[3], sha: m[2], state: { ' ': 'ok', '-': 'uninitialized', '+': 'changed', U: 'conflict' }[m[1]] };
-    }).filter(Boolean);
+    return out
+      .split('\n')
+      .filter(Boolean)
+      .map((l) => {
+        const m = /^([ +\-U])([0-9a-f]+) (.+?)(?: \(.*\))?$/.exec(l);
+        if (!m) return null;
+        return {
+          path: m[3],
+          sha: m[2],
+          state: { ' ': 'ok', '-': 'uninitialized', '+': 'changed', U: 'conflict' }[m[1]],
+        };
+      })
+      .filter(Boolean);
   },
 
   // One submodule in detail, for its panel: name and URL from .gitmodules,
@@ -1030,19 +1308,33 @@ const ops = {
     const dir = inside(repo, p);
     const found = (await ops.submodules(repo)).find((m) => m.path === p);
     if (!found) throw new Error(`There is no submodule at ${p}`);
-    const config = await git(repo, ['config', '-f', '.gitmodules', '--get-regexp', '^submodule\\..*\\.(path|url)$'], { okCodes: [0, 1] }).catch(() => '');
+    const config = await git(repo, ['config', '-f', '.gitmodules', '--get-regexp', '^submodule\\..*\\.(path|url)$'], {
+      okCodes: [0, 1],
+    }).catch(() => '');
     const entries = {};
     for (const line of config.split('\n')) {
       const m = /^submodule\.(.+)\.(path|url) (.*)$/.exec(line);
       if (m) (entries[m[1]] ??= {})[m[2]] = m[3];
     }
     const [subName, entry] = Object.entries(entries).find(([, e]) => e.path === p) ?? [p, {}];
-    const treeSha = async (args) => (/\b160000 commit ([0-9a-f]+)\t/.exec(await git(repo, args, { okCodes: [0, 128] })) ?? [])[1] ?? null;
+    const treeSha = async (args) =>
+      (/\b160000 commit ([0-9a-f]+)\t/.exec(await git(repo, args, { okCodes: [0, 128] })) ?? [])[1] ?? null;
     const recorded = await treeSha(['ls-tree', 'HEAD', '--', p]);
     const indexed = (/^160000 ([0-9a-f]+) /m.exec(await git(repo, ['ls-files', '-s', '--', p])) ?? [])[1] ?? null;
-    const exists = await fs.stat(dir).then((s) => s.isDirectory(), () => false);
-    const initialized = exists && found.state !== 'uninitialized' && await fs.stat(path.join(dir, '.git')).then(() => true, () => false);
-    const head = initialized ? (await git(dir, ['rev-parse', '-q', '--verify', 'HEAD'], { okCodes: [0, 1] })).trim() || null : null;
+    const exists = await fs.stat(dir).then(
+      (s) => s.isDirectory(),
+      () => false,
+    );
+    const initialized =
+      exists &&
+      found.state !== 'uninitialized' &&
+      (await fs.stat(path.join(dir, '.git')).then(
+        () => true,
+        () => false,
+      ));
+    const head = initialized
+      ? (await git(dir, ['rev-parse', '-q', '--verify', 'HEAD'], { okCodes: [0, 1] })).trim() || null
+      : null;
     const dirty = initialized && (await git(dir, ['status', '--porcelain'])).trim() !== '';
     const commit = async (id) => {
       if (!id || !initialized) return null;
@@ -1052,16 +1344,26 @@ const ops = {
       return { sha: hash, subject, time: Number(time) };
     };
     return {
-      path: p, name: subName, url: entry.url ?? '', recorded, indexed, head,
-      isNew: !recorded, isUninitialized: !initialized, isDeleted: !exists,
-      isOutOfSync: Boolean(initialized && recorded && head !== recorded), isDirty: dirty,
-      headCommit: await commit(head), recordedCommit: recorded && recorded !== head ? await commit(recorded) : null,
+      path: p,
+      name: subName,
+      url: entry.url ?? '',
+      recorded,
+      indexed,
+      head,
+      isNew: !recorded,
+      isUninitialized: !initialized,
+      isDeleted: !exists,
+      isOutOfSync: Boolean(initialized && recorded && head !== recorded),
+      isDirty: dirty,
+      headCommit: await commit(head),
+      recordedCommit: recorded && recorded !== head ? await commit(recorded) : null,
     };
   },
 
   // "Edit Submodule": point it at another URL (.gitmodules and its config).
   submoduleSetUrl(repo, sub, url) {
-    if (typeof url !== 'string' || !url.trim() || url.trim().startsWith('-') || /[\0\n\r]/.test(url)) throw new Error('Enter a URL');
+    if (typeof url !== 'string' || !url.trim() || url.trim().startsWith('-') || /[\0\n\r]/.test(url))
+      throw new Error('Enter a URL');
     return git(repo, ['submodule', 'set-url', '--', files([sub])[0], url.trim()]);
   },
 
@@ -1069,7 +1371,9 @@ const ops = {
   // its uncommitted changes and untracked files gone. A deleted folder comes back.
   async submoduleReset(repo, sub) {
     const p = files([sub])[0];
-    const recorded = (/\b160000 commit ([0-9a-f]+)\t/.exec(await git(repo, ['ls-tree', 'HEAD', '--', p], { okCodes: [0, 128] })) ?? [])[1];
+    const recorded = (/\b160000 commit ([0-9a-f]+)\t/.exec(
+      await git(repo, ['ls-tree', 'HEAD', '--', p], { okCodes: [0, 128] }),
+    ) ?? [])[1];
     if (recorded) await git(repo, ['reset', '-q', '--', p]);
     await git(repo, ['submodule', 'update', '--init', '--force', '--', p]);
     await git(inside(repo, p), ['clean', '-fdq']);
@@ -1094,7 +1398,17 @@ const ops = {
     const modules = (await git(repo, ['rev-parse', '--git-path', `modules/${info.name}`])).trim();
     const full = path.resolve(repo, modules);
     if (full.includes(`${path.sep}modules${path.sep}`)) await fs.rm(full, { recursive: true, force: true });
-    if (commit) await git(repo, ['commit', '-q', '-m', `Removed submodule ${info.name}`, '--only', '--', '.gitmodules', info.path]);
+    if (commit)
+      await git(repo, [
+        'commit',
+        '-q',
+        '-m',
+        `Removed submodule ${info.name}`,
+        '--only',
+        '--',
+        '.gitmodules',
+        info.path,
+      ]);
   },
 
   // Init and check out submodules at the commits this repository records.
@@ -1105,21 +1419,26 @@ const ops = {
   // Worktrees: the main one first. { path, sha, branch, detached, locked, main }
   async worktrees(repo) {
     const out = await git(repo, ['worktree', 'list', '--porcelain']);
-    return out.split('\n\n').filter((b) => b.trim()).map((block, i) => {
-      const w = { main: i === 0, branch: null, detached: false, locked: false };
-      for (const line of block.split('\n')) {
-        const [key, ...rest] = line.split(' ');
-        const val = rest.join(' ');
-        if (key === 'worktree') w.path = val;
-        else if (key === 'HEAD') w.sha = val;
-        else if (key === 'branch') w.branch = val.replace(/^refs\/heads\//, '');
-        else if (key === 'detached') w.detached = true;
-        else if (key === 'locked') { w.locked = true; if (val) w.lockReason = val; }
-        else if (key === 'prunable') w.prunable = true;
-        else if (key === 'bare') w.bare = true;
-      }
-      return w;
-    });
+    return out
+      .split('\n\n')
+      .filter((b) => b.trim())
+      .map((block, i) => {
+        const w = { main: i === 0, branch: null, detached: false, locked: false };
+        for (const line of block.split('\n')) {
+          const [key, ...rest] = line.split(' ');
+          const val = rest.join(' ');
+          if (key === 'worktree') w.path = val;
+          else if (key === 'HEAD') w.sha = val;
+          else if (key === 'branch') w.branch = val.replace(/^refs\/heads\//, '');
+          else if (key === 'detached') w.detached = true;
+          else if (key === 'locked') {
+            w.locked = true;
+            if (val) w.lockReason = val;
+          } else if (key === 'prunable') w.prunable = true;
+          else if (key === 'bare') w.bare = true;
+        }
+        return w;
+      });
   },
 
   // A new worktree at `dir` with `branch` checked out; `create` makes the
@@ -1136,7 +1455,14 @@ const ops = {
     const known = (await ops.worktrees(repo)).find((w) => w.path === dir && !w.main);
     if (!known) throw new Error(`Not a linked worktree of this repository: ${dir}`);
     // A locked worktree takes --force twice.
-    return git(repo, ['worktree', 'remove', ...(force ? ['--force'] : []), ...(force && known.locked ? ['--force'] : []), '--', dir]);
+    return git(repo, [
+      'worktree',
+      'remove',
+      ...(force ? ['--force'] : []),
+      ...(force && known.locked ? ['--force'] : []),
+      '--',
+      dir,
+    ]);
   },
 
   // "Lock this worktree" (so prune leaves it alone, say on a removable
@@ -1164,21 +1490,29 @@ const ops = {
   async lfsInfo(repo) {
     const version = (await git(repo, ['lfs', 'version']).catch(() => '')).trim();
     const attrs = await fs.readFile(path.join(repo, '.gitattributes'), 'utf8').catch(() => '');
-    const patterns = attrs.split(/\r?\n/).filter((l) => /(^|\s)filter=lfs(\s|$)/.test(l)).map((l) => l.trim().split(/\s+/)[0]);
+    const patterns = attrs
+      .split(/\r?\n/)
+      .filter((l) => /(^|\s)filter=lfs(\s|$)/.test(l))
+      .map((l) => l.trim().split(/\s+/)[0]);
     // Initialized here: `git lfs install` put its hooks in this repository.
-    const hooks = path.resolve(repo, (await git(repo, ['rev-parse', '--git-path', 'hooks']).catch(() => '')).trim() || '.git/hooks');
+    const hooks = path.resolve(
+      repo,
+      (await git(repo, ['rev-parse', '--git-path', 'hooks']).catch(() => '')).trim() || '.git/hooks',
+    );
     const prePush = await fs.readFile(path.join(hooks, 'pre-push'), 'utf8').catch(() => '');
     return { installed: Boolean(version), version, patterns, initialized: /git[ -]lfs/.test(prePush) };
   },
 
   // Preferences > LFS > Initialize LFS on This Repo.
   async lfsInit(repo) {
-    if (!(await ops.lfsInfo(repo)).installed) throw new Error('git-lfs is not installed. Install it from https://git-lfs.com first.');
+    if (!(await ops.lfsInfo(repo)).installed)
+      throw new Error('git-lfs is not installed. Install it from https://git-lfs.com first.');
     return git(repo, ['lfs', 'install', '--local']);
   },
 
   async lfsTrack(repo, pattern) {
-    if (typeof pattern !== 'string' || !pattern.trim() || /[\s\0]/.test(pattern)) throw new Error(`Invalid LFS pattern: ${pattern}`);
+    if (typeof pattern !== 'string' || !pattern.trim() || /[\s\0]/.test(pattern))
+      throw new Error(`Invalid LFS pattern: ${pattern}`);
     const file = path.join(repo, '.gitattributes');
     const current = await fs.readFile(file, 'utf8').catch(() => '');
     if ((await ops.lfsInfo(repo)).patterns.includes(pattern)) return;
@@ -1189,14 +1523,18 @@ const ops = {
   async lfsUntrack(repo, pattern) {
     const file = path.join(repo, '.gitattributes');
     const current = await fs.readFile(file, 'utf8').catch(() => '');
-    const kept = current.split('\n').filter((l) => !(l.trim().split(/\s+/)[0] === pattern && /(^|\s)filter=lfs(\s|$)/.test(l)));
+    const kept = current
+      .split('\n')
+      .filter((l) => !(l.trim().split(/\s+/)[0] === pattern && /(^|\s)filter=lfs(\s|$)/.test(l)));
     await fs.writeFile(file, kept.join('\n'));
   },
 
   // Download the LFS files for the current checkout.
   async lfsPull(repo) {
     if (!(await ops.lfsInfo(repo)).installed) {
-      throw new Error('git-lfs is not installed, so LFS files stay as small pointer files. Install git-lfs (https://git-lfs.com), run "git lfs install" once, then pull again.');
+      throw new Error(
+        'git-lfs is not installed, so LFS files stay as small pointer files. Install git-lfs (https://git-lfs.com), run "git lfs install" once, then pull again.',
+      );
     }
     return git(repo, ['lfs', 'pull']);
   },
@@ -1206,7 +1544,8 @@ const ops = {
   // default remote) and 'prune' (delete old local copies).
   async lfsCommand(repo, command) {
     if (!['fetch', 'checkout', 'push', 'prune'].includes(command)) throw new Error(`Unknown LFS command: ${command}`);
-    if (!(await ops.lfsInfo(repo)).installed) throw new Error('git-lfs is not installed. Install it from https://git-lfs.com first.');
+    if (!(await ops.lfsInfo(repo)).installed)
+      throw new Error('git-lfs is not installed. Install it from https://git-lfs.com first.');
     if (command !== 'push') return git(repo, ['lfs', command]);
     const remotes = (await ops.remotes(repo)).map((r) => r.name);
     const remote = remotes.includes('origin') ? 'origin' : remotes[0];
@@ -1217,12 +1556,18 @@ const ops = {
   // { initialized, master, develop, prefix: { feature, release, hotfix }, versionTag }
   async gitflowConfig(repo) {
     const out = await git(repo, ['config', '--get-regexp', '^gitflow\\.'], { okCodes: [0, 1] });
-    const cfg = Object.fromEntries(out.split('\n').filter(Boolean).map((l) => [l.slice(0, l.indexOf(' ')), l.slice(l.indexOf(' ') + 1)]));
+    const cfg = Object.fromEntries(
+      out
+        .split('\n')
+        .filter(Boolean)
+        .map((l) => [l.slice(0, l.indexOf(' ')), l.slice(l.indexOf(' ') + 1)]),
+    );
     const master = cfg['gitflow.branch.master'] ?? '';
     const develop = cfg['gitflow.branch.develop'] ?? '';
     return {
       initialized: Boolean(master && develop),
-      master, develop,
+      master,
+      develop,
       prefix: Object.fromEntries(GITFLOW_KINDS.map((k) => [k, cfg[`gitflow.prefix.${k}`] ?? `${k}/`])),
       versionTag: cfg['gitflow.prefix.versiontag'] ?? '',
     };
@@ -1234,12 +1579,15 @@ const ops = {
     await validBranch(repo, master, 'branch name');
     await validBranch(repo, develop, 'branch name');
     if (master === develop) throw new Error('The production and development branches must differ');
-    if (!(await branchExists(repo, master))) throw new Error(`There is no branch named ${master}. Make a first commit, or pick an existing branch.`);
+    if (!(await branchExists(repo, master)))
+      throw new Error(`There is no branch named ${master}. Make a first commit, or pick an existing branch.`);
     for (const k of GITFLOW_KINDS) {
       const p = prefix[k] ?? `${k}/`;
-      if (typeof p !== 'string' || !p || /[\s\0~^:?*[\\]/.test(p) || p.startsWith('-')) throw new Error(`Invalid ${k} prefix: ${p}`);
+      if (typeof p !== 'string' || !p || /[\s\0~^:?*[\\]/.test(p) || p.startsWith('-'))
+        throw new Error(`Invalid ${k} prefix: ${p}`);
     }
-    if (typeof versionTag !== 'string' || /[\s\0~^:?*[\\]/.test(versionTag)) throw new Error(`Invalid version tag prefix: ${versionTag}`);
+    if (typeof versionTag !== 'string' || /[\s\0~^:?*[\\]/.test(versionTag))
+      throw new Error(`Invalid version tag prefix: ${versionTag}`);
     if (!(await branchExists(repo, develop))) await git(repo, ['branch', '--no-track', develop, master]);
     await git(repo, ['config', 'gitflow.branch.master', master]);
     await git(repo, ['config', 'gitflow.branch.develop', develop]);
@@ -1254,7 +1602,8 @@ const ops = {
     const cfg = await ops.gitflowConfig(repo);
     if (!cfg.initialized) throw new Error('Initialize Gitflow first');
     if (!GITFLOW_KINDS.includes(kind)) throw new Error(`Unknown Gitflow branch type: ${kind}`);
-    const base = kind === 'support' && from ? name(from) : kind === 'hotfix' || kind === 'support' ? cfg.master : cfg.develop;
+    const base =
+      kind === 'support' && from ? name(from) : kind === 'hotfix' || kind === 'support' ? cfg.master : cfg.develop;
     if (!(await git(repo, ['rev-parse', '-q', '--verify', `${base}^{commit}`], { okCodes: [0, 1] })).trim()) {
       throw new Error(`${base} ${from ? 'does not exist' : 'branch is required'} to start ${kind}`);
     }
@@ -1279,18 +1628,26 @@ const ops = {
     const needs = [cfg.develop, ...(kind === 'feature' ? [] : [cfg.master])];
     const missing = [];
     for (const b of needs) if (!(await branchExists(repo, b))) missing.push(b);
-    if (missing.length) throw new Error(`${missing.join(' and ')} branch${missing.length > 1 ? 'es are' : ' is'} required to finish ${kind}`);
+    if (missing.length)
+      throw new Error(
+        `${missing.join(' and ')} branch${missing.length > 1 ? 'es are' : ' is'} required to finish ${kind}`,
+      );
     const st = await ops.status(repo);
-    if (st.operation) throw new Error(`Finish the ${st.operation} in progress first (commit or abort it), then finish the ${kind} again.`);
+    if (st.operation)
+      throw new Error(
+        `Finish the ${st.operation} in progress first (commit or abort it), then finish the ${kind} again.`,
+      );
     // Local changes are stashed around the finish, as for pull and merge.
     const stash = st.staged.length || st.unstaged.length ? `Auto stash before finishing ${branch}` : null;
     if (stash) await git(repo, ['stash', 'push', '--include-untracked', '-m', stash]);
     const mergeInto = async (target) => {
       await git(repo, ['switch', target]);
-      await git(repo, ['merge', '--no-ff', '--no-edit', '-m', `Merge branch '${branch}' into ${target}`, branch]).catch((e) => {
-        e.message += `\n\nResolve the conflicts and commit the merge, then choose Finish ${Kind} again.`;
-        throw e;
-      });
+      await git(repo, ['merge', '--no-ff', '--no-edit', '-m', `Merge branch '${branch}' into ${target}`, branch]).catch(
+        (e) => {
+          e.message += `\n\nResolve the conflicts and commit the merge, then choose Finish ${Kind} again.`;
+          throw e;
+        },
+      );
     };
     try {
       if (kind === 'feature') {
@@ -1301,18 +1658,23 @@ const ops = {
         const tag = `${cfg.versionTag}${label}`;
         name(tag);
         if (!(await git(repo, ['rev-parse', '-q', '--verify', `refs/tags/${tag}`], { okCodes: [0, 1] })).trim()) {
-          await git(repo, ['tag', '-a', tag, '-m', String(tagMessage).trim() || `${Kind} ${label}`, cfg.master]).catch(signHint);
+          await git(repo, ['tag', '-a', tag, '-m', String(tagMessage).trim() || `${Kind} ${label}`, cfg.master]).catch(
+            signHint,
+          );
         }
         await mergeInto(cfg.develop);
       }
       if (!keepBranch) await git(repo, ['branch', '-d', branch]);
     } catch (e) {
-      if (stash) e.message += `\n\nYour uncommitted changes were stashed as "${stash}". Pop that stash once you've finished.`;
+      if (stash)
+        e.message += `\n\nYour uncommitted changes were stashed as "${stash}". Pop that stash once you've finished.`;
       throw e;
     }
     if (stash) {
       await git(repo, ['stash', 'pop']).catch((e) => {
-        throw new Error(`Finished, but reapplying your uncommitted changes caused conflicts. Resolve them; the changes are also kept in the stash.\n\n${e.message}`);
+        throw new Error(
+          `Finished, but reapplying your uncommitted changes caused conflicts. Resolve them; the changes are also kept in the stash.\n\n${e.message}`,
+        );
       });
     }
   },
@@ -1350,21 +1712,35 @@ const ops = {
 
   async stashes(repo) {
     const out = await git(repo, ['stash', 'list', '--format=%gd%x1f%H%x1f%ct%x1f%P%x1f%gs%x1f%B%x1e']);
-    return out.split('\x1e').map((r) => r.replace(/^\n/, '')).filter(Boolean).map((rec) => {
-      const [ref, hash, time, parents, subject, full] = rec.split('\x1f');
-      // The stash list flattens a multi-line message onto one line; while it
-      // still matches the stash commit's message (it wasn't renamed), take
-      // the first line as the message and the rest as its description.
-      const lines = full.trimEnd().split('\n');
-      const whole = lines.map((l) => l.trim()).filter(Boolean).join(' ') === subject.trim();
-      const message = whole ? lines[0] : subject;
-      // The first parent is the commit the stash was made on. `name` drops
-      // git's "On <branch>: " prefix.
-      return {
-        ref, sha: hash, time: Number(time), base: parents.split(' ')[0], index: parents.split(' ')[1], message,
-        name: /^On [^:]+: (.*)$/.exec(message)?.[1] ?? message, body: whole ? lines.slice(1).join('\n').trim() : '',
-      };
-    });
+    return out
+      .split('\x1e')
+      .map((r) => r.replace(/^\n/, ''))
+      .filter(Boolean)
+      .map((rec) => {
+        const [ref, hash, time, parents, subject, full] = rec.split('\x1f');
+        // The stash list flattens a multi-line message onto one line; while it
+        // still matches the stash commit's message (it wasn't renamed), take
+        // the first line as the message and the rest as its description.
+        const lines = full.trimEnd().split('\n');
+        const whole =
+          lines
+            .map((l) => l.trim())
+            .filter(Boolean)
+            .join(' ') === subject.trim();
+        const message = whole ? lines[0] : subject;
+        // The first parent is the commit the stash was made on. `name` drops
+        // git's "On <branch>: " prefix.
+        return {
+          ref,
+          sha: hash,
+          time: Number(time),
+          base: parents.split(' ')[0],
+          index: parents.split(' ')[1],
+          message,
+          name: /^On [^:]+: (.*)$/.exec(message)?.[1] ?? message,
+          body: whole ? lines.slice(1).join('\n').trim() : '',
+        };
+      });
   },
 
   // Would merging the current branch into its base branch conflict? Returns
@@ -1380,16 +1756,27 @@ const ops = {
     const base = await detectBase(repo, branch, headSha, rules ?? []);
     if (!base) return { branch, headSha, base: null };
     const remote = base.ref.startsWith('refs/remotes/') ? shortRef(base.ref).split('/')[0] : null;
-    const info = { branch, headSha, base: { ref: base.ref, name: shortRef(base.ref), sha: base.oid, remote, source: base.source } };
+    const info = {
+      branch,
+      headSha,
+      base: { ref: base.ref, name: shortRef(base.ref), sha: base.oid, remote, source: base.source },
+    };
     try {
       // With --name-only -z: the merged tree, then each conflicted path.
-      const out = await git(repo, ['merge-tree', '--write-tree', '--name-only', '--no-messages', '-z', base.ref, headSha], { okCodes: [0, 1] });
+      const out = await git(
+        repo,
+        ['merge-tree', '--write-tree', '--name-only', '--no-messages', '-z', base.ref, headSha],
+        { okCodes: [0, 1] },
+      );
       info.conflicts = out.split('\0').slice(1).filter(Boolean);
     } catch (e) {
       // e.g. unrelated histories: nothing sensible to compare.
       return { ...info, conflicts: [], error: e.message.split('\n')[0] };
     }
-    const [behind, ahead] = (await git(repo, ['rev-list', '--left-right', '--count', `${base.ref}...${headSha}`])).trim().split(/\s+/).map(Number);
+    const [behind, ahead] = (await git(repo, ['rev-list', '--left-right', '--count', `${base.ref}...${headSha}`]))
+      .trim()
+      .split(/\s+/)
+      .map(Number);
     return { ...info, behind, ahead };
   },
 
@@ -1398,9 +1785,25 @@ const ops = {
     files([file]);
     const unified = unifiedArg(context);
     if (mode === 'untracked') {
-      return git(repo, ['diff', '--no-color', '--no-ext-diff', unified, '--no-index', '--', '/dev/null', file], { okCodes: [0, 1], ...textOf(repo) });
+      return git(repo, ['diff', '--no-color', '--no-ext-diff', unified, '--no-index', '--', '/dev/null', file], {
+        okCodes: [0, 1],
+        ...textOf(repo),
+      });
     }
-    return git(repo, ['diff', '--no-color', '--no-ext-diff', unified, ...wsArgs(ignoreWs), ...(mode === 'staged' ? ['--cached'] : []), '--', file], textOf(repo));
+    return git(
+      repo,
+      [
+        'diff',
+        '--no-color',
+        '--no-ext-diff',
+        unified,
+        ...wsArgs(ignoreWs),
+        ...(mode === 'staged' ? ['--cached'] : []),
+        '--',
+        file,
+      ],
+      textOf(repo),
+    );
   },
 
   // A whole version of a text file for the File View: `where` is 'worktree',
@@ -1473,23 +1876,50 @@ const ops = {
 
   async commitInfo(repo, commit) {
     const [out, raw] = await Promise.all([
-      git(repo, ['show', '-s', '--format=%H%x1f%P%x1f%an%x1f%ae%x1f%at%x1f%cn%x1f%ce%x1f%ct%x1f%G?%x1f%GS%x1f%GK%x1f%GT%x1f%B', sha(commit)]),
+      git(repo, [
+        'show',
+        '-s',
+        '--format=%H%x1f%P%x1f%an%x1f%ae%x1f%at%x1f%cn%x1f%ce%x1f%ct%x1f%G?%x1f%GS%x1f%GK%x1f%GT%x1f%B',
+        sha(commit),
+      ]),
       git(repo, ['cat-file', 'commit', commit]),
     ]);
-    const [hash, parents, author, email, time, committer, committerEmail, commitTime, check, signer, key, trust, body] = out.split('\x1f');
+    const [hash, parents, author, email, time, committer, committerEmail, commitTime, check, signer, key, trust, body] =
+      out.split('\x1f');
     // The signature itself is a "gpgsig" header; %G? says whether it checks out.
     const header = raw.slice(0, raw.indexOf('\n\n'));
     let signature = null;
     if (/^gpgsig(-sha256)? /m.test(header)) {
       const type = /BEGIN SSH SIGNATURE/.test(header) ? 'ssh' : 'gpg';
-      const allowed = type === 'ssh' && (await git(repo, ['config', '--get', 'gpg.ssh.allowedSignersFile'], { okCodes: [0, 1] })).trim();
-      const message = VERIFICATION[check]
-        ?? (type === 'ssh' && !allowed ? 'gpg.ssh.allowedSignersFile needs to be configured and exist for ssh signature verification' : 'Verification failed for unknown reason');
-      signature = { type, status: check, valid: check === 'G', signer, key, trust: trust === 'undefined' ? '' : trust, message };
+      const allowed =
+        type === 'ssh' &&
+        (await git(repo, ['config', '--get', 'gpg.ssh.allowedSignersFile'], { okCodes: [0, 1] })).trim();
+      const message =
+        VERIFICATION[check] ??
+        (type === 'ssh' && !allowed
+          ? 'gpg.ssh.allowedSignersFile needs to be configured and exist for ssh signature verification'
+          : 'Verification failed for unknown reason');
+      signature = {
+        type,
+        status: check,
+        valid: check === 'G',
+        signer,
+        key,
+        trust: trust === 'undefined' ? '' : trust,
+        message,
+      };
     }
     return {
-      sha: hash, parents: parents ? parents.split(' ') : [], author, email, time: Number(time),
-      committer, committerEmail, commitTime: Number(commitTime), message: body.replace(/\n+$/, ''), signature,
+      sha: hash,
+      parents: parents ? parents.split(' ') : [],
+      author,
+      email,
+      time: Number(time),
+      committer,
+      committerEmail,
+      commitTime: Number(commitTime),
+      message: body.replace(/\n+$/, ''),
+      signature,
     };
   },
 
@@ -1505,8 +1935,28 @@ const ops = {
     const pathspec = orig ? files([orig, file]) : files([file]);
     const unified = unifiedArg(context);
     const parents = await parentsOf(repo, commit);
-    if (!parents.length) return git(repo, ['show', '--no-color', '--no-ext-diff', unified, ...wsArgs(ignoreWs), '--format=', commit, '--', ...pathspec], textOf(repo));
-    return git(repo, ['diff', '--no-color', '--no-ext-diff', unified, ...wsArgs(ignoreWs), '-M', `${commit}^1`, commit, '--', ...pathspec], textOf(repo));
+    if (!parents.length)
+      return git(
+        repo,
+        ['show', '--no-color', '--no-ext-diff', unified, ...wsArgs(ignoreWs), '--format=', commit, '--', ...pathspec],
+        textOf(repo),
+      );
+    return git(
+      repo,
+      [
+        'diff',
+        '--no-color',
+        '--no-ext-diff',
+        unified,
+        ...wsArgs(ignoreWs),
+        '-M',
+        `${commit}^1`,
+        commit,
+        '--',
+        ...pathspec,
+      ],
+      textOf(repo),
+    );
   },
 
   // Several selected commits shown as one change: `from` (null: before the
@@ -1520,7 +1970,11 @@ const ops = {
     const pathspec = orig ? files([orig, file]) : files([file]);
     const unified = unifiedArg(context);
     const base = from ? rev(from) : await emptyTree(repo);
-    return git(repo, ['diff', '--no-color', '--no-ext-diff', unified, ...wsArgs(ignoreWs), '-M', base, rev(to), '--', ...pathspec], textOf(repo));
+    return git(
+      repo,
+      ['diff', '--no-color', '--no-ext-diff', unified, ...wsArgs(ignoreWs), '-M', base, rev(to), '--', ...pathspec],
+      textOf(repo),
+    );
   },
 
   // Where a pull request's head left its base (its changes are this to the
@@ -1577,27 +2031,45 @@ const ops = {
   commit(repo, message, amend, noVerify, sign) {
     if (typeof message !== 'string' || !message.trim()) throw new Error('Enter a commit message');
     const signing = sign === true ? ['-S'] : sign === false ? ['--no-gpg-sign'] : [];
-    return git(repo, ['commit', '-F', '-', ...(amend ? ['--amend'] : []), ...(noVerify ? ['--no-verify'] : []), ...signing], { input: message }).catch(signHint);
+    return git(
+      repo,
+      ['commit', '-F', '-', ...(amend ? ['--amend'] : []), ...(noVerify ? ['--no-verify'] : []), ...signing],
+      { input: message },
+    ).catch(signHint);
   },
 
   // The signing settings in effect here (repository config wins over global),
   // or with `global` only the global ones.
   async signingConfig(repo, global) {
-    const get = async (key, bool) => (await git(repo, ['config', ...(global ? ['--global'] : []), ...(bool ? ['--type=bool'] : []), '--get', key], { okCodes: [0, 1] })).trim();
-    const v = Object.fromEntries(await Promise.all(Object.entries(SIGNING).map(async ([k, key]) => [k, await get(key, k.startsWith('sign'))])));
-    return { ...v, format: v.format || 'openpgp', signCommits: v.signCommits === 'true', signTags: v.signTags === 'true' };
+    const get = async (key, bool) =>
+      (
+        await git(repo, ['config', ...(global ? ['--global'] : []), ...(bool ? ['--type=bool'] : []), '--get', key], {
+          okCodes: [0, 1],
+        })
+      ).trim();
+    const v = Object.fromEntries(
+      await Promise.all(Object.entries(SIGNING).map(async ([k, key]) => [k, await get(key, k.startsWith('sign'))])),
+    );
+    return {
+      ...v,
+      format: v.format || 'openpgp',
+      signCommits: v.signCommits === 'true',
+      signTags: v.signTags === 'true',
+    };
   },
 
   // Save signing settings for every repository (`global`) or just this one.
   // Empty values are removed so git's defaults apply.
   async setSigningConfig(repo, values, global) {
     const where = global ? '--global' : '--local';
-    if (values.format && !['openpgp', 'ssh', 'x509'].includes(values.format)) throw new Error(`Unknown signing format: ${values.format}`);
+    if (values.format && !['openpgp', 'ssh', 'x509'].includes(values.format))
+      throw new Error(`Unknown signing format: ${values.format}`);
     for (const [k, key] of Object.entries(SIGNING)) {
       if (!(k in values)) continue;
       const v = values[k];
       if (typeof v === 'boolean') await git(repo, ['config', where, '--type=bool', key, String(v)]);
-      else if (typeof v === 'string' && v.trim() && !/[\n\0]/.test(v)) await git(repo, ['config', where, key, v.trim()]);
+      else if (typeof v === 'string' && v.trim() && !/[\n\0]/.test(v))
+        await git(repo, ['config', where, key, v.trim()]);
       else await git(repo, ['config', where, '--unset', key], { okCodes: [0, 5] });
     }
   },
@@ -1607,10 +2079,16 @@ const ops = {
     if (format === 'ssh') {
       const dir = path.join(os.homedir(), '.ssh');
       const names = (await fs.readdir(dir).catch(() => [])).filter((f) => f.endsWith('.pub')).sort();
-      return Promise.all(names.map(async (f) => {
-        const comment = (await fs.readFile(path.join(dir, f), 'utf8').catch(() => '')).trim().split(/\s+/).slice(2).join(' ');
-        return { id: path.join(dir, f), label: comment ? `${f} (${comment})` : f };
-      }));
+      return Promise.all(
+        names.map(async (f) => {
+          const comment = (await fs.readFile(path.join(dir, f), 'utf8').catch(() => ''))
+            .trim()
+            .split(/\s+/)
+            .slice(2)
+            .join(' ');
+          return { id: path.join(dir, f), label: comment ? `${f} (${comment})` : f };
+        }),
+      );
     }
     const program = (await git(repo, ['config', '--get', 'gpg.program'], { okCodes: [0, 1] })).trim() || 'gpg';
     if (program.startsWith('-')) throw new Error(`Invalid GPG program: ${program}`);
@@ -1618,7 +2096,8 @@ const ops = {
     const keys = [];
     for (const line of out.split('\n')) {
       const f = line.split(':');
-      if (f[0] === 'sec') keys.push({ id: f[4], usable: !/[erd]/.test(f[1]), expires: Number(f[6]) || null, label: f[4] });
+      if (f[0] === 'sec')
+        keys.push({ id: f[4], usable: !/[erd]/.test(f[1]), expires: Number(f[6]) || null, label: f[4] });
       else if (f[0] === 'uid' && keys.length && keys[keys.length - 1].label === keys[keys.length - 1].id) {
         keys[keys.length - 1].label = `${f[9]} (${keys[keys.length - 1].id})`;
       }
@@ -1636,8 +2115,26 @@ const ops = {
     if (program.startsWith('-')) throw new Error(`Invalid GPG program: ${program}`);
     const before = new Set((await ops.signingKeys(repo, 'openpgp')).map((k) => k.id));
     // The passphrase goes through stdin, never the command line.
-    await run(program, repo, ['--batch', '--yes', '--pinentry-mode', 'loopback', '--passphrase-fd', '0', '--quick-gen-key', `${ident[1]} <${ident[2]}>`, 'rsa4096', 'sign', '2y'], { input: `${passphrase}\n` })
-      .catch((e) => { throw new Error(`GPG Key Generation Failed\n\n${e.message}`); });
+    await run(
+      program,
+      repo,
+      [
+        '--batch',
+        '--yes',
+        '--pinentry-mode',
+        'loopback',
+        '--passphrase-fd',
+        '0',
+        '--quick-gen-key',
+        `${ident[1]} <${ident[2]}>`,
+        'rsa4096',
+        'sign',
+        '2y',
+      ],
+      { input: `${passphrase}\n` },
+    ).catch((e) => {
+      throw new Error(`GPG Key Generation Failed\n\n${e.message}`);
+    });
     const key = (await ops.signingKeys(repo, 'openpgp')).find((k) => !before.has(k.id));
     if (!key) throw new Error('GPG Key Generation Failed');
     return key;
@@ -1679,14 +2176,25 @@ const ops = {
       return (await git(repo, ['rev-parse', 'HEAD'])).trim();
     }
     const base = (await git(repo, ['merge-base', commit, 'HEAD'], { okCodes: [0, 1] })).trim();
-    if (base !== commit) throw new Error('Only commits on the checked-out branch can be reworded. Check out a branch that contains it first.');
+    if (base !== commit)
+      throw new Error(
+        'Only commits on the checked-out branch can be reworded. Check out a branch that contains it first.',
+      );
     const parents = (await git(repo, ['rev-list', '--parents', '-n', '1', commit])).trim().split(' ').slice(1);
     if (parents.length > 1) throw new Error("A merge commit's message can't be edited here.");
-    if (!parents.length) throw new Error("The repository's first commit can't be reworded unless it is the only commit on the branch.");
+    if (!parents.length)
+      throw new Error("The repository's first commit can't be reworded unless it is the only commit on the branch.");
     const list = await ops.rebaseCommits(repo, parents[0]);
-    if (list.some((c) => c.merge)) throw new Error('There are merge commits after this one; rewording it would flatten them. Use Interactive Rebase instead.');
+    if (list.some((c) => c.merge))
+      throw new Error(
+        'There are merge commits after this one; rewording it would flatten them. Use Interactive Rebase instead.',
+      );
     const at = list.findIndex((c) => c.sha === commit);
-    await ops.rebaseInteractive(repo, parents[0], list.map((c) => (c.sha === commit ? { sha: c.sha, action: 'reword', message } : { sha: c.sha, action: 'pick' })));
+    await ops.rebaseInteractive(
+      repo,
+      parents[0],
+      list.map((c) => (c.sha === commit ? { sha: c.sha, action: 'reword', message } : { sha: c.sha, action: 'pick' })),
+    );
     return (await git(repo, ['rev-parse', `HEAD~${list.length - 1 - at}`])).trim();
   },
 
@@ -1700,10 +2208,14 @@ const ops = {
     for (const c of r.commits) {
       const [nm, mail] = (await git(repo, ['log', '-1', '--format=%an%x1f%ae', c.sha])).trim().split('\x1f');
       const a = authors.find((x) => x.email === mail);
-      if (a) a.count++; else authors.push({ name: nm, email: mail, count: 1 });
+      if (a) a.count++;
+      else authors.push({ name: nm, email: mail, count: 1 });
     }
     return {
-      head: r.head, base: r.base, newest, oldest,
+      head: r.head,
+      base: r.base,
+      newest,
+      oldest,
       messages: r.commits.map((c) => c.message),
       units: units.map(({ id, file, whole, text, added, removed }) => ({ id, file, whole, text, added, removed })),
       authors: authors.sort((a, b) => b.count - a.count),
@@ -1716,7 +2228,8 @@ const ops = {
   // built with plumbing and the branch moves only if HEAD is still `head`.
   async regroupApply(repo, { head, newest, oldest, commits }) {
     const r = await regroupRange(repo, newest, oldest);
-    if (r.head !== sha(head)) throw new Error('The branch changed since the commits were regrouped. Regroup them again.');
+    if (r.head !== sha(head))
+      throw new Error('The branch changed since the commits were regrouped. Regroup them again.');
     const units = await changeUnits(repo, r.base, newest);
     const byId = new Map(units.map((u) => [u.id, u]));
     if (!Array.isArray(commits) || !commits.length) throw new Error('There are no commits to create.');
@@ -1725,7 +2238,8 @@ const ops = {
       if (typeof c.message !== 'string' || !c.message.trim()) throw new Error('Every commit needs a message.');
       if (!Array.isArray(c.units) || !c.units.length) throw new Error(`"${c.message.split('\n')[0]}" has no changes.`);
       for (const id of c.units) {
-        if (!byId.has(id) || seen.has(id)) throw new Error('The changes in the plan no longer match these commits. Regroup them again.');
+        if (!byId.has(id) || seen.has(id))
+          throw new Error('The changes in the plan no longer match these commits. Regroup them again.');
         seen.add(id);
       }
     }
@@ -1750,20 +2264,37 @@ const ops = {
     for (const c of commits) {
       used.push(...c.units.map((id) => byId.get(id)));
       const tree = await treeWith(repo, r.base, used).catch((e) => {
-        throw new Error(`The changes couldn't be put together in this order; try another order or Reset.\n\n${e.message}`);
+        throw new Error(
+          `The changes couldn't be put together in this order; try another order or Reset.\n\n${e.message}`,
+        );
       });
-      parent = (await git(repo, ['commit-tree', tree, '-p', parent, '-F', '-'], { input: withTrailers(c.message), env: authorEnv })).trim();
+      parent = (
+        await git(repo, ['commit-tree', tree, '-p', parent, '-F', '-'], {
+          input: withTrailers(c.message),
+          env: authorEnv,
+        })
+      ).trim();
     }
-    if ((await git(repo, ['rev-parse', `${parent}^{tree}`])).trim() !== (await git(repo, ['rev-parse', `${newest}^{tree}`])).trim()) {
+    if (
+      (await git(repo, ['rev-parse', `${parent}^{tree}`])).trim() !==
+      (await git(repo, ['rev-parse', `${newest}^{tree}`])).trim()
+    ) {
       throw new Error("The regrouped commits don't add up to the original change, so nothing was changed.");
     }
     // Later commits keep their trees, authors and messages on the new base.
     for (const c of r.after) {
-      const [tree, an, ae, ad] = (await git(repo, ['log', '-1', '--format=%T%x1f%an%x1f%ae%x1f%ad', '--date=raw', c.sha])).trim().split('\x1f');
+      const [tree, an, ae, ad] = (
+        await git(repo, ['log', '-1', '--format=%T%x1f%an%x1f%ae%x1f%ad', '--date=raw', c.sha])
+      )
+        .trim()
+        .split('\x1f');
       const msg = await git(repo, ['log', '-1', '--format=%B', c.sha]);
-      parent = (await git(repo, ['commit-tree', tree, '-p', parent, '-F', '-'], {
-        input: msg, env: { GIT_AUTHOR_NAME: an, GIT_AUTHOR_EMAIL: ae, GIT_AUTHOR_DATE: ad },
-      })).trim();
+      parent = (
+        await git(repo, ['commit-tree', tree, '-p', parent, '-F', '-'], {
+          input: msg,
+          env: { GIT_AUTHOR_NAME: an, GIT_AUTHOR_EMAIL: ae, GIT_AUTHOR_DATE: ad },
+        })
+      ).trim();
     }
     await git(repo, ['update-ref', '-m', `regroup ${commits.length} commit(s) with AI`, 'HEAD', parent, r.head]);
     return parent;
@@ -1771,25 +2302,43 @@ const ops = {
 
   async fileHistory(repo, file) {
     const out = await git(repo, [
-      'log', '--follow', '--max-count=500', '--name-status',
-      '--format=%x1e%H%x1f%an%x1f%ae%x1f%at%x1f%s', '--', ...files([file]),
+      'log',
+      '--follow',
+      '--max-count=500',
+      '--name-status',
+      '--format=%x1e%H%x1f%an%x1f%ae%x1f%at%x1f%s',
+      '--',
+      ...files([file]),
     ]);
-    return out.split('\x1e').filter((r) => r.trim()).map((rec) => {
-      const [head, ...rest] = rec.split('\n');
-      const [hash, author, email, time, subject] = head.split('\x1f');
-      const change = rest.find((l) => l.includes('\t'))?.split('\t') ?? [];
-      const status = (change[0] ?? 'M')[0];
-      const renamed = status === 'R' || status === 'C';
-      return {
-        sha: hash, author, email, time: Number(time), subject, status,
-        path: (renamed ? change[2] : change[1]) ?? file, orig: renamed ? change[1] : undefined,
-      };
-    });
+    return out
+      .split('\x1e')
+      .filter((r) => r.trim())
+      .map((rec) => {
+        const [head, ...rest] = rec.split('\n');
+        const [hash, author, email, time, subject] = head.split('\x1f');
+        const change = rest.find((l) => l.includes('\t'))?.split('\t') ?? [];
+        const status = (change[0] ?? 'M')[0];
+        const renamed = status === 'R' || status === 'C';
+        return {
+          sha: hash,
+          author,
+          email,
+          time: Number(time),
+          subject,
+          status,
+          path: (renamed ? change[2] : change[1]) ?? file,
+          orig: renamed ? change[1] : undefined,
+        };
+      });
   },
 
   // Line-by-line authorship. `rev` blames a commit; omitted, the working copy.
   async blame(repo, file, rev) {
-    const out = await git(repo, ['blame', '--porcelain', ...(rev ? [sha(rev)] : []), '--', ...files([file])], textOf(repo));
+    const out = await git(
+      repo,
+      ['blame', '--porcelain', ...(rev ? [sha(rev)] : []), '--', ...files([file])],
+      textOf(repo),
+    );
     const commits = new Map();
     const lines = [];
     let current = null;
@@ -1827,21 +2376,33 @@ const ops = {
     let base = [];
     if (amend === true && head) {
       const headSha = (await git(repo, ['rev-parse', 'HEAD'])).trim();
-      base = [(await parentsOf(repo, headSha))[0] ?? await emptyTree(repo)];
+      base = [(await parentsOf(repo, headSha))[0] ?? (await emptyTree(repo))];
     }
     // `amend` as a sha describes that commit's own changes (rewording it).
-    const diff = typeof amend === 'string'
-      ? await git(repo, ['diff', '--no-color', '--no-ext-diff', (await parentsOf(repo, sha(amend)))[0] ?? await emptyTree(repo), amend])
-      : await git(repo, ['diff', '--cached', '--no-color', '--no-ext-diff', ...base]);
+    const diff =
+      typeof amend === 'string'
+        ? await git(repo, [
+            'diff',
+            '--no-color',
+            '--no-ext-diff',
+            (await parentsOf(repo, sha(amend)))[0] ?? (await emptyTree(repo)),
+            amend,
+          ])
+        : await git(repo, ['diff', '--cached', '--no-color', '--no-ext-diff', ...base]);
     const branch = (await git(repo, ['branch', '--show-current']).catch(() => '')).trim();
     if (!head) return { diff, branch, repoMessages: [], authorMessages: [] };
     let main = 'HEAD';
-    const originHead = (await git(repo, ['symbolic-ref', '--quiet', '--short', 'refs/remotes/origin/HEAD'], { okCodes: [0, 1] })).trim();
+    const originHead = (
+      await git(repo, ['symbolic-ref', '--quiet', '--short', 'refs/remotes/origin/HEAD'], { okCodes: [0, 1] })
+    ).trim();
     if (originHead) main = originHead;
     else if (await branchExists(repo, 'main')) main = 'main';
     else if (await branchExists(repo, 'master')) main = 'master';
-    const messages = async (extra) => (await git(repo, ['log', '-5', '--no-merges', '--format=%B%x00', ...extra, main]))
-      .split('\0').map((m) => m.trim()).filter(Boolean);
+    const messages = async (extra) =>
+      (await git(repo, ['log', '-5', '--no-merges', '--format=%B%x00', ...extra, main]))
+        .split('\0')
+        .map((m) => m.trim())
+        .filter(Boolean);
     const email = (await git(repo, ['config', 'user.email'], { okCodes: [0, 1] })).trim();
     return {
       diff,
@@ -1854,7 +2415,9 @@ const ops = {
   // Everything a stash would take: tracked changes against HEAD plus the
   // names of untracked files.
   async aiStashContext(repo) {
-    const diff = (await hasHead(repo)) ? await git(repo, ['diff', 'HEAD', '--no-color', '--no-ext-diff']) : await git(repo, ['diff', '--cached', '--no-color']);
+    const diff = (await hasHead(repo))
+      ? await git(repo, ['diff', 'HEAD', '--no-color', '--no-ext-diff'])
+      : await git(repo, ['diff', '--cached', '--no-color']);
     const untracked = (await git(repo, ['ls-files', '--others', '--exclude-standard'])).trim();
     return { diff: untracked ? `${diff}\nUntracked files:\n${untracked}\n` : diff };
   },
@@ -1863,7 +2426,11 @@ const ops = {
     const p = (await git(repo, ['rev-parse', '--git-path', 'MERGE_MSG'])).trim();
     try {
       const text = await fs.readFile(path.resolve(repo, p), 'utf8');
-      return text.split('\n').filter((l) => !l.startsWith('#')).join('\n').trim();
+      return text
+        .split('\n')
+        .filter((l) => !l.startsWith('#'))
+        .join('\n')
+        .trim();
     } catch {
       return '';
     }
@@ -1876,7 +2443,9 @@ const ops = {
   async checkoutRemote(repo, remoteBranch, localName) {
     name(remoteBranch);
     name(localName);
-    const exists = (await git(repo, ['rev-parse', '-q', '--verify', `refs/heads/${localName}`], { okCodes: [0, 1] })).trim();
+    const exists = (
+      await git(repo, ['rev-parse', '-q', '--verify', `refs/heads/${localName}`], { okCodes: [0, 1] })
+    ).trim();
     if (exists) return git(repo, ['switch', localName]);
     return git(repo, ['switch', '-c', localName, '--track', remoteBranch]);
   },
@@ -1911,7 +2480,12 @@ const ops = {
   // makes a merge commit, as "Merge X into Y" does (the menu's
   // "Fast-forward" item is the other choice).
   merge(repo, ref, squash, noFf) {
-    return git(repo, ['merge', ...(squash ? ['--squash'] : ['--no-edit', ...(noFf ? ['--no-ff'] : [])]), '--autostash', name(ref)]).catch(autostashHint);
+    return git(repo, [
+      'merge',
+      ...(squash ? ['--squash'] : ['--no-edit', ...(noFf ? ['--no-ff'] : [])]),
+      '--autostash',
+      name(ref),
+    ]).catch(autostashHint);
   },
 
   // Merge into a branch that isn't checked out: stash local
@@ -1922,7 +2496,8 @@ const ops = {
   // (mergeIntoAbort goes back). A squash merge stays on `into`, staged, with
   // the changes left in the stash.
   async mergeInto(repo, ref, into, squash) {
-    name(ref); name(into);
+    name(ref);
+    name(into);
     const branch = (await git(repo, ['symbolic-ref', '-q', '--short', 'HEAD'], { okCodes: [0, 1] })).trim();
     const back = branch || (await git(repo, ['rev-parse', 'HEAD'])).trim();
     const message = `Auto stash before merge of "${ref}" and "${into}"`;
@@ -2003,11 +2578,20 @@ const ops = {
   // The commits an interactive rebase onto `base` would replay, oldest first.
   async rebaseCommits(repo, base, branch) {
     const tip = branch ? `refs/heads/${name(branch)}` : 'HEAD';
-    const out = await git(repo, ['log', '--reverse', '--format=%H%x1f%P%x1f%an%x1f%s%x1f%B%x1e', `${sha(base)}..${tip}`]);
-    return out.split('\x1e').map((r) => r.replace(/^\n/, '')).filter(Boolean).map((rec) => {
-      const [hash, parents, author, subject, body] = rec.split('\x1f');
-      return { sha: hash, merge: parents.split(' ').length > 1, author, subject, message: body.replace(/\n+$/, '') };
-    });
+    const out = await git(repo, [
+      'log',
+      '--reverse',
+      '--format=%H%x1f%P%x1f%an%x1f%s%x1f%B%x1e',
+      `${sha(base)}..${tip}`,
+    ]);
+    return out
+      .split('\x1e')
+      .map((r) => r.replace(/^\n/, ''))
+      .filter(Boolean)
+      .map((rec) => {
+        const [hash, parents, author, subject, body] = rec.split('\x1f');
+        return { sha: hash, merge: parents.split(' ').length > 1, author, subject, message: body.replace(/\n+$/, '') };
+      });
   },
 
   // Interactive rebase: `steps` (oldest first) are
@@ -2027,13 +2611,17 @@ const ops = {
     let kept = 0;
     for (const [i, s] of steps.entries()) {
       sha(s.sha);
-      if (!['pick', 'reword', 'squash', 'fixup', 'drop'].includes(s.action)) throw new Error(`Unknown rebase action: ${s.action}`);
+      if (!['pick', 'reword', 'squash', 'fixup', 'drop'].includes(s.action))
+        throw new Error(`Unknown rebase action: ${s.action}`);
       if ((s.action === 'squash' || s.action === 'fixup') && !kept) {
-        throw new Error('The oldest commit kept in the rebase cannot be squashed: there is no earlier commit to squash it into.');
+        throw new Error(
+          'The oldest commit kept in the rebase cannot be squashed: there is no earlier commit to squash it into.',
+        );
       }
       if (s.action !== 'drop') kept++;
       if (s.action === 'reword') {
-        if (typeof s.message !== 'string' || !s.message.trim()) throw new Error('Enter a message for every reworded commit');
+        if (typeof s.message !== 'string' || !s.message.trim())
+          throw new Error('Enter a message for every reworded commit');
         const msg = path.join(dir, `message-${i}`);
         await fs.writeFile(msg, s.message);
         todo.push(`pick ${s.sha}`, `exec git commit --amend --only --no-verify --allow-empty -F ${shq(msg)}`);
@@ -2044,7 +2632,11 @@ const ops = {
     const file = path.join(dir, 'todo');
     await fs.writeFile(file, `${todo.join('\n')}\n`);
     const env = { GIT_SEQUENCE_EDITOR: `cp ${shq(file)}`, GIT_EDITOR: 'true' };
-    return git(repo, ['rebase', '-i', '--autostash', ...(onto ? ['--onto', onto] : []), base, ...(branch ? [name(branch)] : [])], { env }).catch(autostashHint);
+    return git(
+      repo,
+      ['rebase', '-i', '--autostash', ...(onto ? ['--onto', onto] : []), base, ...(branch ? [name(branch)] : [])],
+      { env },
+    ).catch(autostashHint);
   },
 
   // Drop the commit being replayed (e.g. its change is already applied).
@@ -2062,7 +2654,10 @@ const ops = {
     const target = `refs/heads/${name(branch)}`;
     const old = (await git(repo, ['rev-parse', '--verify', target])).trim();
     const tip = (await git(repo, ['rev-parse', '--verify', `${name(ref)}^{commit}`])).trim();
-    const ff = await git(repo, ['merge-base', '--is-ancestor', old, tip]).then(() => true, () => false);
+    const ff = await git(repo, ['merge-base', '--is-ancestor', old, tip]).then(
+      () => true,
+      () => false,
+    );
     if (!ff) throw new Error(`Cannot fast-forward ${branch} to ${ref}: ${branch} has commits that ${ref} doesn't.`);
     return git(repo, ['update-ref', '-m', `fast-forward: ${ref}`, target, tip, old]);
   },
@@ -2077,10 +2672,16 @@ const ops = {
     files(list);
     if (staged) return git(repo, ['diff', '--cached', '--binary', '--no-color', '--no-ext-diff', '--', ...list]);
     const tracked = await git(repo, ['diff', '--binary', '--no-color', '--no-ext-diff', '--', ...list]);
-    const untracked = (await git(repo, ['ls-files', '-z', '--others', '--exclude-standard', '--', ...list])).split('\0').filter(Boolean);
+    const untracked = (await git(repo, ['ls-files', '-z', '--others', '--exclude-standard', '--', ...list]))
+      .split('\0')
+      .filter(Boolean);
     const added = [];
     for (const f of untracked) {
-      added.push(await git(repo, ['diff', '--binary', '--no-color', '--no-ext-diff', '--no-index', '--', '/dev/null', f], { okCodes: [0, 1] }));
+      added.push(
+        await git(repo, ['diff', '--binary', '--no-color', '--no-ext-diff', '--no-index', '--', '/dev/null', f], {
+          okCodes: [0, 1],
+        }),
+      );
     }
     return [tracked, ...added].filter(Boolean).join('');
   },
@@ -2104,8 +2705,12 @@ const ops = {
   // Resolves { fetched: [name], failed: [{ remote, error }] }.
   async fetch(repo, quiet) {
     const remotes = (await git(repo, ['remote'])).split('\n').filter(Boolean);
-    const skip = (await git(repo, ['config', '--bool', '--get-regexp', '^remote\\..*\\.skipfetchall$'], { okCodes: [0, 1] }))
-      .split('\n').filter((l) => l.endsWith(' true')).map((l) => l.slice('remote.'.length, -'.skipfetchall true'.length));
+    const skip = (
+      await git(repo, ['config', '--bool', '--get-regexp', '^remote\\..*\\.skipfetchall$'], { okCodes: [0, 1] })
+    )
+      .split('\n')
+      .filter((l) => l.endsWith(' true'))
+      .map((l) => l.slice('remote.'.length, -'.skipfetchall true'.length));
     const fetched = [];
     const failed = [];
     for (const r of remotes.filter((r) => !skip.includes(r))) {
@@ -2133,7 +2738,12 @@ const ops = {
   // default); the first push sets its upstream.
   async pushTo(repo, remote, branch, dest = branch) {
     const upstream = (await git(repo, ['for-each-ref', '--format=%(upstream)', `refs/heads/${name(branch)}`])).trim();
-    return git(repo, ['push', ...(upstream ? [] : ['-u']), name(remote), `refs/heads/${branch}:refs/heads/${name(dest)}`]);
+    return git(repo, [
+      'push',
+      ...(upstream ? [] : ['-u']),
+      name(remote),
+      `refs/heads/${branch}:refs/heads/${name(dest)}`,
+    ]);
   },
 
   async push(repo, force) {
@@ -2153,16 +2763,27 @@ const ops = {
 
   // Stash only the given files ("Stash file").
   stashFiles(repo, list, message) {
-    return git(repo, ['stash', 'push', '--include-untracked', ...(message ? ['-m', String(message)] : []), '--', ...files(list)]);
+    return git(repo, [
+      'stash',
+      'push',
+      '--include-untracked',
+      ...(message ? ['-m', String(message)] : []),
+      '--',
+      ...files(list),
+    ]);
   },
 
   // git can't reword a stash in place. The stash list is the reflog of
   // refs/stash, so rebuild it with the new message: every stash keeps its
   // commit and its place in the list, and the "On <branch>:" prefix stays.
   async stashRename(repo, ref, message) {
-    if (typeof message !== 'string' || !message.trim() || /[\n\r\0]/.test(message)) throw new Error('Enter a stash message');
+    if (typeof message !== 'string' || !message.trim() || /[\n\r\0]/.test(message))
+      throw new Error('Enter a stash message');
     const index = Number(/\d+/.exec(stashRef(ref))[0]);
-    const entries = (await git(repo, ['log', '-g', '--format=%H%x1f%gs', 'refs/stash'])).split('\n').filter(Boolean).map((l) => l.split('\x1f'));
+    const entries = (await git(repo, ['log', '-g', '--format=%H%x1f%gs', 'refs/stash']))
+      .split('\n')
+      .filter(Boolean)
+      .map((l) => l.split('\x1f'));
     if (index >= entries.length) throw new Error(`${ref} no longer exists`);
     const prefix = /^(?:WIP on|On) [^:]+: /.exec(entries[index][1])?.[0] ?? '';
     entries[index] = [entries[index][0], prefix.replace(/^WIP on/, 'On') + message.trim()];
@@ -2170,13 +2791,17 @@ const ops = {
     try {
       for (const [oid, msg] of [...entries].reverse()) await git(repo, ['stash', 'store', '-m', msg, oid]);
     } catch (e) {
-      throw new Error(`${e.message}\n\nThe stashes are safe as commits ${entries.map(([oid]) => oid.slice(0, 10)).join(', ')}; "git stash store <commit>" brings one back.`, { cause: e });
+      throw new Error(
+        `${e.message}\n\nThe stashes are safe as commits ${entries.map(([oid]) => oid.slice(0, 10)).join(', ')}; "git stash store <commit>" brings one back.`,
+        { cause: e },
+      );
     }
   },
 
   // Bring one file back from a stash; untracked files live in its third parent.
   async stashApplyFile(repo, ref, file) {
-    stashRef(ref); files([file]);
+    stashRef(ref);
+    files([file]);
     try {
       return await git(repo, ['restore', `--source=${ref}`, '--worktree', '--', file]);
     } catch (e) {
@@ -2230,7 +2855,11 @@ const ops = {
       await Promise.all([fs.writeFile(o, ours), fs.writeFile(b, base ?? ''), fs.writeFile(t, theirs)]);
       // exit code = number of conflicts
       const okCodes = Array.from({ length: 128 }, (_, i) => i);
-      const merged = await git(repo, ['merge-file', '-p', '--diff3', '-L', 'current', '-L', 'base', '-L', 'incoming', o, b, t], { okCodes });
+      const merged = await git(
+        repo,
+        ['merge-file', '-p', '--diff3', '-L', 'current', '-L', 'base', '-L', 'incoming', o, b, t],
+        { okCodes },
+      );
       return { merged };
     } finally {
       await fs.rm(dir, { recursive: true, force: true });
@@ -2244,9 +2873,18 @@ const ops = {
     files([file]);
     const tool = options.mergeTool || (await git(repo, ['config', '--get', 'merge.tool'], { okCodes: [0, 1] })).trim();
     if (!tool) throw new Error('There is no merge tool set. Choose one in Preferences > External Tools.');
-    if (TERMINAL_TOOLS.test(tool)) throw new Error(`"${tool}" runs in a terminal. Open the Terminal and run: git mergetool -- ${file}`);
+    if (TERMINAL_TOOLS.test(tool))
+      throw new Error(`"${tool}" runs in a terminal. Open the Terminal and run: git mergetool -- ${file}`);
     // "Delete .orig files after merging": git's backups of the conflicted file.
-    return git(repo, ['-c', `mergetool.keepBackup=${options.deleteOrig ? 'false' : 'true'}`, 'mergetool', '--no-prompt', `--tool=${tool}`, '--', file]);
+    return git(repo, [
+      '-c',
+      `mergetool.keepBackup=${options.deleteOrig ? 'false' : 'true'}`,
+      'mergetool',
+      '--no-prompt',
+      `--tool=${tool}`,
+      '--',
+      file,
+    ]);
   },
 
   // Open one file's changes in the external diff tool (Ctrl+D).
@@ -2255,11 +2893,13 @@ const ops = {
   async difftool(repo, file, at) {
     files([file]);
     const config = async (key) => (await git(repo, ['config', '--get', key], { okCodes: [0, 1] })).trim();
-    const tool = options.diffTool === 'merge'
-      ? options.mergeTool || (await config('diff.tool')) || (await config('merge.tool'))
-      : options.diffTool || (await config('diff.tool')) || (await config('merge.tool'));
+    const tool =
+      options.diffTool === 'merge'
+        ? options.mergeTool || (await config('diff.tool')) || (await config('merge.tool'))
+        : options.diffTool || (await config('diff.tool')) || (await config('merge.tool'));
     if (!tool) throw new Error('There is no diff tool set. Choose one in Preferences > External Tools.');
-    if (TERMINAL_TOOLS.test(tool)) throw new Error(`"${tool}" runs in a terminal. Open the Terminal and run: git difftool -- ${file}`);
+    if (TERMINAL_TOOLS.test(tool))
+      throw new Error(`"${tool}" runs in a terminal. Open the Terminal and run: git difftool -- ${file}`);
     let range;
     if (at === 'unstaged') range = [];
     else if (at === 'staged') range = ['--cached'];
@@ -2275,7 +2915,11 @@ const ops = {
   // is in the working copy; a file deleted while resolving comes back too.
   async markConflicted(repo, list) {
     await git(repo, ['update-index', '--unresolve', '--', ...files(list)]);
-    const exists = (f) => fs.access(inside(repo, f)).then(() => true, () => false);
+    const exists = (f) =>
+      fs.access(inside(repo, f)).then(
+        () => true,
+        () => false,
+      );
     for (const f of list) {
       // `-m` rebuilds a content conflict; a modify/delete one only has one side.
       for (const how of ['-m', '--ours', '--theirs']) {
@@ -2290,7 +2934,8 @@ const ops = {
   // `pattern` may be a list (ignoring several selected files).
   async ignore(repo, pattern, untrack = []) {
     const patterns = Array.isArray(pattern) ? pattern : [pattern];
-    for (const p of patterns) if (typeof p !== 'string' || !p.trim() || /[\n\r\0]/.test(p)) throw new Error(`Invalid pattern: ${p}`);
+    for (const p of patterns)
+      if (typeof p !== 'string' || !p.trim() || /[\n\r\0]/.test(p)) throw new Error(`Invalid pattern: ${p}`);
     const file = path.join(repo, '.gitignore');
     const current = await fs.readFile(file, 'utf8').catch(() => '');
     const have = new Set(current.split(/\r?\n/));
@@ -2308,7 +2953,20 @@ const ops = {
 
   // A commit's version of a file against the working copy.
   compareFileDiff(repo, commit, file, context = 3, ignoreWs = false) {
-    return git(repo, ['diff', '--no-color', '--no-ext-diff', unifiedArg(context), ...wsArgs(ignoreWs), sha(commit), '--', ...files([file])], textOf(repo));
+    return git(
+      repo,
+      [
+        'diff',
+        '--no-color',
+        '--no-ext-diff',
+        unifiedArg(context),
+        ...wsArgs(ignoreWs),
+        sha(commit),
+        '--',
+        ...files([file]),
+      ],
+      textOf(repo),
+    );
   },
 
   async readFile(repo, file) {
@@ -2328,29 +2986,33 @@ const ops = {
 
   // `noCommit` leaves the changes staged instead of committing them.
   cherryPick(repo, commit, isMerge, noCommit) {
-    return withAutoStash(repo, `Auto stash before cherry pick of ${sha(commit).slice(0, 7)}`,
-      () => git(repo, ['cherry-pick', ...(isMerge ? ['-m', '1'] : []), ...(noCommit ? ['--no-commit'] : []), commit]));
+    return withAutoStash(repo, `Auto stash before cherry pick of ${sha(commit).slice(0, 7)}`, () =>
+      git(repo, ['cherry-pick', ...(isMerge ? ['-m', '1'] : []), ...(noCommit ? ['--no-commit'] : []), commit]),
+    );
   },
 
   // "Cherry pick {0} commits": oldest first, as one sequence.
   cherryPickMany(repo, commits, noCommit) {
     if (!Array.isArray(commits) || !commits.length) throw new Error('No commits given');
     commits.forEach(sha);
-    return withAutoStash(repo, `Auto stash before cherry pick of ${commits.length} commits`,
-      () => git(repo, ['cherry-pick', ...(noCommit ? ['--no-commit'] : []), ...commits]));
+    return withAutoStash(repo, `Auto stash before cherry pick of ${commits.length} commits`, () =>
+      git(repo, ['cherry-pick', ...(noCommit ? ['--no-commit'] : []), ...commits]),
+    );
   },
 
   // Reverting several commits undoes the newest first.
   revertMany(repo, commits, noCommit) {
     if (!Array.isArray(commits) || !commits.length) throw new Error('No commits given');
     commits.forEach(sha);
-    return withAutoStash(repo, `Auto stash before revert of ${commits.length} commits`,
-      () => git(repo, ['revert', '--no-edit', ...(noCommit ? ['--no-commit'] : []), ...commits]));
+    return withAutoStash(repo, `Auto stash before revert of ${commits.length} commits`, () =>
+      git(repo, ['revert', '--no-edit', ...(noCommit ? ['--no-commit'] : []), ...commits]),
+    );
   },
 
   revert(repo, commit, isMerge, noCommit) {
-    return withAutoStash(repo, `Auto stash before revert of ${sha(commit).slice(0, 7)}`,
-      () => git(repo, ['revert', '--no-edit', ...(isMerge ? ['-m', '1'] : []), ...(noCommit ? ['--no-commit'] : []), commit]));
+    return withAutoStash(repo, `Auto stash before revert of ${sha(commit).slice(0, 7)}`, () =>
+      git(repo, ['revert', '--no-edit', ...(isMerge ? ['-m', '1'] : []), ...(noCommit ? ['--no-commit'] : []), commit]),
+    );
   },
 
   // Only annotated tags (with a message) can be signed; `sign` undefined
@@ -2422,7 +3084,10 @@ const ops = {
     ]);
     const hit = new Set([...byMessage.split('\n'), ...byAuthor.split('\n')].filter(Boolean));
     const prefix = /^[0-9a-f]{4,64}$/i.test(q) ? q.toLowerCase() : null;
-    return all.split('\n').filter(Boolean).map((h, index) => ({ sha: h, index }))
+    return all
+      .split('\n')
+      .filter(Boolean)
+      .map((h, index) => ({ sha: h, index }))
       .filter((c) => hit.has(c.sha) || (prefix && c.sha.startsWith(prefix)));
   },
 
@@ -2469,9 +3134,14 @@ async function repoSummary(dir) {
     } else if (line.startsWith('# branch.upstream ')) s.upstream = line.slice(18);
     else if (line.startsWith('# branch.ab ')) {
       const m = /\+(\d+) -(\d+)/.exec(line);
-      if (m) { s.ahead = Number(m[1]); s.behind = Number(m[2]); }
-    } else if (line.startsWith('u ')) { s.conflicts++; s.changes++; }
-    else if (line && !line.startsWith('#')) s.changes++;
+      if (m) {
+        s.ahead = Number(m[1]);
+        s.behind = Number(m[2]);
+      }
+    } else if (line.startsWith('u ')) {
+      s.conflicts++;
+      s.changes++;
+    } else if (line && !line.startsWith('#')) s.changes++;
   }
   const last = (await git(dir, ['log', '-1', '--format=%ct%x00%s'], { okCodes: [0, 128] })).trim();
   if (last) {
@@ -2499,8 +3169,41 @@ async function availableTools(kind) {
 // What stores passwords for git (Git Octa itself never does).
 async function credentialHelpers() {
   const out = await git(os.homedir(), ['config', '--get-all', 'credential.helper'], { okCodes: [0, 1] });
-  return out.split('\n').map((l) => l.trim()).filter(Boolean);
+  return out
+    .split('\n')
+    .map((l) => l.trim())
+    .filter(Boolean);
 }
 const pullQuiet = (dir) => git(dir, ['pull', '--ff-only'], { env: QUIET });
 
-module.exports = { ops, setEnv, setEncoding, setSsh, setIdentity, setOptions, availableTools, keepSubmodulesUpdated, credentialHelpers, setGitPath, bundledGit, BUNDLED, gitVersion, findGits, sshVersion, versionAtLeast, GIT_MINIMUM, toplevel, gitDir, init, createRepo, fillLicense, clone, splitFlags, globalConfig, setGlobalConfig, repoSummary, fetchQuiet, pullQuiet };
+module.exports = {
+  ops,
+  setEnv,
+  setEncoding,
+  setSsh,
+  setIdentity,
+  setOptions,
+  availableTools,
+  keepSubmodulesUpdated,
+  credentialHelpers,
+  setGitPath,
+  bundledGit,
+  BUNDLED,
+  gitVersion,
+  findGits,
+  sshVersion,
+  versionAtLeast,
+  GIT_MINIMUM,
+  toplevel,
+  gitDir,
+  init,
+  createRepo,
+  fillLicense,
+  clone,
+  splitFlags,
+  globalConfig,
+  setGlobalConfig,
+  repoSummary,
+  fetchQuiet,
+  pullQuiet,
+};

@@ -15,9 +15,19 @@ const when = (sec) => formatDate(sec, 'dateTime');
 // Update Message / Cancel Amend. `single` (stashes) has no description.
 const SUMMARY_LIMIT = 72;
 
-function MessageBox({ message, editable, onSave, onGenerate, single, editRequest, tip = 'Click to amend your commit message' }) {
+function MessageBox({
+  message,
+  editable,
+  onSave,
+  onGenerate,
+  single,
+  editRequest,
+  tip = 'Click to amend your commit message',
+}) {
   const [editing, setEditing] = useState(false);
-  useEffect(() => { if (editRequest && editable) setEditing(true); }, [editRequest, editable]);
+  useEffect(() => {
+    if (editRequest && editable) setEditing(true);
+  }, [editRequest, editable]);
   const [subject, ...rest] = message.split('\n');
   const description = rest.join('\n').trim();
   const [summary, setSummary] = useState(subject);
@@ -31,20 +41,37 @@ function MessageBox({ message, editable, onSave, onGenerate, single, editRequest
     e.preventDefault();
     const y0 = e.clientY;
     const h0 = el.offsetHeight;
-    const move = (m) => { el.style.height = `${Math.max(60, h0 + m.clientY - y0)}px`; };
-    const up = () => { window.removeEventListener('mousemove', move); window.removeEventListener('mouseup', up); };
+    const move = (m) => {
+      el.style.height = `${Math.max(60, h0 + m.clientY - y0)}px`;
+    };
+    const up = () => {
+      window.removeEventListener('mousemove', move);
+      window.removeEventListener('mouseup', up);
+    };
     window.addEventListener('mousemove', move);
     window.addEventListener('mouseup', up);
   };
-  const reset = () => { setSummary(subject); setBody(description); };
-  useEffect(() => { reset(); setEditing(false); }, [message]); // eslint-disable-line react-hooks/exhaustive-deps
+  const reset = () => {
+    setSummary(subject);
+    setBody(description);
+  };
+  useEffect(() => {
+    reset();
+    setEditing(false);
+  }, [message]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const draft = [summary.trim(), body.trim()].filter(Boolean).join('\n\n');
   const canSave = summary.trim() && draft !== message.trim();
-  const cancel = () => { setEditing(false); reset(); };
+  const cancel = () => {
+    setEditing(false);
+    reset();
+  };
   const save = () => canSave && onSave(draft).then((ok) => ok && setEditing(false));
   const keys = (e) => {
-    if (e.key === 'Escape') { e.stopPropagation(); cancel(); }
+    if (e.key === 'Escape') {
+      e.stopPropagation();
+      cancel();
+    }
     if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) save();
   };
   const generate = async () => {
@@ -52,7 +79,10 @@ function MessageBox({ message, editable, onSave, onGenerate, single, editRequest
     setGenerating(true);
     try {
       const r = await onGenerate();
-      if (r) { setSummary(r.summary); setBody(r.body ?? ''); }
+      if (r) {
+        setSummary(r.summary);
+        setBody(r.body ?? '');
+      }
     } finally {
       setGenerating(false);
     }
@@ -63,28 +93,57 @@ function MessageBox({ message, editable, onSave, onGenerate, single, editRequest
       <div className="reword">
         <div className={`message-box editing ${single ? 'single' : ''}`}>
           <div className="summary-row">
-            <input className="summary" autoFocus spellCheck={false} placeholder="Commit summary" value={summary}
-              onChange={(e) => setSummary(e.target.value)} onKeyDown={keys} />
-            <span className={`summary-count ${summary.length > SUMMARY_LIMIT ? 'over' : ''}`}>{SUMMARY_LIMIT - summary.length}</span>
+            <input
+              className="summary"
+              autoFocus
+              spellCheck={false}
+              placeholder="Commit summary"
+              value={summary}
+              onChange={(e) => setSummary(e.target.value)}
+              onKeyDown={keys}
+            />
+            <span className={`summary-count ${summary.length > SUMMARY_LIMIT ? 'over' : ''}`}>
+              {SUMMARY_LIMIT - summary.length}
+            </span>
             {onGenerate && (
-              <button className="ai-btn" disabled={generating} onClick={generate} title={generating ? 'Generating message…' : 'Generate a commit message with AI'}>
+              <button
+                className="ai-btn"
+                disabled={generating}
+                onClick={generate}
+                title={generating ? 'Generating message…' : 'Generate a commit message with AI'}
+              >
                 {generating ? <span className="spinner" /> : <Icon name="sparkles" size={15} />}
               </button>
             )}
           </div>
-          {!single && <textarea ref={area} placeholder="Description" value={body} onChange={(e) => setBody(e.target.value)} onKeyDown={keys} />}
+          {!single && (
+            <textarea
+              ref={area}
+              placeholder="Description"
+              value={body}
+              onChange={(e) => setBody(e.target.value)}
+              onKeyDown={keys}
+            />
+          )}
         </div>
         {!single && <div className="reword-grip" title="Drag to resize" onMouseDown={grip} />}
         <div className="reword-actions">
-          <button className="btn-outline green" disabled={!canSave} onClick={save}>Update Message</button>
-          <button className="btn-outline red" onClick={cancel}>Cancel Amend</button>
+          <button className="btn-outline green" disabled={!canSave} onClick={save}>
+            Update Message
+          </button>
+          <button className="btn-outline red" onClick={cancel}>
+            Cancel Amend
+          </button>
         </div>
       </div>
     );
   }
   return (
-    <div className={`message-box view ${editable ? 'editable' : ''}`} title={editable ? tip : undefined}
-      onClick={() => editable && setEditing(true)}>
+    <div
+      className={`message-box view ${editable ? 'editable' : ''}`}
+      title={editable ? tip : undefined}
+      onClick={() => editable && setEditing(true)}
+    >
       <div className="commit-subject">{subject}</div>
       {description && <pre className="commit-body">{description}</pre>}
     </div>
@@ -98,23 +157,53 @@ function SignatureBadge({ sig }) {
   const label = sig.valid ? 'Verified' : sig.status === 'B' ? 'Bad signature' : 'Signed';
   return (
     <>
-      <button className={`sig-badge ${sig.valid ? 'good' : sig.status === 'B' ? 'bad' : 'unknown'}`} title={sig.message} onClick={() => setOpen((o) => !o)}>
+      <button
+        className={`sig-badge ${sig.valid ? 'good' : sig.status === 'B' ? 'bad' : 'unknown'}`}
+        title={sig.message}
+        onClick={() => setOpen((o) => !o)}
+      >
         <Icon name={sig.valid ? 'check' : 'warning'} size={11} /> {label}
       </button>
       {open && (
         <div className="sig-details">
           <div className="sig-title">{sig.type === 'ssh' ? 'SSH' : 'GPG'} Signature Details</div>
           <div>{sig.message}</div>
-          {sig.signer && <div><span className="muted">{sig.type === 'ssh' ? 'Signer:' : 'Primary User ID:'}</span> {sig.signer}</div>}
-          {sig.key && <div><span className="muted">{sig.type === 'ssh' ? 'Key:' : 'Key ID:'}</span> <span className="mono">{sig.key}</span></div>}
-          {sig.trust && <div><span className="muted">Trust:</span> {sig.trust}</div>}
+          {sig.signer && (
+            <div>
+              <span className="muted">{sig.type === 'ssh' ? 'Signer:' : 'Primary User ID:'}</span> {sig.signer}
+            </div>
+          )}
+          {sig.key && (
+            <div>
+              <span className="muted">{sig.type === 'ssh' ? 'Key:' : 'Key ID:'}</span>{' '}
+              <span className="mono">{sig.key}</span>
+            </div>
+          )}
+          {sig.trust && (
+            <div>
+              <span className="muted">Trust:</span> {sig.trust}
+            </div>
+          )}
         </div>
       )}
     </>
   );
 }
 
-export default function CommitPanel({ sha, stash, canReword, onRegroup, editRequest, activeDiff, onOpenDiff, onSelectSha, onFileMenu, act, fileView, setFileView }) {
+export default function CommitPanel({
+  sha,
+  stash,
+  canReword,
+  onRegroup,
+  editRequest,
+  activeDiff,
+  onOpenDiff,
+  onSelectSha,
+  onFileMenu,
+  act,
+  fileView,
+  setFileView,
+}) {
   const [info, setInfo] = useState(null);
   const [files, setFiles] = useState(null);
   const [error, setError] = useState(null);
@@ -127,13 +216,30 @@ export default function CommitPanel({ sha, stash, canReword, onRegroup, editRequ
     setFiles(null);
     setError(null);
     Promise.all([api.git('commitInfo', sha), api.git('commitFiles', sha)])
-      .then(([i, f]) => { if (live) { setInfo(i); setFiles(f); } })
+      .then(([i, f]) => {
+        if (live) {
+          setInfo(i);
+          setFiles(f);
+        }
+      })
       .catch((e) => live && setError(e.message));
-    return () => { live = false; };
+    return () => {
+      live = false;
+    };
   }, [sha]);
 
-  if (error) return <div className="panel"><p className="error-text pad">{error}</p></div>;
-  if (!info) return <div className="panel"><p className="muted pad">Loading…</p></div>;
+  if (error)
+    return (
+      <div className="panel">
+        <p className="error-text pad">{error}</p>
+      </div>
+    );
+  if (!info)
+    return (
+      <div className="panel">
+        <p className="muted pad">Loading…</p>
+      </div>
+    );
 
   const counts = countByKind(files);
   const coauthorList = stash ? [] : coauthors(info.message);
@@ -146,16 +252,24 @@ export default function CommitPanel({ sha, stash, canReword, onRegroup, editRequ
     <div className="panel commit-panel">
       <div className="commit-head">
         {stash ? (
-          <span><Icon name="stash" size={13} /> {stash.ref}</span>
+          <span>
+            <Icon name="stash" size={13} /> {stash.ref}
+          </span>
         ) : (
           <span>
             commit: <span className="mono sha-chip">{short(info.sha)}</span>
-            <button className="icon-btn tiny" title="Copy commit sha" onClick={() => act.copy(info.sha)}><Icon name="copy" size={13} /></button>
+            <button className="icon-btn tiny" title="Copy commit sha" onClick={() => act.copy(info.sha)}>
+              <Icon name="copy" size={13} />
+            </button>
             {info.signature && <SignatureBadge sig={info.signature} />}
           </span>
         )}
         {onRegroup && (
-          <button className="regroup-btn" title="Let AI regroup this commit's changes into a clean series of commits" onClick={onRegroup}>
+          <button
+            className="regroup-btn"
+            title="Let AI regroup this commit's changes into a clean series of commits"
+            onClick={onRegroup}
+          >
             <Icon name="sparkles" size={14} /> Regroup commit with AI
           </button>
         )}
@@ -163,23 +277,42 @@ export default function CommitPanel({ sha, stash, canReword, onRegroup, editRequ
       <div className="commit-meta">
         {stash && (
           <div className="stash-actions">
-            <button className="btn-outline green" onClick={() => act.stashApply(stash)}>Apply Stash</button>
-            <button className="btn-outline" onClick={() => act.stashPop(stash)}>Pop Stash</button>
-            <button className="btn-outline red" onClick={() => act.stashDrop(stash)}>Delete Stash</button>
+            <button className="btn-outline green" onClick={() => act.stashApply(stash)}>
+              Apply Stash
+            </button>
+            <button className="btn-outline" onClick={() => act.stashPop(stash)}>
+              Pop Stash
+            </button>
+            <button className="btn-outline red" onClick={() => act.stashDrop(stash)}>
+              Delete Stash
+            </button>
           </div>
         )}
         {stash ? (
-          <MessageBox message={stash.message.replace(/^(?:WIP on|On) [^:]+: /, '')} editable single tip="Click to amend your stash message"
-            onSave={(text) => act.stashRenameTo(stash, text.replace(/\s*\n\s*/g, ' '))} />
+          <MessageBox
+            message={stash.message.replace(/^(?:WIP on|On) [^:]+: /, '')}
+            editable
+            single
+            tip="Click to amend your stash message"
+            onSave={(text) => act.stashRenameTo(stash, text.replace(/\s*\n\s*/g, ' '))}
+          />
         ) : (
-          <MessageBox message={info.message} editable={canReword} onSave={(text) => act.reword(sha, text)} onGenerate={() => act.aiCommitMessage(sha)} editRequest={editRequest} />
+          <MessageBox
+            message={info.message}
+            editable={canReword}
+            onSave={(text) => act.reword(sha, text)}
+            onGenerate={() => act.aiCommitMessage(sha)}
+            editRequest={editRequest}
+          />
         )}
         <div className="author-line">
           <div className="author-people">
             <div className="person">
               <Avatar email={info.email} name={info.author} big />
               <div className="author-text">
-                <div className="author-name" title={info.email}>{info.author}</div>
+                <div className="author-name" title={info.email}>
+                  {info.author}
+                </div>
                 <div className="muted small">authored {when(info.time)}</div>
               </div>
             </div>
@@ -198,7 +331,9 @@ export default function CommitPanel({ sha, stash, canReword, onRegroup, editRequ
               <div className="person">
                 <Avatar email={info.committerEmail} name={info.committer} big />
                 <div className="author-text">
-                  <div className="author-name" title={info.committerEmail}>{info.committer}</div>
+                  <div className="author-name" title={info.committerEmail}>
+                    {info.committer}
+                  </div>
                   <div className="muted small">committed {when(info.commitTime)}</div>
                 </div>
               </div>
@@ -207,21 +342,51 @@ export default function CommitPanel({ sha, stash, canReword, onRegroup, editRequ
           {!stash && info.parents.length > 0 && (
             <div className="parents small">
               <span className="muted">parent{info.parents.length > 1 ? 's' : ''}:</span>
-              {info.parents.map((p) => <button key={p} className="link mono" onClick={() => onSelectSha(p)}>{short(p)}</button>)}
+              {info.parents.map((p) => (
+                <button key={p} className="link mono" onClick={() => onSelectSha(p)}>
+                  {short(p)}
+                </button>
+              ))}
             </div>
           )}
         </div>
       </div>
       <div className="change-counts">
         <span className="cc-list">
-          {counts.modified > 0 && <span className="cc mod" title={`${counts.modified} modified`}><Icon name="edit" size={12} /> {counts.modified}<span className="cc-word"> modified</span></span>}
-          {counts.added > 0 && <span className="cc add" title={`${counts.added} added`}><Icon name="plus" size={12} /> {counts.added}<span className="cc-word"> added</span></span>}
-          {counts.deleted > 0 && <span className="cc del" title={`${counts.deleted} deleted`}><Icon name="minus" size={12} /> {counts.deleted}<span className="cc-word"> deleted</span></span>}
-          {counts.renamed > 0 && <span className="cc ren" title={`${counts.renamed} renamed`}><Icon name="arrowRight" size={12} /> {counts.renamed}<span className="cc-word"> renamed</span></span>}
+          {counts.modified > 0 && (
+            <span className="cc mod" title={`${counts.modified} modified`}>
+              <Icon name="edit" size={12} /> {counts.modified}
+              <span className="cc-word"> modified</span>
+            </span>
+          )}
+          {counts.added > 0 && (
+            <span className="cc add" title={`${counts.added} added`}>
+              <Icon name="plus" size={12} /> {counts.added}
+              <span className="cc-word"> added</span>
+            </span>
+          )}
+          {counts.deleted > 0 && (
+            <span className="cc del" title={`${counts.deleted} deleted`}>
+              <Icon name="minus" size={12} /> {counts.deleted}
+              <span className="cc-word"> deleted</span>
+            </span>
+          )}
+          {counts.renamed > 0 && (
+            <span className="cc ren" title={`${counts.renamed} renamed`}>
+              <Icon name="arrowRight" size={12} /> {counts.renamed}
+              <span className="cc-word"> renamed</span>
+            </span>
+          )}
           {!files.length && <span className="muted">No file changes</span>}
         </span>
         <span className="cc-tools">
-          <button className={`icon-btn tiny ${sortAZ ? 'on' : ''}`} title="Sort by filename" onClick={() => setSortAZ((v) => !v)}><Icon name="sort" size={14} /></button>
+          <button
+            className={`icon-btn tiny ${sortAZ ? 'on' : ''}`}
+            title="Sort by filename"
+            onClick={() => setSortAZ((v) => !v)}
+          >
+            <Icon name="sort" size={14} />
+          </button>
           <ViewToggle mode={fileView} setMode={setFileView} />
         </span>
       </div>
@@ -229,17 +394,47 @@ export default function CommitPanel({ sha, stash, canReword, onRegroup, editRequ
         <div className="selection-bar">
           <span>{picked.length} files selected</span>
           <span className="grow" />
-          {!stash && <button className="btn-outline" onClick={() => act.restoreFiles(sha, picked.filter((f) => f.status !== 'D').map((f) => f.path))}>Restore</button>}
-          <button className="icon-btn tiny" title="Clear selection" onClick={() => setSelected(new Set())}>✕</button>
+          {!stash && (
+            <button
+              className="btn-outline"
+              onClick={() =>
+                act.restoreFiles(
+                  sha,
+                  picked.filter((f) => f.status !== 'D').map((f) => f.path),
+                )
+              }
+            >
+              Restore
+            </button>
+          )}
+          <button className="icon-btn tiny" title="Clear selection" onClick={() => setSelected(new Set())}>
+            ✕
+          </button>
         </div>
       )}
       <div className="file-scroll">
-        <FileList files={shown} mode={fileView} selected={selected} onSelect={setSelected}
+        <FileList
+          files={shown}
+          mode={fileView}
+          selected={selected}
+          onSelect={setSelected}
           isActive={(f) => activeDiff?.kind === 'commit' && activeDiff.sha === sha && activeDiff.path === f.path}
           onClose={() => onOpenDiff(null)}
-          onOpen={(f) => onOpenDiff({ kind: 'commit', sha, path: f.path, orig: f.orig, status: f.status, label: stash ? stash.ref : short(sha) })}
+          onOpen={(f) =>
+            onOpenDiff({
+              kind: 'commit',
+              sha,
+              path: f.path,
+              orig: f.orig,
+              status: f.status,
+              label: stash ? stash.ref : short(sha),
+            })
+          }
           onContext={onFileMenu && ((e, f) => onFileMenu(e, f, { sha, stash, files: menuFiles(f) }))}
-          onFolderContext={onFileMenu && ((e, dir, list) => onFileMenu(e, list[0], { sha, stash, files: list, folder: dir }))} />
+          onFolderContext={
+            onFileMenu && ((e, dir, list) => onFileMenu(e, list[0], { sha, stash, files: list, folder: dir }))
+          }
+        />
       </div>
     </div>
   );

@@ -15,7 +15,11 @@ const STATUS = {
 
 export function StatusIcon({ status }) {
   const s = STATUS[status] ?? STATUS.M;
-  return <span className={`file-icon ${s.cls}`} title={s.label}><Icon name={s.icon} size={12} /></span>;
+  return (
+    <span className={`file-icon ${s.cls}`} title={s.label}>
+      <Icon name={s.icon} size={12} />
+    </span>
+  );
 }
 
 export function countByKind(files) {
@@ -31,15 +35,24 @@ export function countByKind(files) {
 
 function FileRow({ file, label, depth = 0, active, picked, onClick, actions, onContext, pinnedActions }) {
   return (
-    <div className={`file-row ${active ? 'active' : ''} ${picked ? 'picked' : ''} ${pinnedActions ? 'pinned-actions' : ''}`} style={{ paddingLeft: 14 + depth * 14 }} onClick={onClick}
+    <div
+      className={`file-row ${active ? 'active' : ''} ${picked ? 'picked' : ''} ${pinnedActions ? 'pinned-actions' : ''}`}
+      style={{ paddingLeft: 14 + depth * 14 }}
+      onClick={onClick}
       onContextMenu={onContext ? (e) => onContext(e, file) : undefined}
-      title={file.orig ? `${file.orig} → ${file.path}` : file.path}>
+      title={file.orig ? `${file.orig} → ${file.path}` : file.path}
+    >
       <StatusIcon status={file.status} />
       <span className="file-name">{label}</span>
       {actions && (
         <span className="file-actions" onClick={(e) => e.stopPropagation()}>
           {actions.map((a) => (
-            <button key={a.label} className={`file-action ${a.kind ?? ''}`} onClick={a.onClick} title={a.title ?? a.label}>
+            <button
+              key={a.label}
+              className={`file-action ${a.kind ?? ''}`}
+              onClick={a.onClick}
+              title={a.title ?? a.label}
+            >
               {a.icon ? <Icon name={a.icon} size={13} /> : a.label}
             </button>
           ))}
@@ -69,14 +82,27 @@ function buildTree(files) {
 // just that file and opens it.
 // `onFolderContext(e, folder, files)` gives tree folders a folder
 // menu, for the files under them.
-export default function FileList({ files, mode, isActive, onOpen, onClose, actionsFor, onContext, onFolderContext, pinnedActions, selected, onSelect }) {
+export default function FileList({
+  files,
+  mode,
+  isActive,
+  onOpen,
+  onClose,
+  actionsFor,
+  onContext,
+  onFolderContext,
+  pinnedActions,
+  selected,
+  onSelect,
+}) {
   const [closed, setClosed] = useState({});
   const anchor = useRef(null);
   const order = [];
   const click = (f) => (e) => {
     if (onSelect && (e.ctrlKey || e.metaKey)) {
       const next = new Set(selected);
-      if (next.has(f.path)) next.delete(f.path); else next.add(f.path);
+      if (next.has(f.path)) next.delete(f.path);
+      else next.add(f.path);
       anchor.current = f.path;
       onSelect(next);
       return;
@@ -89,7 +115,8 @@ export default function FileList({ files, mode, isActive, onOpen, onClose, actio
     anchor.current = f.path;
     onSelect?.(new Set([f.path]));
     // A second click on the file whose diff is open closes it.
-    if (onClose && isActive?.(f)) onClose(); else onOpen(f);
+    if (onClose && isActive?.(f)) onClose();
+    else onOpen(f);
   };
   const picked = (f) => selected?.size > 1 && selected.has(f.path);
   if (mode === 'tree') {
@@ -98,9 +125,23 @@ export default function FileList({ files, mode, isActive, onOpen, onClose, actio
       for (const [name, child] of [...node.dirs].sort(([a], [b]) => a.localeCompare(b))) {
         const key = prefix + name;
         rows.push(
-          <div key={`d:${key}`} className="file-row dir" style={{ paddingLeft: 14 + depth * 14 }} title={key}
+          <div
+            key={`d:${key}`}
+            className="file-row dir"
+            style={{ paddingLeft: 14 + depth * 14 }}
+            title={key}
             onClick={() => setClosed((c) => ({ ...c, [key]: !c[key] }))}
-            onContextMenu={onFolderContext ? (e) => onFolderContext(e, key, files.filter((f) => f.path.startsWith(`${key}/`))) : undefined}>
+            onContextMenu={
+              onFolderContext
+                ? (e) =>
+                    onFolderContext(
+                      e,
+                      key,
+                      files.filter((f) => f.path.startsWith(`${key}/`)),
+                    )
+                : undefined
+            }
+          >
             <Icon name="chevron" size={11} className={closed[key] ? '' : 'rot90'} />
             <Icon name="folder" size={13} />
             <span className="file-name">{name}</span>
@@ -110,7 +151,20 @@ export default function FileList({ files, mode, isActive, onOpen, onClose, actio
       }
       for (const { f, name } of node.files.sort((a, b) => a.name.localeCompare(b.name))) {
         order.push(f.path);
-        rows.push(<FileRow key={f.path} file={f} label={name} depth={depth} active={isActive?.(f)} picked={picked(f)} onClick={click(f)} actions={actionsFor?.(f)} onContext={onContext} pinnedActions={pinnedActions} />);
+        rows.push(
+          <FileRow
+            key={f.path}
+            file={f}
+            label={name}
+            depth={depth}
+            active={isActive?.(f)}
+            picked={picked(f)}
+            onClick={click(f)}
+            actions={actionsFor?.(f)}
+            onContext={onContext}
+            pinnedActions={pinnedActions}
+          />,
+        );
       }
     };
     const tree = buildTree(files);
@@ -119,15 +173,23 @@ export default function FileList({ files, mode, isActive, onOpen, onClose, actio
     // otherwise "Expand All".
     const dirs = [];
     const collect = (node, prefix) => {
-      for (const [name, child] of node.dirs) { dirs.push(prefix + name); collect(child, `${prefix}${name}/`); }
+      for (const [name, child] of node.dirs) {
+        dirs.push(prefix + name);
+        collect(child, `${prefix}${name}/`);
+      }
     };
     collect(tree, '');
     if (!dirs.length) return rows;
     const expanded = dirs.every((d) => !closed[d]);
     return [
       <div key="tree-header" className="file-list-header">
-        <button className="link" data-test="tree-toggle-all"
-          onClick={() => setClosed(expanded ? Object.fromEntries(dirs.map((d) => [d, true])) : {})}>{expanded ? 'Collapse All' : 'Expand All'}</button>
+        <button
+          className="link"
+          data-test="tree-toggle-all"
+          onClick={() => setClosed(expanded ? Object.fromEntries(dirs.map((d) => [d, true])) : {})}
+        >
+          {expanded ? 'Collapse All' : 'Expand All'}
+        </button>
       </div>,
       ...rows,
     ];
@@ -136,8 +198,22 @@ export default function FileList({ files, mode, isActive, onOpen, onClose, actio
     const [dir, base] = splitPath(f.path);
     order.push(f.path);
     return (
-      <FileRow key={f.path} file={f} active={isActive?.(f)} picked={picked(f)} onClick={click(f)} actions={actionsFor?.(f)} onContext={onContext} pinnedActions={pinnedActions}
-        label={<><span className="file-dir">{dir}</span>{base}</>} />
+      <FileRow
+        key={f.path}
+        file={f}
+        active={isActive?.(f)}
+        picked={picked(f)}
+        onClick={click(f)}
+        actions={actionsFor?.(f)}
+        onContext={onContext}
+        pinnedActions={pinnedActions}
+        label={
+          <>
+            <span className="file-dir">{dir}</span>
+            {base}
+          </>
+        }
+      />
     );
   });
 }
@@ -145,8 +221,14 @@ export default function FileList({ files, mode, isActive, onOpen, onClose, actio
 export function ViewToggle({ mode, setMode }) {
   return (
     <span className="seg">
-      <button className={mode === 'path' ? 'on' : ''} onClick={() => setMode('path')} title="Path view"><Icon name="list" size={13} /><span className="seg-label">Path</span></button>
-      <button className={mode === 'tree' ? 'on' : ''} onClick={() => setMode('tree')} title="Tree view"><Icon name="tree" size={13} /><span className="seg-label">Tree</span></button>
+      <button className={mode === 'path' ? 'on' : ''} onClick={() => setMode('path')} title="Path view">
+        <Icon name="list" size={13} />
+        <span className="seg-label">Path</span>
+      </button>
+      <button className={mode === 'tree' ? 'on' : ''} onClick={() => setMode('tree')} title="Tree view">
+        <Icon name="tree" size={13} />
+        <span className="seg-label">Tree</span>
+      </button>
     </span>
   );
 }

@@ -41,10 +41,16 @@ const SNIPPETS = {
     ['Technical tone', 'Use a technical, professional tone suitable for a development team.'],
   ],
   commitMessage: [
-    ['Conventional commits', 'Use the Conventional Commits format: type(scope): description, with types feat, fix, docs, style, refactor, perf, test, build, ci, chore.'],
+    [
+      'Conventional commits',
+      'Use the Conventional Commits format: type(scope): description, with types feat, fix, docs, style, refactor, perf, test, build, ci, chore.',
+    ],
     ['50 character limit', 'Keep the summary under 50 characters.'],
     ['No body', 'Write only the summary line, with no body.'],
-    ['Include issue numbers', 'Include the issue number when the branch name has one, e.g. "fix: handle empty input (#123)".'],
+    [
+      'Include issue numbers',
+      'Include the issue number when the branch name has one, e.g. "fix: handle empty input (#123)".',
+    ],
     ['Imperative mood', 'Write the summary in the imperative mood ("Add", "Fix", "Update").'],
   ],
   regroup: [
@@ -65,53 +71,105 @@ function Row({ label, help, warn, children, wide }) {
       <div className="pref-control">
         {children}
         {help && <div className="pref-help">{help}</div>}
-        {warn && <div className="pref-warn"><Icon name="warning" size={13} /> {warn}</div>}
+        {warn && (
+          <div className="pref-warn">
+            <Icon name="warning" size={13} /> {warn}
+          </div>
+        )}
       </div>
     </div>
   );
 }
 
 const Check = ({ checked, onChange, children }) => (
-  <label className="check"><input type="checkbox" checked={!!checked} onChange={(e) => onChange(e.target.checked)} /> {children}</label>
+  <label className="check">
+    <input type="checkbox" checked={!!checked} onChange={(e) => onChange(e.target.checked)} /> {children}
+  </label>
 );
 
 // A bare checkbox in the control column.
-const box = (checked, onChange, test) => <input type="checkbox" checked={!!checked} onChange={(e) => onChange(e.target.checked)} data-test={test} />;
+const box = (checked, onChange, test) => (
+  <input type="checkbox" checked={!!checked} onChange={(e) => onChange(e.target.checked)} data-test={test} />
+);
 
 // A text box that saves when it loses focus (or on Enter).
 function SavedInput({ value, onSave, multiline, ...rest }) {
   const [v, setV] = useState(value ?? '');
   useEffect(() => setV(value ?? ''), [value]);
-  const commit = () => { if ((value ?? '') !== v) onSave(v); };
-  return multiline
-    ? <textarea {...rest} value={v} onChange={(e) => setV(e.target.value)} onBlur={commit} />
-    : <input {...rest} value={v} onChange={(e) => setV(e.target.value)} onBlur={commit} onKeyDown={(e) => e.key === 'Enter' && commit()} />;
+  const commit = () => {
+    if ((value ?? '') !== v) onSave(v);
+  };
+  return multiline ? (
+    <textarea {...rest} value={v} onChange={(e) => setV(e.target.value)} onBlur={commit} />
+  ) : (
+    <input
+      {...rest}
+      value={v}
+      onChange={(e) => setV(e.target.value)}
+      onBlur={commit}
+      onKeyDown={(e) => e.key === 'Enter' && commit()}
+    />
+  );
 }
 
 function General({ ui, toast }) {
   const [cfg, setCfg] = useState(null);
   const [prefs, setPrefs] = useState(null);
   useEffect(() => {
-    api.gitConfigGet().then(setCfg).catch(() => setCfg({}));
-    api.settingsGet().then(setPrefs).catch(() => {});
+    api
+      .gitConfigGet()
+      .then(setCfg)
+      .catch(() => setCfg({}));
+    api
+      .settingsGet()
+      .then(setPrefs)
+      .catch(() => {});
   }, []);
-  const saveConfig = (key, value) => api.gitConfigSet(key, value).then((c) => { setCfg(c); toast('Saved to your global git config', 'success'); }).catch((e) => toast(e.message, 'error'));
+  const saveConfig = (key, value) =>
+    api
+      .gitConfigSet(key, value)
+      .then((c) => {
+        setCfg(c);
+        toast('Saved to your global git config', 'success');
+      })
+      .catch((e) => toast(e.message, 'error'));
   const g = prefs?.general;
-  const saveGeneral = (patch) => api.settingsUpdate({ general: patch }).then(setPrefs).catch((e) => toast(e.message, 'error'));
+  const saveGeneral = (patch) =>
+    api
+      .settingsUpdate({ general: patch })
+      .then(setPrefs)
+      .catch((e) => toast(e.message, 'error'));
   const commits = ui.commitLoading;
   const [initial, setInitial] = useState(String(commits.initial));
   const helpers = prefs?.credentialHelpers ?? [];
   return (
     <>
-      <Row label="Auto-Fetch Interval" help="In minutes, between 0 and 60 (0 disables auto-fetch). Fetches all remotes.">
-        <input type="number" min="0" max="60" className="num" value={ui.autoFetch}
-          onChange={(e) => ui.setAutoFetch(Math.max(0, Math.min(60, Number(e.target.value) || 0)))} />
+      <Row
+        label="Auto-Fetch Interval"
+        help="In minutes, between 0 and 60 (0 disables auto-fetch). Fetches all remotes."
+      >
+        <input
+          type="number"
+          min="0"
+          max="60"
+          className="num"
+          value={ui.autoFetch}
+          onChange={(e) => ui.setAutoFetch(Math.max(0, Math.min(60, Number(e.target.value) || 0)))}
+        />
       </Row>
       <Row label="Auto-Prune" help="Remove remote branches that were deleted on the remote whenever you fetch.">
-        <input type="checkbox" checked={g?.autoPrune !== false} disabled={!g} onChange={(e) => saveGeneral({ autoPrune: e.target.checked })} data-test="auto-prune" />
+        <input
+          type="checkbox"
+          checked={g?.autoPrune !== false}
+          disabled={!g}
+          onChange={(e) => saveGeneral({ autoPrune: e.target.checked })}
+          data-test="auto-prune"
+        />
       </Row>
       <Row label="Keep submodules up to date">
-        <Check checked={!!g?.updateSubmodules} onChange={(v) => saveGeneral({ updateSubmodules: v })}>Automatically update all submodules after performing a Git action</Check>
+        <Check checked={!!g?.updateSubmodules} onChange={(v) => saveGeneral({ updateSubmodules: v })}>
+          Automatically update all submodules after performing a Git action
+        </Check>
       </Row>
       <Row label="Default Pull" help="What the Pull button does.">
         <select value={ui.pullMode} onChange={(e) => ui.setPullMode(e.target.value)}>
@@ -120,43 +178,100 @@ function General({ ui, toast }) {
           <option value="rebase">Fetch and rebase</option>
         </select>
       </Row>
-      <Row label="Default Branch Name" help="Sets the default branch name when initializing new repositories (init.defaultBranch in your global git config).">
-        <SavedInput value={cfg?.['init.defaultBranch']} placeholder="master" spellCheck={false} onSave={(v) => saveConfig('init.defaultBranch', v)} />
+      <Row
+        label="Default Branch Name"
+        help="Sets the default branch name when initializing new repositories (init.defaultBranch in your global git config)."
+      >
+        <SavedInput
+          value={cfg?.['init.defaultBranch']}
+          placeholder="master"
+          spellCheck={false}
+          onSave={(v) => saveConfig('init.defaultBranch', v)}
+        />
       </Row>
-      <Row label={'Delete ".orig" files after merging'} help="The external merge tool otherwise leaves a .orig backup of each conflicted file.">
-        <input type="checkbox" checked={g?.deleteOrig !== false} disabled={!g} onChange={(e) => saveGeneral({ deleteOrig: e.target.checked })} />
+      <Row
+        label={'Delete ".orig" files after merging'}
+        help="The external merge tool otherwise leaves a .orig backup of each conflicted file."
+      >
+        <input
+          type="checkbox"
+          checked={g?.deleteOrig !== false}
+          disabled={!g}
+          onChange={(e) => saveGeneral({ deleteOrig: e.target.checked })}
+        />
       </Row>
       <Row label="Show All Commits in Graph" warn="Enabling this option may slow the graph down in large repositories.">
-        <input type="checkbox" checked={commits.showAll} onChange={(e) => ui.setCommitLoading({ showAll: e.target.checked })} data-test="show-all-commits" />
+        <input
+          type="checkbox"
+          checked={commits.showAll}
+          onChange={(e) => ui.setCommitLoading({ showAll: e.target.checked })}
+          data-test="show-all-commits"
+        />
       </Row>
-      <Row label="Initial Commits in Graph" help="Minimum 500. With lazy loading on, more commits load when you reach the oldest one in the graph."
-        warn="Increasing this value may slow the graph down.">
-        <input type="number" min="500" step="500" value={initial} disabled={commits.showAll} data-test="initial-commits"
+      <Row
+        label="Initial Commits in Graph"
+        help="Minimum 500. With lazy loading on, more commits load when you reach the oldest one in the graph."
+        warn="Increasing this value may slow the graph down."
+      >
+        <input
+          type="number"
+          min="500"
+          step="500"
+          value={initial}
+          disabled={commits.showAll}
+          data-test="initial-commits"
           onChange={(e) => setInitial(e.target.value)}
-          onBlur={() => { const n = Math.max(500, Math.round(Number(initial) || 2000)); setInitial(String(n)); if (n !== commits.initial) ui.setCommitLoading({ initial: n }); }}
-          onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()} />
+          onBlur={() => {
+            const n = Math.max(500, Math.round(Number(initial) || 2000));
+            setInitial(String(n));
+            if (n !== commits.initial) ui.setCommitLoading({ initial: n });
+          }}
+          onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()}
+        />
       </Row>
       <Row label="Lazy Load Commits in Graph">
-        <input type="checkbox" checked={commits.lazy} disabled={commits.showAll} onChange={(e) => ui.setCommitLoading({ lazy: e.target.checked })} />
+        <input
+          type="checkbox"
+          checked={commits.lazy}
+          disabled={commits.showAll}
+          onChange={(e) => ui.setCommitLoading({ lazy: e.target.checked })}
+        />
       </Row>
       <Row label="Remember tabs" help="Reopen the repositories you had open when the app starts.">
         <input type="checkbox" checked={ui.rememberTabs} onChange={(e) => ui.setRememberTabs(e.target.checked)} />
       </Row>
-      <Row label="Usernames and Passwords"
-        help={helpers.length
-          ? `Git Octa never stores credentials. Git's credential helper (${helpers.join(', ')}) keeps them; remove them there, e.g. with your system's keyring app.`
-          : 'Git Octa never stores credentials, and git has no credential helper set, so nothing is saved.'}>
+      <Row
+        label="Usernames and Passwords"
+        help={
+          helpers.length
+            ? `Git Octa never stores credentials. Git's credential helper (${helpers.join(', ')}) keeps them; remove them there, e.g. with your system's keyring app.`
+            : 'Git Octa never stores credentials, and git has no credential helper set, so nothing is saved.'
+        }
+      >
         <span className="muted">{helpers.length ? helpers.join(', ') : 'Nothing stored'}</span>
       </Row>
-      <Row label="Enable proactive conflict detection with target branch"
-        help="Unchecking this turns conflict detection off for all repositories. You can turn it off for one repository in its Conflict Prevention preferences.">
-        <input type="checkbox" checked={ui.conflictDetection} onChange={(e) => ui.setConflictDetection(e.target.checked)} />
+      <Row
+        label="Enable proactive conflict detection with target branch"
+        help="Unchecking this turns conflict detection off for all repositories. You can turn it off for one repository in its Conflict Prevention preferences."
+      >
+        <input
+          type="checkbox"
+          checked={ui.conflictDetection}
+          onChange={(e) => ui.setConflictDetection(e.target.checked)}
+        />
       </Row>
     </>
   );
 }
 
-const initials = (name) => name.split(/\s+/).filter(Boolean).map((w) => w[0]).slice(0, 2).join('').toUpperCase() || '?';
+const initials = (name) =>
+  name
+    .split(/\s+/)
+    .filter(Boolean)
+    .map((w) => w[0])
+    .slice(0, 2)
+    .join('')
+    .toUpperCase() || '?';
 
 // Profiles: author identities to switch between. The active one
 // is written to the global .gitconfig unless that is turned off, in which
@@ -166,58 +281,136 @@ function Profiles({ toast, onChange }) {
   const [editing, setEditing] = useState(null);
   // Each change builds on the one before it, even before that one is saved.
   const latest = useRef(null);
-  useEffect(() => { api.profilesGet().then((v) => { latest.current = v; setP(v); }).catch((e) => toast(e.message, 'error')); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    api
+      .profilesGet()
+      .then((v) => {
+        latest.current = v;
+        setP(v);
+      })
+      .catch((e) => toast(e.message, 'error'));
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
   if (!p) return null;
   const save = (next, message = 'Saved') => {
     latest.current = next;
-    return api.profilesSave(next).then((v) => { if (latest.current === next) latest.current = v; setP(v); onChange(); toast(message, 'success'); return v; })
-      .catch((e) => { toast(e.message, 'error'); return null; });
+    return api
+      .profilesSave(next)
+      .then((v) => {
+        if (latest.current === next) latest.current = v;
+        setP(v);
+        onChange();
+        toast(message, 'success');
+        return v;
+      })
+      .catch((e) => {
+        toast(e.message, 'error');
+        return null;
+      });
   };
-  const update = (id, patch) => save({ ...latest.current, list: latest.current.list.map((x) => (x.id === id ? { ...x, ...patch } : x)) });
+  const update = (id, patch) =>
+    save({ ...latest.current, list: latest.current.list.map((x) => (x.id === id ? { ...x, ...patch } : x)) });
   const add = async () => {
-    const v = await save({ ...p, list: [...p.list, { id: '', name: `Profile ${p.list.length + 1}`, authorName: '', authorEmail: '' }] }, 'Profile added');
+    const v = await save(
+      { ...p, list: [...p.list, { id: '', name: `Profile ${p.list.length + 1}`, authorName: '', authorEmail: '' }] },
+      'Profile added',
+    );
     if (v) setEditing(v.list[v.list.length - 1].id);
   };
   const remove = (x) => save({ ...p, list: p.list.filter((y) => y.id !== x.id) }, `Deleted ${x.name}`);
   return (
     <>
-      <p className="pref-intro">Profiles keep separate author identities, e.g. for work and personal projects. Switch between them here; a repository's own config still overrides the profile.</p>
+      <p className="pref-intro">
+        Profiles keep separate author identities, e.g. for work and personal projects. Switch between them here; a
+        repository's own config still overrides the profile.
+      </p>
       <div className="profiles-box">
         <h3>My Profiles</h3>
         <label className="check">
-          <input type="checkbox" checked={p.syncGitconfig !== false} onChange={(e) => save({ ...p, syncGitconfig: e.target.checked })} data-test="sync-gitconfig" />
+          <input
+            type="checkbox"
+            checked={p.syncGitconfig !== false}
+            onChange={(e) => save({ ...p, syncGitconfig: e.target.checked })}
+            data-test="sync-gitconfig"
+          />
           Keep my .gitconfig updated with my Git Octa profile
         </label>
-        <div className="pref-help">When checked, switching profiles updates your global .gitconfig with the profile's author name and email. When unchecked, only Git Octa's commits use them.</div>
+        <div className="pref-help">
+          When checked, switching profiles updates your global .gitconfig with the profile's author name and email. When
+          unchecked, only Git Octa's commits use them.
+        </div>
       </div>
       <div className="profile-table">
-        <div className="profile-head"><span>Profile Name</span><span>Author Name</span><span>Author Email</span><span /></div>
+        <div className="profile-head">
+          <span>Profile Name</span>
+          <span>Author Name</span>
+          <span>Author Email</span>
+          <span />
+        </div>
         {p.list.map((x) => (
           <div key={x.id} className={`profile-item ${x.id === p.active ? 'active' : ''}`} data-test="profile-row">
             <div className="profile-row">
               <span className="profile-name">
-                {x.id === p.active && <span className="profile-check" title="Current profile"><Icon name="check" size={10} /></span>}
+                {x.id === p.active && (
+                  <span className="profile-check" title="Current profile">
+                    <Icon name="check" size={10} />
+                  </span>
+                )}
                 <span className="pref-avatar">{initials(x.name)}</span> {x.name}
               </span>
               <span className="muted">{x.authorName || '—'}</span>
               <span className="muted">{x.authorEmail || '—'}</span>
               <span className="profile-actions">
-                {x.id !== p.active && <button className="btn-outline" onClick={() => save({ ...p, active: x.id }, `Switched to ${x.name}`)}>Switch</button>}
-                <button className="btn-outline" onClick={() => setEditing(editing === x.id ? null : x.id)}>{editing === x.id ? 'Done' : 'Edit'}</button>
-                {p.list.length > 1 && <button className="btn-outline red" onClick={() => remove(x)} title="Delete profile">Delete</button>}
+                {x.id !== p.active && (
+                  <button className="btn-outline" onClick={() => save({ ...p, active: x.id }, `Switched to ${x.name}`)}>
+                    Switch
+                  </button>
+                )}
+                <button className="btn-outline" onClick={() => setEditing(editing === x.id ? null : x.id)}>
+                  {editing === x.id ? 'Done' : 'Edit'}
+                </button>
+                {p.list.length > 1 && (
+                  <button className="btn-outline red" onClick={() => remove(x)} title="Delete profile">
+                    Delete
+                  </button>
+                )}
               </span>
             </div>
             {editing === x.id && (
               <div className="profile-edit">
-                <Row label="Profile Name"><SavedInput value={x.name} spellCheck={false} onSave={(v) => update(x.id, { name: v })} data-test="profile-name" /></Row>
-                <Row label="Author Name"><SavedInput value={x.authorName} placeholder="Ada Lovelace" spellCheck={false} onSave={(v) => update(x.id, { authorName: v })} data-test="profile-author" /></Row>
-                <Row label="Author Email"><SavedInput value={x.authorEmail} placeholder="ada@example.com" spellCheck={false} onSave={(v) => update(x.id, { authorEmail: v })} data-test="profile-email" /></Row>
+                <Row label="Profile Name">
+                  <SavedInput
+                    value={x.name}
+                    spellCheck={false}
+                    onSave={(v) => update(x.id, { name: v })}
+                    data-test="profile-name"
+                  />
+                </Row>
+                <Row label="Author Name">
+                  <SavedInput
+                    value={x.authorName}
+                    placeholder="Ada Lovelace"
+                    spellCheck={false}
+                    onSave={(v) => update(x.id, { authorName: v })}
+                    data-test="profile-author"
+                  />
+                </Row>
+                <Row label="Author Email">
+                  <SavedInput
+                    value={x.authorEmail}
+                    placeholder="ada@example.com"
+                    spellCheck={false}
+                    onSave={(v) => update(x.id, { authorEmail: v })}
+                    data-test="profile-email"
+                  />
+                </Row>
               </div>
             )}
           </div>
         ))}
       </div>
-      <button className="btn-outline" onClick={add} data-test="add-profile"><Icon name="plus" size={13} /> Add Profile</button>
+      <button className="btn-outline" onClick={add} data-test="add-profile">
+        <Icon name="plus" size={13} /> Add Profile
+      </button>
     </>
   );
 }
@@ -227,10 +420,18 @@ function Instructions({ label, help, feature, ai, save }) {
   const add = (text) => save({ instructions: { [feature]: value.trim() ? `${value.trim()}\n${text}` : text } });
   return (
     <Row label={label} help={help} wide>
-      <SavedInput multiline rows={3} value={value} placeholder="Custom instructions (optional)" onSave={(v) => save({ instructions: { [feature]: v } })} />
+      <SavedInput
+        multiline
+        rows={3}
+        value={value}
+        placeholder="Custom instructions (optional)"
+        onSave={(v) => save({ instructions: { [feature]: v } })}
+      />
       <div className="snippets">
         {SNIPPETS[feature].map(([name, text]) => (
-          <button key={name} className="snippet" title={text} onClick={() => add(text)}>+ {name}</button>
+          <button key={name} className="snippet" title={text} onClick={() => add(text)}>
+            + {name}
+          </button>
         ))}
       </div>
     </Row>
@@ -249,8 +450,13 @@ function Integrations({ toast }) {
   const [busy, setBusy] = useState(false);
   const [pending, setPending] = useState(null); // { mode: 'browser' | 'device', uri, userCode? }
   useEffect(() => {
-    api.hostingStatus().then(setStatus).catch((e) => setStatus({ source: null, error: e.message }));
-    return () => { api.githubConnectCancel().catch(() => {}); };
+    api
+      .hostingStatus()
+      .then(setStatus)
+      .catch((e) => setStatus({ source: null, error: e.message }));
+    return () => {
+      api.githubConnectCancel().catch(() => {});
+    };
   }, []);
   const save = async (value) => {
     setBusy(true);
@@ -258,7 +464,11 @@ function Integrations({ toast }) {
       setStatus(await api.hostingSetToken(value));
       setTokenInput('');
       toast(value ? 'GitHub token saved' : 'Disconnected from GitHub', 'success');
-    } catch (e) { toast(e.message, 'error'); } finally { setBusy(false); }
+    } catch (e) {
+      toast(e.message, 'error');
+    } finally {
+      setBusy(false);
+    }
   };
   const connect = async () => {
     setBusy(true);
@@ -271,35 +481,81 @@ function Integrations({ toast }) {
         setStatus(next);
         toast(next.login ? `Connected to GitHub as @${next.login}` : 'Connected to GitHub', 'success');
       }
-    } catch (e) { toast(e.message, 'error'); } finally { setPending(null); setBusy(false); }
+    } catch (e) {
+      toast(e.message, 'error');
+    } finally {
+      setPending(null);
+      setBusy(false);
+    }
   };
   const openGitHub = () => {
     if (pending.userCode) api.copy(pending.userCode).catch(() => {});
     window.open(pending.uri, '_blank');
   };
-  const from = { saved: 'Git Octa', env: 'the GITHUB_TOKEN / GH_TOKEN environment variable', gh: 'your GitHub CLI login' };
+  const from = {
+    saved: 'Git Octa',
+    env: 'the GITHUB_TOKEN / GH_TOKEN environment variable',
+    gh: 'your GitHub CLI login',
+  };
   const connected = status?.source === 'saved';
   return (
     <>
-      <p className="pref-intro">Connect GitHub to see your pull requests and issues in the left panel and to push and pull github.com repositories over HTTPS without typing a password. Git Octa talks to GitHub directly; nothing goes through a Git Octa server.</p>
+      <p className="pref-intro">
+        Connect GitHub to see your pull requests and issues in the left panel and to push and pull github.com
+        repositories over HTTPS without typing a password. Git Octa talks to GitHub directly; nothing goes through a Git
+        Octa server.
+      </p>
       <Row label="GitHub">
-        {!status ? <span className="muted">Checking…</span>
-          : status.login ? (
-            <div className="gh-account" data-test="github-status">
-              {status.avatar && <img src={status.avatar} alt="" />}
-              <span className="ok-text">Connected as @{status.login}{status.name ? ` (${status.name})` : ''} through {from[status.source]}.</span>
-            </div>
-          ) : status.source ? <div className="error-text" data-test="github-status">{status.error ?? 'The token could not be checked.'}</div>
-            : <div className="muted" data-test="github-status">Not connected. Pull requests and issues of public repositories still show, without the &quot;my&quot; filters.</div>}
+        {!status ? (
+          <span className="muted">Checking…</span>
+        ) : status.login ? (
+          <div className="gh-account" data-test="github-status">
+            {status.avatar && <img src={status.avatar} alt="" />}
+            <span className="ok-text">
+              Connected as @{status.login}
+              {status.name ? ` (${status.name})` : ''} through {from[status.source]}.
+            </span>
+          </div>
+        ) : status.source ? (
+          <div className="error-text" data-test="github-status">
+            {status.error ?? 'The token could not be checked.'}
+          </div>
+        ) : (
+          <div className="muted" data-test="github-status">
+            Not connected. Pull requests and issues of public repositories still show, without the &quot;my&quot;
+            filters.
+          </div>
+        )}
         <div className="input-row">
-          {connected
-            ? <button className="btn-outline red" data-test="github-disconnect" disabled={busy} onClick={() => save('')}>Disconnect</button>
-            : <button className="btn-outline green" data-test="github-connect" disabled={busy || status?.signIn === false} onClick={connect}
-                title={status?.signIn === false ? 'Browser sign-in is not set up in this build. Use a personal access token.' : undefined}>
-                <Icon name="github" size={13} /> Connect to GitHub
-              </button>}
+          {connected ? (
+            <button className="btn-outline red" data-test="github-disconnect" disabled={busy} onClick={() => save('')}>
+              Disconnect
+            </button>
+          ) : (
+            <button
+              className="btn-outline green"
+              data-test="github-connect"
+              disabled={busy || status?.signIn === false}
+              onClick={connect}
+              title={
+                status?.signIn === false
+                  ? 'Browser sign-in is not set up in this build. Use a personal access token.'
+                  : undefined
+              }
+            >
+              <Icon name="github" size={13} /> Connect to GitHub
+            </button>
+          )}
         </div>
-        {connected && <div className="pref-help">Disconnecting removes the token from this computer. To revoke it, visit <a href="https://github.com/settings/applications" target="_blank" rel="noreferrer">your authorized applications</a> on GitHub.</div>}
+        {connected && (
+          <div className="pref-help">
+            Disconnecting removes the token from this computer. To revoke it, visit{' '}
+            <a href="https://github.com/settings/applications" target="_blank" rel="noreferrer">
+              your authorized applications
+            </a>{' '}
+            on GitHub.
+          </div>
+        )}
       </Row>
       {pending && (
         <Row label="Authorize on GitHub">
@@ -307,25 +563,55 @@ function Integrations({ toast }) {
             {pending.mode === 'device' ? (
               <>
                 <div className="muted">Enter this code on GitHub to let Git Octa use your account:</div>
-                <code className="gh-device-code" data-test="github-code">{pending.userCode}</code>
+                <code className="gh-device-code" data-test="github-code">
+                  {pending.userCode}
+                </code>
               </>
-            ) : <div className="muted" data-test="github-browser">Authorize Git Octa in your browser. You&apos;ll come back here when it&apos;s done.</div>}
+            ) : (
+              <div className="muted" data-test="github-browser">
+                Authorize Git Octa in your browser. You&apos;ll come back here when it&apos;s done.
+              </div>
+            )}
             <div className="input-row">
-              <button className="btn-outline green" onClick={openGitHub}>{pending.mode === 'device' ? 'Copy code and open GitHub' : 'Open GitHub again'}</button>
-              <button className="btn-outline" onClick={() => api.githubConnectCancel()}>Cancel</button>
+              <button className="btn-outline green" onClick={openGitHub}>
+                {pending.mode === 'device' ? 'Copy code and open GitHub' : 'Open GitHub again'}
+              </button>
+              <button className="btn-outline" onClick={() => api.githubConnectCancel()}>
+                Cancel
+              </button>
             </div>
             <div className="muted">Waiting for GitHub…</div>
           </div>
         </Row>
       )}
-      <Row label="Personal access token" help="Instead of signing in: a classic token with the repo scope, or a fine-grained token that can read pull requests and issues.">
+      <Row
+        label="Personal access token"
+        help="Instead of signing in: a classic token with the repo scope, or a fine-grained token that can read pull requests and issues."
+      >
         <div className="input-row">
-          <input type="password" value={tokenInput} data-test="github-token" spellCheck={false} disabled={busy}
+          <input
+            type="password"
+            value={tokenInput}
+            data-test="github-token"
+            spellCheck={false}
+            disabled={busy}
             placeholder={connected ? 'Connected. Enter a token to replace the login' : 'Paste a GitHub token'}
-            onChange={(e) => setTokenInput(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && tokenInput.trim() && save(tokenInput)} />
-          <button className="btn-outline green" disabled={busy || !tokenInput.trim()} onClick={() => save(tokenInput)}>Save</button>
+            onChange={(e) => setTokenInput(e.target.value)}
+            onKeyDown={(e) => e.key === 'Enter' && tokenInput.trim() && save(tokenInput)}
+          />
+          <button className="btn-outline green" disabled={busy || !tokenInput.trim()} onClick={() => save(tokenInput)}>
+            Save
+          </button>
         </div>
-        <div className="pref-help"><a href="https://github.com/settings/tokens/new?scopes=repo,read:org,workflow&amp;description=Git%20Octa" target="_blank" rel="noreferrer">Generate a token on GitHub.</a></div>
+        <div className="pref-help">
+          <a
+            href="https://github.com/settings/tokens/new?scopes=repo,read:org,workflow&amp;description=Git%20Octa"
+            target="_blank"
+            rel="noreferrer"
+          >
+            Generate a token on GitHub.
+          </a>
+        </div>
       </Row>
     </>
   );
@@ -337,14 +623,23 @@ function AiSettings({ toast }) {
   const [testing, setTesting] = useState(false);
   const [result, setResult] = useState(null);
   const [models, setModels] = useState([]);
-  useEffect(() => { api.settingsGet().then(setInfo).catch((e) => toast(e.message, 'error')); }, [toast]);
+  useEffect(() => {
+    api
+      .settingsGet()
+      .then(setInfo)
+      .catch((e) => toast(e.message, 'error'));
+  }, [toast]);
   if (!info) return <p className="muted">Loading…</p>;
   const { ai, providers, keys, keyStorage } = info;
   const id = ai.provider;
   const p = providers[id];
   const saved = ai.providers[id] ?? {};
   const save = async (patch) => {
-    try { setInfo(await api.settingsUpdate({ ai: patch })); } catch (e) { toast(e.message, 'error'); }
+    try {
+      setInfo(await api.settingsUpdate({ ai: patch }));
+    } catch (e) {
+      toast(e.message, 'error');
+    }
   };
   const saveProvider = (patch) => save({ providers: { [id]: patch } });
   const saveKey = async (value) => {
@@ -354,7 +649,9 @@ function AiSettings({ toast }) {
       setKeyInput('');
       setResult(null);
       toast(value ? `${p.label} API key saved` : `${p.label} API key removed`, 'success');
-    } catch (e) { toast(e.message, 'error'); }
+    } catch (e) {
+      toast(e.message, 'error');
+    }
   };
   const test = async () => {
     setTesting(true);
@@ -374,45 +671,112 @@ function AiSettings({ toast }) {
       const list = await api.aiModels(id);
       setModels(list);
       toast(`${list.length} model${list.length === 1 ? '' : 's'} found`, 'success');
-    } catch (e) { toast(e.message, 'error'); }
+    } catch (e) {
+      toast(e.message, 'error');
+    }
   };
   const modelOptions = [...new Set([...(p.models ?? []), ...models])];
   const hasKey = !!keys[id];
   return (
     <>
-      <p className="pref-intro">Git Octa uses your own API key and sends requests straight to the provider you choose; nothing goes through a Git Octa server.</p>
+      <p className="pref-intro">
+        Git Octa uses your own API key and sends requests straight to the provider you choose; nothing goes through a
+        Git Octa server.
+      </p>
       <Row label="AI features">
-        <Check checked={ai.enabled} onChange={(v) => save({ enabled: v })}>Enable AI</Check>
-        <div className="pref-help">{ai.enabled ? 'Commit message and stash message generation are available.' : 'AI features are turned off. You can turn them back on any time.'}</div>
+        <Check checked={ai.enabled} onChange={(v) => save({ enabled: v })}>
+          Enable AI
+        </Check>
+        <div className="pref-help">
+          {ai.enabled
+            ? 'Commit message and stash message generation are available.'
+            : 'AI features are turned off. You can turn them back on any time.'}
+        </div>
       </Row>
       <Row label="Provider">
-        <select value={id} onChange={(e) => { setResult(null); setModels([]); save({ provider: e.target.value }); }} disabled={!ai.enabled}>
-          {Object.entries(providers).map(([key, v]) => <option key={key} value={key}>{v.label}</option>)}
+        <select
+          value={id}
+          onChange={(e) => {
+            setResult(null);
+            setModels([]);
+            save({ provider: e.target.value });
+          }}
+          disabled={!ai.enabled}
+        >
+          {Object.entries(providers).map(([key, v]) => (
+            <option key={key} value={key}>
+              {v.label}
+            </option>
+          ))}
         </select>
       </Row>
-      <Row label={`${p.label} URL${p.baseUrl ? ' (optional)' : ''}`}
-        help={p.urlHelp ?? 'Only change this for an alternative domain, e.g. EU data residency or a proxy.'}>
-        <SavedInput value={saved.baseUrl ?? ''} placeholder={p.baseUrl || 'https://…'} spellCheck={false} disabled={!ai.enabled}
-          onSave={(v) => saveProvider({ baseUrl: v.trim() })} />
+      <Row
+        label={`${p.label} URL${p.baseUrl ? ' (optional)' : ''}`}
+        help={p.urlHelp ?? 'Only change this for an alternative domain, e.g. EU data residency or a proxy.'}
+      >
+        <SavedInput
+          value={saved.baseUrl ?? ''}
+          placeholder={p.baseUrl || 'https://…'}
+          spellCheck={false}
+          disabled={!ai.enabled}
+          onSave={(v) => saveProvider({ baseUrl: v.trim() })}
+        />
       </Row>
-      <Row label={p.optionalKey ? 'API Key (optional)' : 'API Key'}
+      <Row
+        label={p.optionalKey ? 'API Key (optional)' : 'API Key'}
         help={p.optionalKey ? 'Only needed if the server is behind an authenticating proxy.' : null}
-        warn={!keyStorage.encrypted ? 'No system keyring was found, so keys are stored only obfuscated, not encrypted. Install gnome-keyring or KWallet for encrypted storage.' : null}>
+        warn={
+          !keyStorage.encrypted
+            ? 'No system keyring was found, so keys are stored only obfuscated, not encrypted. Install gnome-keyring or KWallet for encrypted storage.'
+            : null
+        }
+      >
         <div className="input-row">
-          <input type="password" value={keyInput} placeholder={hasKey ? 'Saved. Enter a new key to replace it' : 'Paste your API key'} spellCheck={false}
-            disabled={!ai.enabled} onChange={(e) => setKeyInput(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && keyInput.trim() && saveKey(keyInput)} />
-          <button className="btn-outline green" disabled={!keyInput.trim()} onClick={() => saveKey(keyInput)}>Save</button>
-          {hasKey && <button className="btn-outline red" onClick={() => saveKey('')}>Remove</button>}
+          <input
+            type="password"
+            value={keyInput}
+            placeholder={hasKey ? 'Saved. Enter a new key to replace it' : 'Paste your API key'}
+            spellCheck={false}
+            disabled={!ai.enabled}
+            onChange={(e) => setKeyInput(e.target.value)}
+            onKeyDown={(e) => e.key === 'Enter' && keyInput.trim() && saveKey(keyInput)}
+          />
+          <button className="btn-outline green" disabled={!keyInput.trim()} onClick={() => saveKey(keyInput)}>
+            Save
+          </button>
+          {hasKey && (
+            <button className="btn-outline red" onClick={() => saveKey('')}>
+              Remove
+            </button>
+          )}
         </div>
-        {p.keyUrl && <div className="pref-help"><a href={p.keyUrl} target="_blank" rel="noreferrer">Generate an API key for {p.label} here.</a></div>}
+        {p.keyUrl && (
+          <div className="pref-help">
+            <a href={p.keyUrl} target="_blank" rel="noreferrer">
+              Generate an API key for {p.label} here.
+            </a>
+          </div>
+        )}
       </Row>
       <Row label="Model" help="The model used to write commit and stash messages. Pick one or type its ID.">
         <div className="input-row">
-          <SavedInput value={saved.model ?? ''} placeholder={p.model || 'model id'} list="octa-ai-models" spellCheck={false} disabled={!ai.enabled}
-            onSave={(v) => saveProvider({ model: v.trim() })} />
-          <button className="btn-outline" disabled={!ai.enabled} onClick={loadModels}>Load models</button>
+          <SavedInput
+            value={saved.model ?? ''}
+            placeholder={p.model || 'model id'}
+            list="octa-ai-models"
+            spellCheck={false}
+            disabled={!ai.enabled}
+            onSave={(v) => saveProvider({ model: v.trim() })}
+          />
+          <button className="btn-outline" disabled={!ai.enabled} onClick={loadModels}>
+            Load models
+          </button>
         </div>
-        <datalist id="octa-ai-models">{modelOptions.map((m) => <option key={m} value={m} />)}</datalist>
+        <datalist id="octa-ai-models">
+          {modelOptions.map((m) => (
+            <option key={m} value={m} />
+          ))}
+        </datalist>
       </Row>
       <Row label="">
         <button className="btn-outline green" disabled={!ai.enabled || testing} onClick={test}>
@@ -420,14 +784,37 @@ function AiSettings({ toast }) {
         </button>
         {result && <div className={result.ok ? 'ok-text pref-result' : 'error-text pref-result'}>{result.text}</div>}
       </Row>
-      <Row label="Sending code" help={`Generating a message sends the diff, the branch name and recent commit messages to ${p.label}.`}>
-        <Check checked={ai.consent} onChange={(v) => save({ consent: v })}>Allow sending code to the AI provider</Check>
+      <Row
+        label="Sending code"
+        help={`Generating a message sends the diff, the branch name and recent commit messages to ${p.label}.`}
+      >
+        <Check checked={ai.consent} onChange={(v) => save({ consent: v })}>
+          Allow sending code to the AI provider
+        </Check>
       </Row>
       <h3 className="pref-sub">Custom instructions</h3>
-      <Instructions label="All AI features" help="Apply to every AI feature, before the instructions below." feature="global" ai={ai} save={save} />
-      <Instructions label="Commit messages" help="Help the AI write commit messages the way you like them." feature="commitMessage" ai={ai} save={save} />
+      <Instructions
+        label="All AI features"
+        help="Apply to every AI feature, before the instructions below."
+        feature="global"
+        ai={ai}
+        save={save}
+      />
+      <Instructions
+        label="Commit messages"
+        help="Help the AI write commit messages the way you like them."
+        feature="commitMessage"
+        ai={ai}
+        save={save}
+      />
       <Instructions label="Stash messages" feature="stashMessage" ai={ai} save={save} />
-      <Instructions label="Regroup commits" help="How the AI should split changes into commits." feature="regroup" ai={ai} save={save} />
+      <Instructions
+        label="Regroup commits"
+        help="How the AI should split changes into commits."
+        feature="regroup"
+        ai={ai}
+        save={save}
+      />
     </>
   );
 }
@@ -437,37 +824,89 @@ function AiSettings({ toast }) {
 function Ssh({ toast }) {
   const [ssh, setSsh] = useState(null);
   const [busy, setBusy] = useState(false);
-  useEffect(() => { api.settingsGet().then((s) => setSsh(s.ssh)).catch(() => setSsh({ useAgent: true })); }, []);
+  useEffect(() => {
+    api
+      .settingsGet()
+      .then((s) => setSsh(s.ssh))
+      .catch(() => setSsh({ useAgent: true }));
+  }, []);
   if (!ssh) return null;
-  const done = (next, message) => { setSsh(next); toast(message, 'success'); };
+  const done = (next, message) => {
+    setSsh(next);
+    toast(message, 'success');
+  };
   const fail = (e) => toast(e.message, 'error');
-  const setAgent = (on) => api.settingsUpdate({ ssh: { useAgent: on } }).then((s) => done(s.ssh, on ? 'Using the local SSH agent' : 'Using the SSH key below')).catch(fail);
-  const browse = (kind) => api.sshBrowse(kind).then((next) => { if (next[kind === 'public' ? 'publicKey' : 'privateKey'] !== ssh[kind === 'public' ? 'publicKey' : 'privateKey']) done(next, 'Saved'); }).catch(fail);
+  const setAgent = (on) =>
+    api
+      .settingsUpdate({ ssh: { useAgent: on } })
+      .then((s) => done(s.ssh, on ? 'Using the local SSH agent' : 'Using the SSH key below'))
+      .catch(fail);
+  const browse = (kind) =>
+    api
+      .sshBrowse(kind)
+      .then((next) => {
+        if (
+          next[kind === 'public' ? 'publicKey' : 'privateKey'] !== ssh[kind === 'public' ? 'publicKey' : 'privateKey']
+        )
+          done(next, 'Saved');
+      })
+      .catch(fail);
   const generate = async () => {
     setBusy(true);
-    try { const next = await api.sshGenerate(); done(next, `Created ${next.privateKey}. Add the public key to your Git host.`); } catch (e) { fail(e); } finally { setBusy(false); }
+    try {
+      const next = await api.sshGenerate();
+      done(next, `Created ${next.privateKey}. Add the public key to your Git host.`);
+    } catch (e) {
+      fail(e);
+    } finally {
+      setBusy(false);
+    }
   };
-  const copy = () => api.sshPublicKey().then((k) => api.copy(k)).then(() => toast('Public key copied to clipboard', 'success')).catch(fail);
+  const copy = () =>
+    api
+      .sshPublicKey()
+      .then((k) => api.copy(k))
+      .then(() => toast('Public key copied to clipboard', 'success'))
+      .catch(fail);
   const off = ssh.useAgent !== false;
   const file = (label, kind, value) => (
     <Row label={label}>
       <div className="input-row">
-        <button className="btn-outline" disabled={off} onClick={() => browse(kind)} data-test={`ssh-${kind}`}>Browse</button>
-        {value && <span className={`mono-help ssh-file ${off ? 'muted' : ''}`} title={value}>{value}</span>}
+        <button className="btn-outline" disabled={off} onClick={() => browse(kind)} data-test={`ssh-${kind}`}>
+          Browse
+        </button>
+        {value && (
+          <span className={`mono-help ssh-file ${off ? 'muted' : ''}`} title={value}>
+            {value}
+          </span>
+        )}
       </div>
     </Row>
   );
   return (
     <>
-      <Row label="Use local SSH agent" help={off ? 'ssh uses your agent and its usual keys (~/.ssh/id_*, ~/.ssh/config).' : 'Connections use only the key below.'}>
+      <Row
+        label="Use local SSH agent"
+        help={
+          off
+            ? 'ssh uses your agent and its usual keys (~/.ssh/id_*, ~/.ssh/config).'
+            : 'Connections use only the key below.'
+        }
+      >
         <input type="checkbox" checked={off} onChange={(e) => setAgent(e.target.checked)} data-test="ssh-agent" />
       </Row>
       {file('SSH Private Key', 'private', ssh.privateKey)}
       {file('SSH Public Key', 'public', ssh.publicKey)}
       <Row label="Generate new Private/Public key" help="This will create new keys and configure Git Octa to use them.">
         <div className="input-row">
-          <button className="btn-outline green" disabled={busy} onClick={generate} data-test="ssh-generate">{busy ? 'Generating…' : 'Generate'}</button>
-          {ssh.publicKey && <button className="btn-outline" onClick={copy}>Copy Public Key</button>}
+          <button className="btn-outline green" disabled={busy} onClick={generate} data-test="ssh-generate">
+            {busy ? 'Generating…' : 'Generate'}
+          </button>
+          {ssh.publicKey && (
+            <button className="btn-outline" onClick={copy}>
+              Copy Public Key
+            </button>
+          )}
         </div>
       </Row>
     </>
@@ -480,11 +919,24 @@ function Tools({ toast }) {
   const [tools, setTools] = useState(null);
   const [found, setFound] = useState(null);
   useEffect(() => {
-    api.settingsGet().then((s) => setTools(s.tools)).catch(() => setTools({}));
-    api.detectTools().then(setFound).catch(() => setFound({ mergeTools: [], diffTools: [], editors: [], terminals: [] }));
+    api
+      .settingsGet()
+      .then((s) => setTools(s.tools))
+      .catch(() => setTools({}));
+    api
+      .detectTools()
+      .then(setFound)
+      .catch(() => setFound({ mergeTools: [], diffTools: [], editors: [], terminals: [] }));
   }, []);
   if (!tools || !found) return <p className="muted">Looking for installed tools…</p>;
-  const save = (patch) => api.settingsUpdate({ tools: patch }).then((s) => { setTools(s.tools); toast('Saved', 'success'); }).catch((e) => toast(e.message, 'error'));
+  const save = (patch) =>
+    api
+      .settingsUpdate({ tools: patch })
+      .then((s) => {
+        setTools(s.tools);
+        toast('Saved', 'success');
+      })
+      .catch((e) => toast(e.message, 'error'));
   const pickEditor = (id) => {
     const e = found.editors.find((x) => x.id === id);
     if (e) save({ editorId: id, editor: e.file, editorRepo: e.repo });
@@ -499,21 +951,46 @@ function Tools({ toast }) {
   const terminalId = tools.terminalId || (tools.terminal ? 'custom' : '');
   const preset = found.editors.find((x) => x.id === editorId);
   const toolOptions = (list, current) => [
-    ...list.map((t) => <option key={t.id} value={t.id}>{t.label}</option>),
-    ...(current && !['', 'merge'].includes(current) && !list.some((t) => t.id === current) ? [<option key={current} value={current}>{current}</option>] : []),
+    ...list.map((t) => (
+      <option key={t.id} value={t.id}>
+        {t.label}
+      </option>
+    )),
+    ...(current && !['', 'merge'].includes(current) && !list.some((t) => t.id === current)
+      ? [
+          <option key={current} value={current}>
+            {current}
+          </option>,
+        ]
+      : []),
   ];
   return (
     <>
       <h3 className="pref-sub">Merge Tool</h3>
-      <Row label="External Merge Tool" help={found.mergeTools.length ? 'Opens conflicted files ("Open in external merge tool").' : 'git found no graphical merge tool on this machine (e.g. Meld, KDiff3, Beyond Compare).'}>
-        <select value={tools.mergeTool ?? ''} onChange={(e) => save({ mergeTool: e.target.value })} data-test="merge-tool">
+      <Row
+        label="External Merge Tool"
+        help={
+          found.mergeTools.length
+            ? 'Opens conflicted files ("Open in external merge tool").'
+            : 'git found no graphical merge tool on this machine (e.g. Meld, KDiff3, Beyond Compare).'
+        }
+      >
+        <select
+          value={tools.mergeTool ?? ''}
+          onChange={(e) => save({ mergeTool: e.target.value })}
+          data-test="merge-tool"
+        >
           <option value="">Git Config Default</option>
           {toolOptions(found.mergeTools, tools.mergeTool)}
         </select>
       </Row>
       <h3 className="pref-sub">Diff Tool</h3>
       <Row label="External Diff Tool" help="Opens a file's changes from its context menu or with Ctrl+D.">
-        <select value={tools.diffTool ?? 'merge'} onChange={(e) => save({ diffTool: e.target.value })} data-test="diff-tool">
+        <select
+          value={tools.diffTool ?? 'merge'}
+          onChange={(e) => save({ diffTool: e.target.value })}
+          data-test="diff-tool"
+        >
           <option value="merge">&lt;Use Merge Tool&gt;</option>
           <option value="">Git Config Default</option>
           {toolOptions(found.diffTools, tools.diffTool)}
@@ -523,32 +1000,66 @@ function Tools({ toast }) {
       <Row label="External Editor" help={editorId ? null : 'Files open in the system default application.'}>
         <select value={editorId} onChange={(e) => pickEditor(e.target.value)} data-test="editor">
           <option value="">&lt;None&gt;</option>
-          {found.editors.map((x) => <option key={x.id} value={x.id}>{x.label}</option>)}
+          {found.editors.map((x) => (
+            <option key={x.id} value={x.id}>
+              {x.label}
+            </option>
+          ))}
           <option value="custom">&lt;Custom&gt;</option>
         </select>
       </Row>
       {editorId === 'custom' && (
         <>
-          <Row label="Open File Command" help={'%f is the file and %d the repository; with no %f the file is added at the end.'}>
-            <SavedInput value={tools.editor} placeholder="e.g. code -g %f" spellCheck={false} onSave={(v) => save({ editor: v })} data-test="editor-file" />
+          <Row
+            label="Open File Command"
+            help={'%f is the file and %d the repository; with no %f the file is added at the end.'}
+          >
+            <SavedInput
+              value={tools.editor}
+              placeholder="e.g. code -g %f"
+              spellCheck={false}
+              onSave={(v) => save({ editor: v })}
+              data-test="editor-file"
+            />
           </Row>
           <Row label="Open Repo Command" help="%d is the repository folder.">
-            <SavedInput value={tools.editorRepo} placeholder="e.g. code %d" spellCheck={false} onSave={(v) => save({ editorRepo: v })} />
+            <SavedInput
+              value={tools.editorRepo}
+              placeholder="e.g. code %d"
+              spellCheck={false}
+              onSave={(v) => save({ editorRepo: v })}
+            />
           </Row>
         </>
       )}
-      {preset && <Row label=""><div className="pref-help mono-help">{preset.file}{preset.repo ? `  ·  ${preset.repo}` : ''}</div></Row>}
+      {preset && (
+        <Row label="">
+          <div className="pref-help mono-help">
+            {preset.file}
+            {preset.repo ? `  ·  ${preset.repo}` : ''}
+          </div>
+        </Row>
+      )}
       <h3 className="pref-sub">Terminal</h3>
       <Row label="External Terminal" help={terminalId ? null : 'Uses $TERMINAL or the first terminal found.'}>
         <select value={terminalId} onChange={(e) => pickTerminal(e.target.value)} data-test="terminal">
           <option value="">Automatic</option>
-          {found.terminals.map((x) => <option key={x.id} value={x.id}>{x.label}</option>)}
+          {found.terminals.map((x) => (
+            <option key={x.id} value={x.id}>
+              {x.label}
+            </option>
+          ))}
           <option value="custom">&lt;Custom&gt;</option>
         </select>
       </Row>
       {terminalId === 'custom' && (
         <Row label="Terminal Command" help="%d is the repository folder.">
-          <SavedInput value={tools.terminal} placeholder="e.g. kitty --directory %d" spellCheck={false} onSave={(v) => save({ terminal: v })} />
+          <SavedInput
+            value={tools.terminal}
+            placeholder="e.g. kitty --directory %d"
+            spellCheck={false}
+            onSave={(v) => save({ terminal: v })}
+          />
         </Row>
       )}
     </>
@@ -576,14 +1087,22 @@ function Ui({ ui }) {
         </select>
       </Row>
       <Row label="Logo">
-        <select value={ui.logo === 'dark' || ui.logo === 'light' ? ui.logo : 'theme'} onChange={(e) => ui.setLogo(e.target.value)} data-test="logo">
+        <select
+          value={ui.logo === 'dark' || ui.logo === 'light' ? ui.logo : 'theme'}
+          onChange={(e) => ui.setLogo(e.target.value)}
+          data-test="logo"
+        >
           <option value="theme">Match theme</option>
           <option value="dark">Dark</option>
           <option value="light">Light</option>
         </select>
       </Row>
       <Row label="Notification Location">
-        <select value={ui.toastPosition} onChange={(e) => ui.setToastPosition(e.target.value)} data-test="toast-position">
+        <select
+          value={ui.toastPosition}
+          onChange={(e) => ui.setToastPosition(e.target.value)}
+          data-test="toast-position"
+        >
           <option value="top-left">Top Left</option>
           <option value="top-right">Top Right</option>
           <option value="bottom-left">Bottom Left</option>
@@ -592,15 +1111,24 @@ function Ui({ ui }) {
       </Row>
       <h3 className="pref-sub ruled">Date/Time</h3>
       <p className="pref-intro">
-        Formats use tokens like <code>DD</code> day, <code>MM</code> / <code>MMMM</code> month, <code>YYYY</code> year, <code>h</code> / <code>HH</code> hour,
-        {' '}<code>mm</code> minutes and <code>A</code> AM/PM; put other text in [brackets]. Leave a format empty for the locale&apos;s own style.
+        Formats use tokens like <code>DD</code> day, <code>MM</code> / <code>MMMM</code> month, <code>YYYY</code> year,{' '}
+        <code>h</code> / <code>HH</code> hour, <code>mm</code> minutes and <code>A</code> AM/PM; put other text in
+        [brackets]. Leave a format empty for the locale&apos;s own style.
       </p>
       <Row label="Date/Time Locale">
-        <select value={ui.dateFormats.locale} onChange={(e) => ui.setDateFormats({ locale: e.target.value })} data-test="date-locale">
+        <select
+          value={ui.dateFormats.locale}
+          onChange={(e) => ui.setDateFormats({ locale: e.target.value })}
+          data-test="date-locale"
+        >
           <option value="">System [system]</option>
           {LOCALES.map((l) => {
             let sample = '';
-            try { sample = new Intl.DateTimeFormat(l, { dateStyle: 'long' }).format(now * 1000); } catch { /* unsupported */ }
+            try {
+              sample = new Intl.DateTimeFormat(l, { dateStyle: 'long' }).format(now * 1000);
+            } catch {
+              /* unsupported */
+            }
             return <option key={l} value={l}>{`${localeName(l)} [${l.toLowerCase()}]: ${sample}`}</option>;
           })}
         </select>
@@ -608,22 +1136,45 @@ function Ui({ ui }) {
       {DATE_FIELDS.map(([key, label, placeholder]) => (
         <Row key={key} label={label}>
           <div className="input-row date-row">
-            <SavedInput value={ui.dateFormats[key]} placeholder={placeholder} spellCheck={false} data-test={`date-${key}`}
-              onSave={(v) => ui.setDateFormats({ [key]: v.trim() })} />
-            <span className="date-preview" data-test={`date-${key}-preview`}>{formatDate(now, key)}</span>
+            <SavedInput
+              value={ui.dateFormats[key]}
+              placeholder={placeholder}
+              spellCheck={false}
+              data-test={`date-${key}`}
+              onSave={(v) => ui.setDateFormats({ [key]: v.trim() })}
+            />
+            <span className="date-preview" data-test={`date-${key}-preview`}>
+              {formatDate(now, key)}
+            </span>
           </div>
         </Row>
       ))}
       <hr className="pref-rule" />
       <Row label="Show toolbar icon labels">{box(ui.toolbarLabels, ui.setToolbarLabels, 'toolbar-labels')}</Row>
       <Row label="Enable spell checking">{box(ui.spellcheck, ui.setSpellcheck)}</Row>
-      <Row label="Display author initials instead of avatars">{box(ui.initialsOnly, ui.setInitialsOnly, 'initials-only')}</Row>
-      <Row label="Avatars" help="GitHub: in repositories with a github.com remote, loads each author's picture from GitHub by email. Gravatar: sends a SHA-256 hash of each author's email to gravatar.com.">
-        <Check checked={ui.githubAvatars} onChange={ui.setGithubAvatars}>Show GitHub profile pictures</Check>
-        <Check checked={ui.gravatar} onChange={ui.toggleGravatar}>Show Gravatar profile pictures</Check>
+      <Row label="Display author initials instead of avatars">
+        {box(ui.initialsOnly, ui.setInitialsOnly, 'initials-only')}
       </Row>
-      <Row label="Branch visibility in commit graph" help="Smart shows the checked-out branch, its upstream and the branch it is based on (its pull request's target, the branch it was created from, or the default branch), and follows you as you switch branches.">
-        <select value={ui.smartBranches ? 'smart' : 'all'} onChange={(e) => ui.setSmartBranches(e.target.value === 'smart')} data-test="branch-visibility">
+      <Row
+        label="Avatars"
+        help="GitHub: in repositories with a github.com remote, loads each author's picture from GitHub by email. Gravatar: sends a SHA-256 hash of each author's email to gravatar.com."
+      >
+        <Check checked={ui.githubAvatars} onChange={ui.setGithubAvatars}>
+          Show GitHub profile pictures
+        </Check>
+        <Check checked={ui.gravatar} onChange={ui.toggleGravatar}>
+          Show Gravatar profile pictures
+        </Check>
+      </Row>
+      <Row
+        label="Branch visibility in commit graph"
+        help="Smart shows the checked-out branch, its upstream and the branch it is based on (its pull request's target, the branch it was created from, or the default branch), and follows you as you switch branches."
+      >
+        <select
+          value={ui.smartBranches ? 'smart' : 'all'}
+          onChange={(e) => ui.setSmartBranches(e.target.value === 'smart')}
+          data-test="branch-visibility"
+        >
           <option value="all">All</option>
           <option value="smart">Smart Branch Visibility</option>
         </select>
@@ -640,15 +1191,27 @@ function Ui({ ui }) {
         </select>
       </Row>
       <Row label="Show commit sha in graph">{box(cols.sha, (v) => setCol('sha', v))}</Row>
-      <Row label="Show commit changes in graph" help="Files changed and lines added / deleted by each commit.">{box(cols.changes, (v) => setCol('changes', v), 'col-changes')}</Row>
+      <Row label="Show commit changes in graph" help="Files changed and lines added / deleted by each commit.">
+        {box(cols.changes, (v) => setCol('changes', v), 'col-changes')}
+      </Row>
       <Row label="Show commit tree in graph">{box(cols.graph, (v) => setCol('graph', v))}</Row>
-      <Row label="Compact graph column">{box(cols.compactGraph, (v) => setCol('compactGraph', v), 'col-compact-graph')}</Row>
-      <Row label="Highlight associated rows when hovering over a branch">{box(ui.graphHover.highlightRows, (v) => ui.setGraphHover({ highlightRows: v }), 'highlight-rows')}</Row>
-      <Row label="Show ghost branch/tag when hovering over or selecting a commit">{box(ui.graphHover.ghostRefs, (v) => ui.setGraphHover({ ghostRefs: v }), 'ghost-refs')}</Row>
+      <Row label="Compact graph column">
+        {box(cols.compactGraph, (v) => setCol('compactGraph', v), 'col-compact-graph')}
+      </Row>
+      <Row label="Highlight associated rows when hovering over a branch">
+        {box(ui.graphHover.highlightRows, (v) => ui.setGraphHover({ highlightRows: v }), 'highlight-rows')}
+      </Row>
+      <Row label="Show ghost branch/tag when hovering over or selecting a commit">
+        {box(ui.graphHover.ghostRefs, (v) => ui.setGraphHover({ ghostRefs: v }), 'ghost-refs')}
+      </Row>
       <Row label="Show the left panel">{box(!ui.sidebarCollapsed, (v) => ui.setSidebarCollapsed(!v))}</Row>
       <Row label="Zoom">
         <select value={ui.zoom} onChange={(e) => ui.setZoom(Number(e.target.value))}>
-          {[0.8, 0.9, 1, 1.1, 1.2, 1.3, 1.5].map((z) => <option key={z} value={z}>{Math.round(z * 100)}%</option>)}
+          {[0.8, 0.9, 1, 1.1, 1.2, 1.3, 1.5].map((z) => (
+            <option key={z} value={z}>
+              {Math.round(z * 100)}%
+            </option>
+          ))}
         </select>
       </Row>
     </>
@@ -664,8 +1227,14 @@ async function loadFonts() {
   try {
     const all = [...new Set((await window.queryLocalFonts()).map((f) => f.family))];
     const ctx = document.createElement('canvas').getContext('2d');
-    const width = (family, text) => { ctx.font = `20px "${family}", serif`; return ctx.measureText(text).width; };
-    return { fonts: all.sort().map((family) => ({ family, mono: width(family, 'iiiiii') === width(family, 'WWWWWW') })), monospace: null };
+    const width = (family, text) => {
+      ctx.font = `20px "${family}", serif`;
+      return ctx.measureText(text).width;
+    };
+    return {
+      fonts: all.sort().map((family) => ({ family, mono: width(family, 'iiiiii') === width(family, 'WWWWWW') })),
+      monospace: null,
+    };
   } catch {
     return { fonts: [], monospace: null };
   }
@@ -675,34 +1244,73 @@ function Editor({ ui }) {
   const set = (patch) => ui.setEditor((e) => ({ ...e, ...patch }));
   const [fonts, setFonts] = useState(null);
   const [monoOnly, setMonoOnly] = useState(true);
-  useEffect(() => { loadFonts().then(setFonts); }, []);
+  useEffect(() => {
+    loadFonts().then(setFonts);
+  }, []);
   const current = ui.editor.fontFamily ?? '';
   const shown = (fonts?.fonts ?? []).filter((f) => !monoOnly || f.mono || f.family === current);
   return (
     <>
       <Row label="Font">
-        <select value={current} onChange={(e) => set({ fontFamily: e.target.value })} data-test="editor-font" style={{ fontFamily: current ? `"${current}", var(--mono)` : 'var(--mono)' }}>
+        <select
+          value={current}
+          onChange={(e) => set({ fontFamily: e.target.value })}
+          data-test="editor-font"
+          style={{ fontFamily: current ? `"${current}", var(--mono)` : 'var(--mono)' }}
+        >
           <option value="">{fonts?.monospace ?? 'Monospace'} (Default)</option>
           {current && !shown.some((f) => f.family === current) && <option value={current}>{current}</option>}
-          {shown.map((f) => <option key={f.family} value={f.family} style={{ fontFamily: `"${f.family}"` }}>{f.family}</option>)}
+          {shown.map((f) => (
+            <option key={f.family} value={f.family} style={{ fontFamily: `"${f.family}"` }}>
+              {f.family}
+            </option>
+          ))}
         </select>
-        <label className="check small"><input type="checkbox" checked={monoOnly} onChange={(e) => setMonoOnly(e.target.checked)} data-test="mono-only" /> Show Only Monospace Fonts</label>
+        <label className="check small">
+          <input
+            type="checkbox"
+            checked={monoOnly}
+            onChange={(e) => setMonoOnly(e.target.checked)}
+            data-test="mono-only"
+          />{' '}
+          Show Only Monospace Fonts
+        </label>
       </Row>
       <Row label="Font Size">
-        <input type="number" min="9" max="24" value={ui.editor.fontSize} onChange={(e) => set({ fontSize: Math.max(9, Math.min(24, Number(e.target.value) || 12)) })} data-test="editor-font-size" />
+        <input
+          type="number"
+          min="9"
+          max="24"
+          value={ui.editor.fontSize}
+          onChange={(e) => set({ fontSize: Math.max(9, Math.min(24, Number(e.target.value) || 12)) })}
+          data-test="editor-font-size"
+        />
       </Row>
       <Row label="Tab Size">
-        <input type="number" min="1" max="8" value={ui.editor.tabSize} onChange={(e) => set({ tabSize: Math.max(1, Math.min(8, Number(e.target.value) || 4)) })} />
+        <input
+          type="number"
+          min="1"
+          max="8"
+          value={ui.editor.tabSize}
+          onChange={(e) => set({ tabSize: Math.max(1, Math.min(8, Number(e.target.value) || 4)) })}
+        />
       </Row>
-      <Row label="End of Line Character" help="Used when saving a file from the conflict editor. Auto keeps the file's own line endings.">
+      <Row
+        label="End of Line Character"
+        help="Used when saving a file from the conflict editor. Auto keeps the file's own line endings."
+      >
         <select value={ui.editor.eol ?? 'auto'} onChange={(e) => set({ eol: e.target.value })} data-test="editor-eol">
           <option value="auto">Auto</option>
           <option value="lf">LF</option>
           <option value="crlf">CRLF</option>
         </select>
       </Row>
-      <Row label="Syntax Highlighting" help="Colour code in diffs, File View and Blame by the file's language.">{box(ui.editor.syntaxHighlighting !== false, (v) => set({ syntaxHighlighting: v }), 'syntax-highlighting')}</Row>
-      <Row label="Show Line Numbers">{box(ui.editor.lineNumbers !== false, (v) => set({ lineNumbers: v }), 'line-numbers')}</Row>
+      <Row label="Syntax Highlighting" help="Colour code in diffs, File View and Blame by the file's language.">
+        {box(ui.editor.syntaxHighlighting !== false, (v) => set({ syntaxHighlighting: v }), 'syntax-highlighting')}
+      </Row>
+      <Row label="Show Line Numbers">
+        {box(ui.editor.lineNumbers !== false, (v) => set({ lineNumbers: v }), 'line-numbers')}
+      </Row>
       <Row label="Word Wrap">{box(ui.diffWrap, ui.setDiffWrap, 'word-wrap')}</Row>
       <Row label="Default Diff View">
         <select value={ui.diffView} onChange={(e) => ui.setDiffView(e.target.value)}>
@@ -721,13 +1329,22 @@ function Notifications({ ui, toast }) {
       toast('Desktop notifications are blocked for Git Octa by your system', 'error');
       return;
     }
-    if (on && typeof Notification === 'function' && Notification.permission !== 'granted') await Notification.requestPermission();
+    if (on && typeof Notification === 'function' && Notification.permission !== 'granted')
+      await Notification.requestPermission();
     ui.setDesktopNotifications(on);
   };
   return (
     <>
-      <Row label="Enable Desktop Notifications" help="Allow Git Octa to send desktop notifications: when a push, pull, fetch or other action finishes or fails while the window isn't focused.">
-        <input type="checkbox" checked={!!ui.desktopNotifications} onChange={(e) => turn(e.target.checked)} data-test="desktop-notifications" />
+      <Row
+        label="Enable Desktop Notifications"
+        help="Allow Git Octa to send desktop notifications: when a push, pull, fetch or other action finishes or fails while the window isn't focused."
+      >
+        <input
+          type="checkbox"
+          checked={!!ui.desktopNotifications}
+          onChange={(e) => turn(e.target.checked)}
+          data-test="desktop-notifications"
+        />
       </Row>
     </>
   );
@@ -735,7 +1352,11 @@ function Notifications({ ui, toast }) {
 
 // The Commit Signing page, saved to the global git config as you
 // change it. A repository can still override it (its own dialog).
-const FORMATS = [['openpgp', 'OPENPGP'], ['ssh', 'SSH'], ['x509', 'X509']];
+const FORMATS = [
+  ['openpgp', 'OPENPGP'],
+  ['ssh', 'SSH'],
+  ['x509', 'X509'],
+];
 
 function Signing({ repo, act, toast }) {
   const [v, setV] = useState(null);
@@ -744,7 +1365,13 @@ function Signing({ repo, act, toast }) {
   const [busy, setBusy] = useState(false);
   const [reload, setReload] = useState(0);
   useEffect(() => {
-    api.signingGet().then(setV).catch((e) => { toast(e.message, 'error'); setV({ format: 'openpgp', key: '', program: '', sshProgram: '', signCommits: false, signTags: false }); });
+    api
+      .signingGet()
+      .then(setV)
+      .catch((e) => {
+        toast(e.message, 'error');
+        setV({ format: 'openpgp', key: '', program: '', sshProgram: '', signCommits: false, signTags: false });
+      });
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const format = v?.format || 'openpgp';
   const ready = !!v;
@@ -752,18 +1379,33 @@ function Signing({ repo, act, toast }) {
     if (!ready) return undefined;
     let live = true;
     setKeys(null);
-    api.signingKeys(format).then((k) => live && setKeys(k)).catch(() => live && setKeys([]));
-    return () => { live = false; };
+    api
+      .signingKeys(format)
+      .then((k) => live && setKeys(k))
+      .catch(() => live && setKeys([]));
+    return () => {
+      live = false;
+    };
   }, [format, reload, ready]);
   if (!v) return null;
   const ssh = format === 'ssh';
-  const save = (patch, message = 'Saved') => api.signingSet(patch).then((next) => { setV(next); toast(message, 'success'); }).catch((e) => toast(e.message, 'error'));
+  const save = (patch, message = 'Saved') =>
+    api
+      .signingSet(patch)
+      .then((next) => {
+        setV(next);
+        toast(message, 'success');
+      })
+      .catch((e) => toast(e.message, 'error'));
   const browse = async (kind) => {
     try {
       const file = await api.signingBrowse(kind);
       if (!file) return;
-      if (kind === 'key') save({ key: file }); else save(ssh ? { sshProgram: file } : { program: file });
-    } catch (e) { toast(e.message, 'error'); }
+      if (kind === 'key') save({ key: file });
+      else save(ssh ? { sshProgram: file } : { program: file });
+    } catch (e) {
+      toast(e.message, 'error');
+    }
   };
   const pickKey = (id) => (id === '__browse' ? browse('key') : save({ key: id }));
   const generate = async () => {
@@ -780,49 +1422,107 @@ function Signing({ repo, act, toast }) {
     }
   };
   const copyKey = async () => {
-    try { await api.copy(await api.signingPublicKey()); toast('Public key copied to clipboard', 'success'); } catch (e) { toast(e.message, 'error'); }
+    try {
+      await api.copy(await api.signingPublicKey());
+      toast('Public key copied to clipboard', 'success');
+    } catch (e) {
+      toast(e.message, 'error');
+    }
   };
   const listed = keys ?? [];
   return (
     <>
       <Row label="GPG Format">
         <select value={format} onChange={(e) => save({ format: e.target.value, key: '' })} data-test="signing-format">
-          {FORMATS.map(([id, label]) => <option key={id} value={id}>{label}</option>)}
+          {FORMATS.map(([id, label]) => (
+            <option key={id} value={id}>
+              {label}
+            </option>
+          ))}
         </select>
       </Row>
-      <Row label={ssh ? 'SSH Program' : 'GPG Program'}
-        help={ssh ? 'Usually "ssh-keygen". You can also browse for the path directly.' : 'This is usually "gpg" or "gpg2" depending on the version you are using. You can also browse for the path directly.'}>
+      <Row
+        label={ssh ? 'SSH Program' : 'GPG Program'}
+        help={
+          ssh
+            ? 'Usually "ssh-keygen". You can also browse for the path directly.'
+            : 'This is usually "gpg" or "gpg2" depending on the version you are using. You can also browse for the path directly.'
+        }
+      >
         <div className="input-row">
-          <SavedInput value={(ssh ? v.sshProgram : v.program) ?? ''} placeholder={ssh ? 'ssh-keygen' : format === 'x509' ? 'gpgsm' : 'gpg'} spellCheck={false}
-            onSave={(p) => save(ssh ? { sshProgram: p } : { program: p })} data-test="signing-program" />
-          <button className="btn-outline" onClick={() => browse('program')}>Browse</button>
+          <SavedInput
+            value={(ssh ? v.sshProgram : v.program) ?? ''}
+            placeholder={ssh ? 'ssh-keygen' : format === 'x509' ? 'gpgsm' : 'gpg'}
+            spellCheck={false}
+            onSave={(p) => save(ssh ? { sshProgram: p } : { program: p })}
+            data-test="signing-program"
+          />
+          <button className="btn-outline" onClick={() => browse('program')}>
+            Browse
+          </button>
         </div>
       </Row>
-      <Row label="Signing Key" help={keys && !listed.length ? (ssh ? 'No public keys in ~/.ssh. Generate one under SSH, or browse for one.' : 'No secret keys found. Generate one below.') : null}>
+      <Row
+        label="Signing Key"
+        help={
+          keys && !listed.length
+            ? ssh
+              ? 'No public keys in ~/.ssh. Generate one under SSH, or browse for one.'
+              : 'No secret keys found. Generate one below.'
+            : null
+        }
+      >
         <div className="input-row">
           <select value={v.key ?? ''} onChange={(e) => pickKey(e.target.value)} data-test="signing-key">
             <option value="">&lt;None&gt;</option>
             {v.key && !listed.some((k) => k.id === v.key) && <option value={v.key}>{v.key}</option>}
-            {listed.map((k) => <option key={k.id} value={k.id}>{k.label}</option>)}
+            {listed.map((k) => (
+              <option key={k.id} value={k.id}>
+                {k.label}
+              </option>
+            ))}
             {ssh && <option value="__browse">Browse for a key…</option>}
           </select>
-          <button className="btn-outline icon-only" title="Reload keys" onClick={() => setReload((n) => n + 1)}><Icon name="refresh" size={14} /></button>
+          <button className="btn-outline icon-only" title="Reload keys" onClick={() => setReload((n) => n + 1)}>
+            <Icon name="refresh" size={14} />
+          </button>
         </div>
       </Row>
       {format === 'openpgp' && (
-        <Row label="Generate new GPG Key" help="This will create a 4096 bit key with the name and email in your git profile that expires in 2 years. This will also be set as your active signing key.">
+        <Row
+          label="Generate new GPG Key"
+          help="This will create a 4096 bit key with the name and email in your git profile that expires in 2 years. This will also be set as your active signing key."
+        >
           <div className="input-row">
-            <input type="password" placeholder="Passphrase (optional)" value={passphrase} onChange={(e) => setPassphrase(e.target.value)} disabled={busy} data-test="gpg-passphrase" />
-            <button className="btn-outline green" onClick={generate} disabled={busy} data-test="gpg-generate">{busy ? 'Generating…' : 'Generate'}</button>
+            <input
+              type="password"
+              placeholder="Passphrase (optional)"
+              value={passphrase}
+              onChange={(e) => setPassphrase(e.target.value)}
+              disabled={busy}
+              data-test="gpg-passphrase"
+            />
+            <button className="btn-outline green" onClick={generate} disabled={busy} data-test="gpg-generate">
+              {busy ? 'Generating…' : 'Generate'}
+            </button>
           </div>
         </Row>
       )}
       <Row label="Sign Commits by Default">{box(v.signCommits, (c) => save({ signCommits: c }), 'sign-commits')}</Row>
       <Row label="Sign Tags by Default">{box(v.signTags, (c) => save({ signTags: c }), 'sign-tags')}</Row>
-      <Row label="" help={repo ? 'This page sets every repository. A repository can have its own signing settings too.' : null}>
+      <Row
+        label=""
+        help={repo ? 'This page sets every repository. A repository can have its own signing settings too.' : null}
+      >
         <div className="input-row">
-          <button className="btn-outline" onClick={copyKey} disabled={!v.key && ssh}>Copy Public Key</button>
-          {repo && <button className="btn-outline" onClick={act.signing}>Settings for {repo.name}…</button>}
+          <button className="btn-outline" onClick={copyKey} disabled={!v.key && ssh}>
+            Copy Public Key
+          </button>
+          {repo && (
+            <button className="btn-outline" onClick={act.signing}>
+              Settings for {repo.name}…
+            </button>
+          )}
         </div>
       </Row>
     </>
@@ -832,8 +1532,20 @@ function Signing({ repo, act, toast }) {
 // Repository settings pages share these: settings.json's per-repo entry.
 function useRepoSettings(repo, toast) {
   const [s, setS] = useState(null);
-  useEffect(() => { api.repoSettings(repo.path).then(setS).catch(() => setS({})); }, [repo.path]);
-  const save = (patch) => api.setRepoSettings({ ...s, ...patch }, repo.path).then((v) => { setS(v); toast('Saved', 'success'); }).catch((e) => toast(e.message, 'error'));
+  useEffect(() => {
+    api
+      .repoSettings(repo.path)
+      .then(setS)
+      .catch(() => setS({}));
+  }, [repo.path]);
+  const save = (patch) =>
+    api
+      .setRepoSettings({ ...s, ...patch }, repo.path)
+      .then((v) => {
+        setS(v);
+        toast('Saved', 'success');
+      })
+      .catch((e) => toast(e.message, 'error'));
   return [s, save];
 }
 
@@ -844,25 +1556,56 @@ function Commit({ repo, ui, toast }) {
   const tpl = s.template ?? { summary: '', body: '', apply: false };
   return (
     <>
-      <Row label="Push after each commit" help="Also the toggle under the commit button; it applies to every repository.">{box(ui.pushAfterCommit, ui.setPushAfterCommit, 'push-after-commit')}</Row>
-      <Row label="Skip git hooks by default when committing">{box(s.skipHooks, (v) => save({ skipHooks: v }), 'skip-hooks')}</Row>
+      <Row
+        label="Push after each commit"
+        help="Also the toggle under the commit button; it applies to every repository."
+      >
+        {box(ui.pushAfterCommit, ui.setPushAfterCommit, 'push-after-commit')}
+      </Row>
+      <Row label="Skip git hooks by default when committing">
+        {box(s.skipHooks, (v) => save({ skipHooks: v }), 'skip-hooks')}
+      </Row>
       <h3 className="pref-sub">Merge Behavior</h3>
-      <Row label="Squash" help="When enabled, merging branches locally will stage all changes without creating a merge commit automatically. You will need to commit manually.">
+      <Row
+        label="Squash"
+        help="When enabled, merging branches locally will stage all changes without creating a merge commit automatically. You will need to commit manually."
+      >
         {box(s.squashMerge, (v) => save({ squashMerge: v }), 'squash-merge')}
       </Row>
       <h3 className="pref-sub">Commit Template</h3>
-      <p className="pref-intro">Create and apply a default initial message for commits to maintain consistency in commit summaries and descriptions.</p>
-      <Row label="Apply this template to commit messages">{box(tpl.apply, (v) => save({ template: { ...tpl, apply: v } }), 'template-apply')}</Row>
-      <Row label="Remove comments from commit messages" help="Lines starting with # are left out of the commit message, so the template can carry notes.">
+      <p className="pref-intro">
+        Create and apply a default initial message for commits to maintain consistency in commit summaries and
+        descriptions.
+      </p>
+      <Row label="Apply this template to commit messages">
+        {box(tpl.apply, (v) => save({ template: { ...tpl, apply: v } }), 'template-apply')}
+      </Row>
+      <Row
+        label="Remove comments from commit messages"
+        help="Lines starting with # are left out of the commit message, so the template can carry notes."
+      >
         {box(s.stripComments, (v) => save({ stripComments: v }), 'strip-comments')}
       </Row>
       <Row label="Summary">
         <div className="count-input">
-          <SavedInput value={tpl.summary} spellCheck={false} onSave={(v) => save({ template: { ...tpl, summary: v } })} data-test="template-summary" />
+          <SavedInput
+            value={tpl.summary}
+            spellCheck={false}
+            onSave={(v) => save({ template: { ...tpl, summary: v } })}
+            data-test="template-summary"
+          />
           <span className="count">{72 - (tpl.summary ?? '').length}</span>
         </div>
       </Row>
-      <Row label="Description" wide><SavedInput multiline rows={12} value={tpl.body} spellCheck={false} onSave={(v) => save({ template: { ...tpl, body: v } })} /></Row>
+      <Row label="Description" wide>
+        <SavedInput
+          multiline
+          rows={12}
+          value={tpl.body}
+          spellCheck={false}
+          onSave={(v) => save({ template: { ...tpl, body: v } })}
+        />
+      </Row>
     </>
   );
 }
@@ -871,26 +1614,63 @@ function Commit({ repo, ui, toast }) {
 function Hooks({ repo, toast }) {
   const [s, save] = useRepoSettings(repo, toast);
   const [info, setInfo] = useState(null);
-  const load = () => api.git('hooksInfo').then(setInfo).catch((e) => toast(e.message, 'error'));
-  useEffect(() => { load(); }, [repo.path]); // eslint-disable-line react-hooks/exhaustive-deps
+  const load = () =>
+    api
+      .git('hooksInfo')
+      .then(setInfo)
+      .catch((e) => toast(e.message, 'error'));
+  useEffect(() => {
+    load();
+  }, [repo.path]); // eslint-disable-line react-hooks/exhaustive-deps
   if (!s || !info) return null;
-  const setPath = (dir) => api.git('setHooksPath', dir).then(load).then(() => toast(dir ? `Hooks now run from ${dir}` : 'Hooks run from the default folder', 'success')).catch((e) => toast(e.message, 'error'));
+  const setPath = (dir) =>
+    api
+      .git('setHooksPath', dir)
+      .then(load)
+      .then(() => toast(dir ? `Hooks now run from ${dir}` : 'Hooks run from the default folder', 'success'))
+      .catch((e) => toast(e.message, 'error'));
   const browse = async () => {
-    try { const dir = await api.chooseFolder('Choose the Git hooks folder', info.dir); if (dir) setPath(dir); } catch (e) { toast(e.message, 'error'); }
+    try {
+      const dir = await api.chooseFolder('Choose the Git hooks folder', info.dir);
+      if (dir) setPath(dir);
+    } catch (e) {
+      toast(e.message, 'error');
+    }
   };
   return (
     <>
-      <p className="pref-intro">Git hooks are scripts git runs at points such as committing or pushing (pre-commit, commit-msg, pre-push…).</p>
-      <Row label="Git Hooks directory" help={`The directory that Git hooks will use for this repository and its linked worktrees (core.hooksPath). Empty: ${info.dir}`}>
+      <p className="pref-intro">
+        Git hooks are scripts git runs at points such as committing or pushing (pre-commit, commit-msg, pre-push…).
+      </p>
+      <Row
+        label="Git Hooks directory"
+        help={`The directory that Git hooks will use for this repository and its linked worktrees (core.hooksPath). Empty: ${info.dir}`}
+      >
         <div className="input-row">
-          <SavedInput value={info.configured} placeholder={info.dir} spellCheck={false} onSave={setPath} data-test="hooks-path" />
-          <button className="btn-outline" onClick={browse}>Browse</button>
+          <SavedInput
+            value={info.configured}
+            placeholder={info.dir}
+            spellCheck={false}
+            onSave={setPath}
+            data-test="hooks-path"
+          />
+          <button className="btn-outline" onClick={browse}>
+            Browse
+          </button>
         </div>
       </Row>
       <Row label="Hooks that will run">
-        <div className="pref-value" data-test="hooks-list">{info.hooks.length ? info.hooks.join(', ') : <span className="muted">None (only executable files without .sample count)</span>}</div>
+        <div className="pref-value" data-test="hooks-list">
+          {info.hooks.length ? (
+            info.hooks.join(', ')
+          ) : (
+            <span className="muted">None (only executable files without .sample count)</span>
+          )}
+        </div>
       </Row>
-      <Row label="Skip git hooks by default when committing">{box(s.skipHooks, (v) => save({ skipHooks: v }), 'hooks-skip')}</Row>
+      <Row label="Skip git hooks by default when committing">
+        {box(s.skipHooks, (v) => save({ skipHooks: v }), 'hooks-skip')}
+      </Row>
     </>
   );
 }
@@ -906,7 +1686,12 @@ const RULE_EXAMPLES = [
 function Conflicts({ repo, ui, toast, setSection }) {
   const [s, setS] = useState(null);
   const [found, setFound] = useState(undefined);
-  useEffect(() => { api.repoSettings(repo.path).then(setS).catch(() => setS({})); }, [repo.path]);
+  useEffect(() => {
+    api
+      .repoSettings(repo.path)
+      .then(setS)
+      .catch(() => setS({}));
+  }, [repo.path]);
   const conf = s?.conflict ?? {};
   const rulesKey = (conf.rules ?? []).join('\n');
   // Show which target branch the current rules pick.
@@ -915,38 +1700,94 @@ function Conflicts({ repo, ui, toast, setSection }) {
     let live = true;
     setFound(undefined);
     // A check for the previous rules can finish after this one; drop it.
-    api.git('conflictCheck', rulesKey ? rulesKey.split('\n') : [])
-      .then((r) => live && setFound(r)).catch((e) => live && setFound({ error: e.message }));
-    return () => { live = false; };
+    api
+      .git('conflictCheck', rulesKey ? rulesKey.split('\n') : [])
+      .then((r) => live && setFound(r))
+      .catch((e) => live && setFound({ error: e.message }));
+    return () => {
+      live = false;
+    };
   }, [s, rulesKey]);
   if (!s) return null;
-  const save = (patch) => api.setRepoSettings({ ...s, conflict: { ...conf, ...patch } }, repo.path)
-    .then((v) => { setS(v); toast('Saved', 'success'); }).catch((e) => toast(e.message, 'error'));
-  const saveRules = (text) => save({ rules: text.split('\n').map((l) => l.trim()).filter(Boolean) });
+  const save = (patch) =>
+    api
+      .setRepoSettings({ ...s, conflict: { ...conf, ...patch } }, repo.path)
+      .then((v) => {
+        setS(v);
+        toast('Saved', 'success');
+      })
+      .catch((e) => toast(e.message, 'error'));
+  const saveRules = (text) =>
+    save({
+      rules: text
+        .split('\n')
+        .map((l) => l.trim())
+        .filter(Boolean),
+    });
   return (
     <>
-      <p className="pref-intro">Git Octa compares your branch with the branch it started from (its target) and warns in the toolbar when merging them would conflict, so you can rebase or merge early. The check runs in memory and never touches your files.</p>
-      <Row label="Conflict detection" warn={!ui.conflictDetection ? 'Turned off for all repositories in General preferences.' : null}>
-        <Check checked={conf.enabled !== false} onChange={(v) => save({ enabled: v })}>Enable proactive conflict detection for {repo.name}</Check>
-        {!ui.conflictDetection && <button className="link" onClick={() => setSection('general')}>Open General preferences</button>}
+      <p className="pref-intro">
+        Git Octa compares your branch with the branch it started from (its target) and warns in the toolbar when merging
+        them would conflict, so you can rebase or merge early. The check runs in memory and never touches your files.
+      </p>
+      <Row
+        label="Conflict detection"
+        warn={!ui.conflictDetection ? 'Turned off for all repositories in General preferences.' : null}
+      >
+        <Check checked={conf.enabled !== false} onChange={(v) => save({ enabled: v })}>
+          Enable proactive conflict detection for {repo.name}
+        </Check>
+        {!ui.conflictDetection && (
+          <button className="link" onClick={() => setSection('general')}>
+            Open General preferences
+          </button>
+        )}
       </Row>
-      <Row label="Target branches" wide
-        help="One rule per line. A branch is a possible target if it matches a rule and no rule starting with ! excludes it. Short names are remote branches. Leave empty to consider every remote branch (or every local branch when there are no remotes). A branch with no other target, like main, is compared with its upstream, so you hear about a pull that would conflict.">
-        <SavedInput multiline rows={4} value={rulesKey} placeholder="origin/main" spellCheck={false} className="mono" onSave={saveRules} />
+      <Row
+        label="Target branches"
+        wide
+        help="One rule per line. A branch is a possible target if it matches a rule and no rule starting with ! excludes it. Short names are remote branches. Leave empty to consider every remote branch (or every local branch when there are no remotes). A branch with no other target, like main, is compared with its upstream, so you hear about a pull that would conflict."
+      >
+        <SavedInput
+          multiline
+          rows={4}
+          value={rulesKey}
+          placeholder="origin/main"
+          spellCheck={false}
+          className="mono"
+          onSave={saveRules}
+        />
         <ul className="rule-examples">
-          {RULE_EXAMPLES.map(([pattern, what]) => <li key={pattern}><code>{pattern}</code> {what}</li>)}
+          {RULE_EXAMPLES.map(([pattern, what]) => (
+            <li key={pattern}>
+              <code>{pattern}</code> {what}
+            </li>
+          ))}
         </ul>
       </Row>
       <Row label="Current target">
-        {found === undefined ? <span className="spinner" />
-          : found.error ? <span className="error-text">{found.error}</span>
-            : !found.branch ? <span className="muted">No branch is checked out.</span>
-              : found.base ? (
-                <span>
-                  <span className="branch-pill">{found.branch}</span> merges into <span className="branch-pill from">{found.base.name}</span>
-                  {found.conflicts?.length ? <span className="warn-text"> · {found.conflicts.length} conflicting file{found.conflicts.length === 1 ? '' : 's'}</span> : <span className="ok-text"> · no conflicts</span>}
-                </span>
-              ) : <span className="muted">No branch matches these rules.</span>}
+        {found === undefined ? (
+          <span className="spinner" />
+        ) : found.error ? (
+          <span className="error-text">{found.error}</span>
+        ) : !found.branch ? (
+          <span className="muted">No branch is checked out.</span>
+        ) : found.base ? (
+          <span>
+            <span className="branch-pill">{found.branch}</span> merges into{' '}
+            <span className="branch-pill from">{found.base.name}</span>
+            {found.conflicts?.length ? (
+              <span className="warn-text">
+                {' '}
+                · {found.conflicts.length} conflicting file{found.conflicts.length === 1 ? '' : 's'}
+              </span>
+            ) : (
+              <span className="ok-text"> · no conflicts</span>
+            )}
+          </span>
+        ) : (
+          <span className="muted">No branch matches these rules.</span>
+        )}
       </Row>
     </>
   );
@@ -958,12 +1799,20 @@ function Conflicts({ repo, ui, toast, setSection }) {
 function Experimental({ toast }) {
   const [info, setInfo] = useState(null);
   const [busy, setBusy] = useState(false);
-  useEffect(() => { api.gitExecutables().then(setInfo).catch((e) => toast(e.message, 'error')); }, [toast]);
+  useEffect(() => {
+    api
+      .gitExecutables()
+      .then(setInfo)
+      .catch((e) => toast(e.message, 'error'));
+  }, [toast]);
   const apply = async (fn, done) => {
     setBusy(true);
     try {
       const next = await fn();
-      if (next) { setInfo(next); toast(done(next), 'success'); }
+      if (next) {
+        setInfo(next);
+        toast(done(next), 'success');
+      }
     } catch (e) {
       toast(e.message, 'error');
     } finally {
@@ -973,7 +1822,12 @@ function Experimental({ toast }) {
   const label = (v) => `${v.version ?? '?'}: ${v.path}`;
   const onChange = (value) => {
     if (value === '__browse') apply(api.browseGitExecutable, (n) => `Using ${label(n)}`);
-    else apply(() => api.setGitExecutable(value), (n) => (n.path === 'bundled' ? 'Using the bundled git' : n.path ? `Using ${label(n)}` : 'Using the git on your PATH'));
+    else
+      apply(
+        () => api.setGitExecutable(value),
+        (n) =>
+          n.path === 'bundled' ? 'Using the bundled git' : n.path ? `Using ${label(n)}` : 'Using the git on your PATH',
+      );
   };
   const listed = info && info.path && info.path !== 'bundled' && !info.found.some((f) => f.path === info.path);
   return (
@@ -986,23 +1840,50 @@ function Experimental({ toast }) {
         Git Octa runs every git command through the git executable. By default that's the git bundled with Git Octa;
         pick the first <code>git</code> on your PATH or another install here, e.g. one with extra tools for your hooks.
       </p>
-      {!info ? <p className="muted">Looking for git…</p> : (
+      {!info ? (
+        <p className="muted">Looking for git…</p>
+      ) : (
         <>
-          <Row label="Git Executable"
+          <Row
+            label="Git Executable"
             help="The git executable Git Octa uses to run git commands."
-            warn={info.path === 'bundled' && !info.bundled ? 'This build has no bundled git; Git Octa uses the git on your PATH.'
-              : !info.version ? 'This git could not be run; Git Octa falls back to the git on your PATH.'
-              : info.outdated ? `This git is older than Git Octa needs: ${info.version} < ${info.minimum}. Some features (like conflict prevention) may not work.` : null}>
-            <select value={info.path} disabled={busy} onChange={(e) => onChange(e.target.value)} data-test="git-executable">
-              {(info.bundled || info.path === 'bundled') && <option value="bundled">{info.bundled ? `${info.bundled.version ?? '?'}: bundled with Git Octa` : 'Bundled with Git Octa (not in this build)'}</option>}
+            warn={
+              info.path === 'bundled' && !info.bundled
+                ? 'This build has no bundled git; Git Octa uses the git on your PATH.'
+                : !info.version
+                  ? 'This git could not be run; Git Octa falls back to the git on your PATH.'
+                  : info.outdated
+                    ? `This git is older than Git Octa needs: ${info.version} < ${info.minimum}. Some features (like conflict prevention) may not work.`
+                    : null
+            }
+          >
+            <select
+              value={info.path}
+              disabled={busy}
+              onChange={(e) => onChange(e.target.value)}
+              data-test="git-executable"
+            >
+              {(info.bundled || info.path === 'bundled') && (
+                <option value="bundled">
+                  {info.bundled
+                    ? `${info.bundled.version ?? '?'}: bundled with Git Octa`
+                    : 'Bundled with Git Octa (not in this build)'}
+                </option>
+              )}
               <option value="">{`${info.path ? '' : `${info.version ?? '?'}: `}git on your PATH`}</option>
-              {info.found.map((f) => <option key={f.path} value={f.path}>{label(f)}</option>)}
+              {info.found.map((f) => (
+                <option key={f.path} value={f.path}>
+                  {label(f)}
+                </option>
+              ))}
               {listed && <option value={info.path}>{label(info)}</option>}
               <option value="__browse">Browse for a git executable…</option>
             </select>
           </Row>
           <Row label="OpenSSH" help="Used by git for ssh:// and git@ remotes.">
-            <span className={info.ssh ? '' : 'muted'}>{info.ssh ?? 'Not found. SSH remotes need an SSH agent or the ssh client installed.'}</span>
+            <span className={info.ssh ? '' : 'muted'}>
+              {info.ssh ?? 'Not found. SSH remotes need an SSH agent or the ssh client installed.'}
+            </span>
           </Row>
         </>
       )}
@@ -1015,19 +1896,38 @@ function Experimental({ toast }) {
 function Gitflow({ gitflow, act, repo }) {
   const init = gitflow?.initialized;
   const fresh = () => ({
-    master: gitflow?.master || 'main', develop: gitflow?.develop || 'develop',
-    feature: gitflow?.prefix?.feature ?? 'feature/', release: gitflow?.prefix?.release ?? 'release/',
-    hotfix: gitflow?.prefix?.hotfix ?? 'hotfix/', support: gitflow?.prefix?.support ?? 'support/', versionTag: gitflow?.versionTag ?? '',
+    master: gitflow?.master || 'main',
+    develop: gitflow?.develop || 'develop',
+    feature: gitflow?.prefix?.feature ?? 'feature/',
+    release: gitflow?.prefix?.release ?? 'release/',
+    hotfix: gitflow?.prefix?.hotfix ?? 'hotfix/',
+    support: gitflow?.prefix?.support ?? 'support/',
+    versionTag: gitflow?.versionTag ?? '',
   });
   const [f, setF] = useState(fresh);
   useEffect(() => setF(fresh()), [repo.path, init, gitflow?.master, gitflow?.develop]); // eslint-disable-line react-hooks/exhaustive-deps
   const field = (key, label) => (
-    <Row label={label}><input value={f[key]} spellCheck={false} onChange={(e) => setF((v) => ({ ...v, [key]: e.target.value }))} data-test={`gitflow-${key}`} /></Row>
+    <Row label={label}>
+      <input
+        value={f[key]}
+        spellCheck={false}
+        onChange={(e) => setF((v) => ({ ...v, [key]: e.target.value }))}
+        data-test={`gitflow-${key}`}
+      />
+    </Row>
   );
-  const save = () => act.gitflowSave({
-    master: f.master.trim(), develop: f.develop.trim(), versionTag: f.versionTag.trim(),
-    prefix: { feature: f.feature.trim(), release: f.release.trim(), hotfix: f.hotfix.trim(), support: f.support.trim() },
-  });
+  const save = () =>
+    act.gitflowSave({
+      master: f.master.trim(),
+      develop: f.develop.trim(),
+      versionTag: f.versionTag.trim(),
+      prefix: {
+        feature: f.feature.trim(),
+        release: f.release.trim(),
+        hotfix: f.hotfix.trim(),
+        support: f.support.trim(),
+      },
+    });
   return (
     <>
       <h3 className="pref-sub">Branches</h3>
@@ -1039,8 +1939,22 @@ function Gitflow({ gitflow, act, repo }) {
       {field('hotfix', 'Hotfix')}
       {field('support', 'Support')}
       {field('versionTag', 'Version Tag')}
-      <Row label="" help={init ? 'Changing these prefixes will cause any existing branches with different prefixes to be ignored by Gitflow.' : null}>
-        <button className="btn-outline green" disabled={!f.master.trim() || !f.develop.trim()} onClick={save} data-test="gitflow-save">{init ? 'Update Gitflow Config' : 'Initialize Gitflow'}</button>
+      <Row
+        label=""
+        help={
+          init
+            ? 'Changing these prefixes will cause any existing branches with different prefixes to be ignored by Gitflow.'
+            : null
+        }
+      >
+        <button
+          className="btn-outline green"
+          disabled={!f.master.trim() || !f.develop.trim()}
+          onClick={save}
+          data-test="gitflow-save"
+        >
+          {init ? 'Update Gitflow Config' : 'Initialize Gitflow'}
+        </button>
       </Row>
     </>
   );
@@ -1049,13 +1963,28 @@ function Gitflow({ gitflow, act, repo }) {
 // The Encoding page.
 function Encoding({ repo, act }) {
   const [enc, setEnc] = useState(null);
-  useEffect(() => { api.repoSettings(repo.path).then((r) => setEnc(r.encoding || 'utf-8')).catch(() => setEnc('utf-8')); }, [repo.path]);
+  useEffect(() => {
+    api
+      .repoSettings(repo.path)
+      .then((r) => setEnc(r.encoding || 'utf-8'))
+      .catch(() => setEnc('utf-8'));
+  }, [repo.path]);
   if (!enc) return null;
-  const pick = async (v) => { setEnc(v); await act.setEncoding(v); };
+  const pick = async (v) => {
+    setEnc(v);
+    await act.setEncoding(v);
+  };
   return (
-    <Row label="Default encoding" help="Default encoding when reading files in this repo: diffs, blame and file views. It can also be changed from the diff header.">
+    <Row
+      label="Default encoding"
+      help="Default encoding when reading files in this repo: diffs, blame and file views. It can also be changed from the diff header."
+    >
       <select value={enc} onChange={(e) => pick(e.target.value)} data-test="repo-encoding">
-        {ENCODINGS.map(([id, label]) => <option key={id} value={id}>{label}</option>)}
+        {ENCODINGS.map(([id, label]) => (
+          <option key={id} value={id}>
+            {label}
+          </option>
+        ))}
       </select>
     </Row>
   );
@@ -1065,31 +1994,70 @@ function Encoding({ repo, act }) {
 function Lfs({ lfs, act, repo }) {
   const [pattern, setPattern] = useState('');
   if (!lfs) return null;
-  const track = () => { if (pattern.trim()) { act.lfsTrack(pattern.trim()); setPattern(''); } };
+  const track = () => {
+    if (pattern.trim()) {
+      act.lfsTrack(pattern.trim());
+      setPattern('');
+    }
+  };
   return (
     <>
       <h3 className="pref-sub">{lfs.initialized ? 'Git LFS' : 'Initialize LFS'}</h3>
       {!lfs.installed ? (
-        <p className="pref-intro">git-lfs is not installed, so LFS files stay as small pointer files. Install it from <a href="https://git-lfs.com" target="_blank" rel="noreferrer">git-lfs.com</a> to use LFS here.</p>
+        <p className="pref-intro">
+          git-lfs is not installed, so LFS files stay as small pointer files. Install it from{' '}
+          <a href="https://git-lfs.com" target="_blank" rel="noreferrer">
+            git-lfs.com
+          </a>{' '}
+          to use LFS here.
+        </p>
       ) : lfs.initialized ? (
-        <p className="pref-intro">LFS is initialized on {repo.name} ({lfs.version.split(' ')[0]}).</p>
+        <p className="pref-intro">
+          LFS is initialized on {repo.name} ({lfs.version.split(' ')[0]}).
+        </p>
       ) : (
         <>
           <p className="pref-intro">LFS has not been initialized on {repo.name}</p>
-          <button className="btn-outline green" onClick={act.lfsInit} data-test="lfs-init">Initialize LFS on This Repo</button>
+          <button className="btn-outline green" onClick={act.lfsInit} data-test="lfs-init">
+            Initialize LFS on This Repo
+          </button>
         </>
       )}
       <h3 className="pref-sub">Tracked Patterns</h3>
-      <p className="pref-intro">Files matching these patterns are stored with LFS (the filter=lfs lines in .gitattributes).</p>
+      <p className="pref-intro">
+        Files matching these patterns are stored with LFS (the filter=lfs lines in .gitattributes).
+      </p>
       <div className="lfs-patterns" data-test="lfs-patterns">
-        {lfs.patterns.length ? lfs.patterns.map((p) => (
-          <div key={p} className="lfs-pattern"><span className="mono">{p}</span><button className="btn-outline red" onClick={() => act.lfsUntrack(p)}>Untrack</button></div>
-        )) : <span className="muted">No patterns yet.</span>}
+        {lfs.patterns.length ? (
+          lfs.patterns.map((p) => (
+            <div key={p} className="lfs-pattern">
+              <span className="mono">{p}</span>
+              <button className="btn-outline red" onClick={() => act.lfsUntrack(p)}>
+                Untrack
+              </button>
+            </div>
+          ))
+        ) : (
+          <span className="muted">No patterns yet.</span>
+        )}
       </div>
       <div className="input-row lfs-add">
-        <input value={pattern} placeholder="e.g. *.psd" spellCheck={false} onChange={(e) => setPattern(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && track()} data-test="lfs-pattern" />
-        <button className="btn-outline" disabled={!pattern.trim()} onClick={track} data-test="lfs-track">Track</button>
-        {lfs.installed && lfs.patterns.length > 0 && <button className="btn-outline" onClick={act.lfsPull}>Pull LFS files</button>}
+        <input
+          value={pattern}
+          placeholder="e.g. *.psd"
+          spellCheck={false}
+          onChange={(e) => setPattern(e.target.value)}
+          onKeyDown={(e) => e.key === 'Enter' && track()}
+          data-test="lfs-pattern"
+        />
+        <button className="btn-outline" disabled={!pattern.trim()} onClick={track} data-test="lfs-track">
+          Track
+        </button>
+        {lfs.installed && lfs.patterns.length > 0 && (
+          <button className="btn-outline" onClick={act.lfsPull}>
+            Pull LFS files
+          </button>
+        )}
       </div>
     </>
   );
@@ -1099,20 +2067,51 @@ function Lfs({ lfs, act, repo }) {
 function Sparse({ sparse, act }) {
   const [paths, setPaths] = useState('');
   const [patterns, setPatterns] = useState(false);
-  useEffect(() => { setPaths((sparse?.paths ?? []).join('\n')); setPatterns(sparse?.enabled ? !sparse.cone : false); }, [sparse?.enabled, sparse?.cone, (sparse?.paths ?? []).join('\n')]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    setPaths((sparse?.paths ?? []).join('\n'));
+    setPatterns(sparse?.enabled ? !sparse.cone : false);
+  }, [sparse?.enabled, sparse?.cone, (sparse?.paths ?? []).join('\n')]); // eslint-disable-line react-hooks/exhaustive-deps
   if (!sparse) return null;
-  const list = () => paths.split('\n').map((p) => p.trim()).filter(Boolean);
+  const list = () =>
+    paths
+      .split('\n')
+      .map((p) => p.trim())
+      .filter(Boolean);
   return (
     <>
       <div className="pref-block">
         <div className="pref-block-label">Paths to include</div>
-        <textarea rows={10} value={paths} placeholder={'e.g.\nsrc/\ndocs/\nREADME.md'} spellCheck={false} onChange={(e) => setPaths(e.target.value)} data-test="sparse-paths" />
-        <div className="pref-help">Enter one path per line. Only these paths will be checked out in your working directory. If no paths are provided, only root files will be checked out.</div>
-        <label className="check small"><input type="checkbox" checked={patterns} onChange={(e) => setPatterns(e.target.checked)} /> Use patterns instead of folders (files and globs like /*.md, .gitignore syntax)</label>
+        <textarea
+          rows={10}
+          value={paths}
+          placeholder={'e.g.\nsrc/\ndocs/\nREADME.md'}
+          spellCheck={false}
+          onChange={(e) => setPaths(e.target.value)}
+          data-test="sparse-paths"
+        />
+        <div className="pref-help">
+          Enter one path per line. Only these paths will be checked out in your working directory. If no paths are
+          provided, only root files will be checked out.
+        </div>
+        <label className="check small">
+          <input type="checkbox" checked={patterns} onChange={(e) => setPatterns(e.target.checked)} /> Use patterns
+          instead of folders (files and globs like /*.md, .gitignore syntax)
+        </label>
         <div className="input-row">
-          <button className="btn-outline" onClick={() => act.sparseSet(list(), !patterns)} data-test="sparse-enable">{sparse.enabled ? 'Update sparse checkout' : 'Enable sparse checkout'}</button>
-          <button className="btn-outline" disabled={!sparse.enabled} onClick={act.sparseDisable} data-test="sparse-disable">Disable sparse checkout</button>
-          <button className="btn-outline" disabled={!sparse.enabled} onClick={act.sparseReapply}>Reapply sparse checkout</button>
+          <button className="btn-outline" onClick={() => act.sparseSet(list(), !patterns)} data-test="sparse-enable">
+            {sparse.enabled ? 'Update sparse checkout' : 'Enable sparse checkout'}
+          </button>
+          <button
+            className="btn-outline"
+            disabled={!sparse.enabled}
+            onClick={act.sparseDisable}
+            data-test="sparse-disable"
+          >
+            Disable sparse checkout
+          </button>
+          <button className="btn-outline" disabled={!sparse.enabled} onClick={act.sparseReapply}>
+            Reapply sparse checkout
+          </button>
         </div>
       </div>
     </>
@@ -1129,22 +2128,42 @@ export default function Preferences({ section, setSection, onClose, repo, ui, ac
   const current = all.find(([id]) => id === section) ?? APP_SECTIONS[0];
   const [id, title] = current;
   const nav = ([key, label, icon]) => (
-    <button key={key} className={`pref-nav ${key === id ? 'on' : ''}`} data-section={key} onClick={() => setSection(key)}>
+    <button
+      key={key}
+      className={`pref-nav ${key === id ? 'on' : ''}`}
+      data-section={key}
+      onClick={() => setSection(key)}
+    >
       <Icon name={icon} size={18} /> {label}
     </button>
   );
   // The current profile shows above the sections.
   const [profiles, setProfiles] = useState(null);
   const [profilesEpoch, setProfilesEpoch] = useState(0);
-  useEffect(() => { api.profilesGet().then(setProfiles).catch(() => setProfiles(null)); }, [profilesEpoch]);
+  useEffect(() => {
+    api
+      .profilesGet()
+      .then(setProfiles)
+      .catch(() => setProfiles(null));
+  }, [profilesEpoch]);
   const activeProfile = profiles?.list.find((x) => x.id === profiles.active);
   const name = activeProfile?.name || 'Default Profile';
   return (
     <div className="prefs">
       <nav className="prefs-side">
-        <button className="pref-exit" onClick={onClose}><Icon name="logout" size={18} /> Exit Preferences</button>
+        <button className="pref-exit" onClick={onClose}>
+          <Icon name="logout" size={18} /> Exit Preferences
+        </button>
         <div className="pref-group">Current profile</div>
-        <button className="pref-profile" onClick={() => setSection('profile')} title={activeProfile ? `${activeProfile.authorName || 'No author name'} <${activeProfile.authorEmail || 'no email'}>` : undefined}>
+        <button
+          className="pref-profile"
+          onClick={() => setSection('profile')}
+          title={
+            activeProfile
+              ? `${activeProfile.authorName || 'No author name'} <${activeProfile.authorEmail || 'no email'}>`
+              : undefined
+          }
+        >
           <span className="pref-avatar">{initials(name)}</span>
           <span className="pref-profile-name">{name}</span>
         </button>
@@ -1154,7 +2173,9 @@ export default function Preferences({ section, setSection, onClose, repo, ui, ac
           <>
             <div className="pref-group repo">
               <div>Repo-Specific Preferences</div>
-              <div className="pref-repo"><Icon name="folder" size={13} /> Repo: {repo.name}</div>
+              <div className="pref-repo">
+                <Icon name="folder" size={13} /> Repo: {repo.name}
+              </div>
             </div>
             {REPO_SECTIONS.map(nav)}
           </>

@@ -42,10 +42,12 @@ function GraphCell({ row, commit, width, isHead, hasRefs, compact }) {
   for (const [k, e] of row.edges) {
     const x = lx(k);
     const stroke = laneColor(k);
-    const line = (key, d, dashed) => paths.push(<path key={key} d={d} stroke={stroke} strokeDasharray={dashed ? '4 4' : undefined} />);
+    const line = (key, d, dashed) =>
+      paths.push(<path key={key} d={d} stroke={stroke} strokeDasharray={dashed ? '4 4' : undefined} />);
     if (e.pass) line(`p${k}`, `M${x} 0V${ROW}`, e.pass.dashed);
     if (e.end) line(`e${k}`, k === row.col ? `M${x} 0V${mid}` : elbow(x, 0, cx, mid, geo.elbow), e.end.dashed);
-    if (e.start) line(`s${k}`, k === row.col ? `M${x} ${mid}V${ROW}` : elbow(x, ROW, cx, mid, geo.elbow), e.start.dashed);
+    if (e.start)
+      line(`s${k}`, k === row.col ? `M${x} ${mid}V${ROW}` : elbow(x, ROW, cx, mid, geo.elbow), e.start.dashed);
   }
 
   let node;
@@ -54,20 +56,71 @@ function GraphCell({ row, commit, width, isHead, hasRefs, compact }) {
     const s = compact ? nodeR : nodeR - 1;
     node = (
       <g>
-        <rect x={cx - s} y={mid - s} width={s * 2} height={s * 2} rx="2" style={{ fill: 'var(--bg-graph)' }} stroke={color} strokeWidth="1.5" strokeDasharray="2 2" />
-        {!compact && <path d={PATHS.stash} transform={`translate(${cx - 6} ${mid - 6}) scale(0.5)`} fill="none" stroke={color} strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" />}
+        <rect
+          x={cx - s}
+          y={mid - s}
+          width={s * 2}
+          height={s * 2}
+          rx="2"
+          style={{ fill: 'var(--bg-graph)' }}
+          stroke={color}
+          strokeWidth="1.5"
+          strokeDasharray="2 2"
+        />
+        {!compact && (
+          <path
+            d={PATHS.stash}
+            transform={`translate(${cx - 6} ${mid - 6}) scale(0.5)`}
+            fill="none"
+            stroke={color}
+            strokeWidth="2.5"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
+        )}
       </g>
     );
   } else if (commit.sha === WIP) {
-    node = <circle cx={cx} cy={mid} r={nodeR - 1} style={{ fill: 'var(--bg-graph)' }} stroke={color} strokeWidth={compact ? 1.5 : 2} strokeDasharray={compact ? '2 2' : '3 3'} />;
+    node = (
+      <circle
+        cx={cx}
+        cy={mid}
+        r={nodeR - 1}
+        style={{ fill: 'var(--bg-graph)' }}
+        stroke={color}
+        strokeWidth={compact ? 1.5 : 2}
+        strokeDasharray={compact ? '2 2' : '3 3'}
+      />
+    );
   } else if (commit.parents.length > 1) {
     node = <circle cx={cx} cy={mid} r={compact ? 3 : 5} fill={color} />;
   } else {
     node = (
       <g>
-        {compact ? <circle cx={cx} cy={mid} r={nodeR} fill={color} />
-          : <SvgAvatar id={commit.sha} email={commit.email} name={commit.author} cx={cx} cy={mid} r={nodeR} ring={color} />}
-        {isHead && <circle cx={cx} cy={mid} r={nodeR + (compact ? 2.5 : 3.5)} fill="none" stroke={color} strokeWidth="1.5" opacity="0.7" />}
+        {compact ? (
+          <circle cx={cx} cy={mid} r={nodeR} fill={color} />
+        ) : (
+          <SvgAvatar
+            id={commit.sha}
+            email={commit.email}
+            name={commit.author}
+            cx={cx}
+            cy={mid}
+            r={nodeR}
+            ring={color}
+          />
+        )}
+        {isHead && (
+          <circle
+            cx={cx}
+            cy={mid}
+            r={nodeR + (compact ? 2.5 : 3.5)}
+            fill="none"
+            stroke={color}
+            strokeWidth="1.5"
+            opacity="0.7"
+          />
+        )}
       </g>
     );
   }
@@ -75,9 +128,18 @@ function GraphCell({ row, commit, width, isHead, hasRefs, compact }) {
   return (
     <svg className="graph-cell" width={width} height={ROW}>
       {/* the lane-coloured band from the node to its message */}
-      <rect x={cx} y={4} width={Math.max(0, width - cx)} height={ROW - 8} fill={color} opacity={commit.sha === WIP || commit.stash ? 0.1 : 0.16} />
+      <rect
+        x={cx}
+        y={4}
+        width={Math.max(0, width - cx)}
+        height={ROW - 8}
+        fill={color}
+        opacity={commit.sha === WIP || commit.stash ? 0.1 : 0.16}
+      />
       {hasRefs && <line x1={0} y1={mid} x2={cx - nodeR} y2={mid} stroke={color} strokeWidth="1.5" />}
-      <g fill="none" strokeWidth={geo.line}>{paths}</g>
+      <g fill="none" strokeWidth={geo.line}>
+        {paths}
+      </g>
       {node}
     </svg>
   );
@@ -92,25 +154,46 @@ function ChangesCell({ stats, scale }) {
   const bar = total ? Math.max(3, (Math.min(total, scale) / scale) * barMax) : 0;
   return (
     <>
-      <span className="changes-files" style={{ width: FILES_W }}><Icon name="file" size={12} />{stats.files > 999 ? '999+' : stats.files}</span>
+      <span className="changes-files" style={{ width: FILES_W }}>
+        <Icon name="file" size={12} />
+        {stats.files > 999 ? '999+' : stats.files}
+      </span>
       {bar > 0 && (
         <span className="changes-bar" style={{ width: bar }}>
-          {stats.additions > 0 && <span className="changes-added" style={{ width: `${(stats.additions / total) * 100}%` }} />}
-          {stats.deletions > 0 && <span className="changes-deleted" style={{ width: `${(stats.deletions / total) * 100}%` }} />}
+          {stats.additions > 0 && (
+            <span className="changes-added" style={{ width: `${(stats.additions / total) * 100}%` }} />
+          )}
+          {stats.deletions > 0 && (
+            <span className="changes-deleted" style={{ width: `${(stats.deletions / total) * 100}%` }} />
+          )}
         </span>
       )}
     </>
   );
 }
 
-const changesTitle = (s) => (s ? [s.files && `${s.files} files changed`, s.additions && `${s.additions} lines added`, s.deletions && `${s.deletions} lines deleted`].filter(Boolean).join(', ') : '');
+const changesTitle = (s) =>
+  s
+    ? [
+        s.files && `${s.files} files changed`,
+        s.additions && `${s.additions} lines added`,
+        s.deletions && `${s.deletions} lines deleted`,
+      ]
+        .filter(Boolean)
+        .join(', ')
+    : '';
 
 // Group refs on one commit into labels: a local branch and
 // remote branches with the same name share one label.
 function buildLabels(refs, status) {
   const map = new Map();
-  const get = (sha) => { if (!map.has(sha)) map.set(sha, []); return map.get(sha); };
-  refs?.local.forEach((b) => get(b.sha).push({ key: `l:${b.name}`, name: b.name, local: b, remotes: [], current: b.current }));
+  const get = (sha) => {
+    if (!map.has(sha)) map.set(sha, []);
+    return map.get(sha);
+  };
+  refs?.local.forEach((b) =>
+    get(b.sha).push({ key: `l:${b.name}`, name: b.name, local: b, remotes: [], current: b.current }),
+  );
   refs?.remote.forEach((rb) => {
     const list = get(rb.sha);
     const label = list.find((l) => l.local && l.name === rb.branch);
@@ -118,9 +201,14 @@ function buildLabels(refs, status) {
     else list.push({ key: `r:${rb.name}`, name: rb.name, local: null, remotes: [rb] });
   });
   refs?.tags.forEach((t) => get(t.sha).push({ key: `t:${t.name}`, name: t.name, tag: t, remotes: [] }));
-  if (status && !status.branch && status.oid) get(status.oid).unshift({ key: 'HEAD', name: 'HEAD', head: true, remotes: [] });
-  for (const [sha, list] of map) list.forEach((l) => { l.sha = sha; });
-  for (const list of map.values()) list.sort((a, b) => (b.current ? 1 : 0) - (a.current ? 1 : 0) || (b.head ? 1 : 0) - (a.head ? 1 : 0));
+  if (status && !status.branch && status.oid)
+    get(status.oid).unshift({ key: 'HEAD', name: 'HEAD', head: true, remotes: [] });
+  for (const [sha, list] of map)
+    list.forEach((l) => {
+      l.sha = sha;
+    });
+  for (const list of map.values())
+    list.sort((a, b) => (b.current ? 1 : 0) - (a.current ? 1 : 0) || (b.head ? 1 : 0) - (a.head ? 1 : 0));
   return map;
 }
 
@@ -152,13 +240,33 @@ function TrackIndicator({ label, onTrack }) {
   const t = trackCounts(label.local?.track);
   if (!t.ahead && !t.behind) return null;
   const up = label.local.upstream;
-  const tip = t.ahead && t.behind ? `${t.behind} commit(s) behind and ${t.ahead} commit(s) ahead of ${up}\nDouble-click to pull changes`
-    : t.behind ? `${t.behind} commit(s) behind ${up}\nDouble-click to pull changes`
-      : `${t.ahead} commit(s) ahead of ${up}\nDouble-click to push changes`;
+  const tip =
+    t.ahead && t.behind
+      ? `${t.behind} commit(s) behind and ${t.ahead} commit(s) ahead of ${up}\nDouble-click to pull changes`
+      : t.behind
+        ? `${t.behind} commit(s) behind ${up}\nDouble-click to pull changes`
+        : `${t.ahead} commit(s) ahead of ${up}\nDouble-click to push changes`;
   return (
-    <span className="ref-track" title={tip} onDoubleClick={(e) => { e.stopPropagation(); onTrack?.(label, t); }}>
-      {t.behind > 0 && <span><Icon name="down" size={10} />{t.behind}</span>}
-      {t.ahead > 0 && <span><Icon name="up" size={10} />{t.ahead}</span>}
+    <span
+      className="ref-track"
+      title={tip}
+      onDoubleClick={(e) => {
+        e.stopPropagation();
+        onTrack?.(label, t);
+      }}
+    >
+      {t.behind > 0 && (
+        <span>
+          <Icon name="down" size={10} />
+          {t.behind}
+        </span>
+      )}
+      {t.ahead > 0 && (
+        <span>
+          <Icon name="up" size={10} />
+          {t.ahead}
+        </span>
+      )}
     </span>
   );
 }
@@ -174,12 +282,23 @@ function RefPill({ l, style, onContext, onCheckout, onTrack, onRefDrop, iconOnly
       className={`ref-label ${l.current ? 'current' : ''} ${l.tag ? 'tag' : ''} ${iconOnly ? 'icon-only' : ''} ${ghost ? 'ghost' : ''}`}
       style={style}
       title={[l.name, ...l.remotes.map((r) => r.name)].join('\n')}
-      onDoubleClick={(e) => { e.stopPropagation(); onCheckout(l); }}
-      onContextMenu={(e) => { e.stopPropagation(); onContext(e, l); }}
+      onDoubleClick={(e) => {
+        e.stopPropagation();
+        onCheckout(l);
+      }}
+      onContextMenu={(e) => {
+        e.stopPropagation();
+        onContext(e, l);
+      }}
       onMouseEnter={() => onHoverLabel?.(l)}
       onMouseLeave={() => onHoverLabel?.(null)}
     >
-      {iconOnly ? <Icon name={l.current ? 'check' : l.local ? 'laptop' : l.tag ? 'tag' : l.remotes.length ? 'cloud' : 'commit'} size={12} /> : (
+      {iconOnly ? (
+        <Icon
+          name={l.current ? 'check' : l.local ? 'laptop' : l.tag ? 'tag' : l.remotes.length ? 'cloud' : 'commit'}
+          size={12}
+        />
+      ) : (
         <>
           {l.current && <Icon name="check" size={12} />}
           <span className="ref-name">{l.name}</span>
@@ -195,17 +314,44 @@ function RefPill({ l, style, onContext, onCheckout, onTrack, onRefDrop, iconOnly
 
 const pillStyle = (color) => ({ background: `${color}38`, borderColor: `${color}aa` });
 
-function RefLabels({ labels, color, onContext, onCheckout, onTrack, onRefDrop, renaming, inline, iconOnly, ghost, onHoverLabel }) {
+function RefLabels({
+  labels,
+  color,
+  onContext,
+  onCheckout,
+  onTrack,
+  onRefDrop,
+  renaming,
+  inline,
+  iconOnly,
+  ghost,
+  onHoverLabel,
+}) {
   if (!labels?.length) return null;
   const [first, ...rest] = labels;
   const style = pillStyle(color);
   return (
     <>
-      {renaming && first.local?.name === renaming
-        ? <InlineInput initial={first.name} color={color} onSubmit={inline.onSubmit} onCancel={inline.onCancel} />
-        : <RefPill l={first} style={style} onContext={onContext} onCheckout={onCheckout} onTrack={onTrack} onRefDrop={onRefDrop}
-          iconOnly={iconOnly} ghost={ghost} onHoverLabel={onHoverLabel} />}
-      {rest.length > 0 && !iconOnly && <span className={`ref-more ${ghost ? 'ghost' : ''}`} style={style}>+{rest.length}</span>}
+      {renaming && first.local?.name === renaming ? (
+        <InlineInput initial={first.name} color={color} onSubmit={inline.onSubmit} onCancel={inline.onCancel} />
+      ) : (
+        <RefPill
+          l={first}
+          style={style}
+          onContext={onContext}
+          onCheckout={onCheckout}
+          onTrack={onTrack}
+          onRefDrop={onRefDrop}
+          iconOnly={iconOnly}
+          ghost={ghost}
+          onHoverLabel={onHoverLabel}
+        />
+      )}
+      {rest.length > 0 && !iconOnly && (
+        <span className={`ref-more ${ghost ? 'ghost' : ''}`} style={style}>
+          +{rest.length}
+        </span>
+      )}
     </>
   );
 }
@@ -216,11 +362,33 @@ function RefPopover({ hover, onEnter, onLeave, onContext, onCheckout, onTrack, o
   const { labels, color, rect } = hover;
   const style = pillStyle(color);
   return (
-    <div className="ref-popover" style={{ left: rect.left, top: rect.top, minWidth: rect.width, background: `color-mix(in srgb, ${color} 22%, var(--bg-graph))`, borderColor: `${color}aa` }}
-      onMouseEnter={onEnter} onMouseLeave={onLeave} onClick={(e) => e.stopPropagation()}>
+    <div
+      className="ref-popover"
+      style={{
+        left: rect.left,
+        top: rect.top,
+        minWidth: rect.width,
+        background: `color-mix(in srgb, ${color} 22%, var(--bg-graph))`,
+        borderColor: `${color}aa`,
+      }}
+      onMouseEnter={onEnter}
+      onMouseLeave={onLeave}
+      onClick={(e) => e.stopPropagation()}
+    >
       {labels.map((l) => (
-        <RefPill key={l.key} l={l} style={l.current ? style : undefined} onContext={onContext} onTrack={onTrack} onRefDrop={onRefDrop}
-          onHoverLabel={onHoverLabel} onCheckout={(x) => { onCheckout(x); onLeave(); }} />
+        <RefPill
+          key={l.key}
+          l={l}
+          style={l.current ? style : undefined}
+          onContext={onContext}
+          onTrack={onTrack}
+          onRefDrop={onRefDrop}
+          onHoverLabel={onHoverLabel}
+          onCheckout={(x) => {
+            onCheckout(x);
+            onLeave();
+          }}
+        />
       ))}
     </div>
   );
@@ -241,7 +409,8 @@ function WipInput({ value, onChange }) {
       onKeyDown={(e) => {
         // Keep graph shortcuts (arrows, j/k, …) out of the text box.
         e.stopPropagation();
-        if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) window.dispatchEvent(new Event(e.shiftKey ? 'octa:commit-all' : 'octa:commit'));
+        if (e.key === 'Enter' && (e.ctrlKey || e.metaKey))
+          window.dispatchEvent(new Event(e.shiftKey ? 'octa:commit-all' : 'octa:commit'));
         else if (e.key === 'Enter' || e.key === 'Escape') e.currentTarget.blur();
       }}
     />
@@ -252,18 +421,59 @@ function WipInput({ value, onChange }) {
 // `compactGraph` is "Compact Graph Column"; `compactRefs` / `compactAuthor`
 // narrow those columns to icons (only the compact layout sets them).
 export const DEFAULT_COLUMNS = {
-  refs: true, graph: true, message: true, desc: 'always', author: false, date: false, sha: false, changes: false,
-  compactGraph: false, compactRefs: false, compactAuthor: false,
+  refs: true,
+  graph: true,
+  message: true,
+  desc: 'always',
+  author: false,
+  date: false,
+  sha: false,
+  changes: false,
+  compactGraph: false,
+  compactRefs: false,
+  compactAuthor: false,
 };
 // "Reset columns to compact layout": every column, the narrow ones as icons.
 export const COMPACT_COLUMNS = {
-  ...DEFAULT_COLUMNS, author: true, date: true, sha: true, changes: true, compactGraph: true, compactRefs: true, compactAuthor: true,
+  ...DEFAULT_COLUMNS,
+  author: true,
+  date: true,
+  sha: true,
+  changes: true,
+  compactGraph: true,
+  compactRefs: true,
+  compactAuthor: true,
 };
 
 export default function Graph({
-  log, stashes, refs, status, selection, focus, search, columns, onColumnsMenu,
-  onSelect, onCommitMenu, onStashMenu, onLabelMenu, onLabelCheckout, onLabelTrack, onRefDrop, onEndReached, wipCounts, inline, wipMessage = '', onWipMessage,
-  pinned, onJumpToPinned, searchHits, stats, onNeedStats, highlightRows = true, ghostRefs = true,
+  log,
+  stashes,
+  refs,
+  status,
+  selection,
+  focus,
+  search,
+  columns,
+  onColumnsMenu,
+  onSelect,
+  onCommitMenu,
+  onStashMenu,
+  onLabelMenu,
+  onLabelCheckout,
+  onLabelTrack,
+  onRefDrop,
+  onEndReached,
+  wipCounts,
+  inline,
+  wipMessage = '',
+  onWipMessage,
+  pinned,
+  onJumpToPinned,
+  searchHits,
+  stats,
+  onNeedStats,
+  highlightRows = true,
+  ghostRefs = true,
 }) {
   const cols = { ...DEFAULT_COLUMNS, ...columns };
   const geo = cols.compactGraph ? GEOMETRY.compact : GEOMETRY.normal;
@@ -272,23 +482,37 @@ export default function Graph({
   const showWip = Boolean(wipCounts);
   const commits = useMemo(() => {
     const rows = withStashes(log, stashes);
-    return showWip ? [{ sha: WIP, parents: headSha ? [headSha] : [], subject: '// WIP', author: '', email: '' }, ...rows] : rows;
+    return showWip
+      ? [{ sha: WIP, parents: headSha ? [headSha] : [], subject: '// WIP', author: '', email: '' }, ...rows]
+      : rows;
   }, [log, stashes, showWip, headSha]);
   // "Pin to Left": that branch's line takes the leftmost column.
-  const pinnedSha = pinned && (pinned.startsWith('refs/heads/') ? refs?.local.find((b) => `refs/heads/${b.name}` === pinned)
-    : refs?.remote.find((b) => `refs/remotes/${b.name}` === pinned))?.sha;
+  const pinnedSha =
+    pinned &&
+    (pinned.startsWith('refs/heads/')
+      ? refs?.local.find((b) => `refs/heads/${b.name}` === pinned)
+      : refs?.remote.find((b) => `refs/remotes/${b.name}` === pinned)
+    )?.sha;
   const chain = useMemo(() => (pinnedSha ? pinnedChain(commits, pinnedSha) : null), [commits, pinnedSha]);
   const layout = useMemo(() => layoutGraph(commits, chain), [commits, chain]);
   const labels = useMemo(() => buildLabels(refs, status), [refs, status]);
   // Which labels each row belongs to, for highlighting and ghost labels.
-  const owners = useMemo(() => (highlightRows || ghostRefs ? refOwners(commits, labels) : null), [commits, labels, highlightRows, ghostRefs]);
+  const owners = useMemo(
+    () => (highlightRows || ghostRefs ? refOwners(commits, labels) : null),
+    [commits, labels, highlightRows, ghostRefs],
+  );
   // The label under the pointer: rows that aren't its branch's are dimmed.
   const [hoverLabel, setHoverLabel] = useState(null);
-  const hoverIds = useMemo(() => (hoverLabel && highlightRows ? labelIds(hoverLabel) : null), [hoverLabel, highlightRows]);
+  const hoverIds = useMemo(
+    () => (hoverLabel && highlightRows ? labelIds(hoverLabel) : null),
+    [hoverLabel, highlightRows],
+  );
   // The bar's full width stands for this many lines: nearly the largest
   // change loaded, so one huge commit doesn't flatten every other bar.
   const statsScale = useMemo(() => {
-    const totals = Object.values(stats ?? {}).map((s) => s.additions + s.deletions).sort((a, b) => a - b);
+    const totals = Object.values(stats ?? {})
+      .map((s) => s.additions + s.deletions)
+      .sort((a, b) => a - b);
     return Math.max(1, totals[Math.floor((totals.length - 1) * 0.95)] ?? 1);
   }, [stats]);
 
@@ -297,7 +521,12 @@ export default function Graph({
     if (!q) return null;
     // The search over the whole history, once it has answered.
     if (searchHits) return searchHits;
-    return new Set(commits.filter((c) => c.sha !== WIP).filter((c) => c.subject.toLowerCase().includes(q) || c.author.toLowerCase().includes(q) || c.sha.startsWith(q)).map((c) => c.sha));
+    return new Set(
+      commits
+        .filter((c) => c.sha !== WIP)
+        .filter((c) => c.subject.toLowerCase().includes(q) || c.author.toLowerCase().includes(q) || c.sha.startsWith(q))
+        .map((c) => c.sha),
+    );
   }, [commits, search, searchHits]);
 
   const scrollRef = useRef(null);
@@ -305,12 +534,21 @@ export default function Graph({
   const [hover, setHover] = useState(null);
   const hideTimer = useRef(null);
   const keepHover = () => clearTimeout(hideTimer.current);
-  const dropHover = () => { clearTimeout(hideTimer.current); hideTimer.current = setTimeout(() => setHover(null), 120); };
+  const dropHover = () => {
+    clearTimeout(hideTimer.current);
+    hideTimer.current = setTimeout(() => setHover(null), 120);
+  };
   const showHover = (e, rowLabels, color) => {
     keepHover();
     const cell = e.currentTarget;
     const name = cell.querySelector('.ref-name');
-    if (!rowLabels?.length || (rowLabels.length === 1 && !cols.compactRefs && !(name && name.scrollWidth > name.clientWidth))) { setHover(null); return; }
+    if (
+      !rowLabels?.length ||
+      (rowLabels.length === 1 && !cols.compactRefs && !(name && name.scrollWidth > name.clientWidth))
+    ) {
+      setHover(null);
+      return;
+    }
     const r = cell.getBoundingClientRect();
     setHover({ labels: rowLabels, color, rect: { left: r.left + 4, top: r.top + 3, width: r.width - 8 } });
   };
@@ -331,7 +569,8 @@ export default function Graph({
     const el = scrollRef.current;
     if (idx === -1 || !el) return;
     const top = idx * ROW;
-    if (top < el.scrollTop || top > el.scrollTop + el.clientHeight - ROW * 2) el.scrollTop = Math.max(0, top - el.clientHeight / 3);
+    if (top < el.scrollTop || top > el.scrollTop + el.clientHeight - ROW * 2)
+      el.scrollTop = Math.max(0, top - el.clientHeight / 3);
   }, [focus, commits]);
 
   const graphW = Math.max(cols.compactGraph ? 60 : 70, Math.min(layout.maxCols, MAX_LANES) * geo.lane + 12);
@@ -340,33 +579,76 @@ export default function Graph({
   // Ask for the Changes column's numbers of the rows on screen.
   useEffect(() => {
     if (!cols.changes || !onNeedStats) return;
-    const missing = commits.slice(start, end).filter((c) => c.sha !== WIP && stats?.[c.sha] === undefined).map((c) => c.sha);
+    const missing = commits
+      .slice(start, end)
+      .filter((c) => c.sha !== WIP && stats?.[c.sha] === undefined)
+      .map((c) => c.sha);
     if (missing.length) onNeedStats(missing);
   }, [cols.changes, onNeedStats, commits, start, end, stats]);
-  const selSha = selection.type === 'commit' || selection.type === 'stash' || selection.type === 'pr' ? selection.sha : selection.type === 'wip' ? WIP : null;
+  const selSha =
+    selection.type === 'commit' || selection.type === 'stash' || selection.type === 'pr'
+      ? selection.sha
+      : selection.type === 'wip'
+        ? WIP
+        : null;
   const picked = selection.type === 'commits' ? new Set(selection.shas) : null;
 
   return (
     <div className={`graph desc-${cols.desc}`}>
       <div className="graph-header">
-        {cols.refs && <span className="c-refs" style={{ width: refsW }} title={cols.compactRefs ? 'Branch / Tag' : undefined}>{cols.compactRefs ? <Icon name="branch" size={12} /> : 'Branch / Tag'}</span>}
-        {cols.graph && <span className="c-graph" style={{ width: graphW }}>Graph</span>}
+        {cols.refs && (
+          <span className="c-refs" style={{ width: refsW }} title={cols.compactRefs ? 'Branch / Tag' : undefined}>
+            {cols.compactRefs ? <Icon name="branch" size={12} /> : 'Branch / Tag'}
+          </span>
+        )}
+        {cols.graph && (
+          <span className="c-graph" style={{ width: graphW }}>
+            Graph
+          </span>
+        )}
         <span className="c-msg">{cols.message ? 'Commit message' : ''}</span>
-        {cols.author && <span className={`c-author ${cols.compactAuthor ? 'compact' : ''}`} title={cols.compactAuthor ? 'Author' : undefined}>{cols.compactAuthor ? <Icon name="user" size={12} /> : 'Author'}</span>}
-        {cols.changes && <span className="c-changes" style={{ width: CHANGES_W }}>Changes</span>}
+        {cols.author && (
+          <span
+            className={`c-author ${cols.compactAuthor ? 'compact' : ''}`}
+            title={cols.compactAuthor ? 'Author' : undefined}
+          >
+            {cols.compactAuthor ? <Icon name="user" size={12} /> : 'Author'}
+          </span>
+        )}
+        {cols.changes && (
+          <span className="c-changes" style={{ width: CHANGES_W }}>
+            Changes
+          </span>
+        )}
         {cols.date && <span className="c-date">Date / Time</span>}
         {cols.sha && <span className="c-sha">SHA</span>}
-        {pinnedSha && <button className="icon-btn tiny header-pin" title="Jump to pinned branch" onClick={() => onJumpToPinned?.(pinnedSha)}><Icon name="pin" size={13} /></button>}
-        <button className="icon-btn tiny header-gear" title="Choose columns" onClick={onColumnsMenu}><Icon name="gear" size={13} /></button>
+        {pinnedSha && (
+          <button
+            className="icon-btn tiny header-pin"
+            title="Jump to pinned branch"
+            onClick={() => onJumpToPinned?.(pinnedSha)}
+          >
+            <Icon name="pin" size={13} />
+          </button>
+        )}
+        <button className="icon-btn tiny header-gear" title="Choose columns" onClick={onColumnsMenu}>
+          <Icon name="gear" size={13} />
+        </button>
       </div>
-      <div className="graph-scroll" ref={scrollRef} onScroll={(e) => {
-        const el = e.currentTarget;
-        setScroll(el.scrollTop);
-        setHover(null);
-        setHoverLabel(null);
-        if (el.scrollTop + el.clientHeight >= el.scrollHeight - ROW * 10) onEndReached?.();
-      }}>
-        {commits.length === 0 && <div className="empty-graph muted">No commits yet. Stage some files and make the first commit.</div>}
+      <div
+        className="graph-scroll"
+        ref={scrollRef}
+        onScroll={(e) => {
+          const el = e.currentTarget;
+          setScroll(el.scrollTop);
+          setHover(null);
+          setHoverLabel(null);
+          if (el.scrollTop + el.clientHeight >= el.scrollHeight - ROW * 10) onEndReached?.();
+        }}
+      >
+        {commits.length === 0 && (
+          <div className="empty-graph muted">No commits yet. Stage some files and make the first commit.</div>
+        )}
         <div style={{ height: commits.length * ROW, position: 'relative' }}>
           {commits.slice(start, end).map((c, i) => {
             const idx = start + i;
@@ -392,38 +674,103 @@ export default function Graph({
                 {...drop}
                 className={`graph-row ${selected ? 'selected' : ''} ${dim ? 'dim' : ''} ${refDim ? 'ref-dim' : ''} ${selected && !picked ? 'show-ghost' : ''} ${c.parents.length > 1 ? 'merge' : ''} ${isWip ? 'wip' : ''} ${stash ? 'stash' : ''}`}
                 style={{ top: idx * ROW, '--lane': color, ...(selected ? { background: `${color}30` } : null) }}
-                onClick={(e) => onSelect(isWip ? { type: 'wip' } : stash ? { type: 'stash', ref: stash.ref, sha: stash.sha } : { type: 'commit', sha: c.sha }, e)}
+                onClick={(e) =>
+                  onSelect(
+                    isWip
+                      ? { type: 'wip' }
+                      : stash
+                        ? { type: 'stash', ref: stash.ref, sha: stash.sha }
+                        : { type: 'commit', sha: c.sha },
+                    e,
+                  )
+                }
                 onContextMenu={(e) => (stash ? onStashMenu?.(e, stash) : !isWip && onCommitMenu(e, c))}
               >
-                {cols.refs && <span className="c-refs" style={{ width: refsW }}
-                  onMouseEnter={(e) => !inline && showHover(e, rowLabels, color)} onMouseLeave={dropHover}>
-                  {creating ? (
-                    <InlineInput placeholder="Enter branch name" color={color} onSubmit={inline.onSubmit} onCancel={inline.onCancel} />
-                  ) : ghost ? (
-                    <span className="ghost-refs">
-                      <RefLabels labels={ghost} color={color} onContext={onLabelMenu} onCheckout={onLabelCheckout} onTrack={onLabelTrack} onRefDrop={onRefDrop}
-                        iconOnly={cols.compactRefs} ghost onHoverLabel={selected && !picked ? setHoverLabel : undefined} />
-                    </span>
-                  ) : (
-                    <RefLabels labels={rowLabels} color={color} onContext={onLabelMenu} onCheckout={onLabelCheckout} onTrack={onLabelTrack} onRefDrop={onRefDrop}
-                      renaming={inline?.kind === 'rename' ? inline.name : null} inline={inline} iconOnly={cols.compactRefs} onHoverLabel={setHoverLabel} />
-                  )}
-                  {(rowLabels?.length > 0 || creating) && <span className="ref-line" style={{ background: color }} />}
-                </span>}
-                {cols.graph && <span className="c-graph" style={{ width: graphW }}>
-                  <GraphCell row={row} commit={c} width={graphW} isHead={isHead} hasRefs={cols.refs && rowLabels?.length > 0} compact={cols.compactGraph} />
-                </span>}
+                {cols.refs && (
+                  <span
+                    className="c-refs"
+                    style={{ width: refsW }}
+                    onMouseEnter={(e) => !inline && showHover(e, rowLabels, color)}
+                    onMouseLeave={dropHover}
+                  >
+                    {creating ? (
+                      <InlineInput
+                        placeholder="Enter branch name"
+                        color={color}
+                        onSubmit={inline.onSubmit}
+                        onCancel={inline.onCancel}
+                      />
+                    ) : ghost ? (
+                      <span className="ghost-refs">
+                        <RefLabels
+                          labels={ghost}
+                          color={color}
+                          onContext={onLabelMenu}
+                          onCheckout={onLabelCheckout}
+                          onTrack={onLabelTrack}
+                          onRefDrop={onRefDrop}
+                          iconOnly={cols.compactRefs}
+                          ghost
+                          onHoverLabel={selected && !picked ? setHoverLabel : undefined}
+                        />
+                      </span>
+                    ) : (
+                      <RefLabels
+                        labels={rowLabels}
+                        color={color}
+                        onContext={onLabelMenu}
+                        onCheckout={onLabelCheckout}
+                        onTrack={onLabelTrack}
+                        onRefDrop={onRefDrop}
+                        renaming={inline?.kind === 'rename' ? inline.name : null}
+                        inline={inline}
+                        iconOnly={cols.compactRefs}
+                        onHoverLabel={setHoverLabel}
+                      />
+                    )}
+                    {(rowLabels?.length > 0 || creating) && <span className="ref-line" style={{ background: color }} />}
+                  </span>
+                )}
+                {cols.graph && (
+                  <span className="c-graph" style={{ width: graphW }}>
+                    <GraphCell
+                      row={row}
+                      commit={c}
+                      width={graphW}
+                      isHead={isHead}
+                      hasRefs={cols.refs && rowLabels?.length > 0}
+                      compact={cols.compactGraph}
+                    />
+                  </span>
+                )}
                 <span className="c-msg" title={isWip ? '' : [c.subject, c.description].filter(Boolean).join('\n\n')}>
                   <span className="msg-bar" style={{ background: color }} />
                   {isWip && wipCounts.conflict ? (
-                    <span className="conflict-banner"><Icon name="warning" size={13} /> {wipCounts.conflict}</span>
+                    <span className="conflict-banner">
+                      <Icon name="warning" size={13} /> {wipCounts.conflict}
+                    </span>
                   ) : isWip ? (
                     <span className="wip-msg">
                       <WipInput value={wipMessage} onChange={onWipMessage} />
                       <span className="wip-counts">
-                        {wipCounts.modified > 0 && <span className="wc mod"><Icon name="edit" size={12} />{wipCounts.modified}</span>}
-                        {wipCounts.added > 0 && <span className="wc add"><Icon name="plus" size={12} />{wipCounts.added}</span>}
-                        {wipCounts.deleted > 0 && <span className="wc del"><Icon name="minus" size={12} />{wipCounts.deleted}</span>}
+                        {wipCounts.modified > 0 && (
+                          <span className="wc mod">
+                            <Icon name="edit" size={12} />
+                            {wipCounts.modified}
+                          </span>
+                        )}
+                        {wipCounts.added > 0 && (
+                          <span className="wc add">
+                            <Icon name="plus" size={12} />
+                            {wipCounts.added}
+                          </span>
+                        )}
+                        {wipCounts.deleted > 0 && (
+                          <span className="wc del">
+                            <Icon name="minus" size={12} />
+                            {wipCounts.deleted}
+                          </span>
+                        )}
                         {wipCounts.conflicted > 0 && <span className="wc del">!{wipCounts.conflicted}</span>}
                       </span>
                     </span>
@@ -435,12 +782,24 @@ export default function Graph({
                   ) : null}
                 </span>
                 {cols.author && (
-                  <span className={`c-author ${cols.compactAuthor ? 'compact' : ''}`} title={cols.compactAuthor && c.author ? `${c.author} <${c.email}>` : c.email}>
-                    {!isWip && !stash && <><Avatar email={c.email} name={c.author} />{!cols.compactAuthor && c.author}</>}
+                  <span
+                    className={`c-author ${cols.compactAuthor ? 'compact' : ''}`}
+                    title={cols.compactAuthor && c.author ? `${c.author} <${c.email}>` : c.email}
+                  >
+                    {!isWip && !stash && (
+                      <>
+                        <Avatar email={c.email} name={c.author} />
+                        {!cols.compactAuthor && c.author}
+                      </>
+                    )}
                   </span>
                 )}
                 {cols.changes && (
-                  <span className="c-changes" style={{ width: CHANGES_W }} title={isWip ? '' : changesTitle(stats?.[c.sha])}>
+                  <span
+                    className="c-changes"
+                    style={{ width: CHANGES_W }}
+                    title={isWip ? '' : changesTitle(stats?.[c.sha])}
+                  >
                     {!isWip && <ChangesCell stats={stats?.[c.sha]} scale={statsScale} />}
                   </span>
                 )}
@@ -452,8 +811,16 @@ export default function Graph({
         </div>
       </div>
       {hover && !inline && (
-        <RefPopover hover={hover} onEnter={keepHover} onLeave={dropHover} onContext={onLabelMenu}
-          onCheckout={onLabelCheckout} onTrack={onLabelTrack} onRefDrop={onRefDrop} onHoverLabel={setHoverLabel} />
+        <RefPopover
+          hover={hover}
+          onEnter={keepHover}
+          onLeave={dropHover}
+          onContext={onLabelMenu}
+          onCheckout={onLabelCheckout}
+          onTrack={onLabelTrack}
+          onRefDrop={onRefDrop}
+          onHoverLabel={setHoverLabel}
+        />
       )}
     </div>
   );

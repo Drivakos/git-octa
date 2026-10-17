@@ -20,7 +20,21 @@ function Tool({ icon, label, onClick, disabled, badge, caret, onCaret, title, ca
   );
 }
 
-export default function Toolbar({ repo, status, stashes, busy, history, act, onRepoMenu, onBranchPicker, onPullMenu, onSearch, searchOpen, showLabels = true, children }) {
+export default function Toolbar({
+  repo,
+  status,
+  stashes,
+  busy,
+  history,
+  act,
+  onRepoMenu,
+  onBranchPicker,
+  onPullMenu,
+  onSearch,
+  searchOpen,
+  showLabels = true,
+  children,
+}) {
   const dirty = status && (status.staged.length || status.unstaged.length || status.untracked.length);
   const head = status?.branch ?? (status?.oid ? `HEAD ${short(status.oid)}` : 'no commits');
   const off = !!busy;
@@ -32,26 +46,57 @@ export default function Toolbar({ repo, status, stashes, busy, history, act, onR
       <div className="tb-left">
         <button className="tb-picker" onClick={onRepoMenu} title={repo.path}>
           <span className="tb-small">repository</span>
-          <span className="tb-big">{repo.name}<Icon name="caret" size={12} /></span>
+          <span className="tb-big">
+            {repo.name}
+            <Icon name="caret" size={12} />
+          </span>
         </button>
         <Icon name="chevron" size={14} className="tb-sep-chev" />
         <button className="tb-picker" onClick={onBranchPicker} disabled={!status}>
           <span className="tb-small">branch</span>
-          <span className="tb-big">{head}<Icon name="caret" size={12} /></span>
+          <span className="tb-big">
+            {head}
+            <Icon name="caret" size={12} />
+          </span>
         </button>
         {/* Conflict Prevention sits right after the branch */}
         {children}
       </div>
       <div className="tb-center">
-        <Tool icon="undo" label="Undo" onClick={act.undo} disabled={off || !history.undo}
-          title={history.undo ? `Undo ${history.undo} (Ctrl+Z)` : 'Nothing to undo'} />
-        <Tool icon="redo" label="Redo" onClick={act.redo} disabled={off || !history.redo}
-          title={history.redo ? `Redo ${history.redo} (Ctrl+Shift+Z)` : 'Nothing to redo'} />
+        <Tool
+          icon="undo"
+          label="Undo"
+          onClick={act.undo}
+          disabled={off || !history.undo}
+          title={history.undo ? `Undo ${history.undo} (Ctrl+Z)` : 'Nothing to undo'}
+        />
+        <Tool
+          icon="redo"
+          label="Redo"
+          onClick={act.redo}
+          disabled={off || !history.redo}
+          title={history.redo ? `Redo ${history.redo} (Ctrl+Shift+Z)` : 'Nothing to redo'}
+        />
         <span className="tool-gap" />
-        <Tool icon="pull" label="Pull" onClick={() => act.pull()} disabled={off || detached} caretDisabled={off} badge={status?.behind} caret onCaret={onPullMenu}
-          title={detached ? 'Pull is not available when in a detached HEAD state' : undefined} />
-        <Tool icon="push" label="Push" onClick={act.push} disabled={off || !status?.branch} badge={status?.ahead}
-          title={detached ? 'Push is not available when in a detached HEAD state' : undefined} />
+        <Tool
+          icon="pull"
+          label="Pull"
+          onClick={() => act.pull()}
+          disabled={off || detached}
+          caretDisabled={off}
+          badge={status?.behind}
+          caret
+          onCaret={onPullMenu}
+          title={detached ? 'Pull is not available when in a detached HEAD state' : undefined}
+        />
+        <Tool
+          icon="push"
+          label="Push"
+          onClick={act.push}
+          disabled={off || !status?.branch}
+          badge={status?.ahead}
+          title={detached ? 'Push is not available when in a detached HEAD state' : undefined}
+        />
         <Tool icon="branch" label="Branch" onClick={() => act.createBranch()} disabled={off || !status?.oid} />
         <Tool icon="stash" label="Stash" onClick={act.stash} disabled={off || !dirty} />
         <Tool icon="pop" label="Pop" onClick={act.pop} disabled={off || !stashes?.length} />
@@ -62,7 +107,9 @@ export default function Toolbar({ repo, status, stashes, busy, history, act, onR
         <div className={`tool ${searchOpen ? 'on' : ''}`}>
           <span className="tool-label">Search</span>
           <span className="tool-row">
-            <button className="tool-btn" onClick={onSearch} title="Search commits (Ctrl+F)"><Icon name="search" size={19} /></button>
+            <button className="tool-btn" onClick={onSearch} title="Search commits (Ctrl+F)">
+              <Icon name="search" size={19} />
+            </button>
           </span>
         </div>
       </div>

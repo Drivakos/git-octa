@@ -9,12 +9,31 @@
 // A synthetic WIP commit (sha === WIP) may lead the list, and stashes
 // (`stash: true`) are mixed in; their edges are flagged so they can be drawn
 // dashed.
-export const LANE_COLORS = ['#15a0bf', '#0669f7', '#8e00c2', '#c517b6', '#d90171', '#cd0101', '#f25d2e', '#f2ca33', '#7bd938', '#2ece9d'];
+export const LANE_COLORS = [
+  '#15a0bf',
+  '#0669f7',
+  '#8e00c2',
+  '#c517b6',
+  '#d90171',
+  '#cd0101',
+  '#f25d2e',
+  '#f2ca33',
+  '#7bd938',
+  '#2ece9d',
+];
 export const laneColor = (i) => LANE_COLORS[i % LANE_COLORS.length];
 export const WIP = '__wip__';
 
 const kindOf = (c) => (c.sha === WIP ? 'wip' : c.stash ? 'stash' : c.parents.length > 1 ? 'merge' : 'commit');
-const stashRow = (s, time) => ({ sha: s.sha, parents: [s.base], subject: s.name ?? s.message, author: '', email: '', time, stash: s });
+const stashRow = (s, time) => ({
+  sha: s.sha,
+  parents: [s.base],
+  subject: s.name ?? s.message,
+  author: '',
+  email: '',
+  time,
+  stash: s,
+});
 
 // Put the stashes in the log. Each stash's index commit is walked
 // along with the branches, so a stash sits where its index commit's date
@@ -26,9 +45,15 @@ export function withStashes(log, stashes) {
   const placed = new Set();
   const rows = [];
   for (const c of log) {
-    if (!c.stashIndex) { rows.push(c); continue; }
+    if (!c.stashIndex) {
+      rows.push(c);
+      continue;
+    }
     const s = byIndex.get(c.sha);
-    if (s && !placed.has(s.sha)) { placed.add(s.sha); rows.push(stashRow(s, c.time)); }
+    if (s && !placed.has(s.sha)) {
+      placed.add(s.sha);
+      rows.push(stashRow(s, c.time));
+    }
   }
   const rest = (stashes ?? []).filter((s) => !placed.has(s.sha));
   if (!rest.length) return rows;
@@ -44,7 +69,10 @@ export function withStashes(log, stashes) {
   }
   if (!slots.size) return rows;
   const out = [];
-  rows.forEach((c, i) => { if (slots.has(i)) out.push(...slots.get(i)); out.push(c); });
+  rows.forEach((c, i) => {
+    if (slots.has(i)) out.push(...slots.get(i));
+    out.push(c);
+  });
   return out;
 }
 
@@ -79,7 +107,10 @@ function assignColumns(commits, pinned) {
       if (mine && mine.column !== 0) used[mine.column] = false;
       reserved.delete(c.sha);
       col = 0;
-    } else if (mine) { col = mine.column; reserved.delete(c.sha); } else col = lowest();
+    } else if (mine) {
+      col = mine.column;
+      reserved.delete(c.sha);
+    } else col = lowest();
     c.parents.forEach((p, n) => {
       if (kind === 'merge') mergeChild.add(p);
       const r = reserved.get(p);
