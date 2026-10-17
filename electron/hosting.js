@@ -16,7 +16,7 @@ const WEB = (process.env.GITOCTA_GITHUB_WEB || 'https://github.com').replace(/\/
 // browser redirect flow, and in a desktop app it can't really be kept secret
 // (the GitHub CLI ships its own the same way); without it, sign-in uses the
 // device flow, which needs "Enable Device Flow" on the app.
-const CLIENT_ID = '';
+const CLIENT_ID = 'Ov23liFVas3HMN2yjhI6';
 const CLIENT_SECRET = '';
 // Pull requests and issues (repo), org repos (read:org), pushing workflow
 // files over HTTPS (workflow) and adding SSH keys (write:public_key).
