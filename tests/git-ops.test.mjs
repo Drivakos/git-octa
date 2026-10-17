@@ -5,7 +5,7 @@ import path from 'node:path';
 import assert from 'node:assert/strict';
 const require = createRequire(import.meta.url);
 const APP = process.argv[2] ?? path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
-const { ops, init, createRepo, fillLicense, clone, splitFlags, toplevel, setOptions, setSsh, setIdentity, setEncoding, keepSubmodulesUpdated, setGitPath, findGits, gitVersion, versionAtLeast } = require(APP + '/electron/git.js');
+const { ops, init, createRepo, fillLicense, clone, splitFlags, toplevel, setOptions, setSsh, setIdentity, setEncoding, keepSubmodulesUpdated, setGitPath, bundledGit, findGits, gitVersion, versionAtLeast } = require(APP + '/electron/git.js');
 const { layoutGraph, withStashes, pinnedChain, refOwners, labelIds, ownedBy } = await import(APP + '/src/graph.js');
 const { parseDiff, hunkPatch, linesPatch, revertPatch } = await import(APP + '/src/diff.js');
 const { langFor, highlightLines, markHtml, highlightHunk } = await import(APP + '/src/highlight.js');
@@ -15,6 +15,18 @@ const { combinedRange, planRebase, planMove } = await import(APP + '/src/multi.j
 process.env.GIT_AUTHOR_NAME = process.env.GIT_COMMITTER_NAME = 'Test User';
 process.env.GIT_AUTHOR_EMAIL = process.env.GIT_COMMITTER_EMAIL = 'test@example.com';
 process.env.GIT_CONFIG_GLOBAL = '/dev/null';
+
+// GITOCTA_TEST_GIT=bundled runs every check, setup included, on the git
+// bundled with Git Octa (fetch it first with `npm run fetch-git`).
+const GIT_MODE = process.env.GITOCTA_TEST_GIT ?? '';
+if (GIT_MODE === 'bundled') {
+  const b = bundledGit();
+  if (!b) throw new Error('No bundled git in vendor/git: run `npm run fetch-git` first');
+  Object.assign(process.env, b.env);
+  process.env.PATH = `${path.dirname(b.bin)}${path.delimiter}${process.env.PATH}`;
+}
+setGitPath(GIT_MODE);
+console.log(`# git: ${GIT_MODE === 'bundled' ? `bundled ${await gitVersion(bundledGit().bin)}` : 'from PATH'}`);
 
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'octa-test-'));
 const write = (r, f, c) => fs.writeFileSync(path.join(r, f), c);
@@ -886,11 +898,11 @@ try {
     assert.equal(await gitVersion(path.join(tmp, 'nope')), null);
     setGitPath(wrapper);
     await ops.status(top);
-    setGitPath('');
+    setGitPath(GIT_MODE);
     assert.match(fs.readFileSync(log, 'utf8'), /^status$/m);
     const before = fs.readFileSync(log, 'utf8');
     await ops.status(top);
-    assert.equal(fs.readFileSync(log, 'utf8'), before, 'back on the git from PATH');
+    assert.equal(fs.readFileSync(log, 'utf8'), before, 'back on the git under test');
     assert.ok(versionAtLeast('2.56.0', '2.38.0') && versionAtLeast('2.38.0', '2.38.0') && !versionAtLeast('2.37.9', '2.38.0') && versionAtLeast('2.40.0.windows.1', '2.38.0'));
   }
   ok('git executable: other installs are found with their versions, a chosen binary runs every command, versions compare numerically');
@@ -1605,15 +1617,18 @@ try {
   ok('worktrees: lock with a reason and unlock, prune missing ones, force-remove a locked one');
 
   {
-    // LFS commands, against a stand-in git-lfs that records its arguments.
+    // LFS commands, against a git whose `lfs` is a stand-in that records its
+    // arguments. (Not a git-lfs on PATH: a git with its own git-lfs, like the
+    // bundled one, finds that first.)
     const r = path.join(tmp, 'lfs-cmds');
     await init(r);
     const bin = path.join(tmp, 'lfs-bin');
     const log = path.join(tmp, 'lfs.log');
     fs.mkdirSync(bin);
-    fs.writeFileSync(path.join(bin, 'git-lfs'), '#!/bin/sh\necho "$@" >> "$LFS_LOG"\n[ "$1" = version ] && echo "git-lfs/3.5.1 (stub)"\nexit 0\n', { mode: 0o755 });
-    const savedPath = process.env.PATH;
-    process.env.PATH = `${bin}${path.delimiter}${savedPath}`;
+    const real = GIT_MODE === 'bundled' ? bundledGit().bin : (await findGits())[0].path;
+    const wrapper = path.join(bin, 'git');
+    fs.writeFileSync(wrapper, `#!/bin/sh\nif [ "$1" = lfs ]; then\n  shift; echo "$@" >> "$LFS_LOG"\n  [ "$1" = version ] && echo "git-lfs/3.5.1 (stub)"\n  exit 0\nfi\nexec '${real}' "$@"\n`, { mode: 0o755 });
+    setGitPath(wrapper);
     process.env.LFS_LOG = log;
     try {
       await assert.rejects(() => ops.lfsCommand(r, 'push'), /no remotes/);
@@ -1623,7 +1638,7 @@ try {
       const calls = fs.readFileSync(log, 'utf8').split('\n').filter((l) => l && l !== 'version');
       assert.deepEqual(calls, ['fetch', 'checkout', 'push --all upstream', 'prune']);
     } finally {
-      process.env.PATH = savedPath;
+      setGitPath(GIT_MODE);
     }
     const hasLfs = (await ops.lfsInfo(r)).installed;
     if (!hasLfs) await assert.rejects(() => ops.lfsCommand(r, 'fetch'), /git-lfs is not installed/);

@@ -953,8 +953,8 @@ function Conflicts({ repo, ui, toast, setSection }) {
 }
 
 // The Experimental page. Git Octa always runs the git executable, so
-// what's left to choose is which
-// git: one found on this machine, or any other binary.
+// what's left to choose is which git: the one bundled with Git Octa, one
+// found on this machine, or any other binary.
 function Experimental({ toast }) {
   const [info, setInfo] = useState(null);
   const [busy, setBusy] = useState(false);
@@ -973,9 +973,9 @@ function Experimental({ toast }) {
   const label = (v) => `${v.version ?? '?'}: ${v.path}`;
   const onChange = (value) => {
     if (value === '__browse') apply(api.browseGitExecutable, (n) => `Using ${label(n)}`);
-    else apply(() => api.setGitExecutable(value), (n) => (n.path ? `Using ${label(n)}` : 'Using the git on your PATH'));
+    else apply(() => api.setGitExecutable(value), (n) => (n.path === 'bundled' ? 'Using the bundled git' : n.path ? `Using ${label(n)}` : 'Using the git on your PATH'));
   };
-  const listed = info && info.path && !info.found.some((f) => f.path === info.path);
+  const listed = info && info.path && info.path !== 'bundled' && !info.found.some((f) => f.path === info.path);
   return (
     <>
       <p className="pref-intro">
@@ -983,16 +983,18 @@ function Experimental({ toast }) {
       </p>
       <h3 className="pref-sub">Git Executable</h3>
       <p className="pref-intro">
-        Git Octa runs every git command through the git executable. By default that's the first <code>git</code> on
-        your PATH; pick another install here, e.g. a newer build or one with extra tools for your hooks.
+        Git Octa runs every git command through the git executable. By default that's the git bundled with Git Octa;
+        pick the first <code>git</code> on your PATH or another install here, e.g. one with extra tools for your hooks.
       </p>
       {!info ? <p className="muted">Looking for git…</p> : (
         <>
           <Row label="Git Executable"
             help="The git executable Git Octa uses to run git commands."
-            warn={!info.version ? 'This git could not be run; Git Octa falls back to the git on your PATH.'
+            warn={info.path === 'bundled' && !info.bundled ? 'This build has no bundled git; Git Octa uses the git on your PATH.'
+              : !info.version ? 'This git could not be run; Git Octa falls back to the git on your PATH.'
               : info.outdated ? `This git is older than Git Octa needs: ${info.version} < ${info.minimum}. Some features (like conflict prevention) may not work.` : null}>
             <select value={info.path} disabled={busy} onChange={(e) => onChange(e.target.value)} data-test="git-executable">
+              {(info.bundled || info.path === 'bundled') && <option value="bundled">{info.bundled ? `${info.bundled.version ?? '?'}: bundled with Git Octa` : 'Bundled with Git Octa (not in this build)'}</option>}
               <option value="">{`${info.path ? '' : `${info.version ?? '?'}: `}git on your PATH`}</option>
               {info.found.map((f) => <option key={f.path} value={f.path}>{label(f)}</option>)}
               {listed && <option value={info.path}>{label(info)}</option>}

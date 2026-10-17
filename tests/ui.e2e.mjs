@@ -1023,7 +1023,7 @@ ok('command palette: Switch Theme sub-list, History (Ctrl+Shift+H) opens a file\
   await openPrefs('Experimental');
   await waitFor(`document.querySelector('[data-test=git-executable]') && $t('.pref-sub', 'Git Executable') && $t('.pref-label', 'OpenSSH')`, 'experimental page');
   const options = await run(`return $all('[data-test=git-executable] option').map((o) => o.textContent)`);
-  if (!options[0].includes('git on your PATH') || !options.some((o) => /^\d+\.\d+.*: \//.test(o)) || !options.includes('Browse for a git executable…')) throw new Error('options ' + options);
+  if (!options.some((o) => o.includes('git on your PATH')) || !options.some((o) => /^\d+\.\d+.*: \//.test(o)) || !options.includes('Browse for a git executable…')) throw new Error('options ' + options);
   await run(`await window.octa.setGitExecutable(${JSON.stringify(wrapper)})`);
   await run(`$click('.pref-nav', 'General')`); await openPrefs('Experimental');
   await waitFor(`document.querySelector('[data-test=git-executable]')?.value === ${JSON.stringify(wrapper)}`, 'custom git selected');

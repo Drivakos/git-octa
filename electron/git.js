@@ -1,7 +1,9 @@
-// Thin wrapper around the system `git` binary. Every operation the UI can
-// trigger lives in `ops`; nothing else is reachable from the renderer.
+// Thin wrapper around the `git` binary (the bundled one or the system's).
+// Every operation the UI can trigger lives in `ops`; nothing else is
+// reachable from the renderer.
 const { spawn, spawnSync } = require('node:child_process');
 const fs = require('node:fs/promises');
+const { existsSync } = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 
@@ -61,7 +63,7 @@ function encodeText(text, enc) {
 }
 // Preferences > SSH: with the local agent off, connect with the chosen key
 // file only.
-let sshEnv = {};
+let sshPrefs = {};
 const shellQuote = (s) => `'${String(s).replace(/'/g, `'\\''`)}'`;
 // Preferences > Profiles with ".gitconfig updated" off: the active profile's
 // author applies to the app's commands only (git's command-line config scope).
@@ -71,11 +73,14 @@ const setIdentity = (who) => {
     ? { GIT_CONFIG_COUNT: '2', GIT_CONFIG_KEY_0: 'user.name', GIT_CONFIG_VALUE_0: who.name, GIT_CONFIG_KEY_1: 'user.email', GIT_CONFIG_VALUE_1: who.email }
     : {};
 };
-const setSsh = ({ useAgent, privateKey } = {}) => {
-  sshEnv = useAgent === false && privateKey && path.isAbsolute(privateKey)
-    ? { GIT_SSH_COMMAND: `ssh -i ${shellQuote(privateKey)} -o IdentitiesOnly=yes` }
-    : {};
-};
+const setSsh = (prefs = {}) => { sshPrefs = prefs; };
+function sshEnv() {
+  const { useAgent, privateKey } = sshPrefs;
+  const ssh = sshBin === 'ssh' ? 'ssh' : shellQuote(sshBin);
+  if (useAgent === false && privateKey && path.isAbsolute(privateKey)) return { GIT_SSH_COMMAND: `${ssh} -i ${shellQuote(privateKey)} -o IdentitiesOnly=yes` };
+  // GIT_SSH ranks below the user's core.sshCommand, so their own choice still wins.
+  return sshBin === 'ssh' ? {} : { GIT_SSH: sshBin };
+}
 
 // A broken LD_PRELOAD in the user's environment makes every process print
 // "ld.so: object ... cannot be preloaded" (git relays the remote side's copy
@@ -91,7 +96,7 @@ function run(cmd, cwd, args, { input, okCodes = [0], env, raw, decode } = {}) {
       env: {
         ...process.env,
         ...extraEnv,
-        ...sshEnv,
+        ...sshEnv(),
         ...identityEnv,
         GIT_TERMINAL_PROMPT: '0',
         GIT_OPTIONAL_LOCKS: '0',
@@ -117,11 +122,68 @@ function run(cmd, cwd, args, { input, okCodes = [0], env, raw, decode } = {}) {
   });
 }
 
+// The git shipped in the app's resources, or for dev runs in
+// vendor/git/<platform>-<arch> (scripts/fetch-git.mjs). Null when there's none.
+let bundled;
+function bundledGit() {
+  if (bundled !== undefined) return bundled;
+  const win = process.platform === 'win32';
+  const dir = [process.resourcesPath && path.join(process.resourcesPath, 'git'), path.join(__dirname, '..', 'vendor', 'git', `${process.platform}-${process.arch}`)]
+    .find((d) => d && existsSync(path.join(d, win ? 'cmd/git.exe' : 'bin/git')));
+  bundled = dir ? { dir, bin: path.join(dir, win ? 'cmd/git.exe' : 'bin/git'), env: bundledEnv(dir) } : null;
+  return bundled;
+}
+
+// What a git unpacked away from its build prefix needs to find its own parts
+// (the same as GitHub's dugite sets up for this build).
+function bundledEnv(dir) {
+  // The bundled Git Credential Manager stores HTTPS passwords but shows no
+  // sign-in windows of its own: git asks Git Octa (GIT_ASKPASS) instead. Not
+  // credential.interactive, which would stop git asking too.
+  const GCM_INTERACTIVE = 'never';
+  if (process.platform === 'win32') {
+    const sub = ['clangarm64', 'mingw64'].find((s) => existsSync(path.join(dir, s))) ?? 'mingw64';
+    const key = Object.keys(process.env).find((k) => k.toUpperCase() === 'PATH') ?? 'PATH';
+    // Hooks, merge tools and the rebase editor need its sh, cp and friends.
+    const PATH = [path.join(dir, sub, 'bin'), path.join(dir, 'usr', 'bin'), process.env[key]].filter(Boolean).join(path.delimiter);
+    return { GCM_INTERACTIVE, GIT_EXEC_PATH: path.join(dir, sub, 'libexec', 'git-core'), [key]: PATH };
+  }
+  const env = {
+    GCM_INTERACTIVE,
+    GIT_EXEC_PATH: path.join(dir, 'libexec', 'git-core'),
+    // Git Octa's own system config, which includes /etc/gitconfig.
+    GIT_CONFIG_SYSTEM: path.join(dir, 'etc', 'gitconfig'),
+    GIT_TEMPLATE_DIR: path.join(dir, 'share', 'git-core', 'templates'),
+  };
+  if (process.platform === 'linux') {
+    env.PREFIX = dir;
+    if (!process.env.GIT_SSL_CAINFO) env.GIT_SSL_CAINFO = path.join(dir, 'ssl', 'cacert.pem');
+  }
+  return env;
+}
+
+// The bundled git on Windows puts its own MSYS ssh first on PATH, which can't
+// reach the Windows OpenSSH agent (or 1Password's); use Windows' ssh instead
+// when it's installed.
+function windowsOpenSsh() {
+  const ssh = path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'OpenSSH', 'ssh.exe');
+  return existsSync(ssh) ? ssh : null;
+}
+
 // Preferences > Experimental > Git Executable: which git binary runs every
-// command. Empty means the first `git` on PATH.
+// command. 'bundled' is the git shipped with Git Octa (the first `git` on PATH
+// when this build has none), empty means the first `git` on PATH.
+const BUNDLED = 'bundled';
 let gitBin = 'git';
-const setGitPath = (p) => { gitBin = p || 'git'; };
-const git = (cwd, args, opts) => run(gitBin, cwd, args, opts);
+let gitEnv = {};
+let sshBin = 'ssh';
+function setGitPath(p) {
+  const b = p === BUNDLED ? bundledGit() : null;
+  gitBin = b?.bin ?? (p && p !== BUNDLED ? p : 'git');
+  gitEnv = b?.env ?? {};
+  sshBin = (b && process.platform === 'win32' && windowsOpenSsh()) || 'ssh';
+}
+const git = (cwd, args, opts) => run(gitBin, cwd, args, { ...opts, env: { ...gitEnv, ...opts?.env } });
 
 // git's empty tree, to diff a root commit against.
 const EMPTY_TREE = '4b825dc642cb6eb9a060e54bf8d69288fbee4904';
@@ -158,9 +220,9 @@ const versionAtLeast = (v, min) => {
   return true;
 };
 
-async function gitVersion(bin) {
+async function gitVersion(bin, env) {
   try {
-    return /git version (\S+)/.exec(await run(bin, os.homedir(), ['--version']))?.[1] ?? null;
+    return /git version (\S+)/.exec(await run(bin, os.homedir(), ['--version'], { env }))?.[1] ?? null;
   } catch {
     return null;
   }
@@ -191,9 +253,10 @@ async function findGits(extra) {
   return found;
 }
 
-// "OpenSSH_10.0p2, OpenSSL 3.5.0" (ssh -V writes to stderr).
+// "OpenSSH_10.0p2, OpenSSL 3.5.0" (ssh -V writes to stderr), of the ssh the
+// current git runs.
 function sshVersion() {
-  const r = spawnSync('ssh', ['-V'], { encoding: 'utf8' });
+  const r = spawnSync(sshBin, ['-V'], { encoding: 'utf8', env: { ...process.env, ...gitEnv } });
   return /OpenSSH[_\w.]*/.exec(`${r.stderr ?? ''}${r.stdout ?? ''}`)?.[0] ?? null;
 }
 
@@ -2440,4 +2503,4 @@ async function credentialHelpers() {
 }
 const pullQuiet = (dir) => git(dir, ['pull', '--ff-only'], { env: QUIET });
 
-module.exports = { ops, setEnv, setEncoding, setSsh, setIdentity, setOptions, availableTools, keepSubmodulesUpdated, credentialHelpers, setGitPath, gitVersion, findGits, sshVersion, versionAtLeast, GIT_MINIMUM, toplevel, gitDir, init, createRepo, fillLicense, clone, splitFlags, globalConfig, setGlobalConfig, repoSummary, fetchQuiet, pullQuiet };
+module.exports = { ops, setEnv, setEncoding, setSsh, setIdentity, setOptions, availableTools, keepSubmodulesUpdated, credentialHelpers, setGitPath, bundledGit, BUNDLED, gitVersion, findGits, sshVersion, versionAtLeast, GIT_MINIMUM, toplevel, gitDir, init, createRepo, fillLicense, clone, splitFlags, globalConfig, setGlobalConfig, repoSummary, fetchQuiet, pullQuiet };

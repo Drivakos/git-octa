@@ -25,8 +25,10 @@ const DEFAULTS = {
   general: { autoPrune: true, updateSubmodules: false, deleteOrig: true },
   ssh: { useAgent: true, privateKey: '', publicKey: '' },
   profiles: { list: [], active: '', syncGitconfig: true },
-  // Preferences > Experimental: the git binary to run ('' = `git` on PATH).
-  git: { path: '' },
+  // Preferences > Experimental: the git binary to run ('bundled' = the git
+  // shipped with Git Octa, '' = `git` on PATH, or a path). Up to 0.4 the
+  // choice was `git.path`; main moves a chosen binary over.
+  git: { executable: 'bundled' },
   // Starred repositories, shown first on the dashboard.
   favorites: [],
   // Keyed by repository path: { template: { summary, body, apply },

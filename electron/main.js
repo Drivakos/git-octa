@@ -325,23 +325,27 @@ async function generateSshKey() {
 
 // Preferences > Experimental > Git Executable.
 async function gitExecutables() {
-  const chosen = settings.get().git.path;
-  const version = await git.gitVersion(chosen || 'git');
+  const chosen = settings.get().git.executable;
+  const b = git.bundledGit();
+  const bundled = b && { version: await git.gitVersion(b.bin, b.env) };
+  // The bundled choice in a build without one runs the git on PATH.
+  const version = chosen === git.BUNDLED && bundled ? bundled.version : await git.gitVersion(chosen === git.BUNDLED ? 'git' : chosen || 'git');
   return {
     path: chosen, version, minimum: git.GIT_MINIMUM,
     outdated: !!version && !git.versionAtLeast(version, git.GIT_MINIMUM),
-    found: await git.findGits(chosen || undefined),
+    bundled,
+    found: await git.findGits(chosen && chosen !== git.BUNDLED ? chosen : undefined),
     ssh: git.sshVersion(),
   };
 }
 
 async function setGitExecutable(p) {
   const value = typeof p === 'string' ? p.trim() : '';
-  if (value) {
+  if (value && value !== git.BUNDLED) {
     if (!path.isAbsolute(value) || value.includes('\0')) throw new Error('Choose the full path to a git executable');
     if (!(await git.gitVersion(value))) throw new Error(`${value} is not a git executable (git --version failed)`);
   }
-  settings.update({ git: { path: value } });
+  settings.update({ git: { executable: value } });
   git.setGitPath(value);
   return gitExecutables();
 }
@@ -358,9 +362,13 @@ async function openRepo(dir) {
 app.whenReady().then(async () => {
   git.setEnv(await askpass.start(() => win, hosting.credential));
   applyGeneral();
+  // Up to 0.4 a picked binary was saved as git.path ('' meant PATH, which
+  // was the default): keep that pick, everyone else gets the bundled git.
+  const legacyGit = settings.get().git.path;
+  if (legacyGit) settings.update({ git: { executable: legacyGit, path: '' } });
   // A git chosen in Preferences that has since gone away falls back to PATH.
-  const chosenGit = settings.get().git.path;
-  if (chosenGit && (await git.gitVersion(chosenGit))) git.setGitPath(chosenGit);
+  const chosenGit = settings.get().git.executable;
+  if (chosenGit === git.BUNDLED || (chosenGit && (await git.gitVersion(chosenGit)))) git.setGitPath(chosenGit);
   await applyProfile(false).catch(() => {});
 
   handle('git', async (op, repo, ...args) => {

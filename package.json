@@ -14,11 +14,13 @@
     "dev": "vite build && electron .",
     "test": "npm run test:git && npm run test:ui",
     "test:git": "node tests/git-ops.test.mjs",
+    "test:git:bundled": "node scripts/fetch-git.mjs && GITOCTA_TEST_GIT=bundled node tests/git-ops.test.mjs",
     "test:ui": "vite build && bash tests/run-ui.sh && bash tests/run-ui.sh basics.e2e.mjs",
-    "dist": "vite build && electron-builder --publish never",
-    "dist:linux": "vite build && electron-builder --linux --publish never",
-    "dist:win": "vite build && electron-builder --win --publish never",
-    "dist:mac": "vite build && electron-builder --mac --publish never"
+    "dist": "vite build && node scripts/fetch-git.mjs --all-arches && electron-builder --publish never",
+    "dist:linux": "vite build && node scripts/fetch-git.mjs linux && electron-builder --linux --publish never",
+    "dist:win": "vite build && node scripts/fetch-git.mjs win32 && electron-builder --win --publish never",
+    "dist:mac": "vite build && node scripts/fetch-git.mjs darwin && electron-builder --mac --publish never",
+    "fetch-git": "node scripts/fetch-git.mjs"
   },
   "devDependencies": {
     "@vitejs/plugin-react": "^6.1.2",
@@ -46,6 +48,12 @@
     ],
     "asarUnpack": [
       "electron/askpass.js"
+    ],
+    "extraResources": [
+      {
+        "from": "vendor/git/${platform}-${arch}",
+        "to": "git"
+      }
     ],
     "icon": "assets/icon.png",
     "artifactName": "${name}-${version}-${os}-${arch}.${ext}",
