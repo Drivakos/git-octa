@@ -34,13 +34,15 @@ export const homeDir = () => unwrap(window.octa.homeDir());
 export const copy = (text) => unwrap(window.octa.copy(text));
 export const githubAvatar = (repo, email) => unwrap(window.octa.githubAvatar(repo, email));
 export const hostingList = (p = repoPath) => unwrap(window.octa.hostingList(p));
-export const github = (action, slug, ...args) => unwrap(window.octa.hostingCall(repoPath, action, slug, ...args));
+// A panel action on a hosted remote (by its name).
+export const hosting = (remote, action, ...args) => unwrap(window.octa.hostingCall(repoPath, action, remote, ...args));
 export const prTemplates = () => unwrap(window.octa.hostingTemplates(repoPath));
-export const hostingStatus = () => unwrap(window.octa.hostingStatus());
-export const hostingSetToken = (value) => unwrap(window.octa.hostingSetToken(value));
-export const githubConnectStart = () => unwrap(window.octa.hostingConnectStart());
-export const githubConnectWait = () => unwrap(window.octa.hostingConnectWait());
-export const githubConnectCancel = () => unwrap(window.octa.hostingConnectCancel());
+// Preferences > Integrations, by provider: 'github', 'bitbucket' or 'bitbucket-dc'.
+export const hostingStatus = (provider) => unwrap(window.octa.hostingStatus(provider));
+export const hostingSetToken = (provider, value) => unwrap(window.octa.hostingSetToken(provider, value));
+export const hostingConnectStart = (provider) => unwrap(window.octa.hostingConnectStart(provider));
+export const hostingConnectWait = (provider) => unwrap(window.octa.hostingConnectWait(provider));
+export const hostingConnectCancel = (provider) => unwrap(window.octa.hostingConnectCancel(provider));
 export const settingsGet = () => unwrap(window.octa.settingsGet());
 export const gitExecutables = () => unwrap(window.octa.gitExecutables());
 export const detectTools = () => unwrap(window.octa.detectTools());

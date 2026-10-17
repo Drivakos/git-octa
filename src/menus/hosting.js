@@ -1,15 +1,14 @@
-import { slugOf } from '../hosting.js';
+import { hostedRemote } from '../hosting.js';
 
-// Context menus for GitHub pull requests, issues and saved filters.
+// Context menus for hosted pull requests, issues and saved filters.
 export default function hostingMenus(ctx) {
-  const { act, data, openMenu, refs, selectSha } = ctx;
+  const { act, data, hosting, openMenu, selectSha } = ctx;
   return {
     // The pull request and issue menus.
     pullRequest: (e, pr, repo) => {
-      const headSlug = (pr.head.repo ?? repo.slug).toLowerCase();
-      const known = refs?.remotes.some((r) => slugOf(r.url)?.toLowerCase() === headSlug);
+      const known = !!hostedRemote(hosting, repo.provider, pr.head.repo ?? repo.slug);
       openMenu(e, [
-        { label: `View pull request #${pr.number} on GitHub`, onClick: () => act.openUrl(pr.url) },
+        { label: `View pull request #${pr.number} on ${repo.providerName}`, onClick: () => act.openUrl(pr.url) },
         { label: `Copy link for pull request #${pr.number}`, onClick: () => act.copy(pr.url) },
         '-',
         {

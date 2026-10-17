@@ -1,35 +1,49 @@
-// Filters for the Pull Requests and GitHub Issues sections.
+// Filters for the Pull Requests and Issues sections.
 // A filter is { id, name, query }; the query uses this
 // syntax: `property:value` terms (comma for "any of", a leading "-" to
 // exclude, quotes for values with spaces) and free text matched against
-// "#number title".
+// "#number title". The value @me is you, on each remote's own host.
 
-// 'owner/name' for a github.com remote URL, else null.
-export function slugOf(url) {
-  const m = /github\.com[:/]([\w.-]+)\/([\w.-]+?)(?:\.git)?\/?$/i.exec(String(url ?? ''));
-  return m ? `${m[1]}/${m[2]}` : null;
-}
-
-// The defaults: "my" filters only when it knows who you are.
-export function defaultPullRequestFilters(login) {
-  const me = login && (/\s/.test(login) ? `"${login}"` : login);
+// The defaults: "my" filters only when it knows who you are. "Assigned To
+// Me" only where pull requests have assignees (GitHub).
+export function defaultPullRequestFilters(known, assignees = true) {
   return [
-    ...(me
+    ...(known
       ? [
-          { id: 'my', name: 'My Pull Requests', query: `author:${me}` },
-          { id: 'assigned', name: 'Assigned To Me', query: `assignee:${me}` },
-          { id: 'review', name: 'Awaiting My Review', query: `review-requested:${me}` },
+          { id: 'my', name: 'My Pull Requests', query: 'author:@me' },
+          ...(assignees ? [{ id: 'assigned', name: 'Assigned To Me', query: 'assignee:@me' }] : []),
+          { id: 'review', name: 'Awaiting My Review', query: 'review-requested:@me' },
         ]
       : []),
     { id: 'all', name: 'All Pull Requests', query: '' },
   ];
 }
 
-export function defaultIssueFilters(login) {
+export function defaultIssueFilters(known) {
   return [
     { id: 'all-open', name: 'All Open Issues', query: 'state:open' },
-    ...(login ? [{ id: 'my-open', name: 'My Open Issues', query: `assignee:${login} state:open` }] : []),
+    ...(known ? [{ id: 'my-open', name: 'My Open Issues', query: 'assignee:@me state:open' }] : []),
   ];
+}
+
+// A hosted remote's web page: `kind` is one of its links (pull, files,
+// compare, issue, newIssue), with {n}, {base}, {head} and {branch} filled in.
+export const hostLink = (repo, kind, vars = {}) =>
+  repo?.links?.[kind]?.replace(/\{(\w+)\}/g, (_, k) =>
+    encodeURIComponent(String(vars[k] ?? ''))
+      .replace(/%2F/gi, '/')
+      .replace(/%3A/gi, ':'),
+  ) ?? null;
+
+// The hosted remote (from the hosting list) for a provider's repository slug.
+export const hostedRemote = (hosting, provider, slug) =>
+  hosting?.remotes.find((r) => r.provider === provider && r.slug.toLowerCase() === String(slug).toLowerCase()) ?? null;
+
+// The sections' names: "GitHub Issues" when every remote with issues is on
+// GitHub, and so on.
+export function issuesTitle(remotes) {
+  const hosts = [...new Set(remotes.map((r) => r.providerName))];
+  return hosts.length === 1 ? `${hosts[0]} Issues` : 'Issues';
 }
 
 const lower = (s) => String(s ?? '').toLowerCase();
@@ -79,14 +93,16 @@ export function parseQuery(query, kind = 'pr') {
   return [terms, null];
 }
 
-export function matches(item, query, kind = 'pr') {
+// `me`: who @me is on the item's host (null: nobody).
+export function matches(item, query, kind = 'pr', me = null) {
   const [terms, err] = parseQuery(query, kind);
   if (err) return false;
   const name = lower(`#${item.number} ${item.title}`);
   return terms.every((t) => {
     if (t.text != null) return name.includes(lower(t.text));
-    const test = PROPS[kind][t.prop];
-    return t.not ? t.values.every((v) => !test(item, v)) : t.values.some((v) => test(item, v));
+    const prop = PROPS[kind][t.prop];
+    const test = (v) => (lower(v) === '@me' ? me != null && prop(item, me) : prop(item, v));
+    return t.not ? t.values.every((v) => !test(v)) : t.values.some(test);
   });
 }
 

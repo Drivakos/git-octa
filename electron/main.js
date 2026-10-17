@@ -524,30 +524,27 @@ app.whenReady().then(async () => {
   handle('app:home', () => os.homedir());
   handle('app:copy', (text) => clipboard.writeText(String(text)));
   handle('avatar:github', (repo, email) => avatars.lookup(openRepos.has(repo) ? repo : null, email));
-  // GitHub pull requests and issues for the left panel; the token for them
-  // under Preferences > Integrations (kept with the other secrets).
+  // Pull requests and issues for the left panel (GitHub, Bitbucket Cloud and
+  // Data Center); their credentials under Preferences > Integrations (kept
+  // with the other secrets).
   handle('hosting:list', (repo) => {
     if (!openRepos.has(repo)) throw new Error('That repository is not open');
     return hosting.list(repo);
   });
-  handle('hosting:call', (repo, action, slug, ...args) => {
+  handle('hosting:call', (repo, action, remote, ...args) => {
     if (!openRepos.has(repo)) throw new Error('That repository is not open');
-    return hosting.call(repo, action, slug, ...args);
+    return hosting.call(repo, action, remote, ...args);
   });
   handle('hosting:templates', (repo) => {
     if (!openRepos.has(repo)) throw new Error('That repository is not open');
     return hosting.templates(repo);
   });
-  handle('hosting:status', () => hosting.status());
-  handle('hosting:setToken', (value) => {
-    settings.setKey('github', value);
-    hosting.resetToken();
-    return hosting.status();
-  });
-  handle('hosting:connectStart', () => hosting.connectStart());
-  // Come back to the front once GitHub sends the browser back.
-  handle('hosting:connectWait', async () => {
-    const next = await hosting.connectWait();
+  handle('hosting:status', (provider) => hosting.status(provider));
+  handle('hosting:setToken', (provider, value) => hosting.setToken(provider, value));
+  handle('hosting:connectStart', (provider) => hosting.connectStart(provider));
+  // Come back to the front once the browser sends the sign-in back.
+  handle('hosting:connectWait', async (provider) => {
+    const next = await hosting.connectWait(provider);
     if (next && win && !win.isDestroyed()) {
       if (win.isMinimized()) win.restore();
       win.show();
@@ -555,7 +552,7 @@ app.whenReady().then(async () => {
     }
     return next;
   });
-  handle('hosting:connectCancel', () => hosting.connectCancel());
+  handle('hosting:connectCancel', (provider) => hosting.connectCancel(provider));
   listen('menu:state', (_e, next) => menu.update(next));
   listen('askpass:reply', (_e, id, value) => askpass.reply(id, value));
   // A desktop notification was clicked: bring the window forward.

@@ -2,16 +2,18 @@ import { useEffect, useMemo, useState } from 'react';
 import * as api from '../api.js';
 import Icon from '../icons.jsx';
 import { formatDate } from '../datefmt.js';
-import { issueBranchName } from '../hosting.js';
+import { hostLink, issueBranchName } from '../hosting.js';
 import FileList, { ViewToggle } from './FileList.jsx';
 
 // The pull request and issue views (the right panel, in place of
-// the commit details) and its Create Pull Request panel, for GitHub.
+// the commit details) and its Create Pull Request panel, for a hosted remote
+// (GitHub, Bitbucket Cloud or Data Center). `repo` is its entry in the hosting
+// list; its `features` say what its host has (labels, assignees, reopening…).
 
 const when = (iso) => (iso ? formatDate(Date.parse(iso) / 1000, 'dateTime') : '');
 
-// GitHub renders bodies to HTML and sanitizes them; anything active that
-// might remain is dropped here too, and links open in the browser.
+// GitHub and Bitbucket Cloud render bodies to HTML and sanitize them; anything
+// active that might remain is dropped here too, and links open in the browser.
 function sanitize(html) {
   const doc = new DOMParser().parseFromString(html ?? '', 'text/html');
   doc.body
@@ -148,20 +150,20 @@ function Timeline({ items, onComment }) {
 }
 
 // Loads one pull request or issue; `reload` fetches it again.
-function useDetails(action, slug, number) {
+function useDetails(action, remote, number) {
   const [state, setState] = useState({ data: null, error: null });
   const [epoch, setEpoch] = useState(0);
   useEffect(() => {
     let live = true;
     setState((s) => (s.data?.number === number ? s : { data: null, error: null }));
     api
-      .github(action, slug, number)
+      .hosting(remote, action, number)
       .then((data) => live && setState({ data, error: null }))
       .catch((e) => live && setState({ data: null, error: e.message }));
     return () => {
       live = false;
     };
-  }, [action, slug, number, epoch]);
+  }, [action, remote, number, epoch]);
   return [state.data, state.error, () => setEpoch((n) => n + 1)];
 }
 
@@ -258,15 +260,22 @@ const MERGE_METHODS = [
   ],
   ['squash', 'Squash and merge', 'The commits from this branch will be added to the base branch.'],
   ['rebase', 'Rebase and merge', 'The commits from this branch will be rebased and added to the base branch.'],
+  ['ff', 'Fast-forward', 'The base branch will move to this branch’s head, without a merge commit.'],
 ];
+// Rebasing and fast-forwarding keep the branch's own commits, so there is no message to write.
+const hasMessage = (method) => method === 'merge' || method === 'squash';
 
 function MergeForm({ pr, repo, info, act, onDone }) {
-  const methods = MERGE_METHODS.filter(([m]) => info.mergeMethods[m]);
+  // Bitbucket Cloud allows methods per target branch, so the pull request says.
+  const allowed = pr.mergeMethods ?? info.mergeMethods;
+  const methods = MERGE_METHODS.filter(([m]) => allowed[m]);
   const [method, setMethod] = useState(methods[0]?.[0] ?? 'merge');
   const defaultTitle =
     method === 'squash'
       ? `${pr.title} (#${pr.number})`
-      : `Merge pull request #${pr.number} from ${pr.head.owner ?? repo.slug.split('/')[0]}/${pr.head.ref}`;
+      : repo.provider === 'github'
+        ? `Merge pull request #${pr.number} from ${pr.head.owner ?? repo.slug.split('/')[0]}/${pr.head.ref}`
+        : `Merged in ${pr.head.ref} (pull request #${pr.number})`;
   const [title, setTitle] = useState(null);
   const [message, setMessage] = useState(null);
   const [busy, setBusy] = useState(false);
@@ -278,7 +287,7 @@ function MergeForm({ pr, repo, info, act, onDone }) {
   const merge = async () => {
     setBusy(true);
     try {
-      await api.github('merge', repo.slug, pr.number, {
+      await api.hosting(repo.remote, 'merge', pr.number, {
         method,
         title: title ?? defaultTitle,
         message: message ?? (method === 'squash' ? '' : pr.title),
@@ -309,8 +318,8 @@ function MergeForm({ pr, repo, info, act, onDone }) {
               onClick={async () => {
                 setBusy(true);
                 try {
-                  await api.github('deleteBranch', repo.slug, pr.head.ref);
-                  act.toast(`Deleted ${pr.head.ref} on GitHub`);
+                  await api.hosting(repo.remote, 'deleteBranch', pr.head.ref);
+                  act.toast(`Deleted ${pr.head.ref} on ${repo.providerName}`);
                 } catch (e) {
                   act.toastError(e.message);
                 } finally {
@@ -330,6 +339,11 @@ function MergeForm({ pr, repo, info, act, onDone }) {
       <div className="gh-block-title">Merge Pull Request</div>
       {conflict && <div className="warn-text">Merge conflict detected</div>}
       {pr.draft && <div className="muted small">This pull request is a draft</div>}
+      {(pr.blockers ?? []).map((b) => (
+        <div key={b} className="warn-text small">
+          {b}
+        </div>
+      ))}
       <select
         value={method}
         onChange={(e) => {
@@ -346,7 +360,7 @@ function MergeForm({ pr, repo, info, act, onDone }) {
         ))}
       </select>
       <div className="muted small">{header[2]}</div>
-      {method !== 'rebase' && (
+      {hasMessage(method) && (
         <>
           <input
             value={title ?? defaultTitle}
@@ -382,7 +396,7 @@ function ReviewForm({ pr, repo, act, onDone }) {
   const submit = async () => {
     setBusy(true);
     try {
-      await api.github('review', repo.slug, pr.number, event, body);
+      await api.hosting(repo.remote, 'review', pr.number, event, body);
       setBody('');
       act.toast('Review submitted');
       onDone();
@@ -436,15 +450,15 @@ export function PullRequestPanel({
   fileView,
   setFileView,
 }) {
-  const [pr, error, reload] = useDetails('pullRequest', repo.slug, number);
+  const [pr, error, reload] = useDetails('pullRequest', repo.remote, number);
   const [info, setInfo] = useState(null);
   const [base, setBase] = useState(null);
   useEffect(() => {
     api
-      .github('repoInfo', repo.slug)
+      .hosting(repo.remote, 'repoInfo')
       .then(setInfo)
       .catch(() => setInfo(null));
-  }, [repo.slug]);
+  }, [repo.remote]);
   // Its changes come from this repository when both commits are fetched.
   useEffect(() => {
     setBase(null);
@@ -454,7 +468,10 @@ export function PullRequestPanel({
         .then(setBase)
         .catch(() => setBase(null));
   }, [pr?.base.sha, pr?.head.sha]);
-  const url = `${repo.url}/pull/${number}`;
+  const url = hostLink(repo, 'pull', { n: number });
+  const { features } = repo;
+  // Bitbucket declines pull requests rather than closing them.
+  const close = repo.provider === 'github' ? 'Close' : 'Decline';
   const head = (
     <PanelHead icon="pr" title={`Pull Request #${number}`} url={url} onRefresh={reload} onClose={onClose} act={act} />
   );
@@ -483,7 +500,7 @@ export function PullRequestPanel({
   const timeline = [...pr.comments, ...pr.reviews].sort((a, b) => Date.parse(a.created) - Date.parse(b.created));
   const comment = async (body) => {
     try {
-      await api.github('comment', repo.slug, number, body);
+      await api.hosting(repo.remote, 'comment', number, body, 'pr');
       reload();
     } catch (e) {
       act.toastError(e.message);
@@ -492,7 +509,7 @@ export function PullRequestPanel({
   };
   const setState = async (next) => {
     try {
-      await api.github('setState', repo.slug, number, 'pr', next);
+      await api.hosting(repo.remote, 'setState', number, 'pr', next);
       reload();
       act.refreshHosting();
     } catch (e) {
@@ -534,10 +551,10 @@ export function PullRequestPanel({
           </button>
           {pr.state === 'open' && (
             <button className="btn-outline" onClick={() => setState('closed')}>
-              Close pull request
+              {close} pull request
             </button>
           )}
-          {pr.state === 'closed' && (
+          {pr.state === 'closed' && features.reopen && (
             <button className="btn-outline" onClick={() => setState('open')}>
               Reopen pull request
             </button>
@@ -545,8 +562,14 @@ export function PullRequestPanel({
         </div>
         <div className="muted small gh-stats">
           {pr.stats.commits} commit{pr.stats.commits === 1 ? '' : 's'} · {pr.stats.files} file
-          {pr.stats.files === 1 ? '' : 's'} changed · <span className="add-text">+{pr.stats.additions}</span>{' '}
-          <span className="del-text">−{pr.stats.deletions}</span>
+          {pr.stats.files === 1 ? '' : 's'} changed
+          {pr.stats.additions != null && (
+            <>
+              {' '}
+              · <span className="add-text">+{pr.stats.additions}</span>{' '}
+              <span className="del-text">−{pr.stats.deletions}</span>
+            </>
+          )}
         </div>
         <BuildStatus checks={pr.checks} act={act} />
         <div className="gh-block">
@@ -562,8 +585,8 @@ export function PullRequestPanel({
               <span className="muted">None</span>
             )}
           </Field>
-          <Field label="Assignees">{people(pr.assignees)}</Field>
-          <Field label="Labels">{labelChips(pr.labels)}</Field>
+          {features.assignees && <Field label="Assignees">{people(pr.assignees)}</Field>}
+          {features.labels && <Field label="Labels">{labelChips(pr.labels)}</Field>}
           {pr.milestone && <Field label="Milestone">{pr.milestone}</Field>}
         </div>
         <div className="gh-block">
@@ -593,7 +616,7 @@ export function PullRequestPanel({
                     status: f.status,
                     label: `#${pr.number}`,
                   })
-                : act.openUrl(`${url}/files`)
+                : act.openUrl(hostLink(repo, 'files', { n: pr.number }))
             }
           />
         </div>
@@ -612,10 +635,10 @@ export function PullRequestPanel({
 }
 
 export function IssuePanel({ repo, number, act, refs, status, onSelectSha, onClose }) {
-  const [issue, error, reload] = useDetails('issue', repo.slug, number);
+  const [issue, error, reload] = useDetails('issue', repo.remote, number);
   const [name, setName] = useState(null);
   const [baseOn, setBaseOn] = useState(null);
-  const url = `${repo.url}/issues/${number}`;
+  const url = hostLink(repo, 'issue', { n: number });
   const head = (
     <PanelHead icon="issue" title={`Issue #${number}`} url={url} onRefresh={reload} onClose={onClose} act={act} />
   );
@@ -639,7 +662,7 @@ export function IssuePanel({ repo, number, act, refs, status, onSelectSha, onClo
   const base = baseOn ?? status?.branch ?? local[0]?.name ?? '';
   const comment = async (body) => {
     try {
-      await api.github('comment', repo.slug, number, body);
+      await api.hosting(repo.remote, 'comment', number, body, 'issue');
       reload();
     } catch (e) {
       act.toastError(e.message);
@@ -648,7 +671,7 @@ export function IssuePanel({ repo, number, act, refs, status, onSelectSha, onClo
   };
   const setState = async (next) => {
     try {
-      await api.github('setState', repo.slug, number, 'issue', next);
+      await api.hosting(repo.remote, 'setState', number, 'issue', next);
       reload();
       act.refreshHosting();
     } catch (e) {
@@ -775,9 +798,9 @@ function PickMany({ label, placeholder, options, value, onChange }) {
   );
 }
 
-// The Create Pull Request panel: from a branch on one GitHub remote
-// to a branch on another (or the same), with title, description, template,
-// reviewers, assignees, labels and draft.
+// The Create Pull Request panel: from a branch on one hosted remote to a
+// branch on another of the same host (or the same remote), with title,
+// description, template, reviewers, assignees and labels (GitHub) and draft.
 // `from` / `to` ({ remote, branch }) preset the head and base, e.g. for a
 // branch dragged onto another.
 export function CreatePullRequest({ hosting, refs, log, branch, from: presetFrom, to: presetTo, act, onClose }) {
@@ -787,10 +810,15 @@ export function CreatePullRequest({ hosting, refs, log, branch, from: presetFrom
   const upRemote =
     up && remotes.filter((r) => up.startsWith(`${r.remote}/`)).sort((a, b) => b.remote.length - a.remote.length)[0];
   const [fromRemote, setFromRemote] = useState(presetFrom?.remote ?? upRemote?.remote ?? remotes[0].remote);
+
   const [fromBranch, setFromBranch] = useState(
     presetFrom?.branch ?? (upRemote ? up.slice(upRemote.remote.length + 1) : ''),
   );
-  const [toRemote, setToRemote] = useState(presetTo?.remote ?? remotes[0].remote);
+  const fromPreset = presetFrom?.remote ?? upRemote?.remote ?? remotes[0].remote;
+  const providerOf = (name) => remotes.find((r) => r.remote === name)?.provider;
+  const [toRemote, setToRemote] = useState(
+    presetTo?.remote ?? remotes.find((r) => r.provider === providerOf(fromPreset))?.remote ?? remotes[0].remote,
+  );
   const [toBranch, setToBranch] = useState(presetTo?.branch ?? '');
   const [info, setInfo] = useState(null);
   const [templates, setTemplates] = useState([]);
@@ -803,17 +831,20 @@ export function CreatePullRequest({ hosting, refs, log, branch, from: presetFrom
   const [busy, setBusy] = useState(false);
   const to = remotes.find((r) => r.remote === toRemote);
   const from = remotes.find((r) => r.remote === fromRemote);
+  // A pull request stays on one host.
+  const targets = remotes.filter((r) => r.provider === from.provider);
+  const { features } = to;
 
   useEffect(() => {
     setInfo(null);
     api
-      .github('repoInfo', to.slug)
+      .hosting(toRemote, 'repoInfo')
       .then((i) => {
         setInfo(i);
         setToBranch((b) => b || i.defaultBranch);
       })
       .catch((e) => setInfo({ error: e.message, labels: [], assignees: [], mergeMethods: {} }));
-  }, [to.slug]);
+  }, [toRemote]);
   useEffect(() => {
     api
       .prTemplates()
@@ -839,8 +870,10 @@ export function CreatePullRequest({ hosting, refs, log, branch, from: presetFrom
   const create = async () => {
     setBusy(true);
     try {
-      const r = await api.github('createPullRequest', to.slug, {
+      const r = await api.hosting(toRemote, 'createPullRequest', {
         head,
+        headBranch: fromBranch,
+        headRepo: from.slug,
         base: toBranch,
         title: (title ?? defaultTitle).trim(),
         body: body ?? defaultBody,
@@ -880,6 +913,10 @@ export function CreatePullRequest({ hosting, refs, log, branch, from: presetFrom
               onChange={(e) => {
                 setFromRemote(e.target.value);
                 setFromBranch('');
+                if (providerOf(e.target.value) !== to.provider) {
+                  setToRemote(remotes.find((r) => r.provider === providerOf(e.target.value)).remote);
+                  setToBranch('');
+                }
               }}
             >
               {remotes.map((r) => (
@@ -906,7 +943,7 @@ export function CreatePullRequest({ hosting, refs, log, branch, from: presetFrom
                 setToBranch('');
               }}
             >
-              {remotes.map((r) => (
+              {targets.map((r) => (
                 <option key={r.remote} value={r.remote}>
                   {r.remote} ({r.slug})
                 </option>
@@ -929,7 +966,7 @@ export function CreatePullRequest({ hosting, refs, log, branch, from: presetFrom
         </div>
         {!fromBranch && (
           <div className="muted small">
-            Push your branch to a GitHub remote first; pull requests are made from remote branches.
+            Push your branch to a {from.providerName} remote first; pull requests are made from remote branches.
           </div>
         )}
         {info?.error && <div className="error-text small">{info.error}</div>}
@@ -970,39 +1007,41 @@ export function CreatePullRequest({ hosting, refs, log, branch, from: presetFrom
         <PickMany
           label="Reviewers"
           placeholder="Add reviewers..."
-          options={(info?.assignees ?? []).filter((a) => a !== hosting.user)}
+          options={(info?.assignees ?? []).filter((a) => a !== to.user)}
           value={reviewers}
           onChange={setReviewers}
         />
-        <PickMany
-          label="Assignees"
-          placeholder="Add assignees..."
-          options={info?.assignees ?? []}
-          value={assignees}
-          onChange={setAssignees}
-        />
-        <PickMany
-          label="Labels"
-          placeholder="Add labels..."
-          options={info?.labels ?? []}
-          value={labels}
-          onChange={setLabels}
-        />
-        <label className="check gh-draft">
-          <input type="checkbox" checked={draft} onChange={(e) => setDraft(e.target.checked)} /> Submit as draft
-        </label>
+        {features.assignees && (
+          <PickMany
+            label="Assignees"
+            placeholder="Add assignees..."
+            options={info?.assignees ?? []}
+            value={assignees}
+            onChange={setAssignees}
+          />
+        )}
+        {features.labels && (
+          <PickMany
+            label="Labels"
+            placeholder="Add labels..."
+            options={info?.labels ?? []}
+            value={labels}
+            onChange={setLabels}
+          />
+        )}
+        {features.draft && (
+          <label className="check gh-draft">
+            <input type="checkbox" checked={draft} onChange={(e) => setDraft(e.target.checked)} /> Submit as draft
+          </label>
+        )}
       </div>
       <div className="slidey-foot">
         <button
           className="link small"
-          onClick={() =>
-            act.openUrl(
-              `${to.url}/compare/${encodeURIComponent(toBranch)}...${head.split('/').map(encodeURIComponent).join('/')}?expand=1`,
-            )
-          }
+          onClick={() => act.openUrl(hostLink(to, 'compare', { base: toBranch, head, branch: fromBranch }))}
           disabled={!fromBranch}
         >
-          Continue editing on GitHub
+          Continue editing on {to.providerName}
         </button>
         <span className="grow" />
         <button className="btn-outline" onClick={onClose}>

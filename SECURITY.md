@@ -13,7 +13,7 @@ Only the latest release gets security fixes.
 
 ## What Git Octa protects
 
-- **Your tokens and keys.** GitHub tokens and AI keys are stored encrypted
+- **Your tokens and keys.** GitHub and Bitbucket tokens and AI keys are stored encrypted
   with the operating system's keychain (Electron `safeStorage`). On Linux
   without a keyring (gnome-keyring or KWallet) they are only obfuscated, and
   Preferences says so. They are only sent to the service they belong to and
@@ -37,5 +37,5 @@ Only the latest release gets security fixes.
   not: check its `.git/config` and `.git/hooks` before opening it.
 - **Other programs running as you.** A program running under your user
   account can read what you can, including Git Octa's settings, and can ask
-  Git Octa's credential helper for the connected GitHub token. Git Octa does
+  Git Octa's credential helper for the connected GitHub or Bitbucket token. Git Octa does
   not defend against malware already running on your computer.

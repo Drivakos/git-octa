@@ -14,7 +14,7 @@ export default function remoteActions(ctx) {
     act,
     defaultRemote,
     dialogs,
-    githubRemotes,
+    hostedRemotes,
     loadHosting,
     noteFetch,
     pullMode,
@@ -37,7 +37,7 @@ export default function remoteActions(ctx) {
         },
         'Fetched all remotes',
       ).then((ok) => {
-        if (ok && githubRemotes) loadHosting();
+        if (ok && hostedRemotes) loadHosting();
         return ok;
       }),
     pull: async (mode = pullMode) => {

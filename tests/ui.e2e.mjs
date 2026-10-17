@@ -2505,6 +2505,572 @@ ok(
   );
 }
 
+// Bitbucket Cloud and Bitbucket Data Center, from mock servers
+// (GITOCTA_BITBUCKET_API and the Data Center address saved in Preferences).
+{
+  const assert = (cond, msg) => {
+    if (!cond) throw new Error(msg);
+  };
+  const loginSha = gitc(demo, 'rev-parse', 'feature/login');
+  const baseSha = gitc(demo, 'rev-parse', 'feature/login~2');
+  const writes = [];
+  const read = async (req) => {
+    let raw = '';
+    for await (const chunk of req) raw += chunk;
+    return raw ? JSON.parse(raw) : null;
+  };
+  const reply = (res, status, body) => {
+    res.writeHead(status, { 'content-type': 'application/json' });
+    res.end(body === undefined ? '' : JSON.stringify(body));
+  };
+  const section = (title) =>
+    `$all('.side-section').find((s) => s.querySelector('.side-title')?.textContent === '${title}')`;
+  const groups = (title) =>
+    run(
+      `return [...${section(title)}.querySelectorAll('.side-item.group')].filter((g) => !g.classList.contains('nested-group')).map((g) => g.querySelector('.item-name').textContent + ' ' + g.querySelector('.track').textContent)`,
+    );
+  const w = (method, url) => writes.find((x) => x.method === method && x.url === url);
+  const prPanel = `document.querySelector('[data-test=pr-panel]')`;
+  // A remote branch for feature/login on `remote`, which feature/login tracks.
+  const trackOn = (remote) => {
+    gitc(demo, 'update-ref', `refs/remotes/${remote}/feature/login`, loginSha);
+    gitc(demo, 'update-ref', `refs/remotes/${remote}/${main}`, gitc(demo, 'rev-parse', main));
+    gitc(demo, 'branch', '-q', `--set-upstream-to=${remote}/feature/login`, 'feature/login');
+  };
+  const startPullRequest = async () => {
+    await waitFor(
+      `$all('.side-item').some((e) => e.title === 'feature/login → origin/feature/login')`,
+      'branch tracks origin',
+    );
+    await run(`$ctx($all('.side-item').find((e) => e.title === 'feature/login → origin/feature/login'))`);
+    await run(`$click('.context-menu .menu-item', 'Start a pull request from feature/login')`);
+    await waitFor(
+      `document.querySelector('[data-test=pr-title]')?.value === 'Polish login' && document.querySelector('[data-test=pr-to-branch]')?.value === '${main}'`,
+      'create pull request panel',
+    );
+    await run(
+      `$select($all('[data-test=create-pr] .gh-pick').find((p) => p.textContent.startsWith('Reviewers')).querySelector('select'), 'bob')`,
+    );
+  };
+
+  // --- Bitbucket Cloud -------------------------------------------------------
+  const bbAuth = 'Basic ' + Buffer.from('ada@example.com:bb-test-token').toString('base64');
+  const person = (name) => ({
+    nickname: name,
+    display_name: name === 'ada' ? 'Ada Lovelace' : 'Bob',
+    uuid: `{${name}}`,
+    links: { avatar: { href: `https://evil.example/${name}.png` } },
+  });
+  let bbMerged = false;
+  const bbComments = [];
+  const cloudPr = (id, title, author, branch, hash, extra = {}) => ({
+    id,
+    title,
+    state: 'OPEN',
+    author: person(author),
+    links: { html: { href: `https://bitbucket.org/ada/demo/pull-requests/${id}` } },
+    source: { branch: { name: branch }, commit: { hash }, repository: { full_name: 'ada/demo' } },
+    destination: {
+      branch: { name: main, merge_strategies: ['merge_commit', 'squash', 'fast_forward'] },
+      commit: { hash: baseSha.slice(0, 12) },
+      repository: { full_name: 'ada/demo' },
+    },
+    reviewers: [],
+    participants: [],
+    created_on: '2026-01-01T00:00:00Z',
+    ...extra,
+  });
+  const cloudPulls = () => [
+    cloudPr(1, 'Add login page', 'ada', 'feature/login', loginSha.slice(0, 12), {
+      reviewers: [person('bob')],
+      participants: [
+        {
+          user: person('bob'),
+          role: 'REVIEWER',
+          approved: true,
+          state: 'approved',
+          participated_on: '2026-01-02T00:00:00Z',
+        },
+      ],
+    }),
+    cloudPr(2, 'Fix crash', 'bob', 'crash', 'b'.repeat(12), { reviewers: [person('ada')] }),
+  ];
+  const bbServer = http.createServer(async (req, res) => {
+    const body = await read(req);
+    const url = req.url;
+    const json = (status, b) => reply(res, status, b);
+    if (req.headers.authorization !== bbAuth && url.startsWith('/2.0/user'))
+      return json(401, { error: { message: 'Unauthorized' } });
+    if (req.method !== 'GET') {
+      writes.push({ method: req.method, url, body, auth: req.headers.authorization });
+      if (url === '/2.0/repositories/ada/demo/pullrequests/1/comments') {
+        const c = {
+          id: 50 + bbComments.length,
+          user: person('ada'),
+          content: { raw: body.content.raw, html: `<p>${body.content.raw}</p>` },
+          created_on: '2026-01-03T00:00:00Z',
+        };
+        bbComments.push(c);
+        return json(201, c);
+      }
+      if (url === '/2.0/repositories/ada/demo/pullrequests/1/merge') {
+        bbMerged = true;
+        return json(200, { ...cloudPulls()[0], state: 'MERGED' });
+      }
+      if (url === '/2.0/repositories/ada/demo/pullrequests')
+        return json(201, { id: 9, links: { html: { href: 'https://bitbucket.org/ada/demo/pull-requests/9' } } });
+      return json(req.method === 'DELETE' ? 204 : 200, req.method === 'DELETE' ? undefined : {});
+    }
+    const path = url.split('?')[0];
+    if (path === '/2.0/user') return json(200, person('ada'));
+    if (path === '/2.0/repositories/ada/demo/pullrequests') return json(200, { values: cloudPulls() });
+    if (path === '/2.0/repositories/ada/demo/issues')
+      return json(200, {
+        values: [
+          {
+            id: 7,
+            title: 'Login is slow',
+            state: 'open',
+            kind: 'bug',
+            priority: 'major',
+            reporter: person('bob'),
+            assignee: person('ada'),
+            links: { html: { href: 'https://bitbucket.org/ada/demo/issues/7' } },
+          },
+        ],
+      });
+    if (path === '/2.0/repositories/ada/demo/pullrequests/1')
+      return json(200, {
+        ...cloudPulls()[0],
+        state: bbMerged ? 'MERGED' : 'OPEN',
+        description: 'Adds the login',
+        rendered: {
+          description: {
+            html: '<p>Adds the <strong>login</strong></p><script>window.hacked = 1</script><img src=x onerror="window.hacked = 2">',
+          },
+        },
+      });
+    if (path === '/2.0/repositories/ada/demo/pullrequests/2') return json(200, cloudPulls()[1]);
+    if (/^\/2\.0\/repositories\/ada\/demo\/pullrequests\/2\/\w+$/.test(path)) return json(200, { values: [] });
+    if (path === '/2.0/repositories/ada/demo/pullrequests/1/comments') return json(200, { values: bbComments });
+    if (path === '/2.0/repositories/ada/demo/pullrequests/1/diffstat')
+      return json(200, {
+        values: [{ status: 'added', lines_added: 2, lines_removed: 0, old: null, new: { path: 'login.txt' } }],
+      });
+    if (path === '/2.0/repositories/ada/demo/pullrequests/1/commits')
+      return json(200, { values: [{ hash: loginSha }, { hash: gitc(demo, 'rev-parse', 'feature/login~1') }] });
+    if (path === '/2.0/repositories/ada/demo/pullrequests/1/statuses')
+      return json(200, { values: [{ state: 'SUCCESSFUL', name: 'build', url: 'https://ci.example/1' }] });
+    if (path === '/2.0/repositories/ada/demo') return json(200, { mainbranch: { name: main } });
+    if (path === '/2.0/user/permissions/repositories') return json(200, { values: [{ permission: 'write' }] });
+    if (path === '/2.0/workspaces/ada/members')
+      return json(200, { values: [{ user: person('ada') }, { user: person('bob') }] });
+    if (path === '/2.0/repositories/ada/demo/issues/7')
+      return json(200, {
+        id: 7,
+        title: 'Login is slow',
+        state: 'open',
+        kind: 'bug',
+        reporter: person('bob'),
+        assignee: person('ada'),
+        content: { raw: 'It takes ages', html: '<p>It takes ages</p>' },
+        created_on: '2026-01-01T00:00:00Z',
+      });
+    if (path === '/2.0/repositories/ada/demo/issues/7/comments') return json(200, { values: [] });
+    json(404, { error: { message: 'Not Found' } });
+  });
+  await new Promise((r) => bbServer.listen(9474, '127.0.0.1', r));
+
+  // An API token with its account's email.
+  await openPrefs('Integrations');
+  await waitFor(`$t('[data-test=bitbucket-status]', 'Not connected')`, 'bitbucket not connected');
+  assert(
+    await run(`return document.querySelector('[data-test=bitbucket-connect]').disabled`),
+    'no OAuth consumer in tests',
+  );
+  await run(
+    `$type('[data-test=bitbucket-email]', 'ada@example.com'); $type('[data-test=bitbucket-token]', 'bb-test-token')`,
+  );
+  await run(
+    `document.querySelector('[data-test=bitbucket-token]').closest('.input-row').querySelector('button').click()`,
+  );
+  await waitFor(
+    `$t('[data-test=bitbucket-status]', 'Connected as ada (Ada Lovelace) through an API token for ada@example.com')`,
+    'bitbucket connected',
+  );
+  await shot('42-bitbucket-integrations');
+  await run(`$click('.pref-exit')`);
+
+  const startBranch = gitc(demo, 'branch', '--show-current');
+  gitc(demo, 'remote', 'add', 'origin', 'https://bitbucket.org/ada/demo.git');
+  await waitFor(
+    `${section('Pull Requests')}?.querySelector('.side-head .count')?.textContent === '2'`,
+    'bitbucket pull requests',
+  );
+  await waitFor(
+    `${section('Bitbucket Issues')}?.querySelector('.side-head .count')?.textContent === '1'`,
+    'bitbucket issues',
+  );
+  for (const t of ['Pull Requests', 'Bitbucket Issues'])
+    await run(`const s = ${section(t)}; if (!s.classList.contains('open')) s.querySelector('.side-head').click()`);
+  // The filters saved above use @me, so they follow the account on each host.
+  assert(
+    JSON.stringify(await groups('Pull Requests')) ===
+      JSON.stringify(['My Pull Requests 1', 'Assigned To Me 0', 'Awaiting My Review 1', 'All Pull Requests 2']),
+    'bitbucket pull request filters: ' + (await groups('Pull Requests')),
+  );
+  assert(
+    JSON.stringify(await groups('Bitbucket Issues')) === JSON.stringify(['All Open Issues 1', 'My Open Issues 1']),
+    'bitbucket issue filters: ' + (await groups('Bitbucket Issues')),
+  );
+  assert(
+    await run(`return !!${section('Pull Requests')}.querySelector('.remote-avatar.hosted svg')`),
+    'bitbucket mark on the remote',
+  );
+  await shot('43-bitbucket-pull-requests');
+
+  // The pull request view: the abbreviated head id resolves to the graph's commit.
+  await run(`$t('.side-item', '#1 Add login page').click()`);
+  await waitFor(
+    `document.querySelector('.graph-row.selected .msg-text')?.textContent === 'Polish login'`,
+    'bitbucket pull request head selected in the graph',
+  );
+  await waitFor(
+    `${prPanel}?.textContent.includes('All checks have passed') && ${prPanel}.querySelector('.md strong')?.textContent === 'login'`,
+    'bitbucket pull request view',
+  );
+  assert(await run(`return !window.hacked && !${prPanel}.querySelector('script, [onerror]')`), 'description sanitized');
+  assert(
+    await run(
+      `return ${prPanel}.textContent.includes('ada wants to merge feature/login into ${main}') && $t('.gh-reviewer', 'bob')?.textContent.includes('approved') && ${prPanel}.textContent.includes('2 commits · 1 file changed · +2')`,
+    ),
+    'bitbucket summary, reviewers and stats',
+  );
+  assert(
+    await run(
+      `return !$t('[data-test=pr-panel] .gh-field-label', 'Labels') && !$t('[data-test=pr-panel] .gh-field-label', 'Assignees')`,
+    ),
+    'no labels or assignees on Bitbucket pull requests',
+  );
+  await run(`$click('[data-test=pr-panel] .file-row', 'login.txt')`);
+  await waitFor(`$t('.diff-table', 'login')`, 'bitbucket pull request file diff');
+  await key('Escape');
+  await run(`$type(${prPanel}.querySelector('.gh-add-comment textarea'), 'Ship it')`);
+  await run(`$click('[data-test=pr-panel] .gh-add-comment button', 'Add Comment')`);
+  await waitFor(`$t('[data-test=pr-panel] .gh-comment', 'Ship it')`, 'bitbucket comment added');
+  await run(
+    `$all('[data-test=pr-panel] .gh-radio').find((l) => l.textContent.includes('Approve')).querySelector('input').click()`,
+  );
+  await run(`$click('[data-test=pr-panel] button', 'Submit Review')`);
+  await waitFor(`$t('.toast', 'Review submitted')`, 'bitbucket review submitted');
+  const options = await run(`return [...${prPanel}.querySelector('.gh-block select').options].map((o) => o.value)`);
+  assert(
+    JSON.stringify(options) === JSON.stringify(['merge', 'squash', 'ff']),
+    'merge methods from the branch: ' + options,
+  );
+  await run(`$select(${prPanel}.querySelector('.gh-block select'), 'squash')`);
+  await run(`$click('[data-test=pr-panel] button', 'Confirm Squash and merge')`);
+  await waitFor(`$t('[data-test=pr-panel]', 'Pull request successfully merged and closed')`, 'bitbucket merged');
+  await run(`$click('[data-test=pr-panel] button', 'Delete branch')`);
+  await waitFor(`$t('.toast', 'Deleted feature/login on Bitbucket')`, 'branch deleted on Bitbucket');
+  assert(
+    JSON.stringify(w('POST', '/2.0/repositories/ada/demo/pullrequests/1/comments')?.body) ===
+      JSON.stringify({ content: { raw: 'Ship it' } }),
+    'bitbucket comment posted',
+  );
+  assert(w('POST', '/2.0/repositories/ada/demo/pullrequests/1/approve'), 'bitbucket approval posted');
+  assert(
+    JSON.stringify(w('POST', '/2.0/repositories/ada/demo/pullrequests/1/merge')?.body) ===
+      JSON.stringify({
+        type: 'pullrequest',
+        merge_strategy: 'squash',
+        message: 'Add login page (#1)',
+        close_source_branch: false,
+      }),
+    'bitbucket merge request: ' + JSON.stringify(w('POST', '/2.0/repositories/ada/demo/pullrequests/1/merge')?.body),
+  );
+  assert(w('DELETE', '/2.0/repositories/ada/demo/refs/branches/feature/login'), 'bitbucket branch delete request');
+  assert(
+    writes.every((x) => x.auth === bbAuth),
+    'every write sends the API token',
+  );
+  await run(`$all('[data-test=pr-panel] .gh-head button').find((b) => b.title === 'Close').click()`);
+
+  // A declined pull request can't be reopened on Bitbucket Cloud.
+  await run(`$t('.side-item', '#2 Fix crash').click()`);
+  await waitFor(`$t('[data-test=pr-panel] button', 'Decline pull request')`, 'decline offered');
+  await run(`$all('[data-test=pr-panel] .gh-head button').find((b) => b.title === 'Close').click()`);
+
+  // The issue view; closing resolves it.
+  await run(`$t('.side-item', '#7 Login is slow').click()`);
+  await waitFor(
+    `$t('[data-test=issue-panel]', 'Created by bob') && $t('[data-test=issue-panel] .md', 'It takes ages')`,
+    'bitbucket issue view',
+  );
+  await run(`$click('[data-test=issue-panel] button', 'Close issue')`);
+  for (let i = 0; i < 50 && !w('PUT', '/2.0/repositories/ada/demo/issues/7'); i++) await sleep(100);
+  assert(
+    JSON.stringify(w('PUT', '/2.0/repositories/ada/demo/issues/7')?.body) === JSON.stringify({ state: 'resolved' }),
+    'bitbucket issue resolved',
+  );
+  await run(`$all('[data-test=issue-panel] .gh-head button').find((b) => b.title === 'Close').click()`);
+
+  // Create Pull Request: reviewers by their workspace uuid, no labels or assignees.
+  trackOn('origin');
+  await startPullRequest();
+  assert(
+    await run(`return !$all('[data-test=create-pr] .gh-pick').some((p) => /^(Assignees|Labels)/.test(p.textContent))`),
+    'no assignee or label pickers',
+  );
+  await run(`$all('[data-test=create-pr] .gh-draft input')[0].click()`);
+  await run(`$click('[data-test=create-pr] button', 'Create Pull Request')`);
+  await waitFor(
+    `$t('.toast', 'Successfully created pull request') && !document.querySelector('[data-test=create-pr]')`,
+    'bitbucket pull request created',
+  );
+  assert(
+    JSON.stringify(w('POST', '/2.0/repositories/ada/demo/pullrequests')?.body) ===
+      JSON.stringify({
+        title: 'Polish login',
+        description: '',
+        source: { branch: { name: 'feature/login' }, repository: { full_name: 'ada/demo' } },
+        destination: { branch: { name: main } },
+        reviewers: [{ uuid: '{bob}' }],
+        close_source_branch: false,
+        draft: true,
+      }),
+    'bitbucket create request: ' + JSON.stringify(w('POST', '/2.0/repositories/ada/demo/pullrequests')?.body),
+  );
+  await key('Escape');
+  await run(`document.querySelector('[data-test=pr-panel] .gh-head button[title=Close]')?.click()`);
+  await run(`$ctx($t('.side-item', '#2 Fix crash'))`);
+  assert(
+    await run(`return $t('.context-menu .menu-item', 'View pull request #2 on Bitbucket') != null`),
+    'menu names Bitbucket',
+  );
+  await key('Escape');
+  gitc(demo, 'remote', 'remove', 'origin');
+  await waitFor(`!${section('Pull Requests')}`, 'sections gone without a hosted remote');
+
+  // The API token answers git's HTTPS login for bitbucket.org, with no prompt.
+  gitc(demo, 'remote', 'add', 'bb', `http://127.0.0.1:${gitPort}/private.git`);
+  const fetched = await run(`return await Promise.race([window.octa.git('fetchRemote', ${JSON.stringify(demo)}, 'bb'),
+    new Promise((r) => setTimeout(() => r({ ok: false, prompt: document.querySelector('.modal')?.textContent ?? 'timed out' }), 10000))])`);
+  assert(fetched.ok, 'fetch with the bitbucket token ' + JSON.stringify(fetched));
+  assert(gitc(demo, 'rev-parse', '--verify', 'bb/main'), 'fetched with the bitbucket token');
+  gitc(demo, 'remote', 'remove', 'bb');
+  bbServer.close();
+
+  // --- Bitbucket Data Center -------------------------------------------------
+  const dcWrites = [];
+  let dcApproved = false;
+  let dcMerged = false;
+  const dcRepo = { slug: 'demo', project: { key: 'ADA' } };
+  const dcPr = () => ({
+    id: 5,
+    version: 3,
+    title: 'Add login page',
+    state: dcMerged ? 'MERGED' : 'OPEN',
+    author: { user: { name: 'bob', displayName: 'Bob' } },
+    reviewers: [{ user: { name: 'ada' }, status: dcApproved ? 'APPROVED' : 'UNAPPROVED' }],
+    fromRef: { id: 'refs/heads/feature/login', displayId: 'feature/login', latestCommit: loginSha, repository: dcRepo },
+    toRef: { id: `refs/heads/${main}`, displayId: main, latestCommit: baseSha, repository: dcRepo },
+    links: { self: [{ href: 'http://127.0.0.1:9475/projects/ADA/repos/demo/pull-requests/5' }] },
+    createdDate: Date.parse('2026-01-01T00:00:00Z'),
+  });
+  const page = (values) => ({ values, isLastPage: true });
+  const repoApi = '/rest/api/1.0/projects/ADA/repos/demo';
+  const dcServer = http.createServer(async (req, res) => {
+    const body = await read(req);
+    const json = (status, b) => reply(res, status, b);
+    if (req.headers.authorization !== 'Bearer dc-test-token')
+      return json(401, { errors: [{ message: 'Unauthorized' }] });
+    const path = req.url.split('?')[0];
+    if (req.method !== 'GET') {
+      dcWrites.push({ method: req.method, url: req.url, body });
+      if (path === `${repoApi}/pull-requests/5/participants/ada`) dcApproved = true;
+      if (path === `${repoApi}/pull-requests/5/merge`) dcMerged = true;
+      if (path === `${repoApi}/pull-requests`)
+        return json(201, {
+          id: 6,
+          links: { self: [{ href: 'http://127.0.0.1:9475/projects/ADA/repos/demo/pull-requests/6' }] },
+        });
+      return json(req.method === 'DELETE' ? 204 : 200, req.method === 'DELETE' ? undefined : {});
+    }
+    if (path === '/rest/api/1.0/users/ada') return json(200, { name: 'ada', slug: 'ada', displayName: 'Ada Lovelace' });
+    if (path === '/rest/api/1.0/users') return json(200, page([{ name: 'ada' }, { name: 'bob' }]));
+    if (path === `${repoApi}/pull-requests`) return json(200, page(dcMerged ? [] : [dcPr()]));
+    if (path === `${repoApi}/pull-requests/5`) return json(200, dcPr());
+    if (path === `${repoApi}/pull-requests/5/activities`)
+      return json(
+        200,
+        page([
+          {
+            id: 1,
+            action: 'COMMENTED',
+            commentAction: 'ADDED',
+            createdDate: Date.parse('2026-01-02T00:00:00Z'),
+            user: { name: 'bob' },
+            comment: {
+              id: 11,
+              text: 'Looks good',
+              author: { name: 'bob' },
+              createdDate: Date.parse('2026-01-02T00:00:00Z'),
+              comments: [
+                { id: 12, text: 'Thanks', author: { name: 'ada' }, createdDate: Date.parse('2026-01-02T01:00:00Z') },
+              ],
+            },
+          },
+        ]),
+      );
+    if (path === `${repoApi}/pull-requests/5/changes`)
+      return json(200, page([{ path: { toString: 'login.txt' }, type: 'ADD' }]));
+    if (path === `${repoApi}/pull-requests/5/commits`) return json(200, page([{ id: loginSha }, { id: baseSha }]));
+    if (path === `${repoApi}/pull-requests/5/merge`)
+      return json(
+        200,
+        dcApproved
+          ? { canMerge: true, vetoes: [] }
+          : { canMerge: false, vetoes: [{ summaryMessage: 'Requires 1 approval' }] },
+      );
+    if (path === `/rest/build-status/1.0/commits/${loginSha}`)
+      return json(200, page([{ state: 'INPROGRESS', name: 'ci', url: 'https://ci.example/2' }]));
+    if (path === `${repoApi}/settings/pull-requests`)
+      return json(200, {
+        mergeConfig: {
+          strategies: [
+            { id: 'no-ff', enabled: true },
+            { id: 'squash', enabled: true },
+            { id: 'ff-only', enabled: false },
+          ],
+        },
+      });
+    if (path === `${repoApi}/default-branch`) return json(200, { displayId: main });
+    if (path === repoApi) return json(200, dcRepo);
+    json(404, { errors: [{ message: 'Not Found' }] });
+  });
+  await new Promise((r) => dcServer.listen(9475, '127.0.0.1', r));
+
+  await openPrefs('Integrations');
+  await waitFor(`$t('[data-test=bbdc-status]', 'Not set up')`, 'data center not set up');
+  await run(
+    `$type('[data-test=bbdc-url]', 'http://127.0.0.1:9475/'); $type('[data-test=bbdc-username]', 'ada'); $type('[data-test=bbdc-token]', 'dc-test-token')`,
+  );
+  await run(`document.querySelector('[data-test=bbdc-token]').closest('.input-row').querySelector('button').click()`);
+  await waitFor(
+    `$t('[data-test=bbdc-status]', 'Connected as ada (Ada Lovelace) on http://127.0.0.1:9475.')`,
+    'data center connected',
+  );
+  await run(`$click('.pref-exit')`);
+
+  gitc(demo, 'remote', 'add', 'origin', 'http://127.0.0.1:9475/scm/ada/demo.git');
+  await waitFor(
+    `${section('Pull Requests')}?.querySelector('.side-head .count')?.textContent === '1'`,
+    'data center pull requests',
+  );
+  await run(
+    `if (!${section('Pull Requests')}.classList.contains('open')) ${section('Pull Requests')}.querySelector('.side-head').click()`,
+  );
+  assert(
+    JSON.stringify(await groups('Pull Requests')) ===
+      JSON.stringify(['My Pull Requests 0', 'Assigned To Me 0', 'Awaiting My Review 1', 'All Pull Requests 1']),
+    'data center pull request filters: ' + (await groups('Pull Requests')),
+  );
+  assert(
+    await run(`return !$all('.side-title').some((t) => /Issues$/.test(t.textContent))`),
+    'no issues section for Data Center',
+  );
+  await run(`$t('.side-item', '#5 Add login page').click()`);
+  await waitFor(
+    `${prPanel}?.textContent.includes("Some checks haven't completed yet") && $t('[data-test=pr-panel] .gh-comment', 'Thanks')`,
+    'data center pull request view',
+  );
+  assert(
+    await run(
+      `return ${prPanel}.textContent.includes('bob wants to merge feature/login into ${main}') && ${prPanel}.textContent.includes('2 commits · 1 file changed') && !${prPanel}.querySelector('.gh-stats .add-text') && $t('[data-test=pr-panel] .warn-text', 'Requires 1 approval') && $t('[data-test=pr-panel] button', 'Confirm Create a merge commit').disabled`,
+    ),
+    'data center summary, stats without line counts, merge blocked until approved',
+  );
+  await shot('44-bitbucket-data-center-pull-request');
+  await run(
+    `$all('[data-test=pr-panel] .gh-radio').find((l) => l.textContent.includes('Approve')).querySelector('input').click()`,
+  );
+  await run(`$click('[data-test=pr-panel] button', 'Submit Review')`);
+  await waitFor(`$t('.toast', 'Review submitted')`, 'data center review submitted');
+  await waitFor(
+    `!$t('[data-test=pr-panel] button', 'Confirm Create a merge commit').disabled`,
+    'merge allowed after approval',
+  );
+  await run(`$click('[data-test=pr-panel] button', 'Confirm Create a merge commit')`);
+  await waitFor(`$t('[data-test=pr-panel]', 'Pull request successfully merged and closed')`, 'data center merged');
+  await run(`$click('[data-test=pr-panel] button', 'Delete branch')`);
+  const dw = (method, path) => dcWrites.find((x) => x.method === method && x.url.split('?')[0] === path);
+  for (let i = 0; i < 50 && !dw('DELETE', '/rest/branch-utils/1.0/projects/ADA/repos/demo/branches'); i++)
+    await sleep(100);
+  assert(
+    JSON.stringify(dw('PUT', `${repoApi}/pull-requests/5/participants/ada`)?.body) ===
+      JSON.stringify({ user: { name: 'ada' }, status: 'APPROVED' }),
+    'data center approval',
+  );
+  const merge = dw('POST', `${repoApi}/pull-requests/5/merge`);
+  assert(
+    merge?.url.endsWith('?version=3') &&
+      JSON.stringify(merge.body) ===
+        JSON.stringify({
+          version: 3,
+          message: 'Merged in feature/login (pull request #5)\n\nAdd login page',
+          strategyId: 'no-ff',
+        }),
+    'data center merge request: ' + JSON.stringify(merge),
+  );
+  assert(
+    JSON.stringify(dw('DELETE', '/rest/branch-utils/1.0/projects/ADA/repos/demo/branches')?.body) ===
+      JSON.stringify({ name: 'refs/heads/feature/login', dryRun: false }),
+    'data center branch delete: ' +
+      JSON.stringify(dcWrites) +
+      ' ' +
+      (await run(`return $all('.toast').map((t) => t.textContent).join(' | ')`)),
+  );
+  await run(`$all('[data-test=pr-panel] .gh-head button').find((b) => b.title === 'Close').click()`);
+
+  trackOn('origin');
+  await startPullRequest();
+  await run(`$click('[data-test=create-pr] button', 'Create Pull Request')`);
+  // The toasts match the Cloud ones above, so wait for the request itself.
+  for (let i = 0; i < 50 && !dw('POST', `${repoApi}/pull-requests`); i++) await sleep(100);
+  await waitFor(`!document.querySelector('[data-test=create-pr]')`, 'data center pull request created');
+  assert(
+    JSON.stringify(dw('POST', `${repoApi}/pull-requests`)?.body) ===
+      JSON.stringify({
+        title: 'Polish login',
+        description: '',
+        fromRef: { id: 'refs/heads/feature/login', repository: { slug: 'demo', project: { key: 'ADA' } } },
+        toRef: { id: `refs/heads/${main}`, repository: { slug: 'demo', project: { key: 'ADA' } } },
+        reviewers: [{ user: { name: 'bob' } }],
+      }),
+    'data center create request: ' + JSON.stringify(dw('POST', `${repoApi}/pull-requests`)?.body),
+  );
+  await key('Escape');
+  await run(`document.querySelector('[data-test=pr-panel] .gh-head button[title=Close]')?.click()`);
+
+  await openPrefs('Integrations');
+  await waitFor(
+    `document.querySelector('[data-test=bbdc-disconnect]') && document.querySelector('[data-test=bitbucket-disconnect]')`,
+    'connected accounts shown',
+  );
+  await run(`$click('[data-test=bbdc-disconnect]')`);
+  await waitFor(`$t('[data-test=bbdc-status]', 'Not set up')`, 'data center forgotten');
+  await run(`$click('[data-test=bitbucket-disconnect]')`);
+  await waitFor(`$t('[data-test=bitbucket-status]', 'Not connected')`, 'bitbucket disconnected');
+  await run(`$click('.pref-exit')`);
+  gitc(demo, 'remote', 'remove', 'origin');
+  gitc(demo, 'switch', '-q', startBranch);
+  dcServer.close();
+  ok(
+    'Bitbucket Cloud (API token): pull requests and issues with filters, pull request view (abbreviated head resolved, checks, sanitized description, comment, approve, squash merge, delete branch), decline, issue resolve, Create Pull Request with reviewer uuids, the token answers the HTTPS login; Bitbucket Data Center: server setup, pull request view (replies, build status, merge vetoes), approve, merge with version and strategy, delete branch, Create Pull Request, Disconnect',
+  );
+}
+
 const real = errors.filter((e) => !/Electron Security Warning|DevTools/.test(e));
 if (real.length) {
   console.log('renderer errors:\n' + real.join('\n'));

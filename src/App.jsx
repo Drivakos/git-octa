@@ -326,7 +326,7 @@ export default function App() {
     setRefView((v) => ({ ...fn(v), smart: false }));
   };
 
-  const { hosting, setHosting, creatingPr, setCreatingPr, githubRemotes, loadHosting } = useHosting({
+  const { hosting, setHosting, creatingPr, setCreatingPr, hostedRemotes, loadHosting } = useHosting({
     data,
     repoPath,
     repoRef,
@@ -374,7 +374,7 @@ export default function App() {
     repoRef,
     refs: data?.refs,
     refresh,
-    githubRemotes,
+    hostedRemotes,
     loadHosting,
   });
 
@@ -505,7 +505,7 @@ export default function App() {
     dialogs,
     diff,
     editorRef,
-    githubRemotes,
+    hostedRemotes,
     goTo,
     headNow,
     history,

@@ -1,7 +1,7 @@
 import { createContext, useContext, useEffect, useRef, useState } from 'react';
 import Icon from '../icons.jsx';
 import { trackCounts } from '../util.js';
-import { defaultIssueFilters, defaultPullRequestFilters, matches, slugOf } from '../hosting.js';
+import { defaultIssueFilters, defaultPullRequestFilters, hostLink, issuesTitle, matches } from '../hosting.js';
 import { dragSource, dropTarget } from '../dnd.js';
 import ResizeTop, { useSizes } from './ResizeTop.jsx';
 
@@ -69,16 +69,17 @@ function Section({ id, icon, warning, title, count, collapsed, toggle, action, o
 
 // The left panel collapses to an icon strip while a file is open.
 function Rail({ refs, stashes, hosting, fetchFailed, onExpand }) {
+  const issueRemotes = (hosting?.remotes ?? []).filter((r) => r.features.issues);
   const items = [
     ['laptop', 'Local', refs.local.length],
     fetchFailed ? ['warning', 'Remote', refs.remote.length, FETCH_FAILED] : ['cloud', 'Remote', refs.remote.length],
     ['tag', 'Tags', refs.tags.length],
     ['stash', 'Stashes', stashes?.length ?? 0],
     ...(hosting?.remotes.length
-      ? [
-          ['pr', 'Pull Requests', hosting.remotes.reduce((n, r) => n + r.pulls.length, 0)],
-          ['issue', 'GitHub Issues', hosting.remotes.reduce((n, r) => n + r.issues.length, 0)],
-        ]
+      ? [['pr', 'Pull Requests', hosting.remotes.reduce((n, r) => n + r.pulls.length, 0)]]
+      : []),
+    ...(issueRemotes.length
+      ? [['issue', issuesTitle(issueRemotes), issueRemotes.reduce((n, r) => n + r.issues.length, 0)]]
       : []),
   ];
   return (
@@ -127,16 +128,21 @@ function ViewToggle({ refname, current, refView, act }) {
   );
 }
 
-// A remote's badge: GitHub's mark for github.com remotes, else its initial.
-function RemoteAvatar({ name, url, github }) {
-  if (github || slugOf(url))
+// A remote's badge: its host's mark (GitHub, Bitbucket), else its initial.
+const PROVIDER_ICON = { github: 'github', bitbucket: 'bitbucket', 'bitbucket-dc': 'bitbucket' };
+function RemoteAvatar({ name, provider }) {
+  if (PROVIDER_ICON[provider])
     return (
-      <span className="remote-avatar github">
-        <Icon name="github" size={12} />
+      <span className="remote-avatar hosted">
+        <Icon name={PROVIDER_ICON[provider]} size={12} />
       </span>
     );
   return <span className="remote-avatar">{name[0]?.toUpperCase()}</span>;
 }
+// Before the hosting list loads, a remote's provider from its URL alone
+// (Data Center servers are only known to the main process).
+const providerOfUrl = (url) =>
+  /github\.com[:/]/i.test(url) ? 'github' : /bitbucket\.org[:/]/i.test(url) ? 'bitbucket' : null;
 
 const FLOW_KINDS = [
   ['feature', 'Feature'],
@@ -204,30 +210,36 @@ function TreeRows({ nodes, path, depth, indent, collapsed, toggle, open, row, on
   });
 }
 
-// The Pull Requests and GitHub Issues sections. Each filter is a row
+// The Pull Requests and Issues sections. Each filter is a row
 // with its count, then each repository (by remote) with its matching items.
 // The panel's filter box doesn't apply here; the section has its own search.
-// Shown while the repository has a github.com remote.
+// Shown while the repository has a hosted remote (Issues: one with issues).
 function HostingSection({ kind, hosting, loading, collapsed, toggle, act, menus, row }) {
   const [q, setQ] = useState('');
   const pr = kind === 'pr';
   const id = pr ? 'pullRequests' : 'issues';
   const itemsOf = (r) => (pr ? r.pulls : r.issues);
+  const remotes = (hosting?.remotes ?? []).filter((r) => pr || r.features.issues);
   const filters =
     (pr ? hosting?.prFilters : hosting?.issueFilters) ??
-    (pr ? defaultPullRequestFilters : defaultIssueFilters)(hosting?.user);
+    (pr
+      ? defaultPullRequestFilters(
+          !!hosting?.user,
+          remotes.some((r) => r.features.assignees),
+        )
+      : defaultIssueFilters(!!hosting?.user));
   const search = (item) => !q || `#${item.number} ${item.title}`.toLowerCase().includes(q.toLowerCase());
-  const repos = (hosting?.remotes ?? []).map((r) => ({ ...r, items: itemsOf(r).filter(search) }));
+  const repos = remotes.map((r) => ({ ...r, items: itemsOf(r).filter(search) }));
   const count = repos.reduce((n, r) => n + r.items.length, 0);
   const errors = repos.filter((r) => r.error);
   const action = pr
     ? { title: 'Create Pull Request', onClick: () => act.createPullRequest() }
-    : { title: 'Create Issue', onClick: () => repos[0] && act.openUrl(`${repos[0].url}/issues/new`) };
+    : { title: 'Create Issue', onClick: () => repos[0] && act.openUrl(hostLink(repos[0], 'newIssue')) };
   return (
     <Section
       id={id}
       icon={pr ? 'pr' : 'issue'}
-      title={pr ? 'Pull Requests' : 'GitHub Issues'}
+      title={pr ? 'Pull Requests' : issuesTitle(remotes)}
       count={loading ? null : count}
       collapsed={collapsed[id]}
       toggle={toggle}
@@ -252,14 +264,14 @@ function HostingSection({ kind, hosting, loading, collapsed, toggle, act, menus,
       ))}
       {!loading && !hosting?.connected && (
         <div className="side-empty link-row" onClick={act.openIntegrations}>
-          Connect GitHub to see your {pr ? 'pull requests' : 'issues'}
+          Connect {(hosting?.missing ?? ['GitHub']).join(' and ')} to see your {pr ? 'pull requests' : 'issues'}
         </div>
       )}
       {!loading &&
         filters.map((f) => {
           const key = `${id}:${f.id}`;
           const lists = repos
-            .map((r) => ({ ...r, items: r.items.filter((it) => matches(it, f.query, kind)) }))
+            .map((r) => ({ ...r, items: r.items.filter((it) => matches(it, f.query, kind, r.user)) }))
             .filter((r) => r.items.length);
           return (
             <div key={f.id}>
@@ -280,7 +292,7 @@ function HostingSection({ kind, hosting, loading, collapsed, toggle, act, menus,
                     <div key={r.remote}>
                       <div className="side-item group nested-group" title={r.slug} onClick={() => toggle(rkey)}>
                         <Icon name="chevron" size={11} className={collapsed[rkey] ? '' : 'rot90'} />
-                        <RemoteAvatar name={r.remote} github />
+                        <RemoteAvatar name={r.remote} provider={r.provider} />
                         <span className="item-name">{r.remote}</span>
                       </div>
                       {!collapsed[rkey] && r.items.map((it) => row(it, r))}
@@ -469,7 +481,11 @@ export default function Sidebar({
     </div>
   );
 
-  const hasGithub = refs.remotes.some((r) => slugOf(r.url));
+  // The hosting sections: once the list says which remotes are hosted, or
+  // while it loads for remotes that look hosted.
+  const hosted = hosting ? hosting.remotes.length > 0 : refs.remotes.some((r) => providerOfUrl(r.url));
+  const withIssues = hosting ? hosting.remotes.some((r) => r.features.issues) : hosted;
+  const providerOf = (r) => hosting?.remotes.find((h) => h.remote === r.name)?.provider ?? providerOfUrl(r.url);
   const pullRequestRow = (pr, repo) => (
     <div
       key={pr.number}
@@ -645,7 +661,7 @@ export default function Sidebar({
                     onContextMenu={(e) => menus.remote(e, r)}
                   >
                     <Icon name="chevron" size={11} className={collapsed[key] ? '' : 'rot90'} />
-                    <RemoteAvatar name={r.name} url={r.url} />
+                    <RemoteAvatar name={r.name} provider={providerOf(r)} />
                     <span className="item-name">{r.name}</span>
                   </div>
                   {!collapsed[key] && (
@@ -722,8 +738,8 @@ export default function Sidebar({
               </div>
             ))}
           </Section>
-          {hasGithub &&
-            ['pr', 'issue'].map((kind) => (
+          {hosted &&
+            ['pr', ...(withIssues ? ['issue'] : [])].map((kind) => (
               <HostingSection
                 key={kind}
                 kind={kind}

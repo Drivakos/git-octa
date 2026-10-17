@@ -1,9 +1,12 @@
 // Local "private" Git host: smart HTTP via git http-backend, behind basic auth.
 import http from 'node:http';
 import { spawn } from 'node:child_process';
-// An optional third argument is another accepted user:password (a GitHub token).
-const [root, port, extra] = process.argv.slice(2);
-const accepted = ['alice:s3cret', extra].filter(Boolean).map((c) => 'Basic ' + Buffer.from(c).toString('base64'));
+// An optional third argument adds accepted user:password pairs, comma-separated
+// (a GitHub token, a Bitbucket API token).
+const [root, port, extra = ''] = process.argv.slice(2);
+const accepted = ['alice:s3cret', ...extra.split(',')]
+  .filter(Boolean)
+  .map((c) => 'Basic ' + Buffer.from(c).toString('base64'));
 http
   .createServer((req, res) => {
     if (!accepted.includes(req.headers.authorization)) {

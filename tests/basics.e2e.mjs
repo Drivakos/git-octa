@@ -815,7 +815,7 @@ ok(
 
   // On GitHub: created there, cloned here, first commit pushed (the saved
   // token answers the HTTPS login).
-  await run(`await window.octa.hostingSetToken('gho_octatest')`);
+  await run(`await window.octa.hostingSetToken('github', 'gho_octatest')`);
   await openInit();
   await run(`document.querySelector('[data-test=init-github]').click()`);
   await waitFor(
@@ -846,7 +846,7 @@ ok(
     'Init on GitHub: account and organizations, private repository created, cloned, first commit pushed with its upstream',
   );
 
-  await run(`await window.octa.hostingSetToken('')`);
+  await run(`await window.octa.hostingSetToken('github', '')`);
   gh.close();
   await run(`$all('.tab').find((t) => t.querySelector('.tab-name').textContent === 'demo').click()`);
   await waitFor(

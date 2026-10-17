@@ -12,7 +12,7 @@ export default function systemActions(ctx) {
         .then(() => toast('Copied to clipboard'))
         .catch((e) => toast(e.message, 'error')),
     showInFolder: (path = '') => api.showInFolder(path).catch((e) => toast(e.message, 'error')),
-    // Pull Requests and GitHub Issues (left panel).
+    // Pull Requests and Issues (left panel).
     openUrl: (url) => window.open(url, '_blank'),
     toast: (message) => toast(message, 'success'),
     toastError: (message) => toast(message, 'error'),

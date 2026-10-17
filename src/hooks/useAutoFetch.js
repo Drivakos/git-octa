@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import * as api from '../api.js';
 
-export default function useAutoFetch({ autoFetch, repoPath, repoRef, refs, refresh, githubRemotes, loadHosting }) {
+export default function useAutoFetch({ autoFetch, repoPath, repoRef, refs, refresh, hostedRemotes, loadHosting }) {
   // Remotes whose auto-fetch failed: they put a warning on the
   // Remote section. Any later successful fetch or pull of the remote clears it.
   const [fetchFailed, setFetchFailed] = useState({});
@@ -31,12 +31,12 @@ export default function useAutoFetch({ autoFetch, repoPath, repoRef, refs, refre
             r.failed.map((f) => f.remote),
           );
           refresh();
-          if (githubRemotes) loadHosting();
+          if (hostedRemotes) loadHosting();
         })
         .catch(() => {});
     }, autoFetch * 60000);
     return () => clearInterval(timer);
-  }, [repoPath, repoRef, autoFetch, refresh, githubRemotes, loadHosting, noteFetch]);
+  }, [repoPath, repoRef, autoFetch, refresh, hostedRemotes, loadHosting, noteFetch]);
   useEffect(() => setFetchFailed({}), [repoPath]);
   // Forget removed (or renamed) remotes.
   useEffect(() => {

@@ -438,30 +438,45 @@ function Instructions({ label, help, feature, ai, save }) {
   );
 }
 
-// GitHub for the left panel's Pull Requests and GitHub Issues sections, and
-// for HTTPS pushes and pulls to github.com. "Connect to GitHub" signs in
-// through the browser (or with a code to enter on GitHub
-// when the build has no client secret); a token can also be pasted.
-// Without either, Git Octa uses GITHUB_TOKEN / GH_TOKEN or the GitHub
-// CLI's login for the API only.
+// GitHub, Bitbucket Cloud and Bitbucket Data Center, for the left panel's
+// Pull Requests and Issues sections and for HTTPS pushes and pulls there.
 function Integrations({ toast }) {
+  return (
+    <>
+      <p className="pref-intro">
+        Connect GitHub or Bitbucket to see your pull requests and issues in the left panel and to push and pull their
+        repositories over HTTPS without typing a password. Git Octa talks to them directly; nothing goes through a Git
+        Octa server.
+      </p>
+      <GitHubIntegration toast={toast} />
+      <BitbucketIntegration toast={toast} />
+      <BitbucketServerIntegration toast={toast} />
+    </>
+  );
+}
+
+// "Connect to GitHub" signs in through the browser (or with a code to enter
+// on GitHub when the build has no client secret); a token can also be
+// pasted. Without either, Git Octa uses GITHUB_TOKEN / GH_TOKEN or the
+// GitHub CLI's login for the API only.
+function GitHubIntegration({ toast }) {
   const [status, setStatus] = useState(null);
   const [tokenInput, setTokenInput] = useState('');
   const [busy, setBusy] = useState(false);
   const [pending, setPending] = useState(null); // { mode: 'browser' | 'device', uri, userCode? }
   useEffect(() => {
     api
-      .hostingStatus()
+      .hostingStatus('github')
       .then(setStatus)
       .catch((e) => setStatus({ source: null, error: e.message }));
     return () => {
-      api.githubConnectCancel().catch(() => {});
+      api.hostingConnectCancel('github').catch(() => {});
     };
   }, []);
   const save = async (value) => {
     setBusy(true);
     try {
-      setStatus(await api.hostingSetToken(value));
+      setStatus(await api.hostingSetToken('github', value));
       setTokenInput('');
       toast(value ? 'GitHub token saved' : 'Disconnected from GitHub', 'success');
     } catch (e) {
@@ -473,10 +488,10 @@ function Integrations({ toast }) {
   const connect = async () => {
     setBusy(true);
     try {
-      const p = await api.githubConnectStart();
+      const p = await api.hostingConnectStart('github');
       setPending(p);
       if (p.mode === 'browser') window.open(p.uri, '_blank');
-      const next = await api.githubConnectWait();
+      const next = await api.hostingConnectWait('github');
       if (next) {
         setStatus(next);
         toast(next.login ? `Connected to GitHub as @${next.login}` : 'Connected to GitHub', 'success');
@@ -500,11 +515,6 @@ function Integrations({ toast }) {
   const connected = status?.source === 'saved';
   return (
     <>
-      <p className="pref-intro">
-        Connect GitHub to see your pull requests and issues in the left panel and to push and pull github.com
-        repositories over HTTPS without typing a password. Git Octa talks to GitHub directly; nothing goes through a Git
-        Octa server.
-      </p>
       <Row label="GitHub">
         {!status ? (
           <span className="muted">Checking…</span>
@@ -576,7 +586,7 @@ function Integrations({ toast }) {
               <button className="btn-outline green" onClick={openGitHub}>
                 {pending.mode === 'device' ? 'Copy code and open GitHub' : 'Open GitHub again'}
               </button>
-              <button className="btn-outline" onClick={() => api.githubConnectCancel()}>
+              <button className="btn-outline" onClick={() => api.hostingConnectCancel('github')}>
                 Cancel
               </button>
             </div>
@@ -614,6 +624,269 @@ function Integrations({ toast }) {
         </div>
       </Row>
     </>
+  );
+}
+
+// Bitbucket Cloud: "Connect to Bitbucket" signs in through the browser when
+// the build has an OAuth consumer; an API token with its account's email
+// works without one.
+const BITBUCKET_SCOPES =
+  'read:user:bitbucket, read:workspace:bitbucket, read:repository:bitbucket, write:repository:bitbucket, read:pullrequest:bitbucket, write:pullrequest:bitbucket, read:issue:bitbucket, write:issue:bitbucket';
+function BitbucketIntegration({ toast }) {
+  const [status, setStatus] = useState(null);
+  const [email, setEmail] = useState('');
+  const [token, setToken] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [pending, setPending] = useState(null); // { uri }
+  useEffect(() => {
+    api
+      .hostingStatus('bitbucket')
+      .then(setStatus)
+      .catch((e) => setStatus({ source: null, error: e.message }));
+    return () => {
+      api.hostingConnectCancel('bitbucket').catch(() => {});
+    };
+  }, []);
+  useEffect(() => {
+    if (status?.email) setEmail((e) => e || status.email);
+  }, [status?.email]);
+  const save = async (value) => {
+    setBusy(true);
+    try {
+      setStatus(await api.hostingSetToken('bitbucket', value));
+      setToken('');
+      toast(value ? 'Bitbucket API token saved' : 'Disconnected from Bitbucket', 'success');
+    } catch (e) {
+      toast(e.message, 'error');
+    } finally {
+      setBusy(false);
+    }
+  };
+  const connect = async () => {
+    setBusy(true);
+    try {
+      const p = await api.hostingConnectStart('bitbucket');
+      setPending(p);
+      window.open(p.uri, '_blank');
+      const next = await api.hostingConnectWait('bitbucket');
+      if (next) {
+        setStatus(next);
+        toast(next.login ? `Connected to Bitbucket as ${next.login}` : 'Connected to Bitbucket', 'success');
+      }
+    } catch (e) {
+      toast(e.message, 'error');
+    } finally {
+      setPending(null);
+      setBusy(false);
+    }
+  };
+  const how = { token: `an API token for ${status?.email}`, oauth: 'Bitbucket sign-in' };
+  const ready = email.trim() && token.trim();
+  return (
+    <>
+      <Row label="Bitbucket">
+        {!status ? (
+          <span className="muted">Checking…</span>
+        ) : status.login ? (
+          <div className="gh-account" data-test="bitbucket-status">
+            {status.avatar && <img src={status.avatar} alt="" />}
+            <span className="ok-text">
+              Connected as {status.login}
+              {status.name ? ` (${status.name})` : ''} through {how[status.source]}.
+            </span>
+          </div>
+        ) : status.source ? (
+          <div className="error-text" data-test="bitbucket-status">
+            {status.error ?? 'The credentials could not be checked.'}
+          </div>
+        ) : (
+          <div className="muted" data-test="bitbucket-status">
+            Not connected. Pull requests of public bitbucket.org repositories still show, without the &quot;my&quot;
+            filters.
+          </div>
+        )}
+        <div className="input-row">
+          {status?.source ? (
+            <button
+              className="btn-outline red"
+              data-test="bitbucket-disconnect"
+              disabled={busy}
+              onClick={() => save('')}
+            >
+              Disconnect
+            </button>
+          ) : (
+            <button
+              className="btn-outline green"
+              data-test="bitbucket-connect"
+              disabled={busy || !status?.signIn}
+              onClick={connect}
+              title={!status?.signIn ? 'Browser sign-in is not set up in this build. Use an API token.' : undefined}
+            >
+              <Icon name="bitbucket" size={13} /> Connect to Bitbucket
+            </button>
+          )}
+        </div>
+        {status?.source === 'oauth' && (
+          <div className="pref-help">
+            Disconnecting removes the login from this computer. To revoke it, visit{' '}
+            <a href="https://bitbucket.org/account/settings/app-authorizations/" target="_blank" rel="noreferrer">
+              your app authorizations
+            </a>{' '}
+            on Bitbucket.
+          </div>
+        )}
+      </Row>
+      {pending && (
+        <Row label="Authorize on Bitbucket">
+          <div className="gh-device" data-test="bitbucket-browser">
+            <div className="muted">
+              Authorize Git Octa in your browser. You&apos;ll come back here when it&apos;s done.
+            </div>
+            <div className="input-row">
+              <button className="btn-outline green" onClick={() => window.open(pending.uri, '_blank')}>
+                Open Bitbucket again
+              </button>
+              <button className="btn-outline" onClick={() => api.hostingConnectCancel('bitbucket')}>
+                Cancel
+              </button>
+            </div>
+            <div className="muted">Waiting for Bitbucket…</div>
+          </div>
+        </Row>
+      )}
+      <Row
+        label="Bitbucket API token"
+        help={`Instead of signing in: an Atlassian API token for Bitbucket, with the email address of its account. Give it these scopes: ${BITBUCKET_SCOPES}.`}
+      >
+        <div className="input-row">
+          <input
+            type="email"
+            value={email}
+            data-test="bitbucket-email"
+            spellCheck={false}
+            disabled={busy}
+            placeholder="Atlassian account email"
+            onChange={(e) => setEmail(e.target.value)}
+          />
+        </div>
+        <div className="input-row">
+          <input
+            type="password"
+            value={token}
+            data-test="bitbucket-token"
+            spellCheck={false}
+            disabled={busy}
+            placeholder={status?.source ? 'Connected. Enter a token to replace it' : 'Paste a Bitbucket API token'}
+            onChange={(e) => setToken(e.target.value)}
+            onKeyDown={(e) => e.key === 'Enter' && ready && save({ email, token })}
+          />
+          <button className="btn-outline green" disabled={busy || !ready} onClick={() => save({ email, token })}>
+            Save
+          </button>
+        </div>
+        <div className="pref-help">
+          <a href="https://id.atlassian.com/manage-profile/security/api-tokens" target="_blank" rel="noreferrer">
+            Create an API token with scopes on Atlassian.
+          </a>
+        </div>
+      </Row>
+    </>
+  );
+}
+
+// Bitbucket Data Center (self-hosted): the server's address, the username and
+// an HTTP access token.
+function BitbucketServerIntegration({ toast }) {
+  const [status, setStatus] = useState(null);
+  const [url, setUrl] = useState('');
+  const [username, setUsername] = useState('');
+  const [token, setToken] = useState('');
+  const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    api
+      .hostingStatus('bitbucket-dc')
+      .then(setStatus)
+      .catch((e) => setStatus({ source: null, error: e.message }));
+  }, []);
+  const save = async (value) => {
+    setBusy(true);
+    try {
+      setStatus(await api.hostingSetToken('bitbucket-dc', value));
+      setToken('');
+      toast(value ? 'Bitbucket Data Center saved' : 'Disconnected from Bitbucket Data Center', 'success');
+    } catch (e) {
+      toast(e.message, 'error');
+    } finally {
+      setBusy(false);
+    }
+  };
+  const ready = url.trim() && username.trim() && token.trim();
+  const submit = () => ready && save({ url, username, token });
+  return (
+    <Row
+      label="Bitbucket Data Center"
+      help="Your company's own Bitbucket server. Create an HTTP access token under your Bitbucket profile > Manage account > HTTP access tokens, with Project read and Repository write permissions."
+    >
+      {!status ? (
+        <span className="muted">Checking…</span>
+      ) : status.login ? (
+        <div className="ok-text" data-test="bbdc-status">
+          Connected as {status.login}
+          {status.name ? ` (${status.name})` : ''} on {status.url}.
+        </div>
+      ) : status.source ? (
+        <div className="error-text" data-test="bbdc-status">
+          {status.url}: {status.error ?? 'The token could not be checked.'}
+        </div>
+      ) : (
+        <div className="muted" data-test="bbdc-status">
+          Not set up.
+        </div>
+      )}
+      {status?.source && (
+        <div className="input-row">
+          <button className="btn-outline red" data-test="bbdc-disconnect" disabled={busy} onClick={() => save('')}>
+            Disconnect
+          </button>
+        </div>
+      )}
+      <div className="input-row">
+        <input
+          value={url}
+          data-test="bbdc-url"
+          spellCheck={false}
+          disabled={busy}
+          placeholder="https://bitbucket.example.com"
+          onChange={(e) => setUrl(e.target.value)}
+        />
+      </div>
+      <div className="input-row">
+        <input
+          value={username}
+          data-test="bbdc-username"
+          spellCheck={false}
+          disabled={busy}
+          placeholder="Username"
+          onChange={(e) => setUsername(e.target.value)}
+        />
+      </div>
+      <div className="input-row">
+        <input
+          type="password"
+          value={token}
+          data-test="bbdc-token"
+          spellCheck={false}
+          disabled={busy}
+          placeholder={status?.source ? 'Connected. Enter a token to replace it' : 'Paste an HTTP access token'}
+          onChange={(e) => setToken(e.target.value)}
+          onKeyDown={(e) => e.key === 'Enter' && submit()}
+        />
+        <button className="btn-outline green" disabled={busy || !ready} onClick={submit}>
+          Save
+        </button>
+      </div>
+    </Row>
   );
 }
 

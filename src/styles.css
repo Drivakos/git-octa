@@ -799,7 +799,7 @@ code,
   place-items: center;
   flex: none;
 }
-.remote-avatar.github {
+.remote-avatar.hosted {
   background: none;
   color: var(--muted);
 }
@@ -820,7 +820,7 @@ code,
   color: var(--muted);
   font-size: 12px;
 }
-/* Pull Requests / GitHub Issues: a search row, filters, repositories, items */
+/* Pull Requests / Issues: a search row, filters, repositories, items */
 .side-search {
   display: flex;
   align-items: center;

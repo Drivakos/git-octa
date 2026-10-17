@@ -82,8 +82,10 @@ Signing needs paid certificates, so it is off. To turn it on:
 - **CI**: add those values as repository secrets and pass them as `env` to
   the `npm run dist:…` step in `.github/workflows/build.yml`.
 
-Set the GitHub client ID (see [GitHub](#github)) in `electron/hosting.js` before
-building, because an installed app doesn't see `GITOCTA_GITHUB_CLIENT_ID`.
+Set the GitHub client ID (see [GitHub](#github)) in `electron/hosting/github.js`, and
+the Bitbucket consumer (see [Bitbucket](#bitbucket)) in `electron/hosting/bitbucket.js`,
+before building, because an installed app doesn't see `GITOCTA_GITHUB_CLIENT_ID` or
+`GITOCTA_BITBUCKET_CLIENT_ID`.
 
 To run the UI suite against a packaged build instead of the dev Electron:
 
@@ -179,9 +181,10 @@ right.
   keychain. Click the sparkles in the commit box
 - Command palette (Ctrl+Shift+P) and keyboard shortcuts; Ctrl+/ lists them
 - Help ▸ Check for Updates: compares with the latest GitHub release
-- GitHub pull requests and issues in the left panel, with saved
-  filters, pull request and issue views (checks, reviews, comments, merge)
-  and Create Pull Request. See [GitHub](#github)
+- GitHub and Bitbucket (Cloud and Data Center) pull requests and issues in
+  the left panel, with saved filters, pull request and issue views (checks,
+  reviews, comments, merge) and Create Pull Request. See [GitHub](#github)
+  and [Bitbucket](#bitbucket)
 
 ## Private repositories
 
@@ -228,7 +231,7 @@ app exchanges the code for a token itself.
    GITOCTA_GITHUB_CLIENT_ID=<client id> GITOCTA_GITHUB_CLIENT_SECRET=<client secret> npm start
    ```
 
-   or set them as `CLIENT_ID` and `CLIENT_SECRET` in `electron/hosting.js`.
+   or set them as `CLIENT_ID` and `CLIENT_SECRET` in `electron/hosting/github.js`.
 
 The client ID is public. GitHub still requires the secret to finish a
 browser sign-in, even with PKCE, and anything shipped in a desktop app can
@@ -241,6 +244,70 @@ then uses the device flow.
 Without a client ID the Connect to GitHub button is disabled and a pasted
 token is the way in.
 
+## Bitbucket
+
+Preferences ▸ Integrations also connects Bitbucket Cloud (bitbucket.org) and
+one Bitbucket Data Center server. Their remotes get the same Pull Requests
+section, pull request view and Create Pull Request panel as GitHub's, and
+the saved credentials answer git's HTTPS prompts for that host. Bitbucket
+Cloud repositories with the issue tracker on also get a Bitbucket Issues
+section; Data Center has no issues of its own.
+
+What differs from GitHub:
+
+- Pull requests have no labels or assignees, so those fields and the
+  "Assigned To Me" filter don't show. Saved filters use `@me`, which means
+  your account on each remote's own host.
+- "Close" is "Decline". Bitbucket Cloud can't reopen a declined pull
+  request; Data Center can.
+- Merge methods are the ones the target branch (Cloud) or repository (Data
+  Center) allows: merge commit, squash, rebase or fast-forward.
+- Data Center lists changed files without line counts, and shows its merge
+  checks (approvals, builds, tasks) above the merge button.
+
+### Bitbucket Cloud
+
+- **API token**: create one at
+  <https://id.atlassian.com/manage-profile/security/api-tokens> ("Create API
+  token with scopes", app Bitbucket) with `read:user:bitbucket`,
+  `read:workspace:bitbucket`, `read:repository:bitbucket`,
+  `write:repository:bitbucket`, `read:pullrequest:bitbucket`,
+  `write:pullrequest:bitbucket`, `read:issue:bitbucket` and
+  `write:issue:bitbucket`. Enter it with your Atlassian account's email: the
+  REST API takes email and token, and git takes the token with the username
+  `x-bitbucket-api-token-auth`.
+- **Connect to Bitbucket** signs in through the browser once the build has
+  an OAuth consumer. Access tokens last two hours; Git Octa refreshes them.
+
+### Setting up "Connect to Bitbucket"
+
+1. In a Bitbucket workspace, open Settings ▸ OAuth consumers ▸ Add consumer.
+   Set the **Callback URL** to `http://127.0.0.1:47290/callback` (Bitbucket
+   only sends the browser back to that URL, so the port is fixed;
+   `GITOCTA_BITBUCKET_CALLBACK_PORT` changes it) and give it the Account
+   (read), Workspace membership (read), Repositories (write), Pull requests
+   (write) and Issues (write) permissions.
+2. Start the app with its key and secret:
+
+   ```bash
+   GITOCTA_BITBUCKET_CLIENT_ID=<key> GITOCTA_BITBUCKET_CLIENT_SECRET=<secret> npm start
+   ```
+
+   or set them as `CLIENT_ID` and `CLIENT_SECRET` in `electron/hosting/bitbucket.js`.
+
+Bitbucket needs the secret for every token request, so the button stays off
+without it. As with GitHub, a secret shipped in a desktop app can be read out
+of it.
+
+### Bitbucket Data Center
+
+Enter the server's address (with its context path, if any, e.g.
+`https://git.example.com/bitbucket`), your username and an HTTP access token
+(Bitbucket profile ▸ Manage account ▸ HTTP access tokens) with Project read
+and Repository write permissions. Remotes on that host, over HTTPS
+(`…/scm/PROJECT/repo.git`) or SSH (`ssh://git@host:7999/project/repo.git`),
+are recognized.
+
 ## Layout
 
 - `electron/main.js` – window, IPC, repository watcher
@@ -250,7 +317,9 @@ token is the way in.
   `run.js` (spawning git, timeouts, cancel), `validate.js` (argument checks) and `ops.js`, the operations the
   renderer can call
 - `electron/askpass-server.js`, `electron/askpass.js` – credential prompts
-- `electron/hosting.js` – GitHub API: pull requests, issues, sign-in
+- `electron/hosting.js` – pull requests and issues of the hosted remotes, from the providers in
+  `electron/hosting/`: `github.js`, `bitbucket.js` (Cloud) and `bitbucket-dc.js` (Data Center), each with
+  its API calls, sign-in and HTTPS credentials
 - `src/` – React UI (`App.jsx` holds the shared state and wires the pieces below; `graph.js` lays out lanes)
 - `src/hooks/` – state with its effects: the open repository's data, tabs, theme, toasts, GitHub, auto-fetch, search, keyboard shortcuts
 - `src/actions/` – git actions by domain, `src/menus/` – context menus, `src/commands.jsx` – the command palette and shortcut handlers; all built from a `ctx` that `App.jsx` passes on each render

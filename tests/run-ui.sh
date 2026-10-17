@@ -14,6 +14,10 @@ export GITOCTA_GITHUB_API=http://127.0.0.1:9473 GH_TOKEN=octa-test-token; unset 
 # "Connect to GitHub" signs in against the same mock, and the connected token
 # answers git's HTTPS prompts for the local auth server.
 export GITOCTA_GITHUB_WEB=http://127.0.0.1:9473 GITOCTA_GITHUB_CLIENT_ID=octa-test-client GITOCTA_GITHUB_GIT=http://127.0.0.1:9471
+# Bitbucket Cloud requests go to another mock; its saved API token answers git's
+# HTTPS prompts for the same local auth server.
+export GITOCTA_BITBUCKET_API=http://127.0.0.1:9474/2.0 GITOCTA_BITBUCKET_WEB=http://127.0.0.1:9474 GITOCTA_BITBUCKET_GIT=http://127.0.0.1:9471
+unset GITOCTA_BITBUCKET_CLIENT_ID GITOCTA_BITBUCKET_CLIENT_SECRET
 rm -rf $F $S/shots $S/userdata $GNUPGHOME $GITOCTA_SSH_DIR; mkdir -p $F $S/userdata; mkdir -m 700 $GNUPGHOME; : > $GIT_CONFIG_GLOBAL
 ( cd $F; git init -q -b main demo && cd demo
   for i in 1 2 3; do printf "line %s\n" $(seq 1 30) > app.txt; echo "v$i" >> app.txt; echo "# Demo $i" > README.md; git add -A; git commit -qm "Commit number $i"; done
@@ -24,7 +28,7 @@ rm -rf $F $S/shots $S/userdata $GNUPGHOME $GITOCTA_SSH_DIR; mkdir -p $F $S/userd
   sed -i.bak 's/line 3$/line 3 EDITED/; s/line 27$/line 27 EDITED/' app.txt && rm app.txt.bak; echo untracked > notes.txt
   cd $F && git clone -q --bare demo private.git ) 2>/dev/null
 echo "[\"$F/demo\"]" > $S/userdata/recent.json
-node $T/auth-git-server.mjs $F 9471 x-access-token:gho_octatest > $S/gitserver.log 2>&1 & GS=$!
+node $T/auth-git-server.mjs $F 9471 x-access-token:gho_octatest,x-bitbucket-api-token-auth:bb-test-token > $S/gitserver.log 2>&1 & GS=$!
 # The electron package exports its binary's path for this platform. On a fresh
 # install it first downloads the binary, printing progress to stdout, so that
 # happens in a separate run.

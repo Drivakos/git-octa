@@ -18,6 +18,14 @@ export interface CreateOptions {
   github?: { owner: string; description?: string; private?: boolean; clone?: boolean };
 }
 
+export type HostingProvider = 'github' | 'bitbucket' | 'bitbucket-dc';
+/** Preferences > Integrations: a GitHub token, a Bitbucket Cloud API token
+ * with its account's email, or a Data Center server; '' disconnects. */
+export type HostingCredentials =
+  | string
+  | { email: string; token: string }
+  | { url: string; username: string; token: string };
+
 /** ipcRenderer.invoke → handle() in main.js. */
 export interface Invoke {
   git: [op: keyof Ops, repo: Repo, ...args: unknown[]];
@@ -42,13 +50,13 @@ export interface Invoke {
   'recent:remove': [dir: Dir];
   'avatar:github': [repo: Repo, email: string];
   'hosting:list': [repo: Repo];
-  'hosting:call': [repo: Repo, action: string, slug: string, ...args: unknown[]];
+  'hosting:call': [repo: Repo, action: string, remote: string, ...args: unknown[]];
   'hosting:templates': [repo: Repo];
-  'hosting:status': [];
-  'hosting:setToken': [value: string];
-  'hosting:connectStart': [];
-  'hosting:connectWait': [];
-  'hosting:connectCancel': [];
+  'hosting:status': [provider: HostingProvider];
+  'hosting:setToken': [provider: HostingProvider, value: HostingCredentials];
+  'hosting:connectStart': [provider: HostingProvider];
+  'hosting:connectWait': [provider: HostingProvider];
+  'hosting:connectCancel': [provider: HostingProvider];
   'dash:favorites': [];
   'dash:toggleFavorite': [dir: Dir];
   'dash:summary': [dir: Dir];

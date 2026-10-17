@@ -220,15 +220,16 @@ export default function menuItems(ctx) {
         : []),
       ...(from.local?.current ? [resetItem(to.sha)] : []),
     ]);
-    // A pull request needs both ends on a GitHub remote; a local branch with
-    // no remote branch yet is pushed first.
-    const hosted = (r) => hosting?.remotes.some((h) => h.remote === r.remote);
+    // A pull request needs both ends on hosted remotes of the same host; a
+    // local branch with no remote branch yet is pushed first.
+    const providerOf = (r) => hosting?.remotes.find((h) => h.remote === r.remote)?.provider;
+    const hosted = (r) => !!providerOf(r);
     const up = from.local?.upstream && refs?.remote.find((r) => r.name === from.local.upstream);
     const head = from.remotes.find(hosted) ?? (up && hosted(up) ? up : null);
     groups.push(
       to.remotes
         .filter(hosted)
-        .filter((r) => !head || r.name !== head.name)
+        .filter((r) => !head || (r.name !== head.name && providerOf(r) === providerOf(head)))
         .map((r) =>
           head
             ? {

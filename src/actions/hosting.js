@@ -1,7 +1,7 @@
 import * as api from '../api.js';
-import { issueBranchName, parseQuery, slugOf } from '../hosting.js';
+import { hostedRemote, issueBranchName, parseQuery } from '../hosting.js';
 
-// GitHub: pull requests, issues and their saved filters.
+// Hosted remotes (GitHub, Bitbucket): pull requests, issues and their saved filters.
 export default function hostingActions(ctx) {
   const {
     act,
@@ -78,8 +78,8 @@ export default function hostingActions(ctx) {
             value: filter?.query ?? '',
             placeholder:
               kind === 'pr'
-                ? 'Enter a query to filter pull requests, e.g. author:octocat label:bug'
-                : 'Enter a query to filter issues, e.g. assignee:octocat label:bug',
+                ? 'Enter a query to filter pull requests, e.g. author:@me base:main'
+                : 'Enter a query to filter issues, e.g. assignee:@me label:bug',
           },
         ],
       });
@@ -126,8 +126,7 @@ export default function hostingActions(ctx) {
     // Check out a pull request's branch: from the remote it lives on, or, for
     // a fork, after adding that fork as a remote named after its owner.
     checkoutPullRequest: async (pr, repo) => {
-      const headSlug = (pr.head.repo ?? repo.slug).toLowerCase();
-      let remote = refs?.remotes.find((r) => slugOf(r.url)?.toLowerCase() === headSlug)?.name;
+      let remote = hostedRemote(hosting, repo.provider, pr.head.repo ?? repo.slug)?.remote;
       if (!remote) {
         if (!pr.head.cloneUrl) {
           toast("The pull request's repository is private or was deleted", 'error');
