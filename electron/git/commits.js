@@ -329,7 +329,7 @@ module.exports = {
   async aiStashContext(repo) {
     const diff = (await hasHead(repo))
       ? await git(repo, ['diff', 'HEAD', '--no-color', '--no-ext-diff'])
-      : await git(repo, ['diff', '--cached', '--no-color']);
+      : await git(repo, ['diff', '--cached', '--no-color', '--no-ext-diff']);
     const untracked = (await git(repo, ['ls-files', '--others', '--exclude-standard'])).trim();
     return { diff: untracked ? `${diff}\nUntracked files:\n${untracked}\n` : diff };
   },
