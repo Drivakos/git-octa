@@ -1722,6 +1722,25 @@ code,
   text-overflow: ellipsis;
   min-width: 0;
 }
+.sb-note {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--text);
+  animation: sb-note-in 0.2s ease-out;
+}
+.sb-note .icon {
+  flex: none;
+  color: var(--green);
+}
+@keyframes sb-note-in {
+  from {
+    opacity: 0;
+  }
+}
 .sb-right {
   display: inline-flex;
   align-items: center;
@@ -2377,7 +2396,21 @@ kbd {
   display: flex;
   flex-direction: column;
   gap: 8px;
-  max-width: 460px;
+  max-width: 400px;
+}
+/* In a repository, toasts stay over the graph: clear of the left panel and
+   of the right panel's commit box. */
+.app:has(.main):not(:has(.prefs)) .toasts {
+  right: 396px;
+}
+.app:has(.main):not(:has(.prefs)) .toasts.top-left,
+.app:has(.main):not(:has(.prefs)) .toasts.bottom-left {
+  right: auto;
+  left: 256px;
+}
+.app:has(.main.compact):not(:has(.prefs)) .toasts.top-left,
+.app:has(.main.compact):not(:has(.prefs)) .toasts.bottom-left {
+  left: 62px;
 }
 .toast {
   padding: 10px 14px;
@@ -2395,6 +2428,31 @@ kbd {
   font: inherit;
   max-height: 200px;
   overflow: auto;
+}
+.toast pre.clamped {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  overflow: hidden;
+}
+.toast-foot {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 10px;
+  margin-top: 6px;
+  font-size: 12px;
+  color: var(--muted);
+}
+.toast-more {
+  background: none;
+  border: none;
+  padding: 0;
+  color: var(--accent);
+  font-size: 12px;
+}
+.toast-more:hover {
+  text-decoration: underline;
 }
 .toast.success {
   border-left-color: var(--green);
@@ -3598,7 +3656,8 @@ td.del .word {
   top: 34px;
   left: 0;
   right: 0;
-  bottom: 0;
+  /* the status bar stays visible: saved settings report there */
+  bottom: 25px;
   z-index: 30;
   display: grid;
   grid-template-columns: 300px minmax(0, 1fr);

@@ -128,7 +128,7 @@ await waitFor(
 await run(`$t('.dash-repo', 'demo').querySelector('.star').click()`);
 await waitFor(`$t('.dash-group h3', 'Favorite') && !$t('.dash-group h3', 'Recent')`, 'starred into Favorite');
 await run(`$click('.dash-actions button', 'Fetch all')`);
-await waitFor(`$t('.toast', 'Fetched 1 repository')`, 'fetch all');
+await waitFor(`$t('.toast, .sb-note', 'Fetched 1 repository')`, 'fetch all');
 await shot('01-new-tab');
 ok('starts on the dashboard: recent repos with branch and WIP summary, star to favorite, Fetch all');
 
@@ -217,18 +217,18 @@ await waitFor(
   'summary counter',
 );
 await run(`$click('.commit-btn')`);
-await waitFor(`$t('.toast', 'Committed')`, 'commit toast');
+await waitFor(`$t('.toast, .sb-note', 'Committed')`, 'commit toast');
 await waitFor(`$all('.graph-scroll .msg-text')[0]?.textContent === 'Edit line 3 from Git Octa'`, 'commit in graph');
 const committed = gitc(demo, 'rev-parse', 'HEAD');
 ok('commit via the green commit button, summary counter works');
 
 await waitFor(`!$tool('Undo').querySelector('button').disabled`, 'undo enabled');
 await run(`$tool('Undo').querySelector('button').click()`);
-await waitFor(`$t('.toast', 'Undid commit')`, 'undo toast');
+await waitFor(`$t('.toast, .sb-note', 'Undid commit')`, 'undo toast');
 if (gitc(demo, 'rev-parse', 'HEAD') === committed) throw new Error('undo did not move HEAD');
 if (!gitc(demo, 'diff', '--cached').includes('line 3 EDITED')) throw new Error('undo lost staged changes');
 await run(`$tool('Redo').querySelector('button').click()`);
-await waitFor(`$t('.toast', 'Redid commit')`, 'redo toast');
+await waitFor(`$t('.toast, .sb-note', 'Redid commit')`, 'redo toast');
 if (gitc(demo, 'rev-parse', 'HEAD') !== committed) throw new Error('redo did not restore commit');
 ok('Undo commit (changes return to staged) and Redo commit');
 
@@ -238,10 +238,10 @@ if (!appTxt().includes('line 27 EDITED')) throw new Error('fixture: app.txt has 
 await run(`$t('.file-row', 'app.txt').querySelector('button[title="Discard changes"]').click()`);
 await waitFor(`$t('.modal .dialog-msg', 'Discard unstaged changes to app.txt?')`, 'discard dialog');
 await run(`$click('.modal button', 'Discard')`);
-await waitFor(`$t('.toast', 'Discarded app.txt')`, 'discarded toast');
+await waitFor(`$t('.toast, .sb-note', 'Discarded app.txt')`, 'discarded toast');
 if (appTxt().includes('line 27 EDITED')) throw new Error('discard left the change');
 await run(`$tool('Undo').querySelector('button').click()`);
-await waitFor(`$t('.toast', 'Undid discard app.txt')`, 'undo discard toast');
+await waitFor(`$t('.toast, .sb-note', 'Undid discard app.txt')`, 'undo discard toast');
 if (!appTxt().includes('line 27 EDITED')) throw new Error('undo did not bring the change back');
 await waitFor(`$t('.file-row', 'app.txt')`, 'app.txt unstaged again');
 ok('Discard a file, then Undo brings the change back');
@@ -274,7 +274,7 @@ await run(
   `$type('.message-box.editing .summary', 'Edit line 3 (reworded)'); $type('.message-box.editing textarea', 'Done from the commit panel')`,
 );
 await run(`$click('.reword-actions button', 'Update Message')`);
-await waitFor(`$t('.toast', 'Commit message updated')`, 'reword toast');
+await waitFor(`$t('.toast, .sb-note', 'Commit message updated')`, 'reword toast');
 if (gitc(demo, 'log', '-1', '--format=%s|%b') !== 'Edit line 3 (reworded)|Done from the commit panel')
   throw new Error('reword failed: ' + gitc(demo, 'log', '-1', '--format=%s|%b'));
 await waitFor(`$t('.graph-scroll .msg-desc', 'Done from the commit panel')`, 'description in graph');
@@ -345,7 +345,10 @@ ok('Pull dropdown offers fetch and the three pull modes');
   await waitFor(`$t('.statusbar .sb-cancel', 'Cancel')`, 'Cancel in the status bar');
   await shot('07b-cancel-fetch');
   await run(`$click('.statusbar .sb-cancel', 'Cancel')`);
-  await waitFor(`$t('.toast', 'Cancelled') && !document.querySelector('.statusbar .spinner')`, 'fetch cancelled');
+  await waitFor(
+    `$t('.toast, .sb-note', 'Cancelled') && !document.querySelector('.statusbar .spinner')`,
+    'fetch cancelled',
+  );
   gitc(demo, 'config', '--unset', 'core.sshCommand');
   gitc(demo, 'remote', 'remove', 'hung');
   ok('a fetch stuck on ssh shows Cancel in the status bar, which stops it');
@@ -482,7 +485,7 @@ ok('branch label menu (Rebase / Fast-forward / Merge / Checkout / Rename / Delet
   await run(`$drag($all('.side-item').find((e) => e.title === '${main}'), ${label('dnd-ff')})`);
   await waitFor(`$t('.context-menu .menu-item', 'Fast-forward dnd-ff to ${main}')`, 'fast-forward on drop');
   await run(`$click('.context-menu .menu-item', 'Fast-forward dnd-ff to ${main}')`);
-  await waitFor(`$t('.toast', 'Fast-forwarded dnd-ff')`, 'fast-forwarded');
+  await waitFor(`$t('.toast, .sb-note', 'Fast-forwarded dnd-ff')`, 'fast-forwarded');
   if (gitc(demo, 'rev-parse', 'dnd-ff') !== gitc(demo, 'rev-parse', main)) throw new Error('dnd-ff not fast-forwarded');
   if (gitc(demo, 'branch', '--show-current') !== main) throw new Error('fast-forward changed the checked-out branch');
   // a ref can't be dropped on one at the same commit
@@ -503,7 +506,11 @@ ok('branch label menu (Rebase / Fast-forward / Merge / Checkout / Rename / Delet
     'fast-forward and merge offered',
   );
   await run(`$click('.context-menu .menu-item', 'Merge ${main} into dnd-into')`);
-  await waitFor(`$t('.toast', 'Merged ${main} into dnd-into')`, 'merged into a branch that is not checked out', 15000);
+  await waitFor(
+    `$t('.toast, .sb-note', 'Merged ${main} into dnd-into')`,
+    'merged into a branch that is not checked out',
+    15000,
+  );
   if (gitc(demo, 'branch', '--show-current') !== main) throw new Error('merge did not come back to ' + main);
   if (gitc(demo, 'rev-list', '--parents', '-n', '1', 'dnd-into').split(' ').length !== 3)
     throw new Error('merge fast-forwarded instead of making a merge commit');
@@ -545,7 +552,7 @@ ok('branch label menu (Rebase / Fast-forward / Merge / Checkout / Rename / Delet
   await shot('07e-drag-selected-commits');
   await run(`$click('.context-menu.nested .menu-item', '2 selected commits')`);
   await run(`$click('.modal button', 'Rebase')`);
-  await waitFor(`$t('.toast', 'Rebased 2 commits onto experiment-2')`, 'selected commits rebased', 15000);
+  await waitFor(`$t('.toast, .sb-note', 'Rebased 2 commits onto experiment-2')`, 'selected commits rebased', 15000);
   if (gitc(demo, 'rev-parse', 'dnd-sel~2') !== gitc(demo, 'rev-parse', 'experiment-2'))
     throw new Error('only the selected commits should sit on experiment-2');
   if (gitc(demo, 'log', '--format=%s', '-2', 'dnd-sel') !== 'Select 2\nSelect 1')
@@ -628,7 +635,16 @@ await waitFor(
   `$t('.wip-title', 'Merge conflicts detected') && document.querySelector('.op-line').textContent.replace(/\\s+/g, ' ').includes('Merging clash into ${main}') && $t('.btn-outline', 'Mark all resolved')`,
   'conflict panel',
 );
-await waitFor(`$t('.toast.error', 'CONFLICT') && !$t('.toast', 'ld.so')`, 'real conflict message in toast');
+await waitFor(`$t('.toast.error', 'CONFLICT') && !$t('.toast, .sb-note', 'ld.so')`, 'real conflict message in toast');
+// Long git output shows its first lines with Show details, over the graph
+// rather than the right panel's commit box.
+await waitFor(`$t('.toast.error .toast-more', 'Show details')`, 'long error clamped');
+if (
+  !(await run(
+    `return document.querySelector('.toasts').getBoundingClientRect().right <= document.querySelector('aside.right').getBoundingClientRect().left`,
+  ))
+)
+  throw new Error('toasts cover the right panel');
 await shot('07d-conflict');
 // three-way merge tool: take a line from each side, the output follows
 await run(`$click('.file-row', 'README.md')`);
@@ -657,10 +673,10 @@ if (fs.readFileSync(path.join(demo, 'README.md'), 'utf8') !== 'clash version\n')
   throw new Error('take incoming wrong content');
 await waitFor(`document.querySelector('.summary').value.startsWith("Merge branch 'clash'")`, 'merge message prefilled');
 await run(`$click('.commit-btn')`);
-await waitFor(`$t('.toast', 'Committed') && !document.querySelector('.op-line')`, 'merge committed');
+await waitFor(`$t('.toast, .sb-note', 'Committed') && !document.querySelector('.op-line')`, 'merge committed');
 if (gitc(demo, 'log', '-1', '--format=%P').split(' ').length !== 2) throw new Error('not a merge commit');
 ok(
-  `merge conflict: orange WIP banner, "Merge conflicts detected", "Merging clash into ${main}", Take incoming, merge commit`,
+  `merge conflict: orange WIP banner, clamped error toast clear of the right panel, "Merge conflicts detected", "Merging clash into ${main}", Take incoming, merge commit`,
 );
 
 await openPrefs('UI Customization');
@@ -732,7 +748,7 @@ for (const value of ['alice', 's3cret']) {
   await waitFor(`document.querySelector('.modal input')`, 'push credentials');
   await run(`$type('.modal input', '${value}'); $click('.modal button[type=submit]')`);
 }
-await waitFor(`$t('.toast', 'Push complete')`, 'push complete', 30000);
+await waitFor(`$t('.toast, .sb-note', 'Push complete')`, 'push complete', 30000);
 if (gitc(path.join(fixture, 'private.git'), 'log', '-1', '--format=%s', 'main') !== 'Push over authenticated HTTP')
   throw new Error('push missing on remote');
 await shot('11-private-tab');
@@ -755,7 +771,7 @@ await waitFor(`$t('.modal h3', 'Push rejected')`, 'push rejected dialog', 30000)
 const rejected = await run(`return document.querySelector('.modal .dialog-msg').textContent`);
 if (!rejected.includes("origin/main has 1 commit by Bea that your branch doesn't have")) throw new Error(rejected);
 await run(`$click('.modal button', 'Force push')`);
-await waitFor(`$t('.toast', 'Force push complete')`, 'force push complete', 30000);
+await waitFor(`$t('.toast, .sb-note', 'Force push complete')`, 'force push complete', 30000);
 if (gitc(privateBare, 'log', '-1', '--format=%s', 'main') !== 'Mine, pushed over Bea')
   throw new Error('force push missing on remote');
 ok(`a rejected push names who pushed ("${rejected.split('\n')[0]}"), and force push replaces that commit`);
@@ -801,7 +817,7 @@ await run(
 );
 await shot('13-signing-dialog');
 await run(`$click('.modal button[type=submit]')`);
-await waitFor(`$t('.toast', 'Saved commit signing settings for this repository')`, 'signing saved');
+await waitFor(`$t('.toast, .sb-note', 'Saved commit signing settings for this repository')`, 'signing saved');
 await run(`$click('.pref-exit')`);
 if (gitc(demo, 'config', 'gpg.format') !== 'ssh' || gitc(demo, 'config', 'commit.gpgsign') !== 'true')
   throw new Error('signing config not written');
@@ -858,7 +874,7 @@ await waitFor(
 );
 await run(`document.querySelector('[data-test=gpg-generate]').click()`);
 await waitFor(
-  `$t('.toast', 'Created Ada Lovelace <ada@example.com>') || document.querySelector('.toast.error')`,
+  `$t('.toast, .sb-note', 'Created Ada Lovelace <ada@example.com>') || document.querySelector('.toast.error')`,
   'gpg key generated',
   60000,
 );
@@ -971,7 +987,7 @@ await waitFor(`$t('.commit-head', '3 commits selected')`, 'ctrl adds it back');
 await run(`$click('.multi-actions button', 'Squash 3 commits')`);
 await waitFor(`$t('.modal h3', 'Squash 3 commits')`, 'squash confirm');
 await run(`$click('.modal button', 'Squash')`);
-await waitFor(`$t('.toast', 'Squashed 3 commits')`, 'squashed', 20000);
+await waitFor(`$t('.toast, .sb-note', 'Squashed 3 commits')`, 'squashed', 20000);
 const squashedMsg = gitc(demo, 'log', '-1', '--format=%B');
 if (
   !/^Multi A\n\nMulti B\n\nMulti C$/.test(squashedMsg) ||
@@ -1005,7 +1021,7 @@ await waitFor(`$t('.modal h3', 'Drop 2 commits') || document.querySelector('.toa
 const dropError = await run(`return document.querySelector('.toast.error')?.textContent`);
 if (dropError) throw new Error('drop refused: ' + dropError);
 await run(`$click('.modal button', 'Drop')`);
-await waitFor(`$t('.toast', 'Dropped 2 commits')`, 'dropped', 20000);
+await waitFor(`$t('.toast, .sb-note', 'Dropped 2 commits')`, 'dropped', 20000);
 if (gitc(demo, 'log', '-1', '--format=%s') !== 'Multi A' || fs.existsSync(path.join(demo, 'multi-D.txt')))
   throw new Error('drop failed');
 for (const n of [1, 2, 3]) {
@@ -1018,7 +1034,7 @@ await rowClick('Move 1');
 await rowClick('Move 2', 'ctrlKey: true');
 await waitFor(`$t('.multi-actions button', 'Move 2 commits up')`, 'move buttons');
 await run(`$click('.multi-actions button', 'Move 2 commits up')`);
-await waitFor(`$t('.toast', 'Moved 2 commits up')`, 'moved', 20000);
+await waitFor(`$t('.toast, .sb-note', 'Moved 2 commits up')`, 'moved', 20000);
 if (gitc(demo, 'log', '-3', '--format=%s') !== 'Move 2\nMove 1\nMove 3')
   throw new Error('move result: ' + gitc(demo, 'log', '-3', '--format=%s'));
 ok(
@@ -1033,7 +1049,10 @@ const flowDefaults = await run(`return $all('.modal input').map((i) => i.value)`
 if (flowDefaults.join('|') !== `${main}|develop|feature/|release/|hotfix/|support/|`)
   throw new Error('gitflow defaults: ' + flowDefaults);
 await run(`$click('.modal button[type=submit]')`);
-await waitFor(`$t('.toast', 'Gitflow has been initialized') && $t('.side-title', 'Gitflow')`, 'gitflow section');
+await waitFor(
+  `$t('.toast, .sb-note', 'Gitflow has been initialized') && $t('.side-title', 'Gitflow')`,
+  'gitflow section',
+);
 if (gitc(demo, 'config', 'gitflow.branch.develop') !== 'develop' || !gitc(demo, 'branch', '--list', 'develop'))
   throw new Error('develop not created');
 await run(
@@ -1042,7 +1061,7 @@ await run(
 await waitFor(`$t('.modal h3', 'Start Feature')`, 'start feature dialog');
 await run(`$type('.modal input', 'search'); $click('.modal button[type=submit]')`);
 await waitFor(
-  `$t('.toast', "Started feature: 'search'") && $all('.tb-big')[1]?.textContent === 'feature/search'`,
+  `$t('.toast, .sb-note', "Started feature: 'search'") && $all('.tb-big')[1]?.textContent === 'feature/search'`,
   'feature started',
 );
 fs.writeFileSync(path.join(demo, 'search.txt'), 'search\n');
@@ -1059,7 +1078,7 @@ if (!flowMenu.includes('Gitflow: Finish feature search')) throw new Error('gitfl
 await run(`$click('.context-menu .menu-item', 'Gitflow: Finish feature search')`);
 await waitFor(`$t('.modal h3', 'Finish Feature')`, 'finish dialog');
 await run(`$click('.modal button[type=submit]')`);
-await waitFor(`$t('.toast', "Finished feature: 'search'")`, 'feature finished', 20000);
+await waitFor(`$t('.toast, .sb-note', "Finished feature: 'search'")`, 'feature finished', 20000);
 if (
   gitc(demo, 'symbolic-ref', '--short', 'HEAD') !== 'develop' ||
   gitc(demo, 'branch', '--list', 'feature/search') ||
@@ -1074,7 +1093,7 @@ await run(
   `const i = $all('.modal input'); $type(i[0], '1.x'); $type(i[1], 'v1.0'); $click('.modal button[type=submit]')`,
 );
 await waitFor(
-  `$t('.toast', "Started support: '1.x'") && $all('.tb-big')[1]?.textContent === 'support/1.x'`,
+  `$t('.toast, .sb-note', "Started support: '1.x'") && $all('.tb-big')[1]?.textContent === 'support/1.x'`,
   'support started',
 );
 if (gitc(demo, 'rev-parse', 'HEAD') !== gitc(demo, 'rev-parse', 'v1.0^{commit}'))
@@ -1101,7 +1120,7 @@ await waitFor(
 );
 await run(`$type('.modal textarea', 'sub/'); $click('.modal button[type=submit]')`);
 await waitFor(
-  `$t('.toast', 'Sparse checkout: 1 folder') && $t('.side-title', 'Sparse Checkout') && $t('.side-item', 'sub/')`,
+  `$t('.toast, .sb-note', 'Sparse checkout: 1 folder') && $t('.side-title', 'Sparse Checkout') && $t('.side-item', 'sub/')`,
   'sparse enabled',
 );
 if (
@@ -1114,7 +1133,10 @@ await shot('18-sparse');
 await run(`$ctx($t('.side-item', 'sub/'))`);
 await run(`$click('.context-menu .menu-item', 'Disable sparse checkout')`);
 await run(`$click('.modal button', 'Disable')`);
-await waitFor(`$t('.toast', 'Sparse checkout disabled') && !$t('.side-title', 'Sparse Checkout')`, 'sparse disabled');
+await waitFor(
+  `$t('.toast, .sb-note', 'Sparse checkout disabled') && !$t('.side-title', 'Sparse Checkout')`,
+  'sparse disabled',
+);
 if (!fs.existsSync(path.join(demo, 'other', 'y.txt'))) throw new Error('files not restored');
 await run(`$all('.tb-picker')[0].click()`);
 await run(`$click('.context-menu button', 'Enable sparse checkout')`);
@@ -1123,7 +1145,7 @@ await run(
   `$type('.modal textarea', '/*.md\\nother/y.txt'); $t('.modal .check', 'Use patterns').querySelector('input').click(); $click('.modal button[type=submit]')`,
 );
 await waitFor(
-  `$t('.toast', 'Sparse checkout: 2 patterns') && $t('.side-title', 'Sparse Checkout (patterns)')`,
+  `$t('.toast, .sb-note', 'Sparse checkout: 2 patterns') && $t('.side-title', 'Sparse Checkout (patterns)')`,
   'sparse patterns',
 );
 if (
@@ -1197,7 +1219,7 @@ await run(
   `const i = $t('.pref-row', 'Custom (OpenAI-compatible URL) URL').querySelector('input'); $type(i, ${JSON.stringify(aiUrl)}); $enter(i)`,
 );
 await run(`$type($t('.pref-row', 'API Key').querySelector('input'), 'test-key'); $click('.pref-row button', 'Save')`);
-await waitFor(`$t('.toast', 'API key saved')`, 'key saved');
+await waitFor(`$t('.toast, .sb-note', 'API key saved')`, 'key saved');
 await run(`const i = $t('.pref-row', 'Model').querySelector('input'); $type(i, 'mock-model'); $enter(i)`);
 await run(`$click('.pref-row button', 'Test Connection')`);
 await waitFor(`$t('.pref-result', 'Connected: 1 model available')`, 'test connection');
@@ -1249,7 +1271,7 @@ await run(
 await run(
   `$type($t('.pref-row', 'API Key').querySelector('input'), 'sk-ant-test'); $click('.pref-row button', 'Save')`,
 );
-await waitFor(`$t('.toast', 'Anthropic API key saved')`, 'anthropic key saved');
+await waitFor(`$t('.toast, .sb-note', 'Anthropic API key saved')`, 'anthropic key saved');
 await run(`$click('.pref-row button', 'Test Connection')`);
 await waitFor(`$t('.pref-result', 'API key is valid')`, 'anthropic key valid');
 await run(`$click('.pref-exit')`);
@@ -1282,7 +1304,7 @@ fs.rmSync(path.join(demo, 'ai-notes.txt'));
   await run(`$type(document.querySelector('.regroup-summary input'), 'feat: second file, edited')`);
   await shot('21c-regroup');
   await run(`$click('.modal button', 'Create 2 commits')`);
-  await waitFor(`$t('.toast', 'Regrouped into 2 commits')`, 'regrouped');
+  await waitFor(`$t('.toast, .sb-note', 'Regrouped into 2 commits')`, 'regrouped');
   const log = gitc(demo, 'log', '-2', '--format=%s').split('\n');
   if (log[0] !== 'feat: second file, edited' || log[1] !== 'feat: update rc-one.txt')
     throw new Error('regrouped log ' + log);
@@ -1291,7 +1313,7 @@ fs.rmSync(path.join(demo, 'ai-notes.txt'));
     throw new Error('tree changed');
   await waitFor(`$all('[title]').some((e) => e.title.startsWith('Undo regroup'))`, 'regroup on the undo stack');
   await key('z', { ctrl: true });
-  await waitFor(`$t('.toast', 'Undid regroup')`, 'undo regroup');
+  await waitFor(`$t('.toast, .sb-note', 'Undid regroup')`, 'undo regroup');
   if (gitc(demo, 'rev-parse', 'HEAD') !== before) throw new Error('undo did not restore the commit');
   gitc(demo, 'reset', '-q', '--soft', 'HEAD~1');
   gitc(demo, 'reset', '-q', 'rc-one.txt', 'rc-two.txt');
@@ -1307,7 +1329,7 @@ ok(
 await openPrefs('Commit');
 await waitFor(`$t('.pref-sub', 'Commit Template')`, 'commit preferences');
 await run(`const i = $t('.pref-row', 'Summary').querySelector('input'); $type(i, 'chore: '); $enter(i)`);
-await waitFor(`$t('.toast', 'Saved')`, 'template summary saved');
+await waitFor(`$t('.toast, .sb-note', 'Saved')`, 'template summary saved');
 await run(`document.querySelector('[data-test=template-apply]').click()`);
 await sleep(400);
 await run(`$click('.pref-exit')`);
@@ -1393,7 +1415,7 @@ ok(
   await shot('23-wip-name');
   await run(`$tool('Stash').querySelector('.tool-btn').click()`);
   await waitFor(
-    `$t('.toast', 'Stashed "Spike: new parser"') && !document.querySelector('.graph-row.wip')`,
+    `$t('.toast, .sb-note', 'Stashed "Spike: new parser"') && !document.querySelector('.graph-row.wip')`,
     'stashed under the WIP name',
   );
   if (
@@ -1414,14 +1436,14 @@ ok(
   await run(`$type('.wip-input', ''); $type('.message-box textarea', '')`);
   await run(`$tool('Stash').querySelector('.tool-btn').click()`);
   await waitFor(
-    `$t('.toast', 'Stashed "WIP on ${branchNow}"') && $t('.side-item', 'WIP on ${branchNow}')`,
+    `$t('.toast, .sb-note', 'Stashed "WIP on ${branchNow}"') && $t('.side-item', 'WIP on ${branchNow}')`,
     'unnamed stash',
   );
   if (await run(`return !!document.querySelector('.modal')`)) throw new Error('unnamed stash asked for a message');
   if (gitc(demo, 'stash', 'list', '-1', '--format=%gs') !== `On ${branchNow}: WIP on ${branchNow}`)
     throw new Error('unnamed stash ' + gitc(demo, 'stash', 'list', '-1', '--format=%gs'));
   await run(`$tool('Pop').querySelector('.tool-btn').click()`);
-  await waitFor(`$t('.toast', 'Stash popped') && $t('.file-row', 'wip-name.txt')`, 'unnamed stash popped');
+  await waitFor(`$t('.toast, .sb-note', 'Stash popped') && $t('.file-row', 'wip-name.txt')`, 'unnamed stash popped');
   if (await run(`return document.querySelector('.wip-input').value`)) throw new Error('"WIP on" came back as a name');
   ok(
     'Stash in one click: the commit summary and description are the stash message ("WIP on <branch>" without a summary), shown without git\'s "On <branch>:" prefix; Pop puts them back',
@@ -1448,7 +1470,7 @@ ok(
     `$type('.message-box.editing .summary', 'first, renamed'); $click('.reword-actions button', 'Update Message')`,
   );
   await waitFor(
-    `$t('.toast', 'Stash message updated') && $t('.side-item.selected', 'first, renamed')`,
+    `$t('.toast, .sb-note', 'Stash message updated') && $t('.side-item.selected', 'first, renamed')`,
     'stash renamed in place',
   );
   const list = gitc(demo, 'stash', 'list', '--format=%gs').split('\n');
@@ -1691,7 +1713,7 @@ ok(
   await openPrefs('Experimental');
   await waitFor(`document.querySelector('[data-test=git-executable]')`, 'experimental again');
   await run(`$select('[data-test=git-executable]', '')`);
-  await waitFor(`$t('.toast', 'Using the git on your PATH')`, 'back to PATH git');
+  await waitFor(`$t('.toast, .sb-note', 'Using the git on your PATH')`, 'back to PATH git');
   await run(`$click('.pref-exit')`);
   ok(
     "Experimental: the git executable picker lists installs with versions and OpenSSH; a chosen git runs the app's commands, and PATH git can be restored",
@@ -1807,7 +1829,7 @@ ok(
     'ssh page with the agent on',
   );
   await run(`document.querySelector('[data-test=ssh-generate]').click()`);
-  await waitFor(`$t('.toast', 'git_octa_ed25519')`, 'ssh key generated', 30000);
+  await waitFor(`$t('.toast, .sb-note', 'git_octa_ed25519')`, 'ssh key generated', 30000);
   await waitFor(
     `!document.querySelector('[data-test=ssh-agent]').checked && $t('.ssh-file', 'git_octa_ed25519.pub')`,
     'key in use',
@@ -1820,10 +1842,10 @@ ok(
   if (saved.useAgent !== false || saved.privateKey !== path.join(sshDir, 'git_octa_ed25519'))
     throw new Error('ssh settings ' + JSON.stringify(saved));
   await run(`$click('.pref-control button', 'Copy Public Key')`);
-  await waitFor(`$t('.toast', 'Public key copied')`, 'public key copied');
+  await waitFor(`$t('.toast, .sb-note', 'Public key copied')`, 'public key copied');
   await shot('31-ssh');
   await run(`document.querySelector('[data-test=ssh-agent]').click()`);
-  await waitFor(`$t('.toast', 'Using the local SSH agent')`, 'agent back on');
+  await waitFor(`$t('.toast, .sb-note', 'Using the local SSH agent')`, 'agent back on');
   await run(`$click('.pref-exit')`);
   ok(
     'SSH: local agent by default; Generate creates an ed25519 pair and uses it (agent off), public key copied, agent back on',
@@ -1953,7 +1975,7 @@ ok(
   );
   await run(`$ctx($t('.ref-label', 'squashme'))`);
   await run(`$click('.context-menu .menu-item', 'Merge squashme into ${cur}')`);
-  await waitFor(`$t('.toast', 'Staged the changes from squashme')`, 'squash merge staged', 15000);
+  await waitFor(`$t('.toast, .sb-note', 'Staged the changes from squashme')`, 'squash merge staged', 15000);
   if (
     gitc(demo, 'rev-parse', 'HEAD') !== before ||
     !gitc(demo, 'diff', '--cached', '--name-only').split('\n').includes('sq.txt')
@@ -1991,15 +2013,14 @@ ok(
     'gitflow form',
   );
   await run(`$type('[data-test=gitflow-hotfix]', 'fix/'); document.querySelector('[data-test=gitflow-save]').click()`);
-  await waitFor(`$t('.toast', 'Gitflow config updated')`, 'gitflow updated');
+  await waitFor(`$t('.toast, .sb-note', 'Gitflow config updated')`, 'gitflow updated');
   if (gitc(demo, 'config', 'gitflow.prefix.hotfix') !== 'fix/') throw new Error('hotfix prefix not saved');
   await run(
     `$type('[data-test=gitflow-hotfix]', 'hotfix/'); document.querySelector('[data-test=gitflow-save]').click()`,
   );
-  await waitFor(
-    `$all('.toast').filter((t) => t.textContent.includes('Gitflow config updated')).length === 2`,
-    'gitflow restored',
-  );
+  // The same success again only replaces the status bar note, so check git.
+  for (let i = 0; i < 100 && gitc(demo, 'config', 'gitflow.prefix.hotfix') !== 'hotfix/'; i++) await sleep(150);
+  if (gitc(demo, 'config', 'gitflow.prefix.hotfix') !== 'hotfix/') throw new Error('hotfix prefix not restored');
 
   const attrs = path.join(demo, '.gitattributes');
   const hadAttrs = fs.existsSync(attrs);
@@ -2031,7 +2052,7 @@ ok(
     `$type(document.querySelector('[data-test=sparse-paths]'), 'other/'); document.querySelector('[data-test=sparse-enable]').click()`,
   );
   await waitFor(
-    `$t('.toast', 'Sparse checkout: 1 folder') && $t('[data-test=sparse-enable]', 'Update sparse checkout')`,
+    `$t('.toast, .sb-note', 'Sparse checkout: 1 folder') && $t('[data-test=sparse-enable]', 'Update sparse checkout')`,
     'sparse enabled from preferences',
   );
   if (fs.existsSync(path.join(demo, 'sub', 'x.txt')) || !fs.existsSync(path.join(demo, 'other', 'y.txt')))
@@ -2041,7 +2062,7 @@ ok(
   await waitFor(`$t('.modal button', 'Disable')`, 'disable confirm');
   await run(`$click('.modal button', 'Disable')`);
   await waitFor(
-    `$t('.toast', 'Sparse checkout disabled') && document.querySelector('[data-test=sparse-disable]').disabled`,
+    `$t('.toast, .sb-note', 'Sparse checkout disabled') && document.querySelector('[data-test=sparse-disable]').disabled`,
     'sparse disabled from preferences',
   );
   await run(`$click('.pref-exit')`);
@@ -2100,7 +2121,7 @@ const keyAdded = async (host, name) => {
   await openPrefs('SSH');
   await waitFor(`document.querySelector('[data-test=ssh-add-${host}]')`, 'Add public key to');
   await run(`$click('[data-test=ssh-add-${host}]')`);
-  await waitFor(`$t('.toast', 'Public key added to your ${name} account')`, `key added to ${name}`);
+  await waitFor(`$t('.toast, .sb-note', 'Public key added to your ${name} account')`, `key added to ${name}`);
   await run(`$click('.pref-exit')`);
 };
 
@@ -2325,7 +2346,7 @@ const keyAdded = async (host, name) => {
   release = { tag_name: 'v0.5.0', html_url: release.html_url };
   await key('P', { ctrl: true, shift: true });
   await palette('check for updates');
-  await waitFor(`$t('.toast', 'is the latest version')`, 'up to date');
+  await waitFor(`$t('.toast, .sb-note', 'is the latest version')`, 'up to date');
   assert(
     releaseAuth.length === 2 && releaseAuth.every((a) => a === null),
     'no token sent: ' + JSON.stringify(releaseAuth),
@@ -2417,7 +2438,7 @@ const keyAdded = async (host, name) => {
     `$all('[data-test=pr-panel] .gh-radio').find((l) => l.textContent.includes('Approve')).querySelector('input').click()`,
   );
   await run(`$click('[data-test=pr-panel] button', 'Submit Review')`);
-  await waitFor(`$t('.toast', 'Review submitted')`, 'review submitted');
+  await waitFor(`$t('.toast, .sb-note', 'Review submitted')`, 'review submitted');
   await run(`$select(${prPanel}.querySelector('.gh-block select'), 'squash')`);
   await waitFor(`$t('[data-test=pr-panel] button', 'Confirm Squash and merge')`, 'squash picked');
   assert(
@@ -2427,7 +2448,7 @@ const keyAdded = async (host, name) => {
   await run(`$click('[data-test=pr-panel] button', 'Confirm Squash and merge')`);
   await waitFor(`$t('[data-test=pr-panel]', 'Pull request successfully merged and closed')`, 'merged');
   await run(`$click('[data-test=pr-panel] button', 'Delete branch')`);
-  await waitFor(`$t('.toast', 'Deleted feature/login on GitHub')`, 'branch deleted on GitHub');
+  await waitFor(`$t('.toast, .sb-note', 'Deleted feature/login on GitHub')`, 'branch deleted on GitHub');
   const w = (url) => writes.find((x) => x.url === url);
   assert(w('/repos/ada/demo/issues/1/comments')?.body.body === 'Ship it', 'comment posted');
   assert(
@@ -2484,7 +2505,7 @@ const keyAdded = async (host, name) => {
   await shot('41-create-pull-request');
   await run(`$click('[data-test=create-pr] button', 'Create Pull Request')`);
   await waitFor(
-    `$t('.toast', 'Successfully created pull request') && !document.querySelector('[data-test=create-pr]')`,
+    `$t('.toast, .sb-note', 'Successfully created pull request') && !document.querySelector('[data-test=create-pr]')`,
     'pull request created',
   );
   assert(
@@ -2545,7 +2566,7 @@ const keyAdded = async (host, name) => {
   await run(`$click('.context-menu .menu-item', 'Create a Branch for This Issue')`);
   await waitFor(`$all('.modal .field input')[0]?.value === '4-login-fails'`, 'issue branch name');
   await run(`$click('.modal button[type=submit]')`);
-  await waitFor(`$t('.toast', 'Created branch 4-login-fails')`, 'issue branch created');
+  await waitFor(`$t('.toast, .sb-note', 'Created branch 4-login-fails')`, 'issue branch created');
   assert(gitc(demo, 'branch', '--show-current') === '4-login-fails', 'issue branch checked out');
 
   await openPrefs('Integrations');
@@ -2557,7 +2578,7 @@ const keyAdded = async (host, name) => {
   await waitFor(`$t('[data-test=github-code]', 'WDJB-MJHT')`, 'device code shown');
   await shot('39-integrations');
   await waitFor(
-    `$t('[data-test=github-status]', 'Connected as @ada (Ada Lovelace) through Git Octa') && $t('.toast', 'Connected to GitHub as @ada') && !document.querySelector('[data-test=github-device]')`,
+    `$t('[data-test=github-status]', 'Connected as @ada (Ada Lovelace) through Git Octa') && $t('.toast, .sb-note', 'Connected to GitHub as @ada') && !document.querySelector('[data-test=github-device]')`,
     'connected through the browser',
     10000,
   );
@@ -2900,7 +2921,7 @@ const keyAdded = async (host, name) => {
     `$all('[data-test=pr-panel] .gh-radio').find((l) => l.textContent.includes('Approve')).querySelector('input').click()`,
   );
   await run(`$click('[data-test=pr-panel] button', 'Submit Review')`);
-  await waitFor(`$t('.toast', 'Review submitted')`, 'bitbucket review submitted');
+  await waitFor(`$t('.toast, .sb-note', 'Review submitted')`, 'bitbucket review submitted');
   const options = await run(`return [...${prPanel}.querySelector('.gh-block select').options].map((o) => o.value)`);
   assert(
     JSON.stringify(options) === JSON.stringify(['merge', 'squash', 'ff']),
@@ -2910,7 +2931,7 @@ const keyAdded = async (host, name) => {
   await run(`$click('[data-test=pr-panel] button', 'Confirm Squash and merge')`);
   await waitFor(`$t('[data-test=pr-panel]', 'Pull request successfully merged and closed')`, 'bitbucket merged');
   await run(`$click('[data-test=pr-panel] button', 'Delete branch')`);
-  await waitFor(`$t('.toast', 'Deleted feature/login on Bitbucket')`, 'branch deleted on Bitbucket');
+  await waitFor(`$t('.toast, .sb-note', 'Deleted feature/login on Bitbucket')`, 'branch deleted on Bitbucket');
   assert(
     JSON.stringify(w('POST', '/2.0/repositories/ada/demo/pullrequests/1/comments')?.body) ===
       JSON.stringify({ content: { raw: 'Ship it' } }),
@@ -2955,7 +2976,7 @@ const keyAdded = async (host, name) => {
   await run(`$all('[data-test=create-pr] .gh-draft input')[0].click()`);
   await run(`$click('[data-test=create-pr] button', 'Create Pull Request')`);
   await waitFor(
-    `$t('.toast', 'Successfully created pull request') && !document.querySelector('[data-test=create-pr]')`,
+    `$t('.toast, .sb-note', 'Successfully created pull request') && !document.querySelector('[data-test=create-pr]')`,
     'bitbucket pull request created',
   );
   assert(
@@ -3010,7 +3031,7 @@ const keyAdded = async (host, name) => {
     'bitbucket repository cloned',
     30000,
   );
-  await waitFor(`$t('.toast', 'Created ada/made-on-bitbucket on Bitbucket')`, 'created on Bitbucket');
+  await waitFor(`$t('.toast, .sb-note', 'Created ada/made-on-bitbucket on Bitbucket')`, 'created on Bitbucket');
   assert(
     JSON.stringify(w('POST', '/2.0/repositories/ada/made-on-bitbucket')?.body) ===
       JSON.stringify({
@@ -3191,7 +3212,7 @@ const keyAdded = async (host, name) => {
     'create without cloning',
   );
   await run(`$click('[data-test=init-create]')`);
-  await waitFor(`$t('.toast', 'Created ADA/dc-made on Bitbucket Data Center')`, 'created on Data Center');
+  await waitFor(`$t('.toast, .sb-note', 'Created ADA/dc-made on Bitbucket Data Center')`, 'created on Data Center');
   assert(
     JSON.stringify(dcSent('POST', '/rest/api/1.0/projects/ADA/repos')?.body) ===
       JSON.stringify({ name: 'dc-made', scmId: 'git' }),
@@ -3231,7 +3252,7 @@ const keyAdded = async (host, name) => {
     `$all('[data-test=pr-panel] .gh-radio').find((l) => l.textContent.includes('Approve')).querySelector('input').click()`,
   );
   await run(`$click('[data-test=pr-panel] button', 'Submit Review')`);
-  await waitFor(`$t('.toast', 'Review submitted')`, 'data center review submitted');
+  await waitFor(`$t('.toast, .sb-note', 'Review submitted')`, 'data center review submitted');
   await waitFor(
     `!$t('[data-test=pr-panel] button', 'Confirm Create a merge commit').disabled`,
     'merge allowed after approval',
@@ -3264,7 +3285,7 @@ const keyAdded = async (host, name) => {
     'data center branch delete: ' +
       JSON.stringify(dcWrites) +
       ' ' +
-      (await run(`return $all('.toast').map((t) => t.textContent).join(' | ')`)),
+      (await run(`return $all('.toast, .sb-note').map((t) => t.textContent).join(' | ')`)),
   );
   await run(`$all('[data-test=pr-panel] .gh-head button').find((b) => b.title === 'Close').click()`);
 

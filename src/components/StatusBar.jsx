@@ -1,6 +1,6 @@
 import Icon from '../icons.jsx';
 
-export default function StatusBar({ busy, onCancel, zoom, setZoom, version, repo }) {
+export default function StatusBar({ busy, note, onCancel, zoom, setZoom, version, repo }) {
   return (
     <footer className="statusbar">
       <span className="sb-left">
@@ -13,6 +13,10 @@ export default function StatusBar({ busy, onCancel, zoom, setZoom, version, repo
               </button>
             )}
           </>
+        ) : note ? (
+          <span className="sb-note" key={note.id}>
+            <Icon name="check" size={13} /> {note.text}
+          </span>
         ) : repo ? (
           <span className="muted">{repo.path}</span>
         ) : null}

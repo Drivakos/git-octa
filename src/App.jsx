@@ -260,7 +260,7 @@ export default function App() {
 
   // --- feedback --------------------------------------------------------
 
-  const { toasts, toast, dismissToast } = useToasts(desktopNotifications);
+  const { toasts, toast, dismissToast, holdToast, note } = useToasts(desktopNotifications);
 
   // --- loading ---------------------------------------------------------
 
@@ -764,7 +764,7 @@ export default function App() {
       {menu && <ContextMenu {...menu} onClose={() => setMenu(null)} />}
       {picker && <Picker {...picker} onClose={() => setPicker(null)} />}
       {dialogs.element}
-      <Toasts toasts={toasts} onDismiss={dismissToast} position={toastPosition} />
+      <Toasts toasts={toasts} onDismiss={dismissToast} onHold={holdToast} position={toastPosition} />
     </>
   );
 
@@ -1255,6 +1255,7 @@ export default function App() {
         )}
         <StatusBar
           busy={busy}
+          note={note}
           onCancel={networkRuns ? () => api.cancelGit().catch(() => {}) : null}
           zoom={zoom}
           setZoom={setZoom}

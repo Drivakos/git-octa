@@ -200,14 +200,14 @@ await run(`$ctx(${rowOf('Commit number 3')})`);
 await clickMenu('Create tag here');
 await prompt(['v0.3']);
 await waitFor(
-  `$t('.toast', 'Created tag v0.3') && $all('.ref-label .ref-name').some((e) => e.textContent === 'v0.3')`,
+  `$t('.toast, .sb-note', 'Created tag v0.3') && $all('.ref-label .ref-name').some((e) => e.textContent === 'v0.3')`,
   'lightweight tag created',
 );
 if (gitc(demo, 'cat-file', '-t', 'refs/tags/v0.3') !== 'commit') throw new Error('v0.3 should be lightweight');
 await run(`$ctx(${rowOf('Commit number 2')})`);
 await clickMenu('Create annotated tag here');
 await prompt(['v0.2', 'Second release']);
-await waitFor(`$t('.toast', 'annotated tag v0.2')`, 'annotated tag created');
+await waitFor(`$t('.toast, .sb-note', 'annotated tag v0.2')`, 'annotated tag created');
 if (gitc(demo, 'tag', '-l', '--format=%(objecttype) %(contents:subject)', 'v0.2') !== 'tag Second release')
   throw new Error('v0.2 should be annotated');
 await run(`$click('.side-head', 'Tags')`);
@@ -218,7 +218,7 @@ await waitFor(
 );
 await clickMenu('Annotate v0.3');
 await prompt(['Annotated later']);
-await waitFor(`$t('.toast', 'v0.3 is now an annotated tag')`, 'tag annotated');
+await waitFor(`$t('.toast, .sb-note', 'v0.3 is now an annotated tag')`, 'tag annotated');
 if (gitc(demo, 'cat-file', '-t', 'refs/tags/v0.3') !== 'tag') throw new Error('v0.3 should now be annotated');
 await run(`$ctx($all('.side-item').find((e) => e.querySelector('.item-name')?.textContent === 'v0.3'))`);
 await clickMenu('Hide all tags');
@@ -231,7 +231,7 @@ await clickMenu('Show all tags');
 await waitFor(`$all('.ref-label .ref-name').some((e) => e.textContent === 'v0.3')`, 'tags shown again');
 await run(`$ctx($all('.side-item').find((e) => e.querySelector('.item-name')?.textContent === 'v1.0'))`);
 await clickMenu('Checkout the commit at v1.0');
-await waitFor(`$t('.toast', 'Checked out the commit referenced by v1.0')`, 'tag checked out');
+await waitFor(`$t('.toast, .sb-note', 'Checked out the commit referenced by v1.0')`, 'tag checked out');
 if (gitc(demo, 'rev-parse', 'HEAD') !== gitc(demo, 'rev-parse', 'v1.0^{commit}'))
   throw new Error('HEAD should be at v1.0');
 gitc(demo, 'checkout', '-q', main);
@@ -264,7 +264,7 @@ await run(
   `const t = document.querySelector('[data-test=file-editor]'); $type(t, t.value + 'added in the app\\n'); t.dispatchEvent(new KeyboardEvent('keydown', { key: 's', ctrlKey: true, bubbles: true }))`,
 );
 await waitFor(
-  `$t('.toast', 'Saved app.txt') && !document.querySelector('[data-test=file-editor]')`,
+  `$t('.toast, .sb-note', 'Saved app.txt') && !document.querySelector('[data-test=file-editor]')`,
   'saved with Ctrl+S',
 );
 if (!fs.readFileSync(path.join(demo, 'app.txt'), 'utf8').endsWith('added in the app\n'))
@@ -303,20 +303,20 @@ await waitFor(
 await clickMenu('Delete file');
 await waitFor(`$t('.modal .dialog-msg', 'This will delete the "pkg/a.txt"')`, 'delete confirmation');
 await run(`$click('.modal button.danger')`);
-await waitFor(`$t('.toast', 'Deleted pkg/a.txt') && !$t('.file-row', 'pkg/a.txt')`, 'file deleted');
+await waitFor(`$t('.toast, .sb-note', 'Deleted pkg/a.txt') && !$t('.file-row', 'pkg/a.txt')`, 'file deleted');
 await key('P', { ctrl: true, shift: true });
 await waitFor(`document.querySelector('.palette')`, 'palette');
 await run(`$type('.palette-input input', 'Create File')`);
 await run(`$all('.palette-item').find((b) => b.querySelector('.palette-label').textContent === 'Create File').click()`);
 await prompt(['pkg/new.md']);
 await waitFor(
-  `$t('.toast', 'Created pkg/new.md') && document.querySelector('[data-test=file-editor]')`,
+  `$t('.toast, .sb-note', 'Created pkg/new.md') && document.querySelector('[data-test=file-editor]')`,
   'created and opened for editing',
 );
 await run(
   `const t = document.querySelector('[data-test=file-editor]'); $type(t, '# New\\n'); $click('.file-view-bar button', 'Save Changes')`,
 );
-await waitFor(`$t('.toast', 'Saved pkg/new.md')`, 'new file saved');
+await waitFor(`$t('.toast, .sb-note', 'Saved pkg/new.md')`, 'new file saved');
 if (fs.readFileSync(path.join(demo, 'pkg', 'new.md'), 'utf8') !== '# New\n') throw new Error('new file content');
 await run(`document.querySelector('.diff-view .icon-btn[title="Close (Esc)"]').click()`);
 fs.rmSync(path.join(demo, 'pkg'), { recursive: true });
@@ -451,13 +451,13 @@ await waitFor(`!document.querySelector('.header-pin')`, 'unpinned');
 
 await run(`$t('.side-head', 'Remote').querySelector('.side-action').click()`);
 await prompt(['mirror', path.join(fixture, 'private.git'), '/push/only.git']);
-await waitFor(`$t('.toast', 'Added remote mirror')`, 'remote added');
+await waitFor(`$t('.toast, .sb-note', 'Added remote mirror')`, 'remote added');
 if (gitc(demo, 'config', 'remote.mirror.pushurl') !== '/push/only.git') throw new Error('push URL not set');
 await run(`$ctx($all('.side-item.group').find((e) => e.textContent.includes('mirror')))`);
 await clickMenu('Edit mirror');
 await waitFor(`$all('.modal form input')[1]?.value === '/push/only.git'`, 'edit shows the push URL');
 await prompt([null, '']);
-await waitFor(`$t('.toast', 'mirror now points to')`, 'push URL cleared');
+await waitFor(`$t('.toast, .sb-note', 'mirror now points to')`, 'push URL cleared');
 if (gitc(demo, 'config', '--get-regexp', '^remote\\.mirror\\.').includes('pushurl'))
   throw new Error('push URL should be gone');
 
@@ -473,7 +473,11 @@ execFileSync('git', [
 ]);
 await run(`$t('.side-head', 'Submodules').querySelector('.side-action').click()`);
 await prompt([path.join(fixture, 'private.git'), 'libs/private']);
-await waitFor(`$t('.toast', 'Submodule Added') && $t('.side-item', 'libs/private')`, 'submodule added', 30000);
+await waitFor(
+  `$t('.toast, .sb-note', 'Submodule Added') && $t('.side-item', 'libs/private')`,
+  'submodule added',
+  30000,
+);
 ok(
   'left panel: pick several branches (hide / show / delete N), branch folder menu, Pin to Left and jump to it, remote with a separate push URL, + for worktrees and submodules',
 );
@@ -501,7 +505,7 @@ await waitFor(
   'D drops the selected commit',
 );
 await run(`$click('.modal button', 'Start Rebase')`);
-await waitFor(`$t('.toast', 'Rebased irb')`, 'rebased');
+await waitFor(`$t('.toast, .sb-note', 'Rebased irb')`, 'rebased');
 if (gitc(demo, 'log', '--format=%s', '-2') !== 'r2\nPlain subject')
   throw new Error('r1 should be dropped: ' + gitc(demo, 'log', '--format=%s', '-2'));
 ok('interactive rebase: arrow keys pick the row, D drops it');
@@ -551,7 +555,7 @@ await waitFor(`document.querySelector('.diff-view .code .hljs-keyword')`, 'highl
 ok('syntax highlighting in a commit diff, toggled from the command palette');
 
 await run(`$all('[data-test=revert-hunk]')[1].click()`);
-await waitFor(`$t('.toast', 'Hunk reverted in the working copy')`, 'hunk reverted');
+await waitFor(`$t('.toast, .sb-note', 'Hunk reverted in the working copy')`, 'hunk reverted');
 if (fs.readFileSync(path.join(demo, 'web', 'hello.js'), 'utf8') !== js('A', 'b'))
   throw new Error('only the second hunk should be reverted');
 gitc(demo, 'checkout', '--', 'web/hello.js');
@@ -598,7 +602,7 @@ await waitFor(
   'back on a branch',
 );
 await run(`$tool('Pull').querySelector('.tool-btn').click()`);
-await waitFor(`$t('.toast', 'Pull complete')`, 'toolbar Pull pulls');
+await waitFor(`$t('.toast, .sb-note', 'Pull complete')`, 'toolbar Pull pulls');
 ok(
   'detached HEAD: warning in the commit panel, Push and Pull disabled with tooltips (pull menu kept); the toolbar Pull button pulls',
 );
@@ -835,7 +839,7 @@ ok(
     `$t('.tab.active .tab-name', 'made-on-github') && $t('.graph-row .msg-text', 'Initial commit')`,
     'GitHub repository cloned',
   );
-  await waitFor(`$t('.toast', 'Created ada/made-on-github on GitHub')`, 'created toast');
+  await waitFor(`$t('.toast, .sb-note', 'Created ada/made-on-github on GitHub')`, 'created toast');
   if (created.length !== 1 || created[0].private !== true || created[0].name !== 'made-on-github')
     throw new Error(`create request: ${JSON.stringify(created)}`);
   if (gitc(path.join(fixture, 'made-on-github.git'), 'log', '--format=%s', 'main') !== 'Initial commit')
@@ -940,7 +944,7 @@ ok('clone: Shallow Clone with Branch to clone, Since date (invalid and future da
   fs.writeFileSync(readme, 'changed outside again\n');
   await ctrlS();
   await choose('Save and overwrite');
-  await waitFor(`$t('.toast', 'Saved README.md')`, 'overwritten');
+  await waitFor(`$t('.toast, .sb-note', 'Saved README.md')`, 'overwritten');
   if (fs.readFileSync(readme, 'utf8') !== 'mine\n') throw new Error('overwrite saves the edit');
 
   // Staging with unsaved edits: stage what is on disk, or save first.
@@ -992,7 +996,7 @@ ok(
   await shot('b15-submodule-new');
   await run(`$click('[data-test=submodule-panel] button', 'Commit Changes')`);
   await waitFor(
-    `$t('.toast', 'Committed deps/fresh') && ${statusText}.includes('in-sync with your repository (demo)')`,
+    `$t('.toast, .sb-note', 'Committed deps/fresh') && ${statusText}.includes('in-sync with your repository (demo)')`,
     'submodule committed',
   );
   if (gitc(demo, 'log', '-1', '--format=%B') !== 'Added submodule deps/fresh')
@@ -1003,19 +1007,22 @@ ok(
   await waitFor(`${statusText}.includes('uncommitted changes in this submodule')`, 'dirty submodule');
   await run(`$click('[data-test=submodule-panel] button', 'Discard Submodule Changes')`);
   await chooseBtn('Discard');
-  await waitFor(`$t('.toast', 'Discarded changes in deps/fresh') && ${statusText}.includes('in-sync')`, 'discarded');
+  await waitFor(
+    `$t('.toast, .sb-note', 'Discarded changes in deps/fresh') && ${statusText}.includes('in-sync')`,
+    'discarded',
+  );
   if (fs.existsSync(path.join(demo, 'deps/fresh/junk.txt'))) throw new Error('untracked file left');
   await run(
     `$type('[data-test=submodule-url]', 'https://example.com/fresh.git'); $click('[data-test=submodule-panel] button', 'Save')`,
   );
-  await waitFor(`$t('.toast', 'deps/fresh now points to https://example.com/fresh.git')`, 'URL saved');
+  await waitFor(`$t('.toast, .sb-note', 'deps/fresh now points to https://example.com/fresh.git')`, 'URL saved');
   if (gitc(demo, 'config', '-f', '.gitmodules', 'submodule.deps/fresh.url') !== 'https://example.com/fresh.git')
     throw new Error('url in .gitmodules');
   gitc(demo, 'commit', '-qam', 'url');
   await run(`$click('[data-test=submodule-panel] button', 'Delete this submodule')`);
   await chooseBtn('Delete and Commit');
   await waitFor(
-    `$t('.toast', 'Deleted deps/fresh') && !${item} && !document.querySelector('[data-test=submodule-panel]')`,
+    `$t('.toast, .sb-note', 'Deleted deps/fresh') && !${item} && !document.querySelector('[data-test=submodule-panel]')`,
     'submodule deleted',
   );
   if (
@@ -1042,11 +1049,11 @@ ok('submodule panel: status line, commit the new submodule, discard its changes,
   };
   await menuOf(wt, 'Lock this worktree');
   await prompt(['kept on a USB drive']);
-  await waitFor(`$t('.toast', 'Locked ${wt}') && ${item(wt)}.textContent.includes('locked')`, 'locked');
+  await waitFor(`$t('.toast, .sb-note', 'Locked ${wt}') && ${item(wt)}.textContent.includes('locked')`, 'locked');
   if (!gitc(demo, 'worktree', 'list', '--porcelain').includes('locked kept on a USB drive'))
     throw new Error('lock reason');
   await menuOf(wt, 'Unlock this worktree');
-  await waitFor(`$t('.toast', 'Unlocked ${wt}') && !${item(wt)}.textContent.includes('locked')`, 'unlocked');
+  await waitFor(`$t('.toast, .sb-note', 'Unlocked ${wt}') && !${item(wt)}.textContent.includes('locked')`, 'unlocked');
   await menuOf(wt, 'Open worktree in new tab');
   await waitFor(`$t('.tab.active .tab-name', 'wt-feature')`, 'worktree in a new tab');
   await run(`$all('.tab').find((t) => t.querySelector('.tab-name').textContent === 'demo').click()`);
@@ -1055,11 +1062,11 @@ ok('submodule panel: status line, commit the new submodule, discard its changes,
   await refreshNow();
   await waitFor(`${item(gone)}?.textContent.includes('missing')`, 'missing worktree');
   await menuOf(gone, 'Prune worktrees');
-  await waitFor(`$t('.toast', 'Pruned worktrees') && !${item(gone)}`, 'pruned');
+  await waitFor(`$t('.toast, .sb-note', 'Pruned worktrees') && !${item(gone)}`, 'pruned');
   await menuOf(wt, 'Remove worktree and delete branch (local and remote)');
   await waitFor(`$t('.modal .dialog-msg', 'mirror/wt-feature is deleted from mirror')`, 'remove and delete confirm');
   await run(`$click('.modal .dialog-actions button.danger', 'Remove')`);
-  await waitFor(`$t('.toast', 'Deleted mirror/wt-feature') && !${item(wt)}`, 'removed with branches');
+  await waitFor(`$t('.toast, .sb-note', 'Deleted mirror/wt-feature') && !${item(wt)}`, 'removed with branches');
   if (
     fs.existsSync(wt) ||
     gitc(demo, 'branch', '--list', 'wt-feature') ||
@@ -1082,7 +1089,7 @@ ok(
   await run(`$ctx($t('.file-row', 'assets/'))`);
   await clickMenu('Track with Git LFS');
   await clickMenu("Track all files in 'assets/'");
-  await waitFor(`$t('.toast', 'Git LFS now tracks assets/**')`, 'folder tracked');
+  await waitFor(`$t('.toast, .sb-note', 'Git LFS now tracks assets/**')`, 'folder tracked');
   if (
     !fs
       .readFileSync(path.join(demo, '.gitattributes'), 'utf8')
@@ -1094,7 +1101,7 @@ ok(
   await waitFor(lfsHead, 'LFS section');
   await run(`${lfsHead}.querySelector('.side-action').click()`);
   await prompt(['*.psd']);
-  await waitFor(`$t('.toast', 'Git LFS now tracks *.psd')`, 'pattern added');
+  await waitFor(`$t('.toast, .sb-note', 'Git LFS now tracks *.psd')`, 'pattern added');
   await run(`$ctx(${lfsHead})`);
   for (const item of [
     'Fetch all LFS files',
@@ -1111,7 +1118,7 @@ ok(
   // Without git-lfs the app refuses; with it (the bundled git has one) the
   // fetch from the mirror remote runs.
   await waitFor(
-    `$t('.toast', 'git-lfs is not installed') || $t('.toast', 'LFS fetched successfully')`,
+    `$t('.toast, .sb-note', 'git-lfs is not installed') || $t('.toast, .sb-note', 'LFS fetched successfully')`,
     'LFS fetch refused or run by git-lfs',
   );
   await run(`$ctx(${lfsHead})`);
@@ -1154,16 +1161,16 @@ await setAutoFetch(1);
 await waitFor(warning, 'warning after a failed auto-fetch');
 if ((await run(`return ${warning}.title`)) !== 'Autofetch failed. Fetch manually for more information.')
   throw new Error('warning tooltip');
-if (await run(`return !!$t('.toast', 'broken')`)) throw new Error('auto-fetch should not toast');
+if (await run(`return !!$t('.toast, .sb-note', 'broken')`)) throw new Error('auto-fetch should not toast');
 await shot('b06-autofetch-failed');
 await setAutoFetch(0);
 await sleep(1500);
 await keyX('l', { ctrl: true });
-await waitFor(`$t('.toast', "Fetch failed for 'broken'")`, 'manual fetch reports the error');
+await waitFor(`$t('.toast, .sb-note', "Fetch failed for 'broken'")`, 'manual fetch reports the error');
 if (!(await run(`return !!${warning}`))) throw new Error('a failed manual fetch keeps the warning');
 gitc(demo, 'remote', 'set-url', 'broken', path.join(fixture, 'private.git'));
 await keyX('l', { ctrl: true });
-await waitFor(`$t('.toast', 'Fetched all remotes') && !${warning}`, 'a successful fetch clears the warning');
+await waitFor(`$t('.toast, .sb-note', 'Fetched all remotes') && !${warning}`, 'a successful fetch clears the warning');
 gitc(demo, 'remote', 'set-url', 'broken', path.join(fixture, 'missing.git'));
 await setAutoFetch(1);
 await waitFor(warning, 'warning again');

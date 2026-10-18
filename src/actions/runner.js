@@ -19,9 +19,11 @@ export default function actionRunner(ctx) {
 
   const run = async (label, fn, success) => {
     setBusy(label);
+    const started = Date.now();
     try {
       await fn();
-      if (success) toast(success, 'success');
+      // A slow action's result pops up: the user may have looked away.
+      if (success) toast(success, 'success', { pop: Date.now() - started > 2000 });
       return true;
     } catch (e) {
       if (!e.silent) toast(e.message, e.message === 'Cancelled' ? 'info' : 'error');
