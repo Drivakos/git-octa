@@ -3264,3 +3264,41 @@ test('rejects option-injection names, path escapes, invalid branch names', async
   await assert.rejects(() => ops.createBranch(repo, 'bad..name', undefined, false), /not a valid branch name/);
 });
 
+test('status names the operation in progress: merge, cherry-pick, revert', async () => {
+  const r = path.join(tmp, 'operations');
+  await init(r);
+  const g = (...a) => require('node:child_process').execFileSync('git', a, { cwd: r, encoding: 'utf8', stdio: 'pipe' });
+  const commit = (text, msg) => {
+    write(r, 'f.txt', text);
+    g('commit', '-qam', msg);
+    return g('rev-parse', 'HEAD').trim();
+  };
+  write(r, 'f.txt', 'base\n');
+  g('add', '-A');
+  g('commit', '-qm', 'base');
+  const main = g('branch', '--show-current').trim();
+  g('switch', '-qc', 'side');
+  const side = commit('side\n', 'side');
+  g('switch', '-q', main);
+  commit('main\n', 'main');
+  let st = await ops.status(r);
+  assert.deepEqual([st.operation, st.shallow], [null, false]);
+
+  assert.throws(() => g('merge', '-q', 'side'));
+  st = await ops.status(r);
+  assert.deepEqual([st.operation, st.operationFrom, st.operationInto], ['merge', 'side', main]);
+  g('merge', '--abort');
+
+  assert.throws(() => g('cherry-pick', side));
+  st = await ops.status(r);
+  assert.deepEqual([st.operation, st.operationFrom], ['cherry-pick', 'side']);
+  g('cherry-pick', '--abort');
+
+  const later = commit('later\n', 'later');
+  commit('latest\n', 'latest');
+  assert.throws(() => g('revert', '--no-edit', later));
+  st = await ops.status(r);
+  assert.equal(st.operation, 'revert');
+  g('revert', '--abort');
+  assert.equal((await ops.status(r)).operation, null);
+});

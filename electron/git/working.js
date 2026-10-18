@@ -7,9 +7,27 @@ const { BLOB_PREVIEW, FILE_TEXT_LIMIT, hasHead, unifiedArg, wsArgs } = require('
 const { files, insideReal, literal, rev, sha } = require('./validate');
 
 // Which multi-step operation (merge, rebase, ...) is in progress, and the
-// names shown for it: "Merging <from> into <into>".
+// names shown for it: "Merging <from> into <into>". Also whether the
+// repository is shallow. Status runs this on every poll, so the lookups share
+// two git processes.
+const STATE_PATHS = ['rebase-merge', 'rebase-apply', 'MERGE_MSG'];
+const OPERATION_HEADS = [
+  ['MERGE_HEAD', 'merge'],
+  ['CHERRY_PICK_HEAD', 'cherry-pick'],
+  ['REVERT_HEAD', 'revert'],
+];
 async function operationState(repo, st) {
-  const gitPath = async (p) => path.resolve(repo, (await git(repo, ['rev-parse', '--git-path', p])).trim());
+  const [paths, heads] = await Promise.all([
+    git(repo, ['rev-parse', ...STATE_PATHS.flatMap((p) => ['--git-path', p]), '--is-shallow-repository']),
+    // A missing ref prints "<name> missing" whatever the format.
+    git(repo, ['cat-file', '--batch-check=%(objectname)'], {
+      input: `${OPERATION_HEADS.map(([ref]) => ref).join('\n')}\n`,
+    }),
+  ]);
+  const lines = paths.split('\n');
+  const shallow = lines[STATE_PATHS.length]?.trim() === 'true';
+  const pathOf = Object.fromEntries(STATE_PATHS.map((p, i) => [p, path.resolve(repo, lines[i].trim())]));
+  const present = heads.split('\n').map((l) => /^[0-9a-f]{40,64}$/.test(l.trim()));
   const read = (p) =>
     fs
       .readFile(p, 'utf8')
@@ -23,7 +41,7 @@ async function operationState(repo, st) {
   };
   const into = st.branch ?? (st.oid ? st.oid.slice(0, 7) : 'HEAD');
   for (const dir of ['rebase-merge', 'rebase-apply']) {
-    const d = await gitPath(dir);
+    const d = pathOf[dir];
     const onto = await read(path.join(d, 'onto'));
     if (!onto) continue;
     const head = (await read(path.join(d, 'head-name'))).replace(/^refs\/heads\//, '');
@@ -31,6 +49,7 @@ async function operationState(repo, st) {
     const step = Number(await read(path.join(d, dir === 'rebase-merge' ? 'msgnum' : 'next'))) || null;
     const total = Number(await read(path.join(d, dir === 'rebase-merge' ? 'end' : 'last'))) || null;
     return {
+      shallow,
       operation: 'rebase',
       operationFrom: head || into,
       operationInto: await nameOf(onto),
@@ -38,28 +57,17 @@ async function operationState(repo, st) {
       rebaseTotal: total,
     };
   }
-  for (const [ref, kind] of [
-    ['MERGE_HEAD', 'merge'],
-    ['CHERRY_PICK_HEAD', 'cherry-pick'],
-    ['REVERT_HEAD', 'revert'],
-  ]) {
-    if (!(await git(repo, ['rev-parse', '-q', '--verify', ref], { okCodes: [0, 1] })).trim()) continue;
+  for (const [i, [ref, kind]] of OPERATION_HEADS.entries()) {
+    if (!present[i]) continue;
     let from;
     if (kind === 'merge') {
-      const msg = await read(await gitPath('MERGE_MSG'));
+      const msg = await read(pathOf.MERGE_MSG);
       from = /^Merge (?:remote-tracking )?branch '([^']+)'/.exec(msg)?.[1];
     }
-    return { operation: kind, operationFrom: from ?? (await nameOf(ref)), operationInto: into };
+    return { shallow, operation: kind, operationFrom: from ?? (await nameOf(ref)), operationInto: into };
   }
-  return { operation: null };
+  return { shallow, operation: null };
 }
-
-// --- conflict prevention ---------------------------------------------------
-
-// Conflict Prevention: guess which branch the current one will
-// be merged into (its "base" or target), then do the merge in memory with
-// `git merge-tree` to see whether it would conflict. Nothing is written to the
-// working tree or the index.
 
 // Discard keeps what it throws away for Undo as blobs in the repository's
 // object database, byte for byte (--no-filters: no CRLF or LFS conversion).
@@ -174,7 +182,6 @@ module.exports = {
       }
     }
     Object.assign(res, await operationState(repo, res));
-    res.shallow = (await git(repo, ['rev-parse', '--is-shallow-repository'])).trim() === 'true';
     // Files that were conflicted and have been marked resolved, so they can
     // be marked conflicted again (git's resolve-undo record).
     res.resolved = [];
