@@ -10,7 +10,7 @@
 // (`stash: true`) are mixed in; their edges are flagged so they can be drawn
 // dashed.
 export const LANE_COLORS = [
-  '#2fb5a3',
+  '#de58b4',
   '#e0a03a',
   '#8f7cf0',
   '#e2607e',
