@@ -4254,6 +4254,42 @@ select option {
 }
 
 /* Preferences > UI Customization */
+.key-choices {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: -4px 0 12px;
+}
+.key-choices > .muted {
+  margin-bottom: 2px;
+}
+.key-choice {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 8px 4px 25px;
+  background: none;
+  border: 1px solid transparent;
+  text-align: left;
+  color: var(--text-dim);
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.key-choice:hover {
+  background: var(--bg-hover);
+  color: var(--text-strong);
+}
+.key-choice.on {
+  padding-left: 6px;
+  border-color: var(--border-soft);
+  background: var(--bg-sel);
+  color: var(--text-strong);
+}
+.key-choice.on .icon {
+  color: var(--green);
+}
+
 .toasts.top-right {
   top: 46px;
   bottom: auto;

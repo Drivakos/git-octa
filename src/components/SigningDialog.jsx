@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import * as api from '../api.js';
+import Icon from '../icons.jsx';
 
 // Preferences > Commit Signing, written to git config.
 export default function SigningDialog({ initial, close, onCopy }) {
@@ -84,9 +85,21 @@ export default function SigningDialog({ initial, close, onCopy }) {
         </datalist>
       </label>
       {keys.length > 0 && (
-        <p className="muted small">
-          {ssh ? 'Keys in ~/.ssh' : 'Your GPG keys'}: {keys.map((k) => k.label).join(', ')}
-        </p>
+        <div className="key-choices" data-test="signing-key-choices">
+          <span className="muted small">{ssh ? 'Keys in ~/.ssh' : 'Your GPG keys'}</span>
+          {keys.map((k) => (
+            <button
+              key={k.id}
+              type="button"
+              className={`key-choice ${v.key === k.id ? 'on' : ''}`}
+              title={k.id}
+              onClick={() => set({ key: k.id })}
+            >
+              {v.key === k.id && <Icon name="check" size={13} />}
+              {k.label}
+            </button>
+          ))}
+        </div>
       )}
       {!ssh && keys.length === 0 && (
         <p className="muted small">No GPG secret keys found. Generate one below, or enter a key ID.</p>

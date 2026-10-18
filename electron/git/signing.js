@@ -56,7 +56,8 @@ module.exports = {
   // Keys to sign with: GPG secret keys, or SSH public key files in ~/.ssh.
   async signingKeys(repo, format) {
     if (format === 'ssh') {
-      const dir = path.join(os.homedir(), '.ssh');
+      // GITOCTA_SSH_DIR: the tests' own folder, as for Preferences > SSH.
+      const dir = process.env.GITOCTA_SSH_DIR || path.join(os.homedir(), '.ssh');
       const names = (await fs.readdir(dir).catch(() => [])).filter((f) => f.endsWith('.pub')).sort();
       return Promise.all(
         names.map(async (f) => {

@@ -804,7 +804,9 @@ gitc(demo, 'checkout', '--', 'logo.png');
 ok(`image diff shows the old and new image (${dims.join(' / ')}) and a difference overlay`);
 
 // commit signing: set up SSH signing for this repository, commit signed by default
-const sshKey = path.join(fixture, 'signing-key');
+// In the SSH folder (GITOCTA_SSH_DIR), so the dialog lists it to pick.
+const sshKey = path.join(path.dirname(shotsDir), 'ssh', 'signing-key');
+fs.mkdirSync(path.dirname(sshKey), { recursive: true });
 execFileSync('ssh-keygen', ['-q', '-t', 'ed25519', '-N', '', '-C', 'ada@example.com', '-f', sshKey]);
 await openPrefs('Commit Signing');
 await waitFor(`$t('.pref-control button', 'Settings for demo')`, 'signing page');
@@ -812,8 +814,15 @@ await run(`$click('.pref-control button', 'Settings for demo')`);
 await waitFor(`$t('.modal h3', 'Commit Signing')`, 'signing dialog');
 await run(`$click('.modal .seg button', 'SSH')`);
 await waitFor(`$t('.modal .warn-text', 'A key is required for SSH signing')`, 'key required');
+// The listed key fills the field when picked.
+await waitFor(`$t('.modal .key-choice', 'signing-key.pub (ada@example.com)')`, 'ssh key listed');
+await run(`$click('.modal .key-choice', 'signing-key.pub')`);
+await waitFor(
+  `$t('.modal .field', 'Signing key').querySelector('input').value === ${JSON.stringify(sshKey + '.pub')} && $t('.modal .key-choice.on', 'signing-key.pub')`,
+  'ssh key picked',
+);
 await run(
-  `$type($t('.modal .field', 'Signing key').querySelector('input'), ${JSON.stringify(sshKey + '.pub')}); $t('.modal .check', 'Sign Commits by Default').querySelector('input').click(); $click('.modal .seg button', 'This repository')`,
+  `$t('.modal .check', 'Sign Commits by Default').querySelector('input').click(); $click('.modal .seg button', 'This repository')`,
 );
 await shot('13-signing-dialog');
 await run(`$click('.modal button[type=submit]')`);
@@ -862,7 +871,7 @@ for (const k of ['gpg.format', 'user.signingkey', 'commit.gpgsign', 'tag.gpgSign
   }
 }
 ok(
-  'Commit Signing preferences (SSH key, sign by default, this repository) → signed commit; badge goes from Signed to Verified with signature details',
+  'Commit Signing preferences (SSH key picked from the list, sign by default, this repository) → signed commit; badge goes from Signed to Verified with signature details',
 );
 
 // The Commit Signing page edits the global git config:
