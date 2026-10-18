@@ -2770,6 +2770,50 @@ test('a hung background fetch times out and a fetch the user started can be canc
   assert.equal(await leftover(), '', 'cancelling also stops the ssh git started');
 });
 
+test('a commit stuck in a hook can be cancelled once it has run 2 s: the hook and its children stop, nothing is committed, the index and HEAD are unchanged', async (t) => {
+  if (process.platform === 'win32') return t.skip('POSIX hook script');
+  const repo = path.join(tmp, 'hook-cancel');
+  await init(repo);
+  write(repo, 'a.txt', '1\n');
+  await commitAll(repo, 'base');
+  const pidFile = path.join(tmp, 'hook-cancel.pid');
+  write(repo, '.git/hooks/pre-commit', `#!/bin/sh\nsleep 3138 &\necho $! > ${pidFile}\nwait\n`);
+  fs.chmodSync(path.join(repo, '.git/hooks/pre-commit'), 0o755);
+  write(repo, 'a.txt', '2\n');
+  await ops.stageAll(repo);
+  const head = (await ops.log(repo))[0].sha;
+  const index = await sh('git', ['-C', repo, 'write-tree']);
+
+  const counts = [];
+  onNetworkChange((n) => counts.push(n));
+  try {
+    const started = Date.now();
+    const committing = ops.commit(repo, 'stuck', false);
+    while (!counts.length) await new Promise((r) => setTimeout(r, 20));
+    assert.ok(Date.now() - started >= 1900, 'offered only after 2 s');
+    assert.equal(cancel(), 1);
+    await assert.rejects(committing, (e) => e.message === 'Cancelled' && e.cancelled);
+    assert.deepEqual(counts, [1, 0]);
+  } finally {
+    onNetworkChange(() => {});
+  }
+  await new Promise((r) => setTimeout(r, 300));
+  assert.throws(() => process.kill(Number(read(tmp, 'hook-cancel.pid')), 0), { code: 'ESRCH' });
+  assert.equal((await ops.log(repo))[0].sha, head);
+  assert.equal(await sh('git', ['-C', repo, 'write-tree']), index);
+  assert.ok(!fs.existsSync(path.join(repo, '.git/index.lock')));
+
+  // a quick commit is never offered for cancelling
+  fs.rmSync(path.join(repo, '.git/hooks/pre-commit'));
+  onNetworkChange((n) => counts.push(n));
+  try {
+    await ops.commit(repo, 'quick', false);
+  } finally {
+    onNetworkChange(() => {});
+  }
+  assert.deepEqual(counts, [1, 0]);
+});
+
 // The renderer names operations as strings (api.git('status')); typecheck
 // can't see those calls, so check every name against `ops`.
 test('every operation the renderer calls exists', () => {
@@ -3143,3 +3187,4 @@ test('rejects option-injection names, path escapes, invalid branch names', async
   await assert.rejects(async () => ops.readFile(repo, '../../etc/passwd'), /outside/);
   await assert.rejects(() => ops.createBranch(repo, 'bad..name', undefined, false), /not a valid branch name/);
 });
+

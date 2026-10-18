@@ -76,15 +76,39 @@ const isNetworkCommand = (args) => {
   const [cmd, sub] = words(args);
   return NETWORK.has(cmd) || !!NETWORK_SUB[cmd]?.includes(sub);
 };
+// Local commands that run hooks or the user's tools, which can hang (a slow
+// lint-staged, a hook waiting for input). They can be cancelled too, in their
+// own process group like network commands, once they've run for LOCAL_CANCEL_MS
+// (so Cancel doesn't flash on every commit).
+const HOOKED = new Set([
+  'commit',
+  'merge',
+  'rebase',
+  'cherry-pick',
+  'revert',
+  'am',
+  'checkout',
+  'switch',
+  'difftool',
+  'mergetool',
+]);
+const HOOKED_SUB = { worktree: ['add'] };
+const isHookedCommand = (args) => {
+  const [cmd, sub] = words(args);
+  return HOOKED.has(cmd) || !!HOOKED_SUB[cmd]?.includes(sub);
+};
+const LOCAL_CANCEL_MS = 2000;
 
-// Network commands in flight. Those without a timeout may be waiting on a
-// credential prompt, so they can't time out; the user cancels them instead.
-const network = new Set();
+// Cancelable commands in flight: network ones, and hooked local ones (see
+// above). Network commands without a timeout may be waiting on a credential
+// prompt, so they can't time out; the user cancels them instead.
+const running = new Set();
 let networkListener = () => {};
 const onNetworkChange = (fn) => {
   networkListener = fn;
 };
-const cancelableCount = () => [...network].filter((n) => !n.timeout).length;
+const offered = (n) => !n.timeout && (n.isNetwork || n.slow);
+const cancelableCount = () => [...running].filter(offered).length;
 
 function stop(entry, error) {
   if (entry.error) return;
@@ -104,14 +128,14 @@ function stop(entry, error) {
   setTimeout(() => kill('SIGKILL'), 3000).unref();
 }
 
-// Stops the network commands the user started (not the timed background ones).
+// Stops the cancelable commands the user started (not the timed background ones).
 function cancel() {
-  const list = [...network].filter((n) => !n.timeout);
+  const list = [...running].filter(offered);
   for (const n of list) stop(n, Object.assign(new Error('Cancelled'), { cancelled: true }));
   return list.length;
 }
 const cancelAll = () => {
-  for (const n of network) stop(n, new Error('Cancelled'));
+  for (const n of running) stop(n, new Error('Cancelled'));
 };
 
 const duration = (ms) =>
@@ -127,7 +151,8 @@ const duration = (ms) =>
 function run(cmd, cwd, args, { input, okCodes = [0], env, raw, decode, timeout } = {}) {
   return new Promise((resolve, reject) => {
     const isNetwork = isNetworkCommand(args);
-    const group = isNetwork && process.platform !== 'win32';
+    const cancelable = isNetwork || isHookedCommand(args);
+    const group = cancelable && process.platform !== 'win32';
     const child = spawn(cmd, args, {
       cwd,
       detached: group,
@@ -143,20 +168,26 @@ function run(cmd, cwd, args, { input, okCodes = [0], env, raw, decode, timeout }
         ...env,
       },
     });
-    const entry = { child, group, timeout };
+    const entry = { child, group, timeout, isNetwork };
     let timer;
     if (timeout)
       timer = setTimeout(
         () => stop(entry, new Error(`git ${subcommand(args)} took longer than ${duration(timeout)} and was stopped`)),
         timeout,
       );
-    if (isNetwork) {
-      network.add(entry);
-      if (!timeout) networkListener(cancelableCount());
+    if (cancelable) {
+      running.add(entry);
+      if (isNetwork && !timeout) networkListener(cancelableCount());
+      else if (!timeout)
+        entry.slowTimer = setTimeout(() => {
+          entry.slow = true;
+          networkListener(cancelableCount());
+        }, LOCAL_CANCEL_MS);
     }
     const done = () => {
       clearTimeout(timer);
-      if (network.delete(entry) && !timeout) networkListener(cancelableCount());
+      clearTimeout(entry.slowTimer);
+      if (running.delete(entry) && offered(entry)) networkListener(cancelableCount());
     };
     const out = [];
     const err = [];
