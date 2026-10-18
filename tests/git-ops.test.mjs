@@ -2127,7 +2127,7 @@ test('drag and drop: fast-forward a branch that is not checked out (non-fast-for
     assert.ok(r.conflict);
     assert.equal(g('branch', '--show-current'), 'c2');
     assert.match(g('stash', 'list'), /Auto stash before merge of "c1" and "c2"/);
-    await ops.mergeIntoAbort(d, r.back, r.stashed);
+    await ops.mergeIntoAbort(d, r.back, r.stash);
     assert.equal(g('branch', '--show-current'), 'main');
     assert.equal(fs.readFileSync(path.join(d, 'dirty.txt'), 'utf8'), 'local\n');
     assert.equal(g('stash', 'list'), '');
@@ -3078,6 +3078,43 @@ test('discard keeps what it throws away for Undo: modified (CRLF bytes, executab
   assert.equal(read(repo, 'crlf.txt'), 'edited after\n');
   assert.equal(read(repo, 'new/untracked.txt'), 'new\n');
   assert.ok(!fs.existsSync(path.join(repo, 'gone.txt')));
+});
+
+test('Stash & Checkout pops only its own stash: stashPush says when git saved nothing (skip-worktree), pop by sha finds it under newer stashes', async () => {
+  const repo = path.join(tmp, 'stash-own');
+  await init(repo);
+  write(repo, 'f.txt', 'a\n');
+  write(repo, 'g.txt', 'x\n');
+  await commitAll(repo, 'base');
+  await ops.createBranch(repo, 'other', undefined, false);
+  write(repo, 'f.txt', 'b\n');
+  await commitAll(repo, 'main 2');
+  write(repo, 'g.txt', 'old\n');
+  const older = await ops.stashPush(repo, 'older stash');
+  assert.match(older, /^[0-9a-f]{40,64}$/);
+
+  // only a skip-worktree file is changed: checkout refuses, and stash saves nothing
+  await sh('git', ['-C', repo, 'update-index', '--skip-worktree', 'f.txt']);
+  write(repo, 'f.txt', 'local\n');
+  await assert.rejects(ops.checkout(repo, 'other'), /would be overwritten by checkout/);
+  assert.equal(await ops.stashPush(repo, 'auto'), null);
+  assert.deepEqual(
+    (await ops.stashes(repo)).map((st) => st.name),
+    ['older stash'],
+  );
+  await sh('git', ['-C', repo, 'update-index', '--no-skip-worktree', 'f.txt']);
+  await ops.discard(repo, ['f.txt'], false);
+
+  // pop by sha with a newer stash on top
+  write(repo, 'g.txt', 'newer\n');
+  await ops.stashPush(repo, 'newer stash');
+  await ops.stashPopSha(repo, older);
+  assert.equal(read(repo, 'g.txt'), 'old\n');
+  assert.deepEqual(
+    (await ops.stashes(repo)).map((st) => st.name),
+    ['newer stash'],
+  );
+  await assert.rejects(ops.stashPopSha(repo, older), /no longer in the stash list/);
 });
 
 test('paths are literal: [, *, ? in a file name never match other files (stage, discard, clean, stash, restore)', async () => {

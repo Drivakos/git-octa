@@ -5,7 +5,7 @@ const path = require('node:path');
 const ops = require('./ops');
 const { gitDir } = require('./repo');
 const { git } = require('./run');
-const { autostashHint, shq, signHint } = require('./shared');
+const { autostashHint, popStash, shq, signHint, stashPushed } = require('./shared');
 const { name, sha } = require('./validate');
 
 module.exports = {
@@ -98,38 +98,39 @@ module.exports = {
     const branch = (await git(repo, ['symbolic-ref', '-q', '--short', 'HEAD'], { okCodes: [0, 1] })).trim();
     const back = branch || (await git(repo, ['rev-parse', 'HEAD'])).trim();
     const message = `Auto stash before merge of "${ref}" and "${into}"`;
-    const stashed = (await git(repo, ['status', '--porcelain'])).trim() ? message : null;
-    if (stashed) await git(repo, ['stash', 'push', '--include-untracked', '-m', message]);
+    // `stash`: its sha, to pop exactly that one; `stashed`: its message, to show.
+    const stash = (await git(repo, ['status', '--porcelain'])).trim() ? await stashPushed(repo, message) : null;
+    const stashed = stash ? message : null;
     const goBack = async () => {
       await git(repo, branch ? ['switch', branch] : ['switch', '--detach', back]);
-      if (stashed) await git(repo, ['stash', 'pop']);
+      if (stash) await popStash(repo, stash);
     };
     try {
       await git(repo, ['switch', into]);
     } catch (e) {
-      if (stashed) await git(repo, ['stash', 'pop']).catch(() => {});
+      if (stash) await popStash(repo, stash).catch(() => {});
       throw e;
     }
     try {
       await git(repo, ['merge', ...(squash ? ['--squash'] : ['--no-edit', '--no-ff']), ref]);
     } catch (e) {
       const unmerged = (await git(repo, ['diff', '--name-only', '--diff-filter=U'])).trim();
-      if (unmerged) return { conflict: true, back, stashed };
+      if (unmerged) return { conflict: true, back, stashed, stash };
       await git(repo, ['merge', '--abort']).catch(() => {});
       await goBack().catch(() => {});
       throw e;
     }
-    if (squash) return { squashed: true, back, stashed };
+    if (squash) return { squashed: true, back, stashed, stash };
     await goBack();
-    return { back, stashed: null };
+    return { back, stashed: null, stash: null };
   },
 
   // Cancelling the "Merge conflicts detected ..." prompt: abort the
   // merge, go back to the branch it started from and restore the changes.
-  async mergeIntoAbort(repo, back, stashed) {
+  async mergeIntoAbort(repo, back, stash) {
     await git(repo, ['merge', '--abort']).catch(() => git(repo, ['reset', '--hard', 'HEAD']));
     await git(repo, /^[0-9a-f]{40}$/.test(back) ? ['switch', '--detach', back] : ['switch', name(back)]);
-    if (stashed) await git(repo, ['stash', 'pop']);
+    if (stash) await popStash(repo, stash);
   },
 
   abort(repo, kind) {

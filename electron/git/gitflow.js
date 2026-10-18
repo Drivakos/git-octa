@@ -1,7 +1,7 @@
 // Gitflow: feature, release, hotfix and support branches.
 const ops = require('./ops');
 const { git } = require('./run');
-const { branchExists, signHint, validBranch, withAutoStash } = require('./shared');
+const { branchExists, popStash, signHint, stashPushed, validBranch, withAutoStash } = require('./shared');
 const { name } = require('./validate');
 
 // git-flow's own config keys, so repositories set up with either tool work in both.
@@ -93,8 +93,8 @@ module.exports = {
         `Finish the ${st.operation} in progress first (commit or abort it), then finish the ${kind} again.`,
       );
     // Local changes are stashed around the finish, as for pull and merge.
-    const stash = st.staged.length || st.unstaged.length ? `Auto stash before finishing ${branch}` : null;
-    if (stash) await git(repo, ['stash', 'push', '--include-untracked', '-m', stash]);
+    const message = `Auto stash before finishing ${branch}`;
+    const stash = st.staged.length || st.unstaged.length ? await stashPushed(repo, message) : null;
     const mergeInto = async (target) => {
       await git(repo, ['switch', target]);
       await git(repo, ['merge', '--no-ff', '--no-edit', '-m', `Merge branch '${branch}' into ${target}`, branch]).catch(
@@ -122,11 +122,11 @@ module.exports = {
       if (!keepBranch) await git(repo, ['branch', '-d', branch]);
     } catch (e) {
       if (stash)
-        e.message += `\n\nYour uncommitted changes were stashed as "${stash}". Pop that stash once you've finished.`;
+        e.message += `\n\nYour uncommitted changes were stashed as "${message}". Pop that stash once you've finished.`;
       throw e;
     }
     if (stash) {
-      await git(repo, ['stash', 'pop']).catch((e) => {
+      await popStash(repo, stash).catch((e) => {
         throw new Error(
           `Finished, but reapplying your uncommitted changes caused conflicts. Resolve them; the changes are also kept in the stash.\n\n${e.message}`,
         );

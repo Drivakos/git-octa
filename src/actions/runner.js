@@ -84,15 +84,17 @@ export default function actionRunner(ctx) {
         }));
       if (!ok) throw Object.assign(new Error('Checkout cancelled'), { silent: true });
       setBusy(`Checking out ${target}…`);
-      await api.git('stashPush', `Auto-stash before checking out ${target}`);
+      // Null when git saved nothing: then there's nothing of ours to pop.
+      const stashed = await api.git('stashPush', `Auto-stash before checking out ${target}`);
       try {
         await doCheckout();
       } catch (e2) {
-        await api.git('stashPop', 'stash@{0}').catch(() => {});
+        if (stashed) await api.git('stashPopSha', stashed).catch(() => {});
         throw e2;
       }
+      if (!stashed) return undefined;
       try {
-        await api.git('stashPop', 'stash@{0}');
+        await api.git('stashPopSha', stashed);
       } catch (e3) {
         throw new Error(
           `Checked out ${target}, but reapplying your changes caused conflicts. Resolve them; your changes are also kept in the stash.\n\n${e3.message}`,

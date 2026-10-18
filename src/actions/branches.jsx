@@ -130,7 +130,7 @@ export default function branchActions(ctx) {
           if (!stay)
             run(
               'Aborting merge…',
-              () => api.git('mergeIntoAbort', result.back, result.stashed),
+              () => api.git('mergeIntoAbort', result.back, result.stash),
               `Merge of ${name} into ${into} cancelled`,
             );
           else setSelection({ type: 'wip' });

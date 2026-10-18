@@ -1,5 +1,6 @@
 // Stashes.
 const { git } = require('./run');
+const { popStash, stashPushed } = require('./shared');
 const { files, literal, stashRef } = require('./validate');
 
 module.exports = {
@@ -36,8 +37,14 @@ module.exports = {
       });
   },
 
+  // The new stash's sha, or null when git saved nothing (see stashPushed).
   stashPush(repo, message) {
-    return git(repo, ['stash', 'push', '--include-untracked', ...(message ? ['-m', String(message)] : [])]);
+    return stashPushed(repo, message);
+  },
+
+  // Pop the stash with this sha, wherever it is in the list now.
+  stashPopSha(repo, stash) {
+    return popStash(repo, stash);
   },
 
   // Stash only the given files ("Stash file").
