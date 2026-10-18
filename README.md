@@ -82,10 +82,11 @@ Signing needs paid certificates, so it is off. To turn it on:
 - **CI**: add those values as repository secrets and pass them as `env` to
   the `npm run dist:…` step in `.github/workflows/build.yml`.
 
-Set the GitHub client ID (see [GitHub](#github)) in `electron/hosting/github.js`, and
-the Bitbucket OAuth client (see [Bitbucket](#bitbucket)) in `electron/hosting/bitbucket.js`,
-before building, because an installed app doesn't see `GITOCTA_GITHUB_CLIENT_ID` or
-`GITOCTA_BITBUCKET_CLIENT_ID`.
+Set the GitHub client ID (see [GitHub](#github)) in `electron/hosting/github.js`, the
+Bitbucket OAuth client (see [Bitbucket](#bitbucket)) in `electron/hosting/bitbucket.js`,
+and the GitLab application ID (see [GitLab](#gitlab)) in `electron/hosting/gitlab.js`
+before building, because an installed app doesn't see `GITOCTA_GITHUB_CLIENT_ID`,
+`GITOCTA_BITBUCKET_CLIENT_ID` or `GITOCTA_GITLAB_CLIENT_ID`.
 
 To run the UI suite against a packaged build instead of the dev Electron:
 
@@ -103,12 +104,13 @@ right.
 - Tabs: several repositories open at once; tabs are restored on restart (Ctrl+T new tab)
 - Open, clone (HTTPS or SSH, public or private; shallow by depth or date, one
   branch, sparse, extra `git clone` flags) and init repositories; recent list.
-  Clone also lists the repositories of your connected GitHub, Bitbucket and
-  Bitbucket Data Center accounts, with a search. Init picks the default branch,
-  a .gitignore template and a license (both from GitHub's templates) and makes
-  the first commit; it can also create the repository on GitHub, Bitbucket
-  (in a workspace and project) or Bitbucket Data Center (in a project), clone
-  it and push that commit
+  Clone also lists the repositories of your connected GitHub, GitLab,
+  Bitbucket and Azure DevOps accounts, with a search. Init picks the default
+  branch, a .gitignore template and a license (both from GitHub's templates)
+  and makes the first commit; it can also create the repository on GitHub,
+  GitLab (in your namespace or a group), Bitbucket (in a workspace and
+  project), Bitbucket Data Center or Azure DevOps (in a project), clone it and
+  push that commit
 - Commit graph: lane-coloured branch/tag labels joined to their commit, avatar
   nodes, a "Work in progress" node linked to HEAD, optional Author / Changes / Date / SHA
   columns, a compact graph column and layout. Hovering a branch label dims the
@@ -171,7 +173,10 @@ right.
   - General: auto-prune, submodules, `.orig` files, how many commits to load
   - Profiles: author identities to switch between, kept in `~/.gitconfig` or not
   - SSH: the local agent or a chosen / generated key pair, and adding its
-    public key to your GitHub, Bitbucket or Bitbucket Data Center account
+    public key to your GitHub, GitLab, Bitbucket or Bitbucket Data Center account
+  - Integrations: a page per host (GitHub, GitLab, GitLab Self-Managed,
+    Bitbucket, Bitbucket Data Center, Azure DevOps) with the connected
+    account, its sign-in or token, and its SSH key
   - AI, External Tools (merge, diff, editor, terminal), Notifications
   - UI Customization: dates, toolbar labels, columns, notifications position
   - Commit Signing, Editor (font, line numbers, line endings) and
@@ -185,10 +190,11 @@ right.
   keychain. Click the sparkles in the commit box
 - Command palette (Ctrl+Shift+P) and keyboard shortcuts; Ctrl+/ lists them
 - Help ▸ Check for Updates: compares with the latest GitHub release
-- GitHub and Bitbucket (Cloud and Data Center) pull requests, and GitHub
-  issues, in the left panel, with saved filters, pull request and issue views
-  (checks, reviews, comments, merge) and Create Pull Request. See
-  [GitHub](#github) and [Bitbucket](#bitbucket)
+- Pull requests from GitHub, GitLab (merge requests), Bitbucket (Cloud and
+  Data Center) and Azure DevOps, and GitHub and GitLab issues, in the left
+  panel, with saved filters, pull request and issue views (checks, reviews,
+  comments, merge) and Create Pull Request. See [GitHub](#github),
+  [GitLab](#gitlab), [Bitbucket](#bitbucket) and [Azure DevOps](#azure-devops)
 
 ## Private repositories
 
@@ -339,6 +345,52 @@ are recognized.
   may refuse Preferences ▸ SSH ▸ Add to Bitbucket Data Center. Add the key
   under Manage account ▸ SSH keys then.
 
+## GitLab
+
+Preferences ▸ Integrations ▸ GitLab connects a gitlab.com account, and
+GitLab Self-Managed one server of your own. Their projects' merge requests
+show in the Pull Requests section and their issues in GitLab Issues, with the
+same views as GitHub's, and the saved token answers git's HTTPS prompts for
+that host (username `oauth2`).
+
+- **Personal access token** with the `api` scope (the only one that writes
+  merge requests, issues and SSH keys). Create it under Edit profile ▸ Access
+  tokens. For Self-Managed, enter the server's address too, with its path if
+  GitLab runs under one (e.g. `https://example.com/gitlab`).
+- **Connect to GitLab** (gitlab.com only) signs in through the browser with
+  PKCE, so no client secret is needed. Builds don't ship a GitLab OAuth
+  application yet: create one (User settings ▸ Applications, not
+  confidential, scope `api`, redirect URI `http://127.0.0.1:47291/callback`)
+  and start the app with `GITOCTA_GITLAB_CLIENT_ID=<application id>`, or set
+  `CLIENT_ID` in `electron/hosting/gitlab.js`. Access tokens last two hours;
+  Git Octa refreshes them.
+
+What differs from GitHub:
+
+- A project with issues turned off has no Issues section.
+- GitLab's REST API can't request changes, so a review is a comment or an
+  approval.
+- Merge methods follow the project: merge commit or fast-forward, and squash
+  unless the project never squashes. "Rebase" isn't offered.
+
+## Azure DevOps
+
+Preferences ▸ Integrations ▸ Azure DevOps keeps an organization and a
+personal access token (User settings ▸ Personal access tokens) with Code
+(Read, write & manage) and Project and Team (Read). Azure Repos remotes
+(`dev.azure.com`, `*.visualstudio.com` and their SSH addresses) get the Pull
+Requests section and views; Clone and Init use that organization; and the
+token answers git's HTTPS prompts. Remotes in other organizations work when
+the token covers them.
+
+- Work items stay in Azure Boards, so there is no Issues section.
+- "Close" is "Abandon". Request Changes votes "Waiting for author".
+- Files are listed without line counts, and reviewers come from the
+  project's default team.
+- Azure DevOps has no API for SSH keys: copy the public key from its
+  Integrations page and add it under User settings ▸ SSH public keys.
+- Azure DevOps Server (on-premises) isn't supported yet.
+
 ## Layout
 
 - `electron/main.js` – window, IPC, repository watcher
@@ -349,8 +401,9 @@ are recognized.
   renderer can call
 - `electron/askpass-server.js`, `electron/askpass.js` – credential prompts
 - `electron/hosting.js` – pull requests and issues of the hosted remotes, from the providers in
-  `electron/hosting/`: `github.js`, `bitbucket.js` (Cloud) and `bitbucket-dc.js` (Data Center), each with
-  its API calls, sign-in and HTTPS credentials
+  `electron/hosting/`: `github.js`, `gitlab.js` (gitlab.com and Self-Managed), `bitbucket.js` (Cloud),
+  `bitbucket-dc.js` (Data Center) and `azure.js` (Azure DevOps), each with its API calls, sign-in and
+  HTTPS credentials; `shared.js` has what they share (the browser sign-in, remote URL parsing)
 - `src/` – React UI (`App.jsx` holds the shared state and wires the pieces below; `graph.js` lays out lanes)
 - `src/hooks/` – state with its effects: the open repository's data, tabs, theme, toasts, GitHub, auto-fetch, search, keyboard shortcuts
 - `src/actions/` – git actions by domain, `src/menus/` – context menus, `src/commands.jsx` – the command palette and shortcut handlers; all built from a `ctx` that `App.jsx` passes on each render

@@ -270,17 +270,23 @@ const MERGE_METHODS = [
 // Rebasing and fast-forwarding keep the branch's own commits, so there is no message to write.
 const hasMessage = (method) => method === 'merge' || method === 'squash';
 
+// Each host's own wording for a merge commit.
+function mergeTitle(repo, pr) {
+  if (repo.provider === 'github')
+    return `Merge pull request #${pr.number} from ${pr.head.owner ?? repo.slug.split('/')[0]}/${pr.head.ref}`;
+  if (repo.provider.startsWith('gitlab')) return `Merge branch '${pr.head.ref}' into '${pr.base.ref}'`;
+  if (repo.provider === 'azure') return `Merged PR ${pr.number}: ${pr.title}`;
+  return `Merged in ${pr.head.ref} (pull request #${pr.number})`;
+}
+// What closing a pull request is called there.
+const CLOSE_WORD = { bitbucket: 'Decline', 'bitbucket-dc': 'Decline', azure: 'Abandon' };
+
 function MergeForm({ pr, repo, info, act, onDone }) {
   // Bitbucket Cloud allows methods per target branch, so the pull request says.
   const allowed = pr.mergeMethods ?? info.mergeMethods;
   const methods = MERGE_METHODS.filter(([m]) => allowed[m]);
   const [method, setMethod] = useState(methods[0]?.[0] ?? 'merge');
-  const defaultTitle =
-    method === 'squash'
-      ? `${pr.title} (#${pr.number})`
-      : repo.provider === 'github'
-        ? `Merge pull request #${pr.number} from ${pr.head.owner ?? repo.slug.split('/')[0]}/${pr.head.ref}`
-        : `Merged in ${pr.head.ref} (pull request #${pr.number})`;
+  const defaultTitle = method === 'squash' ? `${pr.title} (#${pr.number})` : mergeTitle(repo, pr);
   const [title, setTitle] = useState(null);
   const [message, setMessage] = useState(null);
   const [busy, setBusy] = useState(false);
@@ -397,7 +403,7 @@ function ReviewForm({ pr, repo, act, onDone }) {
     ['COMMENT', 'Comment', 'Leave comments without approving.'],
     ['APPROVE', 'Approve', 'Sign off on the changes so they can merge.'],
     ['REQUEST_CHANGES', 'Request Changes', 'Ask for changes before this can merge.'],
-  ];
+  ].filter(([v]) => v !== 'REQUEST_CHANGES' || repo.features.requestChanges !== false);
   const submit = async () => {
     setBusy(true);
     try {
@@ -475,8 +481,8 @@ export function PullRequestPanel({
   }, [pr?.base.sha, pr?.head.sha]);
   const url = hostLink(repo, 'pull', { n: number });
   const { features } = repo;
-  // Bitbucket declines pull requests rather than closing them.
-  const close = repo.provider === 'github' ? 'Close' : 'Decline';
+  // Bitbucket declines pull requests and Azure DevOps abandons them.
+  const close = CLOSE_WORD[repo.provider] ?? 'Close';
   const head = (
     <PanelHead icon="pr" title={`Pull Request #${number}`} url={url} onRefresh={reload} onClose={onClose} act={act} />
   );

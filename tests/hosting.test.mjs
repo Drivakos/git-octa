@@ -1,6 +1,6 @@
 // The hosting providers' parts that need no app: remote URLs, git's HTTPS
-// prompts, the sections' filters, and Bitbucket's OAuth sign-in and refresh
-// against a mock server.
+// prompts, the sections' filters, Bitbucket's and GitLab's OAuth sign-in and
+// refresh, and GitLab's and Azure DevOps' API calls against mock servers.
 import { createRequire } from 'node:module';
 import http from 'node:http';
 import path from 'node:path';
@@ -19,11 +19,18 @@ Object.assign(process.env, {
   // GitHub goes to the same mock, with a fake token (never the GitHub CLI's).
   GITOCTA_GITHUB_API: `http://127.0.0.1:${PORT}`,
   GITHUB_TOKEN: 'gh-test',
+  // gitlab.com and Azure DevOps under their own paths of the mock.
+  GITOCTA_GITLAB_WEB: `http://127.0.0.1:${PORT}/gl`,
+  GITOCTA_GITLAB_CLIENT_ID: 'gl-client',
+  GITOCTA_GITLAB_CALLBACK_PORT: String(CALLBACK),
+  GITOCTA_AZURE_API: `http://127.0.0.1:${PORT}/az`,
 });
 const require = createRequire(import.meta.url);
 const bitbucket = require(APP + '/electron/hosting/bitbucket.js');
 const dc = require(APP + '/electron/hosting/bitbucket-dc.js');
 const github = require(APP + '/electron/hosting/github.js');
+const { gitlab, gitlabSelfManaged: glsm } = require(APP + '/electron/hosting/gitlab.js');
+const azure = require(APP + '/electron/hosting/azure.js');
 const hosting = require(APP + '/electron/hosting.js');
 const { defaultPullRequestFilters, hostLink, matches } = await import(APP + '/src/hosting.js');
 
@@ -424,5 +431,620 @@ describe('repositories, new repositories and SSH keys', () => {
     await assert.rejects(hosting.repos('bitbucket'), /Connect Bitbucket/);
     await assert.rejects(hosting.repos('bitbucket-dc'), /Set up Bitbucket Data Center/);
     assert.deepEqual(await hosting.accounts('bitbucket'), { login: null, owners: [] });
+  });
+});
+
+describe('GitLab and Azure DevOps remotes and prompts', () => {
+  test('gitlab.com and a Self-Managed server', () => {
+    assert.equal(gitlab.slugOf('git@gitlab.com:group/sub/proj.git'), 'group/sub/proj');
+    assert.equal(gitlab.slugOf('https://gitlab.com/ada/demo.git'), 'ada/demo');
+    assert.equal(gitlab.slugOf('ssh://git@gitlab.com/ada/demo.git'), 'ada/demo');
+    assert.equal(gitlab.slugOf('https://gitlab.com/ada/demo/-/tree/main'), null);
+    assert.equal(gitlab.slugOf('https://gitlab.com/ada'), null, 'a project needs a namespace');
+    assert.equal(gitlab.slugOf('https://github.com/ada/demo.git'), null);
+    glsm.useStore(memory(JSON.stringify({ kind: 'token', url: 'https://git.example.com/gitlab', token: 't' })).store);
+    assert.equal(glsm.slugOf('https://ada@git.example.com/gitlab/team/app.git'), 'team/app');
+    assert.equal(glsm.slugOf('git@git.example.com:team/app.git'), 'team/app', 'SSH paths have no root');
+    assert.equal(glsm.slugOf('https://git.example.com/team/app.git'), null, 'HTTPS needs the root');
+    assert.equal(glsm.slugOf('https://git.example.com:8443/gitlab/team/app.git'), null, 'another port');
+    assert.equal(glsm.webUrl('team/app'), 'https://git.example.com/gitlab/team/app');
+    glsm.useStore(memory().store);
+    assert.equal(glsm.slugOf('https://git.example.com/gitlab/team/app.git'), null, 'no server set up');
+  });
+
+  test('Azure DevOps, old and new addresses', () => {
+    assert.equal(azure.slugOf('https://ada@dev.azure.com/ada/Web%20Site/_git/app'), 'ada/Web Site/app');
+    assert.equal(azure.slugOf('git@ssh.dev.azure.com:v3/ada/Web%20Site/app'), 'ada/Web Site/app');
+    assert.equal(azure.slugOf('https://contoso.visualstudio.com/DefaultCollection/Web/_git/app'), 'contoso/Web/app');
+    assert.equal(azure.slugOf('contoso@vs-ssh.visualstudio.com:v3/contoso/Web/app'), 'contoso/Web/app');
+    assert.equal(azure.slugOf('https://dev.azure.com/ada/_git/app'), 'ada/app/app', 'project named after the repo');
+    assert.equal(azure.slugOf('https://dev.azure.com/ada/Web/_git/app/branches'), null);
+    assert.equal(azure.webUrl('ada/Web Site/app'), `http://127.0.0.1:${PORT}/az/ada/Web%20Site/_git/app`);
+  });
+
+  test("git's HTTPS prompts", async () => {
+    gitlab.useStore(memory(JSON.stringify({ kind: 'token', token: 'glpat' })).store);
+    assert.equal(await gitlab.credential(`Username for 'http://127.0.0.1:${PORT}': `), 'oauth2');
+    assert.equal(await gitlab.credential(`Password for 'http://oauth2@127.0.0.1:${PORT}': `), 'glpat');
+    assert.equal(await gitlab.credential("Username for 'https://github.com': "), null);
+    glsm.useStore(memory(JSON.stringify({ kind: 'token', url: 'https://git.example.com:8443/gl', token: 'sm' })).store);
+    assert.equal(await glsm.credential("Password for 'https://ada@git.example.com:8443': "), 'sm');
+    assert.equal(await glsm.credential("Password for 'https://ada@git.example.com': "), null, 'another port');
+    azure.useStore(memory(JSON.stringify({ org: 'ada', token: 'azp' })).store);
+    assert.equal(await azure.credential("Password for 'https://ada@dev.azure.com': "), 'azp');
+    assert.equal(await azure.credential("Username for 'https://contoso.visualstudio.com': "), 'git-octa');
+    assert.equal(await azure.credential("Password for 'https://github.com': "), null);
+  });
+
+  test('settings are checked', () => {
+    glsm.useStore(memory().store);
+    assert.throws(() => glsm.setToken({ url: 'ftp://x', token: 't' }), /https/);
+    assert.throws(() => glsm.setToken({ url: 'https://x.example', token: ' ' }), /token/);
+    azure.useStore(memory().store);
+    assert.throws(() => azure.setToken({ org: 'a b', token: 't' }), /organization/);
+    const { box, store } = memory();
+    azure.useStore(store);
+    azure.setToken({ org: 'https://contoso.visualstudio.com/', token: 'x' }).catch(() => {});
+    assert.equal(JSON.parse(box.value).org, 'contoso');
+    azure.setToken({ org: 'https://dev.azure.com/fabrikam/Web', token: 'x' }).catch(() => {});
+    assert.equal(JSON.parse(box.value).org, 'fabrikam');
+  });
+});
+
+// GitLab's and Azure DevOps' API calls against one mock: a route is
+// 'METHOD /path' (its encoded path), answering a body, [status, body], or a
+// function of the URL and the request body.
+describe('GitLab and Azure DevOps APIs', () => {
+  const seen = [];
+  const routes = {};
+  const server = http.createServer(async (req, res) => {
+    let raw = '';
+    for await (const chunk of req) raw += chunk;
+    const url = new URL(req.url, 'http://x');
+    const ct = req.headers['content-type'] ?? '';
+    const body = raw ? (ct.includes('json') ? JSON.parse(raw) : new URLSearchParams(raw)) : null;
+    seen.push({ method: req.method, url: req.url, path: url.pathname, auth: req.headers.authorization, body });
+    let out = routes[`${req.method} ${url.pathname}`];
+    if (typeof out === 'function') out = out(url, body);
+    const [status, reply] =
+      out === undefined
+        ? [404, { message: '404 Not Found' }]
+        : Array.isArray(out) && typeof out[0] === 'number'
+          ? out
+          : [200, out];
+    res.writeHead(status, { 'content-type': 'application/json', connection: 'close' });
+    res.end(JSON.stringify(reply));
+  });
+  const sent = (method, path) => seen.findLast((s) => s.method === method && s.path === path);
+  before(() => new Promise((r) => server.listen(PORT, '127.0.0.1', r)));
+  after(() => new Promise((r) => server.close(r)));
+
+  const GL = '/gl/api/v4';
+  const P = `${GL}/projects/team%2Fapp`;
+  const person = (username, id) => ({ id, username, name: username.toUpperCase(), avatar_url: null });
+
+  test('GitLab: merge requests from the project and a fork, and issues', async () => {
+    gitlab.useStore(memory(JSON.stringify({ kind: 'token', token: 'glpat' })).store);
+    Object.assign(routes, {
+      [`GET ${P}/merge_requests`]: [
+        {
+          iid: 7,
+          title: 'Add login',
+          web_url: 'https://gitlab.com/team/app/-/merge_requests/7',
+          author: person('ada', 1),
+          assignees: [person('ada', 1)],
+          reviewers: [person('bob', 2)],
+          labels: ['auth'],
+          draft: false,
+          source_branch: 'feature/login',
+          target_branch: 'main',
+          sha: 'a'.repeat(40),
+          source_project_id: 1,
+          target_project_id: 1,
+          created_at: '2026-10-01T00:00:00Z',
+          updated_at: '2026-10-02T00:00:00Z',
+        },
+        {
+          iid: 8,
+          title: 'Fix typo',
+          author: person('eve', 3),
+          draft: true,
+          source_branch: 'typo',
+          target_branch: 'main',
+          sha: 'b'.repeat(40),
+          source_project_id: 9,
+          target_project_id: 1,
+        },
+      ],
+      [`GET ${GL}/projects/9`]: { path_with_namespace: 'eve/app', http_url_to_repo: 'https://gitlab.com/eve/app.git' },
+      [`GET ${P}/issues`]: [
+        {
+          iid: 3,
+          title: 'Crash',
+          web_url: 'https://gitlab.com/team/app/-/issues/3',
+          author: person('bob', 2),
+          assignees: [],
+          labels: ['bug'],
+          milestone: { title: 'v1' },
+          user_notes_count: 2,
+        },
+      ],
+    });
+    const { pulls, issues, features } = await gitlab.lists('team/app');
+    assert.equal(features, undefined, 'issues are on');
+    assert.deepEqual(
+      pulls.map((p) => [
+        p.number,
+        p.author,
+        p.reviewers,
+        p.labels,
+        p.draft,
+        p.head.repo,
+        p.head.owner,
+        p.head.cloneUrl,
+      ]),
+      [
+        [7, 'ada', ['bob'], ['auth'], false, 'team/app', 'team', null],
+        [8, 'eve', [], [], true, 'eve/app', 'eve', 'https://gitlab.com/eve/app.git'],
+      ],
+    );
+    assert.deepEqual(issues, [
+      {
+        number: 3,
+        title: 'Crash',
+        url: 'https://gitlab.com/team/app/-/issues/3',
+        author: 'bob',
+        assignees: [],
+        labels: ['bug'],
+        milestone: 'v1',
+        comments: 2,
+        created: undefined,
+        updated: undefined,
+      },
+    ]);
+    assert.equal(sent('GET', `${P}/merge_requests`).url, `${P}/merge_requests?state=opened&per_page=100`);
+    assert.equal(sent('GET', `${P}/merge_requests`).auth, 'Bearer glpat');
+    // Issues turned off in the project: no Issues section for it.
+    routes[`GET ${P}/issues`] = [403, { message: '403 Forbidden' }];
+    const off = await gitlab.lists('team/app');
+    assert.equal(off.features.issues, false);
+  });
+
+  test('GitLab: one merge request, and what the panel does with it', async () => {
+    gitlab.useStore(memory(JSON.stringify({ kind: 'token', token: 'glpat' })).store);
+    const M = `${P}/merge_requests/7`;
+    Object.assign(routes, {
+      [`GET ${M}`]: {
+        iid: 7,
+        title: 'Add login',
+        description: 'Adds a login form',
+        state: 'opened',
+        author: person('ada', 1),
+        reviewers: [person('bob', 2), person('cy', 4)],
+        source_branch: 'feature/login',
+        target_branch: 'main',
+        source_project_id: 1,
+        target_project_id: 1,
+        detailed_merge_status: 'not_approved',
+        diff_refs: { base_sha: 'c'.repeat(40), head_sha: 'a'.repeat(40) },
+        head_pipeline: { id: 5, project_id: 1, status: 'running', web_url: 'https://gitlab.com/p/5' },
+      },
+      [`GET ${M}/notes`]: [
+        { id: 1, system: true, body: 'added 1 commit', author: person('ada', 1) },
+        { id: 2, body: 'Looks good', author: person('bob', 2), created_at: '2026-10-03T00:00:00Z' },
+      ],
+      [`GET ${M}/approvals`]: { approved_by: [{ user: person('bob', 2) }] },
+      [`GET ${M}/diffs`]: [
+        { old_path: 'a.js', new_path: 'a.js', diff: '@@ -1 +1,2 @@\n-a\n+b\n+c\n' },
+        { old_path: 'b.js', new_path: 'c.js', renamed_file: true, diff: '' },
+        { old_path: 'new.md', new_path: 'new.md', new_file: true, diff: '@@ -0,0 +1 @@\n+hi\n' },
+      ],
+      [`GET ${M}/commits`]: [{ id: 'x' }, { id: 'y' }],
+      [`GET ${P}`]: {
+        id: 1,
+        default_branch: 'main',
+        merge_method: 'ff',
+        squash_option: 'default_off',
+        permissions: { project_access: { access_level: 30 } },
+      },
+      [`GET ${GL}/projects/1/pipelines/5/jobs`]: [
+        { name: 'unit', stage: 'test', status: 'success', web_url: 'https://gitlab.com/j/1' },
+        { name: 'lint', stage: 'test', status: 'running', web_url: 'https://gitlab.com/j/2' },
+      ],
+      [`GET ${P}/labels`]: [{ name: 'auth' }],
+      [`GET ${P}/members/all`]: [person('ada', 1), person('bob', 2)],
+      [`PUT ${M}/merge`]: { state: 'merged' },
+      [`POST ${M}/approve`]: [201, {}],
+      [`POST ${M}/notes`]: [201, { id: 9, body: 'Ship it', author: person('ada', 1) }],
+      [`PUT ${P}/issues/3`]: { state: 'closed' },
+      [`DELETE ${P}/repository/branches/feature%2Flogin`]: [204, null],
+      [`POST ${P}/merge_requests`]: [201, { iid: 12, web_url: 'https://gitlab.com/team/app/-/merge_requests/12' }],
+    });
+    const pr = await gitlab.actions.pullRequest({ slug: 'team/app' }, 7);
+    assert.equal(pr.state, 'open');
+    assert.equal(pr.mergeable, false);
+    assert.deepEqual(pr.blockers, ['It needs approval.']);
+    assert.deepEqual(pr.reviewers, ['cy'], 'bob approved');
+    assert.deepEqual(
+      pr.reviews.map((r) => [r.user.login, r.state]),
+      [['bob', 'APPROVED']],
+    );
+    assert.deepEqual(
+      pr.comments.map((c) => c.body),
+      ['Looks good'],
+      'system notes left out',
+    );
+    assert.deepEqual(pr.mergeMethods, { merge: false, squash: true, ff: true });
+    assert.deepEqual(pr.stats, { commits: 2, additions: 3, deletions: 1, files: 3 });
+    assert.deepEqual(
+      pr.files.map((f) => [f.path, f.orig, f.status, f.additions, f.deletions]),
+      [
+        ['a.js', null, 'modified', 2, 1],
+        ['c.js', 'b.js', 'renamed', 0, 0],
+        ['new.md', null, 'added', 1, 0],
+      ],
+    );
+    assert.deepEqual(
+      pr.checks.map((c) => [c.name, c.state]),
+      [
+        ['test: unit', 'success'],
+        ['test: lint', 'pending'],
+      ],
+    );
+    assert.equal(pr.base.sha, 'c'.repeat(40));
+
+    const info = await gitlab.actions.repoInfo({ slug: 'team/app' });
+    assert.deepEqual(info, {
+      defaultBranch: 'main',
+      canPush: true,
+      mergeMethods: { merge: false, squash: true, ff: true },
+      labels: ['auth'],
+      assignees: ['ada', 'bob'],
+    });
+
+    await gitlab.actions.merge({ slug: 'team/app' }, 7, {
+      method: 'squash',
+      title: 'Add login (!7)',
+      message: '',
+      sha: 'a'.repeat(40),
+    });
+    assert.deepEqual(sent('PUT', `${M}/merge`).body, {
+      squash: true,
+      sha: 'a'.repeat(40),
+      squash_commit_message: 'Add login (!7)',
+    });
+    await gitlab.actions.review({ slug: 'team/app' }, 7, 'APPROVE', 'Ship it');
+    assert.deepEqual(sent('POST', `${M}/notes`).body, { body: 'Ship it' });
+    assert.ok(sent('POST', `${M}/approve`));
+    await assert.rejects(gitlab.actions.review({ slug: 'team/app' }, 7, 'REQUEST_CHANGES', ''), /can't take/);
+    await gitlab.actions.setState({ slug: 'team/app' }, 3, 'issue', 'closed');
+    assert.deepEqual(sent('PUT', `${P}/issues/3`).body, { state_event: 'close' });
+    await gitlab.actions.deleteBranch({ slug: 'team/app' }, 'feature/login');
+    assert.ok(sent('DELETE', `${P}/repository/branches/feature%2Flogin`));
+    const made = await gitlab.actions.createPullRequest(
+      { slug: 'team/app' },
+      {
+        headBranch: 'feature/login',
+        headRepo: 'team/app',
+        base: 'main',
+        title: 'Add login',
+        body: 'Body',
+        draft: true,
+        reviewers: ['bob', 'zed'],
+        assignees: ['ada'],
+        labels: ['auth', 'ui'],
+      },
+    );
+    assert.deepEqual(made, {
+      number: 12,
+      url: 'https://gitlab.com/team/app/-/merge_requests/12',
+      warnings: ['Reviewers: zed is not a member of the project'],
+    });
+    assert.deepEqual(sent('POST', `${P}/merge_requests`).body, {
+      source_branch: 'feature/login',
+      target_branch: 'main',
+      title: 'Draft: Add login',
+      description: 'Body',
+      reviewer_ids: [2],
+      assignee_ids: [1],
+      labels: 'auth,ui',
+    });
+  });
+
+  test('GitLab: OAuth sign-in with PKCE, then a refresh', async () => {
+    const { box, store } = memory();
+    gitlab.useStore(store);
+    let issued = 0;
+    routes['POST /gl/oauth/token'] = () => {
+      issued++;
+      return { access_token: `gl-access-${issued}`, refresh_token: `gl-refresh-${issued}`, expires_in: 7200 };
+    };
+    routes[`GET ${GL}/user`] = { username: 'ada', name: 'Ada Lovelace', avatar_url: 'https://evil.example/a.png' };
+    const start = await gitlab.connectStart();
+    const uri = new URL(start.uri);
+    assert.equal(uri.pathname, '/gl/oauth/authorize');
+    assert.equal(uri.searchParams.get('client_id'), 'gl-client');
+    assert.equal(uri.searchParams.get('redirect_uri'), `http://127.0.0.1:${CALLBACK}/callback`);
+    assert.equal(uri.searchParams.get('scope'), 'api');
+    assert.equal(uri.searchParams.get('code_challenge_method'), 'S256');
+    const waiting = gitlab.connectWait();
+    await fetch(`http://127.0.0.1:${CALLBACK}/callback?code=gl-code&state=${uri.searchParams.get('state')}`);
+    const status = await waiting;
+    assert.equal(status.login, 'ada');
+    assert.equal(status.source, 'oauth');
+    assert.equal(status.avatar, null, 'pictures from hosts the renderer refuses are left out');
+    const exchange = sent('POST', '/gl/oauth/token').body;
+    assert.equal(exchange.get('grant_type'), 'authorization_code');
+    assert.equal(exchange.get('code'), 'gl-code');
+    const { createHash } = await import('node:crypto');
+    assert.equal(
+      createHash('sha256').update(exchange.get('code_verifier')).digest('base64url'),
+      uri.searchParams.get('code_challenge'),
+    );
+    assert.equal(await gitlab.credential(`Password for 'http://oauth2@127.0.0.1:${PORT}': `), 'gl-access-1');
+
+    box.value = JSON.stringify({ ...JSON.parse(box.value), expires: Date.now() - 1 });
+    gitlab.resetToken();
+    assert.equal(await gitlab.user(), 'ada');
+    assert.equal(sent('POST', '/gl/oauth/token').body.get('refresh_token'), 'gl-refresh-1');
+    assert.equal(sent('GET', `${GL}/user`).auth, 'Bearer gl-access-2');
+  });
+
+  test('GitLab: projects to clone, namespaces to create in, SSH keys', async () => {
+    gitlab.useStore(memory(JSON.stringify({ kind: 'token', token: 'glpat' })).store);
+    Object.assign(routes, {
+      [`GET ${GL}/user`]: { username: 'ada' },
+      [`GET ${GL}/projects`]: [
+        {
+          path_with_namespace: 'team/app',
+          description: 'App',
+          visibility: 'internal',
+          http_url_to_repo: 'https://gitlab.com/team/app.git',
+          ssh_url_to_repo: 'git@gitlab.com:team/app.git',
+          last_activity_at: '2026-10-01T00:00:00Z',
+        },
+      ],
+      [`GET ${GL}/groups`]: [{ id: 42, full_path: 'team' }],
+      [`POST ${GL}/projects`]: [
+        201,
+        {
+          web_url: 'https://gitlab.com/team/new-app',
+          http_url_to_repo: 'https://gitlab.com/team/new-app.git',
+          path_with_namespace: 'team/new-app',
+        },
+      ],
+      [`POST ${GL}/user/keys`]: [201, { id: 1 }],
+    });
+    assert.deepEqual(await hosting.repos('gitlab'), [
+      {
+        slug: 'team/app',
+        description: 'App',
+        private: true,
+        https: 'https://gitlab.com/team/app.git',
+        ssh: 'git@gitlab.com:team/app.git',
+        updated: '2026-10-01T00:00:00Z',
+      },
+    ]);
+    assert.deepEqual(await hosting.accounts('gitlab'), {
+      login: 'ada',
+      owners: [
+        { id: 'ada', name: 'ada (personal)' },
+        { id: 'group:42', name: 'team' },
+      ],
+    });
+    assert.deepEqual(await hosting.createRepo('gitlab', { owner: 'group:42', name: 'new-app', private: true }), {
+      url: 'https://gitlab.com/team/new-app',
+      cloneUrl: 'https://gitlab.com/team/new-app.git',
+      slug: 'team/new-app',
+      providerName: 'GitLab',
+    });
+    assert.deepEqual(sent('POST', `${GL}/projects`).body, {
+      name: 'new-app',
+      path: 'new-app',
+      description: '',
+      visibility: 'private',
+      namespace_id: 42,
+    });
+    await hosting.addSshKey('gitlab', 'ssh-ed25519 AAAA ada', 'Git Octa (laptop)');
+    assert.deepEqual(sent('POST', `${GL}/user/keys`).body, { title: 'Git Octa (laptop)', key: 'ssh-ed25519 AAAA ada' });
+    // A Self-Managed server answers at its own address.
+    glsm.useStore(memory(JSON.stringify({ kind: 'token', url: `http://127.0.0.1:${PORT}/glsm`, token: 'sm' })).store);
+    routes['GET /glsm/api/v4/user'] = { username: 'ada', name: 'Ada' };
+    const sm = await hosting.status('gitlab-sm');
+    assert.equal(sm.login, 'ada');
+    assert.equal(sent('GET', '/glsm/api/v4/user').auth, 'Bearer sm');
+    glsm.useStore(memory().store);
+    await assert.rejects(hosting.repos('gitlab-sm'), /Connect GitLab Self-Managed/);
+  });
+
+  const AZ = '/az/ada/Web%20Site/_apis/git/repositories/app';
+  test('Azure DevOps: pull requests, one in detail, and what the panel does with it', async () => {
+    azure.useStore(memory(JSON.stringify({ org: 'ada', token: 'azp' })).store);
+    const pr = {
+      pullRequestId: 4,
+      title: 'Add login',
+      description: 'Body',
+      status: 'active',
+      createdBy: { uniqueName: 'ada@example.com', displayName: 'Ada' },
+      reviewers: [
+        { id: 'u-bob', uniqueName: 'bob@example.com', vote: 10 },
+        { id: 'u-cy', uniqueName: 'cy@example.com', vote: 0 },
+        { id: 't-1', uniqueName: '[Web]\\Team', vote: 0, isContainer: true },
+      ],
+      labels: [{ name: 'auth', active: true }],
+      isDraft: false,
+      sourceRefName: 'refs/heads/feature/login',
+      targetRefName: 'refs/heads/main',
+      lastMergeSourceCommit: { commitId: 'a'.repeat(40) },
+      lastMergeTargetCommit: { commitId: 'c'.repeat(40) },
+      mergeStatus: 'succeeded',
+      creationDate: '2026-10-01T00:00:00Z',
+    };
+    let completes = 0;
+    Object.assign(routes, {
+      'GET /az/ada/_apis/connectionData': {
+        authenticatedUser: {
+          id: 'u-ada',
+          providerDisplayName: 'Ada',
+          properties: { Account: { $value: 'ada@example.com' } },
+        },
+      },
+      [`GET ${AZ}/pullrequests`]: { value: [pr] },
+      [`GET ${AZ}/pullrequests/4`]: () => (completes ? { ...pr, status: 'completed' } : pr),
+      [`GET ${AZ}/pullrequests/4/threads`]: {
+        value: [
+          { id: 1, comments: [{ id: 1, content: 'Voted', commentType: 'system', author: {} }] },
+          {
+            id: 2,
+            comments: [
+              {
+                id: 1,
+                content: 'Nice',
+                commentType: 'text',
+                author: { uniqueName: 'bob@example.com' },
+                publishedDate: '2026-10-02',
+              },
+            ],
+          },
+        ],
+      },
+      [`GET ${AZ}/pullrequests/4/iterations`]: { value: [{ id: 1 }, { id: 2 }] },
+      [`GET ${AZ}/pullrequests/4/iterations/2/changes`]: {
+        changeEntries: [
+          { changeType: 'edit', item: { path: '/a.js' } },
+          { changeType: 'rename', item: { path: '/c.js' }, originalPath: '/b.js' },
+          { changeType: 'add', item: { path: '/src', isFolder: true } },
+        ],
+      },
+      [`GET ${AZ}/pullrequests/4/commits`]: { value: [{ commitId: 'x' }] },
+      [`GET ${AZ}/pullrequests/4/statuses`]: {
+        value: [
+          { context: { genre: 'ci', name: 'build' }, state: 'pending' },
+          { context: { genre: 'ci', name: 'build' }, state: 'succeeded', targetUrl: 'https://x/1' },
+        ],
+      },
+      [`PATCH ${AZ}/pullrequests/4`]: () => {
+        completes++;
+        return pr;
+      },
+      [`PUT ${AZ}/pullrequests/4/reviewers/u-ada`]: { vote: 10 },
+      [`POST ${AZ}/pullrequests/4/threads`]: { id: 3, comments: [{ id: 1, content: 'Ok', author: {} }] },
+      [`GET ${AZ}/refs`]: { value: [{ name: 'refs/heads/feature/login', objectId: 'a'.repeat(40) }] },
+      [`POST ${AZ}/refs`]: { value: [{ success: true }] },
+    });
+    assert.equal(await azure.user(), 'ada@example.com');
+    const { pulls } = await azure.lists('ada/Web Site/app');
+    assert.deepEqual(
+      pulls.map((p) => [p.number, p.author, p.reviewers, p.labels, p.head.ref, p.base.ref, p.url]),
+      [
+        [
+          4,
+          'ada@example.com',
+          ['cy@example.com'],
+          ['auth'],
+          'feature/login',
+          'main',
+          `http://127.0.0.1:${PORT}/az/ada/Web%20Site/_git/app/pullrequest/4`,
+        ],
+      ],
+    );
+    assert.equal(
+      sent('GET', `${AZ}/pullrequests`).url,
+      `${AZ}/pullrequests?searchCriteria.status=active&$top=100&$skip=0&api-version=7.1`,
+    );
+    assert.equal(sent('GET', `${AZ}/pullrequests`).auth, 'Basic ' + Buffer.from(':azp').toString('base64'));
+
+    const d = await azure.actions.pullRequest({ slug: 'ada/Web Site/app' }, 4);
+    assert.equal(d.mergeable, true);
+    assert.deepEqual(
+      d.comments.map((c) => c.body),
+      ['Nice'],
+    );
+    assert.deepEqual(
+      d.reviews.map((r) => [r.user.login, r.state]),
+      [['bob@example.com', 'APPROVED']],
+    );
+    assert.deepEqual(
+      d.files.map((f) => [f.path, f.orig, f.status]),
+      [
+        ['a.js', null, 'modified'],
+        ['c.js', 'b.js', 'renamed'],
+      ],
+    );
+    assert.deepEqual(d.checks, [{ name: 'ci/build', state: 'success', url: 'https://x/1' }]);
+    assert.deepEqual(d.stats, { commits: 1, additions: null, deletions: null, files: 2 });
+
+    await azure.actions.merge({ slug: 'ada/Web Site/app' }, 4, {
+      method: 'squash',
+      title: 'Add login',
+      message: '',
+      sha: 'a'.repeat(40),
+    });
+    assert.deepEqual(sent('PATCH', `${AZ}/pullrequests/4`).body, {
+      status: 'completed',
+      lastMergeSourceCommit: { commitId: 'a'.repeat(40) },
+      completionOptions: { mergeStrategy: 'squash', deleteSourceBranch: false, mergeCommitMessage: 'Add login' },
+    });
+    await azure.actions.review({ slug: 'ada/Web Site/app' }, 4, 'APPROVE', 'Ok');
+    assert.deepEqual(sent('PUT', `${AZ}/pullrequests/4/reviewers/u-ada`).body, { vote: 10 });
+    assert.equal(sent('POST', `${AZ}/pullrequests/4/threads`).body.comments[0].content, 'Ok');
+    await azure.actions.deleteBranch({ slug: 'ada/Web Site/app' }, 'feature/login');
+    assert.deepEqual(sent('POST', `${AZ}/refs`).body, [
+      { name: 'refs/heads/feature/login', oldObjectId: 'a'.repeat(40), newObjectId: '0'.repeat(40) },
+    ]);
+    await assert.rejects(azure.actions.setState({ slug: 'ada/Web Site/app' }, 1, 'issue', 'closed'), /Azure Boards/);
+  });
+
+  test('Azure DevOps: repositories, projects, a new repository, no SSH key API', async () => {
+    azure.useStore(memory(JSON.stringify({ org: 'ada', token: 'azp' })).store);
+    Object.assign(routes, {
+      'GET /az/ada/_apis/git/repositories': {
+        value: [
+          {
+            name: 'app',
+            project: { name: 'Web Site', visibility: 'private', lastUpdateTime: '2026-10-01T00:00:00Z' },
+            remoteUrl: 'https://ada@dev.azure.com/ada/Web%20Site/_git/app',
+            sshUrl: 'git@ssh.dev.azure.com:v3/ada/Web%20Site/app',
+          },
+          { name: 'old', project: { name: 'Web Site' }, isDisabled: true },
+        ],
+      },
+      'GET /az/ada/_apis/projects': { value: [{ name: 'Web Site' }] },
+      'GET /az/ada/_apis/projects/Web%20Site': { id: 'p-1', name: 'Web Site' },
+      'POST /az/ada/Web%20Site/_apis/git/repositories': [
+        201,
+        { name: 'new-app', webUrl: 'https://dev.azure.com/ada/Web%20Site/_git/new-app', remoteUrl: 'https://r' },
+      ],
+    });
+    assert.deepEqual(await hosting.repos('azure'), [
+      {
+        slug: 'ada/Web Site/app',
+        description: '',
+        private: true,
+        https: 'https://ada@dev.azure.com/ada/Web%20Site/_git/app',
+        ssh: 'git@ssh.dev.azure.com:v3/ada/Web%20Site/app',
+        updated: '2026-10-01T00:00:00Z',
+      },
+    ]);
+    assert.deepEqual(await hosting.accounts('azure'), {
+      login: 'ada@example.com',
+      owners: [{ id: 'Web Site', name: 'Web Site' }],
+    });
+    assert.deepEqual(await hosting.createRepo('azure', { owner: 'Web Site', name: 'new-app' }), {
+      url: 'https://dev.azure.com/ada/Web%20Site/_git/new-app',
+      cloneUrl: 'https://r',
+      slug: 'ada/Web Site/new-app',
+      providerName: 'Azure DevOps',
+    });
+    assert.deepEqual(sent('POST', '/az/ada/Web%20Site/_apis/git/repositories').body, {
+      name: 'new-app',
+      project: { id: 'p-1' },
+    });
+    await assert.rejects(hosting.addSshKey('azure', 'ssh-ed25519 AAAA', 't'), /no API for adding SSH keys/);
+    // A token Azure DevOps doesn't take: its sign-in page, not a 401.
+    routes['GET /az/ada/_apis/connectionData'] = [203, '<html>sign in</html>'];
+    azure.resetToken();
+    const s = await hosting.status('azure');
+    assert.match(s.error, /rejected the token/);
   });
 });

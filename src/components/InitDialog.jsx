@@ -1,15 +1,27 @@
 import { useEffect, useState } from 'react';
 import * as api from '../api.js';
+import Icon from '../icons.jsx';
 
-// Where a repository can be created besides this computer.
+// Where a repository can be created besides this computer. `byProject`:
+// who can see it follows its project, so there is no access or description.
 const HOSTS = [
-  { id: 'github', label: 'GitHub', name: 'GitHub', owner: 'Account' },
-  { id: 'bitbucket', label: 'Bitbucket', name: 'Bitbucket', owner: 'Workspace' },
-  { id: 'bitbucket-dc', label: 'Bitbucket DC', name: 'Bitbucket Data Center', owner: 'Project' },
+  { id: 'github', label: 'GitHub', name: 'GitHub', owner: 'Account', icon: 'github' },
+  { id: 'gitlab', label: 'GitLab', name: 'GitLab', owner: 'Namespace', icon: 'gitlab' },
+  { id: 'gitlab-sm', label: 'GitLab SM', name: 'GitLab Self-Managed', owner: 'Namespace', icon: 'gitlab' },
+  { id: 'bitbucket', label: 'Bitbucket', name: 'Bitbucket', owner: 'Workspace', icon: 'bitbucket' },
+  {
+    id: 'bitbucket-dc',
+    label: 'Bitbucket DC',
+    name: 'Bitbucket Data Center',
+    owner: 'Project',
+    icon: 'bitbucket',
+    byProject: true,
+  },
+  { id: 'azure', label: 'Azure', name: 'Azure DevOps', owner: 'Project', icon: 'azure', byProject: true },
 ];
 
-// Initialize a repository: here only, or on GitHub, Bitbucket Cloud or
-// Bitbucket Data Center too (created there, then cloned here with the first
+// Initialize a repository: here only, or on GitHub, GitLab, Bitbucket or
+// Azure DevOps too (created there, then cloned here with the first
 // commit pushed). The .gitignore and license templates come from GitHub;
 // README.md is always added, and everything is committed as "Initial commit".
 export default function InitDialog({ close }) {
@@ -124,7 +136,7 @@ export default function InitDialog({ close }) {
             onClick={() => setWhere(h.id)}
             data-test={`init-${h.id}`}
           >
-            {h.label}
+            <Icon name={h.icon} size={12} /> {h.label}
           </button>
         ))}
       </div>
@@ -178,7 +190,7 @@ export default function InitDialog({ close }) {
           data-test="init-name"
         />
       </label>
-      {host && host.id !== 'bitbucket-dc' && (
+      {host && !host.byProject && (
         <>
           <label className="field">
             <span>Description (optional)</span>
@@ -197,7 +209,7 @@ export default function InitDialog({ close }) {
           </div>
         </>
       )}
-      {host?.id === 'bitbucket-dc' && (
+      {host?.byProject && (
         <p className="muted small">Who can see the repository follows the project&apos;s permissions.</p>
       )}
       {host && (

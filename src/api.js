@@ -38,7 +38,7 @@ export const hostingList = (p = repoPath) => unwrap(window.octa.hostingList(p));
 // A panel action on a hosted remote (by its name).
 export const hosting = (remote, action, ...args) => unwrap(window.octa.hostingCall(repoPath, action, remote, ...args));
 export const prTemplates = () => unwrap(window.octa.hostingTemplates(repoPath));
-// Preferences > Integrations, by provider: 'github', 'bitbucket' or 'bitbucket-dc'.
+// Preferences > Integrations, by provider id (see HostingProvider in electron/ipc.d.ts).
 export const hostingStatus = (provider) => unwrap(window.octa.hostingStatus(provider));
 export const hostingSetToken = (provider, value) => unwrap(window.octa.hostingSetToken(provider, value));
 export const hostingConnectStart = (provider) => unwrap(window.octa.hostingConnectStart(provider));

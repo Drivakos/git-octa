@@ -128,8 +128,15 @@ function ViewToggle({ refname, current, refView, act }) {
   );
 }
 
-// A remote's badge: its host's mark (GitHub, Bitbucket), else its initial.
-const PROVIDER_ICON = { github: 'github', bitbucket: 'bitbucket', 'bitbucket-dc': 'bitbucket' };
+// A remote's badge: its host's mark (GitHub, GitLab, Bitbucket, Azure DevOps), else its initial.
+const PROVIDER_ICON = {
+  github: 'github',
+  gitlab: 'gitlab',
+  'gitlab-sm': 'gitlab',
+  bitbucket: 'bitbucket',
+  'bitbucket-dc': 'bitbucket',
+  azure: 'azure',
+};
 function RemoteAvatar({ name, provider }) {
   if (PROVIDER_ICON[provider])
     return (
@@ -140,9 +147,17 @@ function RemoteAvatar({ name, provider }) {
   return <span className="remote-avatar">{name[0]?.toUpperCase()}</span>;
 }
 // Before the hosting list loads, a remote's provider from its URL alone
-// (Data Center servers are only known to the main process).
+// (self-hosted servers are only known to the main process).
 const providerOfUrl = (url) =>
-  /github\.com[:/]/i.test(url) ? 'github' : /bitbucket\.org[:/]/i.test(url) ? 'bitbucket' : null;
+  /github\.com[:/]/i.test(url)
+    ? 'github'
+    : /bitbucket\.org[:/]/i.test(url)
+      ? 'bitbucket'
+      : /gitlab\.com[:/]/i.test(url)
+        ? 'gitlab'
+        : /(?:dev\.azure\.com|visualstudio\.com)[:/]/i.test(url)
+          ? 'azure'
+          : null;
 
 const FLOW_KINDS = [
   ['feature', 'Feature'],

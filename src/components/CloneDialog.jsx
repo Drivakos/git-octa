@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import * as api from '../api.js';
+import Icon from '../icons.jsx';
 
 // Why a "since" date can't be used, or ''.
 function dateError(text) {
@@ -12,9 +13,12 @@ function dateError(text) {
 
 // Hosts whose connected account's repositories the dialog lists.
 const HOSTS = [
-  { id: 'github', label: 'GitHub', name: 'GitHub' },
-  { id: 'bitbucket', label: 'Bitbucket', name: 'Bitbucket' },
-  { id: 'bitbucket-dc', label: 'Bitbucket DC', name: 'Bitbucket Data Center' },
+  { id: 'github', label: 'GitHub', name: 'GitHub', icon: 'github' },
+  { id: 'gitlab', label: 'GitLab', name: 'GitLab', icon: 'gitlab' },
+  { id: 'gitlab-sm', label: 'GitLab SM', name: 'GitLab Self-Managed', icon: 'gitlab' },
+  { id: 'bitbucket', label: 'Bitbucket', name: 'Bitbucket', icon: 'bitbucket' },
+  { id: 'bitbucket-dc', label: 'Bitbucket DC', name: 'Bitbucket Data Center', icon: 'bitbucket' },
+  { id: 'azure', label: 'Azure', name: 'Azure DevOps', icon: 'azure' },
 ];
 
 // One host's repositories, with a search box; picking one fills in the URL.
@@ -181,7 +185,7 @@ export default function CloneDialog({ close }) {
             onClick={() => showHost(h.id)}
             data-test={`clone-from-${h.id}`}
           >
-            {h.label}
+            <Icon name={h.icon} size={12} /> {h.label}
           </button>
         ))}
       </div>

@@ -27,13 +27,16 @@ export interface CreateOptions {
   };
 }
 
-export type HostingProvider = 'github' | 'bitbucket' | 'bitbucket-dc';
-/** Preferences > Integrations: a GitHub token, a Bitbucket Cloud API token
- * with its account's email, or a Data Center server; '' disconnects. */
+export type HostingProvider = 'github' | 'bitbucket' | 'bitbucket-dc' | 'gitlab' | 'gitlab-sm' | 'azure';
+/** Preferences > Integrations: a GitHub or gitlab.com token, a Bitbucket Cloud
+ * API token with its account's email, a Data Center or GitLab Self-Managed
+ * server, or an Azure DevOps organization; '' disconnects. */
 export type HostingCredentials =
   | string
   | { email: string; token: string }
-  | { url: string; username: string; token: string };
+  | { url: string; username: string; token: string }
+  | { url: string; token: string }
+  | { org: string; token: string };
 
 /** ipcRenderer.invoke → handle() in main.js. */
 export interface Invoke {

@@ -500,6 +500,7 @@ async function credential(prompt) {
 module.exports = {
   id: 'bitbucket-dc',
   name: 'Bitbucket',
+  label: 'Bitbucket Data Center',
   slugOf,
   webUrl,
   links,

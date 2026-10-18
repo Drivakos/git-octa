@@ -1,13 +1,18 @@
 // Pull requests and issues for the left panel's Pull Requests and Issues
-// sections, from the repository's remotes on GitHub, Bitbucket Cloud and
-// Bitbucket Data Center. Each provider (electron/hosting/*) gives the same
+// sections, from the repository's remotes on GitHub, Bitbucket Cloud,
+// Bitbucket Data Center, GitLab (gitlab.com and Self-Managed) and Azure
+// DevOps. Each provider (electron/hosting/*) gives the same
 // shapes; this file picks the provider of each remote and puts them together.
 const git = require('./git');
 const github = require('./hosting/github');
 const bitbucket = require('./hosting/bitbucket');
 const bitbucketDc = require('./hosting/bitbucket-dc');
+const { gitlab, gitlabSelfManaged } = require('./hosting/gitlab');
+const azure = require('./hosting/azure');
 
-const PROVIDERS = [github, bitbucket, bitbucketDc];
+// A remote belongs to the first provider that knows its URL: the servers set
+// up in Preferences come before gitlab.com.
+const PROVIDERS = [github, bitbucket, bitbucketDc, gitlabSelfManaged, gitlab, azure];
 const provider = (id) => {
   const p = PROVIDERS.find((x) => x.id === id);
   if (!p) throw new Error(`Unknown hosting provider: ${id}`);
@@ -38,7 +43,7 @@ async function hostedRemotes(repo) {
 // that aren't connected, for the sections' "Connect …" row.
 async function list(repo) {
   const remotes = await hostedRemotes(repo);
-  if (!remotes.length) return { remotes: [], user: null, connected: false, missing: [] };
+  if (!remotes.length) return { remotes: [], user: null, connected: false, missing: [], missingIds: [] };
   const used = [...new Set(remotes.map((r) => r.provider))];
   const [users, connections] = await Promise.all([
     Promise.all(used.map((p) => p.user())),
@@ -65,13 +70,16 @@ async function list(repo) {
       }
     }),
   );
-  const missing = [...new Set(used.filter((p, i) => !connections[i]).map((p) => p.name))];
+  const unconnected = used.filter((p, i) => !connections[i]);
+  const missing = [...new Set(unconnected.map((p) => p.name))];
   return {
     remotes: repos,
     // Someone to fill in the "my" filters' @me with.
     user: users.find(Boolean) ?? null,
     connected: !missing.length,
     missing,
+    // Their Preferences > Integrations pages.
+    missingIds: unconnected.map((p) => p.id),
   };
 }
 
@@ -120,7 +128,7 @@ async function projects(id, owner) {
 }
 async function createRepo(id, opts) {
   const p = provider(id);
-  return { ...(await p.createRepo(opts)), providerName: p.id === 'bitbucket-dc' ? 'Bitbucket Data Center' : p.name };
+  return { ...(await p.createRepo(opts)), providerName: p.label ?? p.name };
 }
 
 // Preferences > SSH: add a public key to the connected account.

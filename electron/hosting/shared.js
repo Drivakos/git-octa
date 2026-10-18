@@ -43,4 +43,131 @@ function mergeMethods(allowed, map) {
   return out;
 }
 
-module.exports = { text, escapeRe, names, PAGE, httpError, fullShas, mergeMethods };
+// A browser sign-in that comes back to a one-off server on 127.0.0.1:`port`
+// (0 picks a free one). `uri(redirect, state)` is the authorize page to open;
+// `exchange(code, redirect)` turns the code into the login. Resolves
+// { start: { mode: 'browser', uri }, cancel(), wait() } once listening; wait()
+// resolves the login, or null when cancelled.
+function loopbackSignIn({ port, service, uri, exchange }) {
+  const http = require('node:http');
+  const crypto = require('node:crypto');
+  const state = crypto.randomBytes(16).toString('base64url');
+  let settle;
+  const result = new Promise((resolve, reject) => {
+    settle = { resolve, reject };
+  });
+  result.catch(() => {});
+  const server = http.createServer((req, res) => {
+    const url = new URL(req.url, 'http://127.0.0.1');
+    if (url.pathname !== '/callback') {
+      res.writeHead(404);
+      return res.end();
+    }
+    const ok = url.searchParams.get('state') === state;
+    const code = url.searchParams.get('code');
+    res.writeHead(ok ? 200 : 400, { 'Content-Type': 'text/html; charset=utf-8' });
+    if (!ok)
+      return res.end(
+        PAGE('Git Octa', 'This sign-in link is not the one Git Octa started. Connect again from Preferences.'),
+      );
+    if (!code) {
+      res.end(PAGE('Not connected', `${service} access was not granted. You can close this tab.`));
+      return settle.reject(
+        new Error(
+          url.searchParams.get('error') === 'access_denied'
+            ? `${service} access was denied.`
+            : url.searchParams.get('error_description') || `${service} did not authorize Git Octa.`,
+        ),
+      );
+    }
+    res.end(PAGE(`Git Octa is connected to ${service}`, 'You can close this tab and go back to Git Octa.'));
+    settle.resolve(code);
+  });
+  let open = true;
+  const close = () => {
+    if (open) {
+      open = false;
+      server.close();
+      server.closeAllConnections?.();
+    }
+  };
+  const timer = setTimeout(() => settle.reject(new Error(`${service} sign-in timed out. Connect again.`)), 10 * 60000);
+  return new Promise((resolve, reject) => {
+    server
+      .once('error', (e) => {
+        clearTimeout(timer);
+        reject(
+          e.code === 'EADDRINUSE'
+            ? new Error(`Port ${port} is in use, and ${service} sends the sign-in there. Free it and connect again.`)
+            : e,
+        );
+      })
+      .listen(port, '127.0.0.1', () => {
+        const redirect = `http://127.0.0.1:${server.address().port}/callback`;
+        let cancelled = false;
+        resolve({
+          start: { mode: 'browser', uri: uri(redirect, state) },
+          cancel() {
+            cancelled = true;
+            settle.resolve(null);
+            clearTimeout(timer);
+            close();
+          },
+          async wait() {
+            try {
+              const code = await result;
+              if (!code || cancelled) return null;
+              return await exchange(code, redirect);
+            } finally {
+              clearTimeout(timer);
+              close();
+            }
+          },
+        });
+      });
+  });
+}
+
+// PKCE: a random verifier and its S256 challenge.
+function pkce() {
+  const crypto = require('node:crypto');
+  const verifier = crypto.randomBytes(32).toString('base64url');
+  return { verifier, challenge: crypto.createHash('sha256').update(verifier).digest('base64url') };
+}
+
+// The host, port ('' for the default) and path of a remote URL: https://host/path, ssh://git@host:port/path
+// or the scp-like git@host:path.
+function hostAndPath(url) {
+  const s = String(url ?? '').trim();
+  const scp = /^[^@/\s]+@([^:/\s]+):(?!\/)(.+)$/.exec(s);
+  if (scp) return { protocol: 'ssh:', host: scp[1].toLowerCase(), port: '', path: `/${scp[2]}` };
+  try {
+    const u = new URL(s);
+    return { protocol: u.protocol, host: u.hostname.toLowerCase(), port: u.port, path: decodeURIComponent(u.pathname) };
+  } catch {
+    return null;
+  }
+}
+
+// git asks GIT_ASKPASS for HTTPS credentials: is `prompt` the username or the
+// password question for `origin` (a URL whose protocol and host count)?
+function asks(prompt, origin) {
+  const { protocol, host } = new URL(origin);
+  if (prompt.startsWith(`Username for '${protocol}//${host}'`)) return 'user';
+  if (new RegExp(`^Password for '${escapeRe(protocol)}//[^@'/]+@${escapeRe(host)}'`).test(prompt)) return 'pass';
+  return null;
+}
+
+module.exports = {
+  text,
+  escapeRe,
+  names,
+  PAGE,
+  httpError,
+  fullShas,
+  mergeMethods,
+  loopbackSignIn,
+  pkce,
+  hostAndPath,
+  asks,
+};

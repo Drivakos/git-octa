@@ -1,7 +1,7 @@
 import * as api from '../api.js';
 import { hostedRemote, issueBranchName, parseQuery } from '../hosting.js';
 
-// Hosted remotes (GitHub, Bitbucket): pull requests, issues and their saved filters.
+// Hosted remotes (GitHub, GitLab, Bitbucket, Azure DevOps): pull requests, issues and their saved filters.
 export default function hostingActions(ctx) {
   const {
     act,
@@ -23,7 +23,11 @@ export default function hostingActions(ctx) {
     toast,
   } = ctx;
   return {
-    openIntegrations: () => setPrefs('integrations'),
+    // The page of the first host that isn't connected.
+    openIntegrations: () => {
+      const id = hosting?.missingIds?.[0];
+      setPrefs(id ? `integrations:${id}` : 'integrations');
+    },
     // The Create Pull Request panel, over the graph.
     // `from` / `to` ({ remote, branch }) preset the dialog's head and base.
     createPullRequest: (branch = status?.branch, from, to) => {

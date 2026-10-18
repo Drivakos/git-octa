@@ -7,7 +7,7 @@
 // the username x-bitbucket-api-token-auth) or an OAuth login from "Connect to
 // Bitbucket". OAuth access tokens last two hours and are refreshed here.
 // GITOCTA_BITBUCKET_API / _WEB / _GIT point the client at another server (tests).
-const { PAGE, escapeRe, fullShas, httpError, mergeMethods, names, text } = require('./shared');
+const { escapeRe, fullShas, httpError, loopbackSignIn, mergeMethods, names, text } = require('./shared');
 
 const API = (process.env.GITOCTA_BITBUCKET_API || 'https://api.bitbucket.org/2.0').replace(/\/$/, '');
 const WEB = (process.env.GITOCTA_BITBUCKET_WEB || 'https://bitbucket.org').replace(/\/$/, '');
@@ -571,88 +571,15 @@ async function connectStart() {
   return pending.start;
 }
 
-function browserFlow() {
-  const http = require('node:http');
-  const crypto = require('node:crypto');
-  const state = crypto.randomBytes(16).toString('base64url');
-  let settle;
-  const result = new Promise((resolve, reject) => {
-    settle = { resolve, reject };
+// Without redirect_uri, Bitbucket uses the consumer's callback URL.
+const browserFlow = () =>
+  loopbackSignIn({
+    port: CALLBACK_PORT,
+    service: 'Bitbucket',
+    uri: (_redirect, state) =>
+      `${WEB}/site/oauth2/authorize?${new URLSearchParams({ client_id: clientId(), response_type: 'code', state })}`,
+    exchange: (code) => oauth({ grant_type: 'authorization_code', code }),
   });
-  result.catch(() => {});
-  const server = http.createServer((req, res) => {
-    const url = new URL(req.url, 'http://127.0.0.1');
-    if (url.pathname !== '/callback') {
-      res.writeHead(404);
-      return res.end();
-    }
-    const ok = url.searchParams.get('state') === state;
-    const code = url.searchParams.get('code');
-    res.writeHead(ok ? 200 : 400, { 'Content-Type': 'text/html; charset=utf-8' });
-    if (!ok)
-      return res.end(
-        PAGE('Git Octa', 'This sign-in link is not the one Git Octa started. Connect again from Preferences.'),
-      );
-    if (!code) {
-      res.end(PAGE('Not connected', 'Bitbucket access was not granted. You can close this tab.'));
-      return settle.reject(
-        new Error(
-          url.searchParams.get('error') === 'access_denied'
-            ? 'Bitbucket access was denied.'
-            : url.searchParams.get('error_description') || 'Bitbucket did not authorize Git Octa.',
-        ),
-      );
-    }
-    res.end(PAGE('Git Octa is connected to Bitbucket', 'You can close this tab and go back to Git Octa.'));
-    settle.resolve(code);
-  });
-  let open = true;
-  const close = () => {
-    if (open) {
-      open = false;
-      server.close();
-      server.closeAllConnections?.();
-    }
-  };
-  const timer = setTimeout(() => settle.reject(new Error('Bitbucket sign-in timed out. Connect again.')), 10 * 60000);
-  return new Promise((resolve, reject) => {
-    server
-      .once('error', (e) => {
-        clearTimeout(timer);
-        reject(
-          e.code === 'EADDRINUSE'
-            ? new Error(
-                `Port ${CALLBACK_PORT} is in use, and Bitbucket sends the sign-in there. Free it and connect again.`,
-              )
-            : e,
-        );
-      })
-      .listen(CALLBACK_PORT, '127.0.0.1', () => {
-        // Without redirect_uri, Bitbucket uses the consumer's callback URL.
-        const uri = `${WEB}/site/oauth2/authorize?${new URLSearchParams({ client_id: clientId(), response_type: 'code', state })}`;
-        let cancelled = false;
-        resolve({
-          start: { mode: 'browser', uri },
-          cancel() {
-            cancelled = true;
-            settle.resolve(null);
-            clearTimeout(timer);
-            close();
-          },
-          async wait() {
-            try {
-              const code = await result;
-              if (!code || cancelled) return null;
-              return await oauth({ grant_type: 'authorization_code', code });
-            } finally {
-              clearTimeout(timer);
-              close();
-            }
-          },
-        });
-      });
-  });
-}
 
 // Waits for Bitbucket, keeps the login, and resolves the new status (null when cancelled).
 async function connectWait() {
