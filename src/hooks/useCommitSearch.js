@@ -72,5 +72,10 @@ export default function useCommitSearch({
     }
     selectSha(m.sha);
   };
+  // A search with exactly one match across the history selects it at once.
+  const onlySha = fromHistory?.length === 1 ? fromHistory[0].sha : null;
+  useEffect(() => {
+    if (onlySha && matchIndex === -1) stepMatch(1);
+  }, [onlySha]); // eslint-disable-line react-hooks/exhaustive-deps
   return { search, setSearch, searchOpen, setSearchOpen, searchRef, searchMatches, searchHits, matchIndex, stepMatch };
 }

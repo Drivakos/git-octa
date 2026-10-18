@@ -413,11 +413,10 @@ await waitFor(`$all('.graph-scroll .msg-text')[0]?.textContent.startsWith('Plain
 await key('f', { ctrl: true });
 await waitFor(`document.querySelector('.search-bar input')`, 'search bar');
 await run(`$type('.search-bar input', 'haystackword')`);
-await waitFor(`$t('.search-bar .muted', 'of 1')`, 'found by its body');
-await run(`$enter(document.querySelector('.search-bar input'))`);
-await waitFor(`$t('.commit-subject', 'Plain subject')`, 'match selected');
+await waitFor(`$t('.search-bar .muted', '1 of 1')`, 'found by its body');
+await waitFor(`$t('.commit-subject', 'Plain subject')`, 'the only match is selected without Enter');
 await run(`$click('.search-bar button[title="Close (Esc)"]')`);
-ok('commit search looks through whole messages (bodies too) across the history');
+ok('commit search looks through whole messages (bodies too) across the history; a single match is selected at once');
 
 // --- left panel: branches, pin, remotes, submodules, worktrees -------------------
 const sideItem = (name) =>
