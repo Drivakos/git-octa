@@ -3718,6 +3718,32 @@ td.del .word {
   font-size: 14px;
   color: var(--text-dim);
 }
+.pref-search {
+  margin: 4px 14px 6px;
+}
+.pref-search input {
+  padding: 6px 28px 6px 10px;
+  font-size: 14px;
+}
+.pref-search .icon {
+  top: 10px;
+}
+.pref-none {
+  padding: 12px 20px;
+  color: var(--muted);
+  font-size: 14px;
+}
+/* settings matching the Preferences search */
+.prefs-page .pref-hit {
+  border-radius: var(--radius);
+  box-shadow: -10px 0 0 -6px var(--accent);
+}
+.prefs-page .pref-hit > .pref-label,
+.prefs-page .pref-sub.pref-hit,
+.prefs-page .check.pref-hit,
+.prefs-page .pref-block-label.pref-hit {
+  color: var(--accent);
+}
 .pref-group.repo {
   margin-top: 20px;
   padding-top: 0;

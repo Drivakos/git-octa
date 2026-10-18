@@ -827,6 +827,16 @@ await run(
 await shot('13-signing-dialog');
 await run(`$click('.modal button[type=submit]')`);
 await waitFor(`$t('.toast, .sb-note', 'Saved commit signing settings for this repository')`, 'signing saved');
+// Preferences search keeps the matching sections and marks the setting.
+await run(`$type('[data-test=prefs-search]', 'word wrap')`);
+await waitFor(
+  `$all('.pref-nav').map((b) => b.textContent.trim()).join() === 'Editor' && $t('.prefs-page h2', 'Editor') && $t('.pref-row.pref-hit', 'Word Wrap')`,
+  'search finds Word Wrap',
+);
+await run(`$type('[data-test=prefs-search]', 'no such setting')`);
+await waitFor(`$t('.pref-none', 'No settings match') && !$all('.pref-nav').length`, 'search without matches');
+await run(`$type('[data-test=prefs-search]', '')`);
+await waitFor(`$all('.pref-nav').length > 10 && !document.querySelector('.pref-hit')`, 'search cleared');
 await run(`$click('.pref-exit')`);
 if (gitc(demo, 'config', 'gpg.format') !== 'ssh' || gitc(demo, 'config', 'commit.gpgsign') !== 'true')
   throw new Error('signing config not written');
@@ -871,7 +881,7 @@ for (const k of ['gpg.format', 'user.signingkey', 'commit.gpgsign', 'tag.gpgSign
   }
 }
 ok(
-  'Commit Signing preferences (SSH key picked from the list, sign by default, this repository) → signed commit; badge goes from Signed to Verified with signature details',
+  'Commit Signing preferences (SSH key picked from the list, sign by default, this repository), Preferences search → signed commit; badge goes from Signed to Verified with signature details',
 );
 
 // The Commit Signing page edits the global git config:

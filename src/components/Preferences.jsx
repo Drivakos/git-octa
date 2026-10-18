@@ -33,6 +33,41 @@ const REPO_SECTIONS = [
   ['sparse', 'Sparse Checkout', 'layers'],
 ];
 
+// What Preferences search matches, besides each section's title: the
+// settings on its page. Keep in step with the pages below.
+const KEYWORDS = {
+  general:
+    'auto-fetch interval auto-prune keep submodules up to date default pull rebase fast-forward default branch name show all commits in graph initial commits lazy load remember tabs usernames and passwords credentials proactive conflict detection',
+  profile: 'my profiles profile name author name author email identity user .gitconfig',
+  ssh: 'ssh private key public key use local ssh agent generate new private/public key copy public key add public key to github bitbucket',
+  integrations:
+    'github bitbucket bitbucket data center server personal access token api token authorize sign in connect disconnect oauth pull requests issues',
+  ai: 'ai features provider openai anthropic claude gemini azure ollama openai-compatible api key model sending code custom instructions commit messages stash messages regroup commits',
+  tools:
+    'external merge tool diff tool external editor open file command open repo command external terminal terminal command',
+  notifications: 'desktop notifications',
+  ui: 'theme dark light logo notification location toasts date/time locale date format date word format date verbose format toolbar icon labels spell checking spellcheck author initials avatars gravatar branch visibility show branches and tags in graph commit author date/time message description sha changes tree compact graph column highlight associated rows hovering ghost branch/tag left panel zoom columns',
+  signing:
+    'gpg format openpgp ssh gpg program signing key generate new gpg key sign commits by default sign tags by default passphrase',
+  editor:
+    'font font size tab size end of line character eol crlf lf syntax highlighting show line numbers word wrap default diff view inline split hunk',
+  experimental: 'git executable bundled git system git openssh',
+  encoding: 'default encoding charset utf-8 windows-1252 latin',
+  gitflow: 'gitflow branches prefixes feature release hotfix support develop master main initialize version tag',
+  hooks: 'git hooks directory folder hooks that will run skip git hooks by default when committing pre-commit',
+  commit:
+    'push after each commit skip git hooks merge behavior squash commit template apply this template remove comments from commit messages summary description',
+  conflicts: 'conflict detection conflict prevention target branches current target',
+  lfs: 'git lfs large files initialize lfs tracked patterns track untrack lfs pull fetch',
+  sparse: 'sparse checkout paths to include cone disable sparse checkout reapply',
+};
+
+// Every word of the query appears in the text.
+const matchesQuery = (text, words) => {
+  const t = text.toLowerCase();
+  return words.every((w) => t.includes(w));
+};
+
 // One-click custom instructions, offered under each AI feature.
 const SNIPPETS = {
   global: [
@@ -2438,6 +2473,47 @@ export default function Preferences({ section, setSection, onClose, repo, ui, ac
   const all = [...APP_SECTIONS, ...(repo ? REPO_SECTIONS : [])];
   const current = all.find(([id]) => id === section) ?? APP_SECTIONS[0];
   const [id, title] = current;
+  // Search: the nav keeps the matching sections, and the open page marks
+  // the matching settings.
+  const [query, setQuery] = useState('');
+  const words = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
+  const hit = ([key, label]) => !words.length || matchesQuery(`${label} ${KEYWORDS[key] ?? ''}`, words);
+  const appShown = APP_SECTIONS.filter(hit);
+  const repoShown = repo ? REPO_SECTIONS.filter(hit) : [];
+  const firstHit = [...appShown, ...repoShown][0]?.[0];
+  const onPage = words.length > 0 && [...appShown, ...repoShown].some(([key]) => key === id);
+  useEffect(() => {
+    if (words.length && !onPage && firstHit) setSection(firstHit);
+  }, [query]); // eslint-disable-line react-hooks/exhaustive-deps
+  const pageRef = useRef(null);
+  const wordsKey = words.join(' ');
+  useEffect(() => {
+    const page = pageRef.current;
+    if (!page) return undefined;
+    let scrolled = false;
+    // Pages load their settings asynchronously, so mark again as they render.
+    const mark = () => {
+      const q = wordsKey ? wordsKey.split(' ') : [];
+      let first = null;
+      for (const el of page.querySelectorAll('.pref-row, .pref-sub, .check, .pref-block-label')) {
+        const text = el.classList.contains('pref-row')
+          ? `${el.querySelector(':scope > .pref-label')?.textContent ?? ''} ${el.querySelector(':scope > .pref-control > .pref-help')?.textContent ?? ''}`
+          : el.textContent;
+        const on = q.length > 0 && matchesQuery(text, q);
+        el.classList.toggle('pref-hit', on);
+        if (on && !first) first = el;
+      }
+      if (first && !scrolled) {
+        scrolled = true;
+        first.scrollIntoView({ block: 'center' });
+      }
+    };
+    mark();
+    if (!wordsKey) return undefined;
+    const watch = new MutationObserver(mark);
+    watch.observe(page, { childList: true, subtree: true });
+    return () => watch.disconnect();
+  }, [wordsKey, id]);
   const nav = ([key, label, icon]) => (
     <button
       key={key}
@@ -2465,6 +2541,24 @@ export default function Preferences({ section, setSection, onClose, repo, ui, ac
         <button className="pref-exit" onClick={onClose}>
           <Icon name="logout" size={18} /> Exit Preferences
         </button>
+        <div className="side-filter pref-search">
+          <input
+            autoFocus
+            placeholder="Search settings"
+            value={query}
+            spellCheck={false}
+            data-test="prefs-search"
+            onChange={(e) => setQuery(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Escape' && query) {
+                // Clears the search; a second Escape leaves Preferences.
+                e.stopPropagation();
+                setQuery('');
+              } else if (e.key === 'Enter' && firstHit) setSection(firstHit);
+            }}
+          />
+          <Icon name="search" size={13} />
+        </div>
         <div className="pref-group">Current profile</div>
         <button
           className="pref-profile"
@@ -2478,9 +2572,12 @@ export default function Preferences({ section, setSection, onClose, repo, ui, ac
           <span className="pref-avatar">{initials(name)}</span>
           <span className="pref-profile-name">{name}</span>
         </button>
-        <div className="pref-group">Preferences</div>
-        {APP_SECTIONS.map(nav)}
-        {repo && (
+        {appShown.length > 0 && <div className="pref-group">Preferences</div>}
+        {appShown.map(nav)}
+        {words.length > 0 && !appShown.length && !repoShown.length && (
+          <div className="pref-none">No settings match “{query.trim()}”</div>
+        )}
+        {repoShown.length > 0 && (
           <>
             <div className="pref-group repo">
               <div>Repo-Specific Preferences</div>
@@ -2488,12 +2585,12 @@ export default function Preferences({ section, setSection, onClose, repo, ui, ac
                 <Icon name="folder" size={13} /> Repo: {repo.name}
               </div>
             </div>
-            {REPO_SECTIONS.map(nav)}
+            {repoShown.map(nav)}
           </>
         )}
       </nav>
       <main className="prefs-main">
-        <div className="prefs-page">
+        <div className="prefs-page" ref={pageRef}>
           <h2>{title}</h2>
           {id === 'general' && <General ui={ui} toast={toast} />}
           {id === 'profile' && <Profiles toast={toast} onChange={() => setProfilesEpoch((n) => n + 1)} />}
