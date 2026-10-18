@@ -129,7 +129,7 @@ module.exports = {
   // merge, go back to the branch it started from and restore the changes.
   async mergeIntoAbort(repo, back, stash) {
     await git(repo, ['merge', '--abort']).catch(() => git(repo, ['reset', '--hard', 'HEAD']));
-    await git(repo, /^[0-9a-f]{40}$/.test(back) ? ['switch', '--detach', back] : ['switch', name(back)]);
+    await git(repo, /^[0-9a-f]{40,64}$/.test(back) ? ['switch', '--detach', back] : ['switch', name(back)]);
     if (stash) await popStash(repo, stash);
   },
 

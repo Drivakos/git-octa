@@ -4,7 +4,7 @@ const fs = require('node:fs/promises');
 const os = require('node:os');
 const path = require('node:path');
 const { git } = require('./run');
-const { EMPTY_TREE, TERMINAL_TOOLS, options, takeSide } = require('./shared');
+const { TERMINAL_TOOLS, emptyTree, options, takeSide } = require('./shared');
 const { files, inside, literal, sha } = require('./validate');
 
 module.exports = {
@@ -92,7 +92,7 @@ module.exports = {
     else {
       sha(at);
       const parent = (await git(repo, ['rev-parse', '-q', '--verify', `${at}^`], { okCodes: [0, 1] })).trim();
-      range = [parent || EMPTY_TREE, at];
+      range = [parent || (await emptyTree(repo)), at];
     }
     return git(repo, ['difftool', '--no-prompt', `--tool=${tool}`, ...range, '--', ...literal([file])]);
   },

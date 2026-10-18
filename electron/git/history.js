@@ -520,7 +520,7 @@ module.exports = {
     const lines = [];
     let current = null;
     for (const line of out.split('\n')) {
-      const head = /^([0-9a-f]{40}) \d+ (\d+)/.exec(line);
+      const head = /^([0-9a-f]{40,64}) \d+ (\d+)/.exec(line);
       if (head) {
         if (!commits.has(head[1])) commits.set(head[1], { sha: head[1] });
         current = commits.get(head[1]);

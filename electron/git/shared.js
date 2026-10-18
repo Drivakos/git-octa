@@ -6,7 +6,6 @@ const { git } = require('./run');
 const { literal, name, sha } = require('./validate');
 
 // git's empty tree, to diff a root commit against.
-const EMPTY_TREE = '4b825dc642cb6eb9a060e54bf8d69288fbee4904';
 // Merge/diff tools that run inside a terminal, which Git Octa can't host.
 const TERMINAL_TOOLS = /^(n?vimdiff\d?|emerge)$/;
 
@@ -223,7 +222,6 @@ const unifiedArg = (context) => `-U${Math.max(0, Math.min(Number(context) || 3, 
 const FILE_TEXT_LIMIT = 2 * 1024 * 1024;
 
 module.exports = {
-  EMPTY_TREE,
   TERMINAL_TOOLS,
   options,
   setOptions,

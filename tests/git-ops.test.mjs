@@ -3117,6 +3117,45 @@ test('Stash & Checkout pops only its own stash: stashPush says when git saved no
   await assert.rejects(ops.stashPopSha(repo, older), /no longer in the stash list/);
 });
 
+test('SHA-256 repositories: log, blame, external diff of the root commit, merge into a branch and back to a detached HEAD', async () => {
+  const repo = path.join(tmp, 'sha256');
+  await sh('git', ['init', '-q', '--object-format=sha256', repo]);
+  const g = (...args) => sh('git', ['-C', repo, ...args]).then((o) => o.trim());
+  write(repo, 'a.txt', 'one\n');
+  await commitAll(repo, 'root');
+  const [root] = await ops.log(repo);
+  assert.equal(root.sha.length, 64);
+  assert.equal((await ops.blame(repo, 'a.txt')).lines[0].text, 'one');
+
+  const seen = path.join(tmp, 'sha256-seen');
+  const tool = path.join(tmp, 'sha256-difftool.sh');
+  fs.writeFileSync(tool, `#!/bin/sh\nprintf '%s|%s\\n' "$(cat "$1")" "$(cat "$2")" >> "${seen}"\n`, { mode: 0o755 });
+  await g('config', 'difftool.fake.cmd', `"${tool}" "$LOCAL" "$REMOTE"`);
+  setOptions({ diffTool: 'fake' });
+  try {
+    await ops.difftool(repo, 'a.txt', root.sha);
+  } finally {
+    setOptions({ diffTool: 'merge' });
+  }
+  assert.equal(read(tmp, 'sha256-seen'), '|one\n');
+
+  const main = (await ops.status(repo)).branch;
+  await ops.createBranch(repo, 'side', undefined, false);
+  write(repo, 'a.txt', 'main\n');
+  await commitAll(repo, 'main change');
+  await g('switch', '-q', 'side');
+  write(repo, 'a.txt', 'side\n');
+  await commitAll(repo, 'side change');
+  await g('switch', '-q', '--detach', root.sha);
+  write(repo, 'dirty.txt', 'local\n');
+  const r = await ops.mergeInto(repo, main, 'side');
+  assert.ok(r.conflict);
+  assert.equal(r.back, root.sha);
+  await ops.mergeIntoAbort(repo, r.back, r.stash);
+  assert.equal(await g('rev-parse', 'HEAD'), root.sha);
+  assert.equal(read(repo, 'dirty.txt'), 'local\n');
+});
+
 test('paths are literal: [, *, ? in a file name never match other files (stage, discard, clean, stash, restore)', async () => {
   const repo = path.join(tmp, 'literal-paths');
   await init(repo);
