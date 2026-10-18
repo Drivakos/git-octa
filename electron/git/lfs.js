@@ -3,7 +3,7 @@ const fs = require('node:fs/promises');
 const path = require('node:path');
 const ops = require('./ops');
 const { git } = require('./run');
-const { name } = require('./validate');
+const { name, rulesFile } = require('./validate');
 
 module.exports = {
   // --- Git LFS ---
@@ -11,7 +11,9 @@ module.exports = {
   // works without git-lfs; downloading files needs the git-lfs binary.
   async lfsInfo(repo) {
     const version = (await git(repo, ['lfs', 'version']).catch(() => '')).trim();
-    const attrs = await fs.readFile(path.join(repo, '.gitattributes'), 'utf8').catch(() => '');
+    const attrs = await rulesFile(repo, '.gitattributes')
+      .then((file) => fs.readFile(file, 'utf8'))
+      .catch(() => '');
     const patterns = attrs
       .split(/\r?\n/)
       .filter((l) => /(^|\s)filter=lfs(\s|$)/.test(l))
@@ -35,7 +37,7 @@ module.exports = {
   async lfsTrack(repo, pattern) {
     if (typeof pattern !== 'string' || !pattern.trim() || /[\s\0]/.test(pattern))
       throw new Error(`Invalid LFS pattern: ${pattern}`);
-    const file = path.join(repo, '.gitattributes');
+    const file = await rulesFile(repo, '.gitattributes');
     const current = await fs.readFile(file, 'utf8').catch(() => '');
     if ((await ops.lfsInfo(repo)).patterns.includes(pattern)) return;
     const line = `${pattern} filter=lfs diff=lfs merge=lfs -text`;
@@ -43,7 +45,7 @@ module.exports = {
   },
 
   async lfsUntrack(repo, pattern) {
-    const file = path.join(repo, '.gitattributes');
+    const file = await rulesFile(repo, '.gitattributes');
     const current = await fs.readFile(file, 'utf8').catch(() => '');
     const kept = current
       .split('\n')

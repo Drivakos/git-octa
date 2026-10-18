@@ -74,6 +74,18 @@ async function insideReal(repo, file, { parent = false } = {}) {
   }
 }
 
+// .gitignore / .gitattributes at the top of the repository, which the app
+// edits itself. Git ignores them when they are symlinks, but a clone still
+// checks the link out, so following one would write to wherever it points
+// (~/.zshrc) and read rules git doesn't use.
+async function rulesFile(repo, file) {
+  const full = path.join(repo, file);
+  const st = await fs.lstat(full).catch(() => null);
+  if (st?.isSymbolicLink())
+    throw new Error(`${file} is a symbolic link, which git ignores; replace it with a file first.`);
+  return full;
+}
+
 module.exports = {
   name,
   sha,
@@ -83,4 +95,5 @@ module.exports = {
   literal,
   inside,
   insideReal,
+  rulesFile,
 };

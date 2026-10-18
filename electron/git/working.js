@@ -4,7 +4,7 @@ const path = require('node:path');
 const { decodeText, encodePatch, encodeText, encodings, textOf } = require('./encoding');
 const { git } = require('./run');
 const { BLOB_PREVIEW, FILE_TEXT_LIMIT, hasHead, unifiedArg, wsArgs } = require('./shared');
-const { files, insideReal, literal, rev, sha } = require('./validate');
+const { files, insideReal, literal, rev, rulesFile, sha } = require('./validate');
 
 // Which multi-step operation (merge, rebase, ...) is in progress, and the
 // names shown for it: "Merging <from> into <into>". Also whether the
@@ -414,7 +414,7 @@ module.exports = {
     const patterns = Array.isArray(pattern) ? pattern : [pattern];
     for (const p of patterns)
       if (typeof p !== 'string' || !p.trim() || /[\n\r\0]/.test(p)) throw new Error(`Invalid pattern: ${p}`);
-    const file = path.join(repo, '.gitignore');
+    const file = await rulesFile(repo, '.gitignore');
     const current = await fs.readFile(file, 'utf8').catch(() => '');
     const have = new Set(current.split(/\r?\n/));
     const add = [...new Set(patterns)].filter((p) => !have.has(p));
