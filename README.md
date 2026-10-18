@@ -314,6 +314,14 @@ Bitbucket needs the secret for every token request, so the button stays off
 without one. As with GitHub, a secret shipped in a desktop app can be read out
 of it.
 
+**TODO: PKCE.** The sign-in sends no PKCE `code_challenge` yet. Bitbucket
+Cloud's documentation doesn't say whether it supports PKCE (only Data Center's
+does), and the only way to check is a real sign-in: send a `code_challenge`
+(S256) with the authorize request, then confirm the token request fails with a
+wrong `code_verifier` and succeeds with the right one. Add it once that's
+confirmed. Until then, a process that takes port 47290 first can't catch the
+code: Connect fails with "Port 47290 is in use" before the browser opens.
+
 ### Bitbucket Data Center
 
 Enter the server's address (with its context path, if any, e.g.
