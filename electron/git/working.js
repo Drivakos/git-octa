@@ -135,6 +135,13 @@ async function hashFiles(repo, list, write) {
   return out.trim().split('\n');
 }
 
+// --- conflict prevention ---------------------------------------------------
+
+// Conflict Prevention: guess which branch the current one will
+// be merged into (its "base" or target), then do the merge in memory with
+// `git merge-tree` to see whether it would conflict. Nothing is written to the
+// working tree or the index.
+
 module.exports = {
   async status(repo) {
     const out = await git(repo, ['status', '--porcelain=v2', '-z', '--branch', '--untracked-files=all']);
