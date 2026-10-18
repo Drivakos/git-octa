@@ -566,6 +566,7 @@ let pending = null;
 async function connectStart() {
   if (!clientId() || !clientSecret()) throw new Error('Browser sign-in is not set up in this build. Use an API token.');
   pending?.cancel();
+  pending = null;
   pending = await browserFlow();
   return pending.start;
 }

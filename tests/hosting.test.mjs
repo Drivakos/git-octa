@@ -179,6 +179,20 @@ describe('Bitbucket Cloud OAuth', () => {
     await bitbucket.connectStart();
     bitbucket.connectCancel();
   });
+
+  test('a callback port in use fails clearly and opens no sign-in page', async () => {
+    bitbucket.useStore(memory().store);
+    const squatter = http.createServer();
+    await new Promise((r) => squatter.listen(CALLBACK, '127.0.0.1', r));
+    try {
+      await assert.rejects(bitbucket.connectStart(), new RegExp(`Port ${CALLBACK} is in use`));
+      await assert.rejects(bitbucket.connectWait(), /Start connecting first/);
+    } finally {
+      await new Promise((r) => squatter.close(r));
+    }
+    await bitbucket.connectStart();
+    bitbucket.connectCancel();
+  });
 });
 
 // The Clone dialog's repository lists, the Init form's new repositories and
