@@ -51,12 +51,16 @@ function merge(base, patch) {
   return out;
 }
 
-const get = () => merge(DEFAULTS, readJson('settings.json', {}));
+// Read once and kept in memory (main is the only writer); every caller gets
+// its own copy, so changing one never changes the cache.
+let cached = null;
+const get = () => structuredClone((cached ??= merge(DEFAULTS, readJson('settings.json', {}))));
 
 function update(patch) {
   const next = merge(get(), patch);
   writeJson('settings.json', next);
-  return next;
+  cached = next;
+  return structuredClone(next);
 }
 
 // --- API keys --------------------------------------------------------------
