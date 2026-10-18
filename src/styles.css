@@ -681,16 +681,20 @@ code,
   display: flex;
   flex-direction: column;
 }
-/* The panel: expanded sections share the height and scroll on their
-   own, so the folded ones stack at the bottom */
+/* The panel: sections stack in order; expanded ones scroll on their own
+   once the panel is full */
 .side-section {
   border-bottom: 1px solid var(--border-soft);
   flex: none;
   display: flex;
   flex-direction: column;
 }
+/* Open sections take the height of their items (shrinking to share the
+   panel when it's full), so empty ones don't push the rest down. */
 .side-section.open {
-  flex: 1 1 auto;
+  flex: 0 1 auto;
+}
+.side-section.open:has(.side-item) {
   min-height: 72px;
 }
 .side-section.open > .side-items {
