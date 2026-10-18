@@ -1025,15 +1025,19 @@ export default function App() {
                       onChange={(e) => setSearch(e.target.value)}
                       onKeyDown={(e) => {
                         if (e.key === 'Enter') stepMatch(e.shiftKey ? -1 : 1);
+                        else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+                          e.preventDefault();
+                          stepMatch(e.key === 'ArrowDown' ? 1 : -1);
+                        }
                       }}
                     />
                     <span className="muted small">
                       {search.trim() ? `${matchIndex >= 0 ? matchIndex + 1 : 0} of ${searchMatches.length}` : ''}
                     </span>
-                    <button className="icon-btn tiny" title="Previous (Shift+Enter)" onClick={() => stepMatch(-1)}>
+                    <button className="icon-btn tiny" title="Previous (↑ or Shift+Enter)" onClick={() => stepMatch(-1)}>
                       ▲
                     </button>
-                    <button className="icon-btn tiny" title="Next (Enter)" onClick={() => stepMatch(1)}>
+                    <button className="icon-btn tiny" title="Next (↓ or Enter)" onClick={() => stepMatch(1)}>
                       ▼
                     </button>
                     <button

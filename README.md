@@ -118,7 +118,7 @@ right.
   while hovered or selected. Auto-Focus Branches shows only the checked-out
   branch, its upstream and the branch it is based on, and follows you as you
   switch
-- Commit search (Ctrl+F) by message, author or SHA
+- Commit search (Ctrl+F) by message, author or SHA; step through matches with ↑/↓ or Enter/Shift+Enter
 - Working copy: unstaged / staged lists (Path or Tree view), stage / unstage /
   discard per file or per hunk, stage all, discard all, commit with summary
   counter, amend

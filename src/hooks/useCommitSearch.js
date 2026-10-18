@@ -57,8 +57,14 @@ export default function useCommitSearch({
   const matchIndex = selection.type === 'commit' ? searchMatches.findIndex((c) => c.sha === selection.sha) : -1;
   const stepMatch = async (dir) => {
     if (!searchMatches.length) return;
-    const next = (matchIndex + dir + searchMatches.length) % searchMatches.length;
-    const m = searchMatches[next === -1 ? 0 : next];
+    // With no match selected, Next starts at the first and Previous at the last.
+    const next =
+      matchIndex === -1
+        ? dir > 0
+          ? 0
+          : searchMatches.length - 1
+        : (matchIndex + dir + searchMatches.length) % searchMatches.length;
+    const m = searchMatches[next];
     // A match past the loaded commits: load the graph down to it first.
     if (data && !data.graphLog.some((c) => c.sha === m.sha) && !commitLoadingRef.current.showAll) {
       logLimitRef.current = Math.max(logLimitRef.current, m.index + 50);
