@@ -1,6 +1,7 @@
 // The hosting providers' parts that need no app: remote URLs, git's HTTPS
 // prompts, the sections' filters, Bitbucket's and GitLab's OAuth sign-in and
-// refresh, and GitLab's and Azure DevOps' API calls against mock servers.
+// refresh, and GitLab's, Azure DevOps' and GitHub Enterprise Server's API
+// calls against mock servers.
 import { createRequire } from 'node:module';
 import http from 'node:http';
 import path from 'node:path';
@@ -29,6 +30,7 @@ const require = createRequire(import.meta.url);
 const bitbucket = require(APP + '/electron/hosting/bitbucket.js');
 const dc = require(APP + '/electron/hosting/bitbucket-dc.js');
 const github = require(APP + '/electron/hosting/github.js');
+const ghe = github.githubEnterprise;
 const { gitlab, gitlabSelfManaged: glsm } = require(APP + '/electron/hosting/gitlab.js');
 const azure = require(APP + '/electron/hosting/azure.js');
 const hosting = require(APP + '/electron/hosting.js');
@@ -1046,5 +1048,181 @@ describe('GitLab and Azure DevOps APIs', () => {
     azure.resetToken();
     const s = await hosting.status('azure');
     assert.match(s.error, /rejected the token/);
+  });
+});
+
+describe('GitHub Enterprise Server', () => {
+  const server = 'https://ghe.example.com';
+  const setUp = (url = server, token = 'ghe') => ghe.useStore(memory(JSON.stringify({ url, token })).store);
+
+  test('remotes on the configured server only', () => {
+    setUp();
+    assert.equal(ghe.slugOf('https://ghe.example.com/ada/demo.git'), 'ada/demo');
+    assert.equal(ghe.slugOf('https://ada@GHE.example.com/ada/demo'), 'ada/demo');
+    assert.equal(ghe.slugOf('git@ghe.example.com:team/web-app.git'), 'team/web-app');
+    assert.equal(ghe.slugOf('ssh://git@ghe.example.com:2222/team/web-app.git'), 'team/web-app', 'SSH on any port');
+    assert.equal(ghe.slugOf('https://ghe.example.com:8443/ada/demo.git'), null, 'another HTTPS port');
+    assert.equal(ghe.slugOf('https://ghe.example.com/ada/demo/pulls'), null);
+    assert.equal(ghe.slugOf('https://other.example.com/ada/demo.git'), null);
+    assert.equal(ghe.slugOf('https://github.com/ada/demo.git'), null);
+    assert.equal(ghe.webUrl('ada/demo'), 'https://ghe.example.com/ada/demo');
+    assert.equal(ghe.links('ada/demo').pull, 'https://ghe.example.com/ada/demo/pull/{n}');
+    setUp('https://ghe.example.com:8443');
+    assert.equal(ghe.slugOf('https://ghe.example.com:8443/ada/demo.git'), 'ada/demo');
+    // github.com is unchanged: its remotes aren't the server's, and the server's aren't github.com's.
+    assert.equal(github.slugOf('https://ghe.example.com/ada/demo.git'), null);
+    assert.equal(github.webUrl('ada/demo'), 'https://github.com/ada/demo');
+    ghe.useStore(memory().store);
+    assert.equal(ghe.slugOf('https://ghe.example.com/ada/demo.git'), null, 'no server set up');
+  });
+
+  test("git's HTTPS prompts", async () => {
+    setUp('https://ghe.example.com:8443');
+    assert.equal(await ghe.credential("Username for 'https://ghe.example.com:8443': "), 'x-access-token');
+    assert.equal(await ghe.credential("Password for 'https://ada@ghe.example.com:8443': "), 'ghe');
+    assert.equal(await ghe.credential("Password for 'https://ada@ghe.example.com': "), null, 'another port');
+    assert.equal(await ghe.credential("Password for 'https://ada@github.com': "), null);
+    ghe.useStore(memory().store);
+    assert.equal(await ghe.credential("Password for 'https://ada@ghe.example.com:8443': "), null, 'not set up');
+  });
+
+  test('settings are checked, and only the origin is kept', async () => {
+    const { box, store } = memory();
+    ghe.useStore(store);
+    assert.throws(() => ghe.setToken({ url: 'ftp://x', token: 't' }), /https/);
+    assert.throws(() => ghe.setToken({ url: 'not a url', token: 't' }), /address/);
+    assert.throws(() => ghe.setToken({ url: server, token: ' ' }), /token/);
+    ghe.setToken({ url: 'https://ghe.example.com/api/v3/', token: ' t ' }).catch(() => {});
+    assert.deepEqual(JSON.parse(box.value), { url: server, token: 't' });
+    assert.equal(ghe.connectStart, undefined, 'no browser sign-in');
+    await ghe.setToken('');
+    assert.equal(box.value, '');
+    assert.equal(await ghe.connected(), false);
+  });
+
+  test('the API at /api/v3: account, pull requests, repositories, new repository, SSH key, comment', async () => {
+    const seen = [];
+    const routes = {
+      'GET /api/v3/user': { login: 'ada', name: 'Ada', avatar_url: `http://127.0.0.1:${PORT}/avatars/u/1` },
+      'GET /api/v3/repos/ada/demo/pulls': [
+        {
+          number: 5,
+          title: 'Polish login',
+          html_url: `http://127.0.0.1:${PORT}/ada/demo/pull/5`,
+          user: { login: 'bob', avatar_url: `http://127.0.0.1:${PORT}/avatars/u/2` },
+          requested_reviewers: [{ login: 'ada' }],
+          labels: [{ name: 'ui' }],
+          head: { ref: 'feature/login', sha: 'abc', repo: { full_name: 'ada/demo', owner: { login: 'ada' } } },
+          base: { ref: 'main', repo: { full_name: 'ada/demo' } },
+        },
+      ],
+      'GET /api/v3/repos/ada/demo/issues': [
+        { number: 8, title: 'Login is slow', user: { login: 'bob' }, labels: ['perf'] },
+        { number: 5, title: 'Polish login', pull_request: {} },
+      ],
+      'GET /api/v3/user/repos': [
+        {
+          full_name: 'team/web',
+          description: null,
+          private: true,
+          clone_url: `http://127.0.0.1:${PORT}/team/web.git`,
+          ssh_url: 'git@127.0.0.1:team/web.git',
+          updated_at: '2026-10-01T00:00:00Z',
+        },
+      ],
+      'GET /api/v3/user/orgs': [{ login: 'team' }],
+      'POST /api/v3/orgs/team/repos': [
+        201,
+        { html_url: `http://127.0.0.1:${PORT}/team/new-app`, clone_url: 'http://c', full_name: 'team/new-app' },
+      ],
+      'POST /api/v3/user/keys': [201, { id: 1 }],
+      'POST /api/v3/repos/ada/demo/issues/5/comments': [
+        201,
+        { id: 9, body: 'Thanks', user: { login: 'ada', avatar_url: 'x' }, created_at: '2026-10-02T00:00:00Z' },
+      ],
+    };
+    const mock = http.createServer(async (req, res) => {
+      let raw = '';
+      for await (const chunk of req) raw += chunk;
+      const url = new URL(req.url, 'http://x');
+      seen.push({
+        method: req.method,
+        path: url.pathname,
+        auth: req.headers.authorization,
+        body: raw ? JSON.parse(raw) : null,
+      });
+      const out = routes[`${req.method} ${url.pathname}`];
+      const [status, body] =
+        out === undefined ? [404, { message: 'Not Found' }] : typeof out[0] === 'number' ? out : [200, out];
+      res.writeHead(status, { 'content-type': 'application/json', connection: 'close' });
+      res.end(JSON.stringify(body));
+    });
+    await new Promise((r) => mock.listen(PORT, '127.0.0.1', r));
+    const sent = (method, path) => seen.findLast((s) => s.method === method && s.path === path);
+    try {
+      setUp(`http://127.0.0.1:${PORT}`, 'ghe-pat');
+      const s = await hosting.status('github-es');
+      assert.deepEqual(
+        [s.source, s.login, s.name, s.url, s.avatar, s.signIn],
+        ['saved', 'ada', 'Ada', `http://127.0.0.1:${PORT}`, null, false],
+      );
+      assert.equal(sent('GET', '/api/v3/user').auth, 'Bearer ghe-pat');
+
+      const { pulls, issues } = await ghe.lists('ada/demo');
+      assert.deepEqual(
+        pulls.map((p) => [p.number, p.author, p.avatar, p.reviewers, p.head.owner]),
+        [[5, 'bob', null, ['ada'], 'ada']],
+      );
+      assert.deepEqual(
+        issues.map((i) => [i.number, i.labels]),
+        [[8, ['perf']]],
+      );
+
+      assert.deepEqual(await hosting.repos('github-es'), [
+        {
+          slug: 'team/web',
+          description: '',
+          private: true,
+          https: `http://127.0.0.1:${PORT}/team/web.git`,
+          ssh: 'git@127.0.0.1:team/web.git',
+          updated: '2026-10-01T00:00:00Z',
+        },
+      ]);
+      assert.deepEqual(await hosting.accounts('github-es'), {
+        login: 'ada',
+        owners: [
+          { id: 'ada', name: 'ada' },
+          { id: 'team', name: 'team' },
+        ],
+      });
+      assert.deepEqual(await hosting.createRepo('github-es', { owner: 'team', name: 'new-app', private: true }), {
+        url: `http://127.0.0.1:${PORT}/team/new-app`,
+        cloneUrl: 'http://c',
+        slug: 'team/new-app',
+        providerName: 'GitHub Enterprise Server',
+      });
+      assert.deepEqual(sent('POST', '/api/v3/orgs/team/repos').body, {
+        name: 'new-app',
+        description: '',
+        private: true,
+      });
+      await hosting.addSshKey('github-es', 'ssh-ed25519 AAAA ada', 'Git Octa (laptop)');
+      assert.deepEqual(sent('POST', '/api/v3/user/keys').body, {
+        title: 'Git Octa (laptop)',
+        key: 'ssh-ed25519 AAAA ada',
+      });
+      const c = await ghe.actions.comment({ slug: 'ada/demo' }, 5, 'Thanks');
+      assert.deepEqual([c.id, c.body, c.user], [9, 'Thanks', { login: 'ada', avatar: null }]);
+      assert.ok(!seen.some((x) => !x.path.startsWith('/api/v3/')), 'every call under /api/v3');
+
+      routes['GET /api/v3/user'] = [401, { message: 'Bad credentials' }];
+      ghe.resetToken();
+      assert.match((await hosting.status('github-es')).error, /GitHub Enterprise Server rejected the token/);
+      ghe.useStore(memory().store);
+      await assert.rejects(hosting.repos('github-es'), /Connect GitHub Enterprise Server/);
+      await assert.rejects(ghe.lists('ada/demo'), /Set up GitHub Enterprise Server/);
+    } finally {
+      await new Promise((r) => mock.close(r));
+    }
   });
 });

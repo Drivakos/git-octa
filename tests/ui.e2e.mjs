@@ -3585,8 +3585,7 @@ const keyAdded = async (host, name) => {
       return json(200, [{ filename: 'login.txt', status: 'added', additions: 1, deletions: 0 }]);
     if (path === `${R}/commits/${loginSha}/check-runs`) return json(200, { check_runs: [] });
     if (path === `${R}/commits/${loginSha}/status`) return json(200, { statuses: [] });
-    if (path === R)
-      return json(200, { default_branch: main, permissions: { push: true }, allow_merge_commit: true });
+    if (path === R) return json(200, { default_branch: main, permissions: { push: true }, allow_merge_commit: true });
     if (path === `${R}/labels`) return json(200, [{ name: 'ui' }]);
     if (path === `${R}/assignees`) return json(200, [person('ada'), person('bob')]);
     json(404, { message: 'Not Found' });

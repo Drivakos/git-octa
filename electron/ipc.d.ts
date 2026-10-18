@@ -27,10 +27,10 @@ export interface CreateOptions {
   };
 }
 
-export type HostingProvider = 'github' | 'bitbucket' | 'bitbucket-dc' | 'gitlab' | 'gitlab-sm' | 'azure';
+export type HostingProvider = 'github' | 'github-es' | 'bitbucket' | 'bitbucket-dc' | 'gitlab' | 'gitlab-sm' | 'azure';
 /** Preferences > Integrations: a GitHub or gitlab.com token, a Bitbucket Cloud
- * API token with its account's email, a Data Center or GitLab Self-Managed
- * server, or an Azure DevOps organization; '' disconnects. */
+ * API token with its account's email, a Data Center, GitLab Self-Managed or
+ * GitHub Enterprise Server, or an Azure DevOps organization; '' disconnects. */
 export type HostingCredentials =
   | string
   | { email: string; token: string }

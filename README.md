@@ -173,8 +173,9 @@ right.
   - General: auto-prune, submodules, `.orig` files, how many commits to load
   - Profiles: author identities to switch between, kept in `~/.gitconfig` or not
   - SSH: the local agent or a chosen / generated key pair, and adding its
-    public key to your GitHub, GitLab, Bitbucket or Bitbucket Data Center account
-  - Integrations: a page per host (GitHub, GitLab, GitLab Self-Managed,
+    public key to your GitHub, GitHub Enterprise Server, GitLab, Bitbucket or
+    Bitbucket Data Center account
+  - Integrations: a page per host (GitHub, GitHub Enterprise Server, GitLab, GitLab Self-Managed,
     Bitbucket, Bitbucket Data Center, Azure DevOps) with the connected
     account, its sign-in or token, and its SSH key
   - AI, External Tools (merge, diff, editor, terminal), Notifications
@@ -255,6 +256,23 @@ then uses the device flow.
 
 Without a client ID the Connect to GitHub button is disabled and a pasted
 token is the way in.
+
+### GitHub Enterprise Server
+
+Preferences ▸ Integrations ▸ GitHub Enterprise Server connects one server of
+your own. Enter its address (e.g. `https://github.example.com`) and a
+personal access token (Settings ▸ Developer settings) with the `repo`,
+`read:org`, `workflow` and `write:public_key` scopes. Git Octa calls its REST
+API at `<address>/api/v3`.
+
+- Remotes on that host are recognized over HTTPS (on the same port) and SSH,
+  and get the same Pull Requests and GitHub Issues sections, Clone list,
+  Init and Preferences ▸ SSH ▸ Add to GitHub Enterprise Server as github.com.
+- The saved token answers git's HTTPS prompts for that host.
+- There is no browser sign-in, and the environment and GitHub CLI tokens
+  aren't used for it.
+- Pictures from the server aren't shown (the app only loads images from
+  known hosts); people show an initial instead.
 
 ## Bitbucket
 
@@ -401,7 +419,7 @@ the token covers them.
   renderer can call
 - `electron/askpass-server.js`, `electron/askpass.js` – credential prompts
 - `electron/hosting.js` – pull requests and issues of the hosted remotes, from the providers in
-  `electron/hosting/`: `github.js`, `gitlab.js` (gitlab.com and Self-Managed), `bitbucket.js` (Cloud),
+  `electron/hosting/`: `github.js` (github.com and Enterprise Server), `gitlab.js` (gitlab.com and Self-Managed), `bitbucket.js` (Cloud),
   `bitbucket-dc.js` (Data Center) and `azure.js` (Azure DevOps), each with its API calls, sign-in and
   HTTPS credentials; `shared.js` has what they share (the browser sign-in, remote URL parsing)
 - `src/` – React UI (`App.jsx` holds the shared state and wires the pieces below; `graph.js` lays out lanes)

@@ -479,6 +479,12 @@ function Instructions({ label, help, feature, ai, save }) {
 const INTEGRATIONS = [
   { id: 'github', label: 'GitHub', icon: 'github', keywords: 'github personal access token oauth device code' },
   {
+    id: 'github-es',
+    label: 'GitHub Enterprise Server',
+    icon: 'github',
+    keywords: 'github enterprise server ghe ghes self-hosted personal access token',
+  },
+  {
     id: 'gitlab',
     label: 'GitLab',
     icon: 'gitlab',
@@ -762,6 +768,7 @@ function Integrations({ toast, sub, setSub, words, setSection }) {
   const current = shown.find((x) => x.id === sub) ?? shown[0];
   const pages = {
     github: GitHubIntegration,
+    'github-es': GitHubServerIntegration,
     gitlab: GitLabIntegration,
     'gitlab-sm': GitLabServerIntegration,
     bitbucket: BitbucketIntegration,
@@ -875,6 +882,77 @@ function GitHubIntegration({ toast, setSection }) {
         </div>
       </Row>
       <SshKeyRow id="github" name="GitHub" connected={connected} toast={toast} setSection={setSection} />
+    </>
+  );
+}
+
+// A GitHub Enterprise Server: its address and a personal access token.
+function GitHubServerIntegration({ toast, setSection }) {
+  const { status, busy, save } = useIntegration('github-es', toast);
+  const [url, setUrl] = useState('');
+  const [token, setToken] = useState('');
+  const ready = url.trim() && token.trim();
+  const submit = async () => ready && (await save({ url, token }, 'GitHub Enterprise Server saved')) && setToken('');
+  let tokenPage = null;
+  try {
+    const base = url.trim() || status?.url || '';
+    if (/^https?:\/\//.test(base))
+      tokenPage = `${new URL(base).origin}/settings/tokens/new?scopes=repo,read:org,workflow,write:public_key&description=Git%20Octa`;
+  } catch {
+    tokenPage = null;
+  }
+  return (
+    <>
+      <p className="pref-intro">
+        Your company&apos;s own GitHub server. Its pull requests and issues show in the left panel, and git pushes and
+        pulls over HTTPS without asking for a password.
+      </p>
+      <AccountCard
+        id="github-es"
+        status={status}
+        at="@"
+        detail={status?.url ? `On ${status.url}` : null}
+        busy={busy}
+        onDisconnect={status?.source ? () => save('') : null}
+      />
+      {status && !status.source && <NotConnected id="github-es">Not set up.</NotConnected>}
+      <Row label="Server" help="The address you open GitHub at (e.g. https://github.example.com).">
+        <Field
+          test="github-es-url"
+          value={url}
+          setValue={setUrl}
+          busy={busy}
+          placeholder="https://github.example.com"
+        />
+      </Row>
+      <Row
+        label="Personal access token"
+        help="Create one under your avatar > Settings > Developer settings, with the repo, read:org, workflow and write:public_key scopes."
+      >
+        <TokenInput
+          test="github-es-token"
+          value={token}
+          setValue={setToken}
+          busy={busy}
+          ready={ready}
+          placeholder={status?.source ? 'Connected. Enter a token to replace it' : 'Paste a personal access token'}
+          onSave={submit}
+        />
+        {tokenPage && (
+          <div className="pref-help">
+            <a href={tokenPage} target="_blank" rel="noreferrer">
+              Create a token on your server.
+            </a>
+          </div>
+        )}
+      </Row>
+      <SshKeyRow
+        id="github-es"
+        name="GitHub Enterprise Server"
+        connected={Boolean(status?.login)}
+        toast={toast}
+        setSection={setSection}
+      />
     </>
   );
 }
@@ -1455,6 +1533,7 @@ function AiSettings({ toast }) {
 // (Azure DevOps has no API for it: its Integrations page says where to add it.)
 const SSH_HOSTS = [
   { id: 'github', label: 'GitHub', name: 'GitHub' },
+  { id: 'github-es', label: 'GitHub Enterprise Server', name: 'GitHub Enterprise Server' },
   { id: 'gitlab', label: 'GitLab', name: 'GitLab' },
   { id: 'gitlab-sm', label: 'GitLab Self-Managed', name: 'GitLab Self-Managed' },
   { id: 'bitbucket', label: 'Bitbucket', name: 'Bitbucket' },

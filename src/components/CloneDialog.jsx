@@ -14,6 +14,7 @@ function dateError(text) {
 // Hosts whose connected account's repositories the dialog lists.
 const HOSTS = [
   { id: 'github', label: 'GitHub', name: 'GitHub', icon: 'github' },
+  { id: 'github-es', label: 'GitHub ES', name: 'GitHub Enterprise Server', icon: 'github' },
   { id: 'gitlab', label: 'GitLab', name: 'GitLab', icon: 'gitlab' },
   { id: 'gitlab-sm', label: 'GitLab SM', name: 'GitLab Self-Managed', icon: 'gitlab' },
   { id: 'bitbucket', label: 'Bitbucket', name: 'Bitbucket', icon: 'bitbucket' },

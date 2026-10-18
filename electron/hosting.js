@@ -1,18 +1,20 @@
 // Pull requests and issues for the left panel's Pull Requests and Issues
-// sections, from the repository's remotes on GitHub, Bitbucket Cloud,
+// sections, from the repository's remotes on GitHub (github.com and
+// Enterprise Server), Bitbucket Cloud,
 // Bitbucket Data Center, GitLab (gitlab.com and Self-Managed) and Azure
 // DevOps. Each provider (electron/hosting/*) gives the same
 // shapes; this file picks the provider of each remote and puts them together.
 const git = require('./git');
 const github = require('./hosting/github');
+const { githubEnterprise } = github;
 const bitbucket = require('./hosting/bitbucket');
 const bitbucketDc = require('./hosting/bitbucket-dc');
 const { gitlab, gitlabSelfManaged } = require('./hosting/gitlab');
 const azure = require('./hosting/azure');
 
 // A remote belongs to the first provider that knows its URL: the servers set
-// up in Preferences come before gitlab.com.
-const PROVIDERS = [github, bitbucket, bitbucketDc, gitlabSelfManaged, gitlab, azure];
+// up in Preferences come before github.com and gitlab.com.
+const PROVIDERS = [githubEnterprise, github, bitbucket, bitbucketDc, gitlabSelfManaged, gitlab, azure];
 const provider = (id) => {
   const p = PROVIDERS.find((x) => x.id === id);
   if (!p) throw new Error(`Unknown hosting provider: ${id}`);

@@ -6,6 +6,7 @@ import Icon from '../icons.jsx';
 // who can see it follows its project, so there is no access or description.
 const HOSTS = [
   { id: 'github', label: 'GitHub', name: 'GitHub', owner: 'Account', icon: 'github' },
+  { id: 'github-es', label: 'GitHub ES', name: 'GitHub Enterprise Server', owner: 'Account', icon: 'github' },
   { id: 'gitlab', label: 'GitLab', name: 'GitLab', owner: 'Namespace', icon: 'gitlab' },
   { id: 'gitlab-sm', label: 'GitLab SM', name: 'GitLab Self-Managed', owner: 'Namespace', icon: 'gitlab' },
   { id: 'bitbucket', label: 'Bitbucket', name: 'Bitbucket', owner: 'Workspace', icon: 'bitbucket' },

@@ -1847,7 +1847,7 @@ test("github: pull requests and issues per repository, paging, errors per reposi
         ['origin', 'https://github.com/ada/demo.git'],
         ['mirror', 'git@github.com:ada/demo.git'],
         ['private', 'https://github.com/ada/private'],
-        ['lab', 'https://gitlab.com/ada/demo.git'],
+        ['lab', 'https://git.example.com/ada/demo.git'],
       ]) {
         await ops.addRemote(gh, n, u);
       }

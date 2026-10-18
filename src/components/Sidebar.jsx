@@ -131,6 +131,7 @@ function ViewToggle({ refname, current, refView, act }) {
 // A remote's badge: its host's mark (GitHub, GitLab, Bitbucket, Azure DevOps), else its initial.
 const PROVIDER_ICON = {
   github: 'github',
+  'github-es': 'github',
   gitlab: 'gitlab',
   'gitlab-sm': 'gitlab',
   bitbucket: 'bitbucket',

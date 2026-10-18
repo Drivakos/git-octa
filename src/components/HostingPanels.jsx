@@ -272,7 +272,7 @@ const hasMessage = (method) => method === 'merge' || method === 'squash';
 
 // Each host's own wording for a merge commit.
 function mergeTitle(repo, pr) {
-  if (repo.provider === 'github')
+  if (repo.provider.startsWith('github'))
     return `Merge pull request #${pr.number} from ${pr.head.owner ?? repo.slug.split('/')[0]}/${pr.head.ref}`;
   if (repo.provider.startsWith('gitlab')) return `Merge branch '${pr.head.ref}' into '${pr.base.ref}'`;
   if (repo.provider === 'azure') return `Merged PR ${pr.number}: ${pr.title}`;
