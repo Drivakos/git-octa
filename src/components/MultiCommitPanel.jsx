@@ -47,29 +47,61 @@ export default function MultiCommitPanel({
       </div>
       <div className="multi-actions">
         {onRegroup && (
-          <button className="btn-outline regroup-btn" onClick={onRegroup}>
+          <button
+            className="btn-outline regroup-btn"
+            onClick={onRegroup}
+            title="AI splits and regroups the changes in these commits into new commits. You review the result before anything changes."
+          >
             <Icon name="sparkles" size={14} /> Regroup {n} commits with AI
           </button>
         )}
-        <button className="btn-outline" onClick={() => act.cherryPickMany(commits)}>
+        <button
+          className="btn-outline"
+          onClick={() => act.cherryPickMany(commits)}
+          title="Copy these commits onto the current branch, oldest first. You choose whether to commit them or only stage the changes."
+        >
           Cherry pick {n} commits
         </button>
-        <button className="btn-outline" onClick={() => act.revertMany(commits)}>
+        <button
+          className="btn-outline"
+          onClick={() => act.revertMany(commits)}
+          title="Add new commits that undo the changes of these commits, newest first. The original commits stay in the history."
+        >
           Revert {n} commits
         </button>
-        <button className="btn-outline" onClick={() => act.rebaseSelection(commits, 'squash')}>
+        <button
+          className="btn-outline"
+          onClick={() => act.rebaseSelection(commits, 'squash')}
+          title="Combine these commits into one, keeping all their messages. Rewrites the branch's history."
+        >
           Squash {n} commits
         </button>
-        <button className="btn-outline red" onClick={() => act.rebaseSelection(commits, 'drop')}>
+        <button
+          className="btn-outline red"
+          onClick={() => act.rebaseSelection(commits, 'drop')}
+          title="Remove these commits and their changes from the branch. Rewrites the branch's history."
+        >
           Drop {n} commits
         </button>
-        <button className="btn-outline" onClick={() => act.moveCommits(commits, 'up')}>
+        <button
+          className="btn-outline"
+          onClick={() => act.moveCommits(commits, 'up')}
+          title="Move these commits one place newer, above the commit that comes after them. Rewrites the branch's history."
+        >
           Move {n} commits up
         </button>
-        <button className="btn-outline" onClick={() => act.moveCommits(commits, 'down')}>
+        <button
+          className="btn-outline"
+          onClick={() => act.moveCommits(commits, 'down')}
+          title="Move these commits one place older, below the commit that comes before them. Rewrites the branch's history."
+        >
           Move {n} commits down
         </button>
-        <button className="btn-outline" onClick={() => act.createPatches(commits)}>
+        <button
+          className="btn-outline"
+          onClick={() => act.createPatches(commits)}
+          title="Save these commits to one .patch file, which git am can apply to another repository."
+        >
           Create patch from commits
         </button>
       </div>
