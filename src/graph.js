@@ -10,16 +10,16 @@
 // (`stash: true`) are mixed in; their edges are flagged so they can be drawn
 // dashed.
 export const LANE_COLORS = [
-  '#15a0bf',
-  '#0669f7',
-  '#8e00c2',
-  '#c517b6',
-  '#d90171',
-  '#cd0101',
-  '#f25d2e',
-  '#f2ca33',
-  '#7bd938',
-  '#2ece9d',
+  '#2fb5a3',
+  '#e0a03a',
+  '#8f7cf0',
+  '#e2607e',
+  '#4f9de0',
+  '#93be3e',
+  '#d6773f',
+  '#c06ad0',
+  '#4cae6e',
+  '#cdb43c',
 ];
 export const laneColor = (i) => LANE_COLORS[i % LANE_COLORS.length];
 export const WIP = '__wip__';

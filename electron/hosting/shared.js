@@ -6,7 +6,7 @@ const names = (v) => (Array.isArray(v) ? v.map((x) => text(x, 256)).filter(Boole
 
 // The page the browser shows after a sign-in comes back to Git Octa.
 const PAGE = (title, body) => `<!doctype html><meta charset="utf-8"><title>${title}</title>
-<body style="font:15px system-ui,sans-serif;background:#1c1e23;color:#e6e6e6;display:grid;place-items:center;height:90vh;margin:0">
+<body style="font:15px system-ui,sans-serif;background:#13181a;color:#d3dcdb;display:grid;place-items:center;height:90vh;margin:0">
 <div style="text-align:center"><h2 style="font-weight:500">${title}</h2><p style="color:#9aa0a6">${body}</p></div>`;
 
 // An Error that remembers the HTTP status it came from.

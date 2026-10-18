@@ -39,7 +39,7 @@ function createWindow() {
     minHeight: 600,
     title: 'Git Octa',
     icon: path.join(__dirname, '..', 'assets', 'icon.png'),
-    backgroundColor: '#1c1e23',
+    backgroundColor: '#13181a',
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'),
       contextIsolation: true,

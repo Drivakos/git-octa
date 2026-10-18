@@ -1,80 +1,82 @@
-/* Theme tokens. Dark theme:
-   app #1C1E23, panels 5% lighter per level, white text at 75/60/40%,
-   blue #4D88FF for hover (10%) and selection (20%). */
+/* Theme tokens. Git Octa's own "Tidepool" palette: teal-tinted slate
+   surfaces, a sea-teal accent, lime for additions, coral for deletions and
+   gold for warnings. Text colours meet WCAG AA on every surface; --on-fill
+   is the text colour for solid accent, green and red fills. */
 :root {
-  --bg: #1c1e23;
-  --bg-graph: #1c1e23;
-  --bg-panel: #272a31;
-  --bg-bar: #282d35;
-  --bg-tab: #16181c;
-  --bg-subhead: #22252b;
-  --bg-input: rgba(0, 0, 0, 0.2);
-  --bg-code: #1a1c21;
-  --bg-code-empty: #17181c;
-  --bg-hover: rgba(77, 136, 255, 0.1);
-  --bg-sel: rgba(77, 136, 255, 0.2);
-  --bg-sel-strong: rgba(77, 136, 255, 0.35);
-  --bg-pill: #32363f;
-  --bg-menu: #2b2e35;
-  --bg-modal: #32363f;
-  --bg-modal-head: #3d424d;
-  --bg-disabled: #32363f;
-  --row-hover: rgba(255, 255, 255, 0.035);
-  --current-row: rgba(92, 184, 92, 0.16);
-  --border: rgba(255, 255, 255, 0.08);
-  --border-soft: rgba(255, 255, 255, 0.04);
-  --border-strong: rgba(255, 255, 255, 0.22);
-  --border-menu: rgba(255, 255, 255, 0.12);
-  --border-modal: rgba(255, 255, 255, 0.12);
-  --scroll-thumb: rgba(255, 255, 255, 0.15);
-  --text-strong: #fff;
-  --text: rgba(255, 255, 255, 0.85);
-  --text-dim: rgba(255, 255, 255, 0.6);
-  --muted: rgba(255, 255, 255, 0.45);
-  --text-accent: #93a9ec;
-  --link: #40c5ec;
-  --accent: #4d88ff;
-  --accent-dark: #3a6fd8;
-  --accent-dim: rgba(77, 136, 255, 0.45);
-  --accent-line: rgba(77, 136, 255, 0.35);
-  --accent-faint: rgba(77, 136, 255, 0.08);
-  --menu-hover: #3a6fd8;
-  --green: #5cb85c;
-  --green-dark: #4a9a4a;
-  --red: #d9413d;
-  --red-dark: #b33531;
-  --add: #5cb85c;
-  --add-bg: rgba(92, 184, 92, 0.13);
-  --add-word: rgba(92, 184, 92, 0.38);
-  --add-line: rgba(92, 184, 92, 0.5);
-  --del: #e5534b;
-  --del-bg: rgba(217, 65, 61, 0.15);
-  --del-word: rgba(217, 65, 61, 0.42);
-  --del-line: rgba(217, 65, 61, 0.5);
-  --mod: #de9b43;
-  --ren: #5aa9f0;
-  --warn: #de9b43;
-  --warn-line: rgba(222, 155, 67, 0.5);
-  --warn-faint: rgba(222, 155, 67, 0.1);
-  --success-bg: rgba(92, 184, 92, 0.2);
-  --success-hover: rgba(92, 184, 92, 0.6);
-  --success-border: #5cb85c;
-  --success-text: #d6f0d8;
-  --danger-bg: rgba(217, 65, 61, 0.2);
-  --danger-hover: rgba(217, 65, 61, 0.6);
-  --danger-border: #d9413d;
-  --danger-text: #f3d3d0;
-  --warning-bg: rgba(222, 155, 67, 0.2);
-  --warning-hover: rgba(222, 155, 67, 0.6);
-  --warning-border: #de9b43;
-  --warning-text: #f6deb0;
-  --pill-branch-bg: #1f5865;
-  --pill-branch-text: #e6f8fb;
-  --pill-from-bg: #2a3f8f;
-  --pill-from-text: #e8ecff;
-  --checker-a: #2b2e35;
-  --checker-b: #3a3e47;
-  --ref-text: #fff;
+  --bg: #13181a;
+  --bg-graph: #13181a;
+  --bg-panel: #1b2124;
+  --bg-bar: #1f2629;
+  --bg-tab: #0e1213;
+  --bg-subhead: #181e21;
+  --bg-input: rgba(0, 0, 0, 0.28);
+  --bg-code: #111618;
+  --bg-code-empty: #0f1315;
+  --bg-hover: rgba(56, 196, 174, 0.08);
+  --bg-sel: rgba(56, 196, 174, 0.18);
+  --bg-sel-strong: rgba(56, 196, 174, 0.3);
+  --bg-pill: #283135;
+  --bg-menu: #1e2629;
+  --bg-modal: #222a2e;
+  --bg-modal-head: #2b3539;
+  --bg-disabled: #283135;
+  --row-hover: rgba(200, 235, 230, 0.03);
+  --current-row: rgba(140, 199, 90, 0.14);
+  --border: rgba(170, 215, 210, 0.1);
+  --border-soft: rgba(170, 215, 210, 0.05);
+  --border-strong: rgba(170, 215, 210, 0.26);
+  --border-menu: rgba(170, 215, 210, 0.14);
+  --border-modal: rgba(170, 215, 210, 0.14);
+  --scroll-thumb: rgba(170, 215, 210, 0.18);
+  --text-strong: #f2f7f6;
+  --text: #d3dcdb;
+  --text-dim: #b0bcbb;
+  --muted: #98a6a5;
+  --text-accent: #8fd6c9;
+  --link: #86b8f4;
+  --accent: #38c4ae;
+  --accent-dark: #16756a;
+  --accent-dim: rgba(56, 196, 174, 0.45);
+  --accent-line: rgba(56, 196, 174, 0.35);
+  --accent-faint: rgba(56, 196, 174, 0.07);
+  --menu-hover: #16756a;
+  --on-fill: #0c1112;
+  --green: #8cc75a;
+  --green-dark: #79b548;
+  --red: #f07a80;
+  --red-dark: #e0646c;
+  --add: #8cc75a;
+  --add-bg: rgba(140, 199, 90, 0.12);
+  --add-word: rgba(140, 199, 90, 0.34);
+  --add-line: rgba(140, 199, 90, 0.5);
+  --del: #f07a80;
+  --del-bg: rgba(240, 122, 128, 0.12);
+  --del-word: rgba(240, 122, 128, 0.36);
+  --del-line: rgba(240, 122, 128, 0.5);
+  --mod: #e2b84b;
+  --ren: #b2a0f4;
+  --warn: #e2b84b;
+  --warn-line: rgba(226, 184, 75, 0.5);
+  --warn-faint: rgba(226, 184, 75, 0.09);
+  --success-bg: rgba(140, 199, 90, 0.18);
+  --success-hover: rgba(140, 199, 90, 0.85);
+  --success-border: #8cc75a;
+  --success-text: #e2f3d4;
+  --danger-bg: rgba(240, 122, 128, 0.18);
+  --danger-hover: rgba(240, 122, 128, 0.85);
+  --danger-border: #f07a80;
+  --danger-text: #fbdfe0;
+  --warning-bg: rgba(226, 184, 75, 0.18);
+  --warning-hover: rgba(226, 184, 75, 0.85);
+  --warning-border: #e2b84b;
+  --warning-text: #f7ebc4;
+  --pill-branch-bg: #1d4f49;
+  --pill-branch-text: #e3f7f3;
+  --pill-from-bg: #3e3470;
+  --pill-from-text: #ece8ff;
+  --checker-a: #1e2629;
+  --checker-b: #2b3539;
+  --ref-text: #f2f7f6;
   /* Syntax colours (VS Code's Dark+). */
   --syn-keyword: #569cd6;
   --syn-control: #c586c0;
@@ -88,65 +90,76 @@
   --syn-attr: #9cdcfe;
   --syn-regexp: #d16969;
   --radius: 4px;
-  --sans: 'Open Sans', 'Noto Sans', 'Segoe UI', system-ui, -apple-system, sans-serif;
+  --sans:
+    system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI Variable Text', 'Segoe UI', Ubuntu, Cantarell, 'Noto Sans',
+    sans-serif;
   --mono: 'Monaco', 'Menlo', 'Ubuntu Mono', 'Consolas', 'DejaVu Sans Mono', monospace;
   color-scheme: dark;
 }
 
-/* Light theme: #fcfcfc app, #f3f3f3 panels,
-   black text at 75/60/40%, darker red and green. */
+/* Light theme: the same teal-tinted neutrals, inverted, with deeper
+   accent and status colours so text stays readable and white text fits
+   on the fills. */
 :root[data-theme='light'] {
-  --bg: #fcfcfc;
-  --bg-graph: #fcfcfc;
-  --bg-panel: #f3f3f3;
-  --bg-bar: #fafafa;
-  --bg-tab: #ebebeb;
-  --bg-subhead: #ececec;
+  --bg: #f7f9f9;
+  --bg-graph: #f7f9f9;
+  --bg-panel: #eef2f2;
+  --bg-bar: #f4f7f7;
+  --bg-tab: #e3e9e9;
+  --bg-subhead: #e6ecec;
   --bg-input: #fff;
   --bg-code: #fff;
-  --bg-code-empty: #f3f3f3;
-  --bg-hover: rgba(77, 136, 255, 0.1);
-  --bg-sel: rgba(77, 136, 255, 0.2);
-  --bg-sel-strong: rgba(77, 136, 255, 0.3);
-  --bg-pill: #e6e6e6;
-  --bg-menu: #fafafa;
-  --bg-modal: #fafafa;
-  --bg-modal-head: #f0f0f0;
-  --bg-disabled: #e6e6e6;
-  --row-hover: rgba(0, 0, 0, 0.035);
-  --current-row: rgba(0, 168, 87, 0.14);
-  --border: #c6c6c6;
-  --border-soft: #e6e6e6;
-  --border-strong: #a8a8a8;
-  --border-menu: #cccccc;
-  --border-modal: #cccccc;
-  --scroll-thumb: rgba(0, 0, 0, 0.18);
-  --text-strong: #000;
-  --text: rgba(0, 0, 0, 0.82);
-  --text-dim: rgba(0, 0, 0, 0.6);
-  --muted: rgba(0, 0, 0, 0.45);
-  --text-accent: #395bbf;
-  --link: #1a7fb0;
-  --accent-dim: rgba(77, 136, 255, 0.5);
-  --green: #00a857;
-  --green-dark: #008f4a;
-  --red: #9f1a16;
-  --red-dark: #861512;
-  --add: #00a857;
-  --add-bg: rgba(0, 168, 87, 0.12);
-  --add-word: rgba(0, 168, 87, 0.3);
-  --add-line: rgba(0, 168, 87, 0.5);
-  --del: #b8221d;
-  --del-bg: rgba(159, 26, 22, 0.1);
-  --del-word: rgba(159, 26, 22, 0.28);
-  --del-line: rgba(159, 26, 22, 0.5);
-  --mod: #b5761f;
-  --ren: #2f7fd0;
-  --warn: #b5761f;
-  --success-bg: rgba(0, 168, 87, 0.15);
-  --success-hover: rgba(0, 168, 87, 0.6);
-  --success-border: #00a857;
-  --success-text: #00592e;
+  --bg-code-empty: #eef2f2;
+  --bg-hover: rgba(11, 116, 104, 0.07);
+  --bg-sel: rgba(11, 116, 104, 0.15);
+  --bg-sel-strong: rgba(11, 116, 104, 0.26);
+  --bg-pill: #e1e8e8;
+  --bg-menu: #f9fbfb;
+  --bg-modal: #f9fbfb;
+  --bg-modal-head: #edf1f1;
+  --bg-disabled: #e1e8e8;
+  --row-hover: rgba(10, 40, 40, 0.035);
+  --current-row: rgba(51, 112, 26, 0.12);
+  --border: #cbd5d5;
+  --border-soft: #e1e8e8;
+  --border-strong: #a3b1b1;
+  --border-menu: #c6d0d0;
+  --border-modal: #c6d0d0;
+  --scroll-thumb: rgba(10, 40, 40, 0.2);
+  --text-strong: #0a1214;
+  --text: #1f2a2c;
+  --text-dim: #3d4a4d;
+  --muted: #56646a;
+  --text-accent: #2b6b62;
+  --link: #1f5fae;
+  --accent: #0b7468;
+  --accent-dark: #0b7468;
+  --accent-dim: rgba(11, 116, 104, 0.5);
+  --accent-line: rgba(11, 116, 104, 0.35);
+  --accent-faint: rgba(11, 116, 104, 0.06);
+  --menu-hover: #0b7468;
+  --on-fill: #fff;
+  --green: #33701a;
+  --green-dark: #2a5e15;
+  --red: #b42f3e;
+  --red-dark: #982634;
+  --add: #33701a;
+  --add-bg: rgba(51, 112, 26, 0.1);
+  --add-word: rgba(51, 112, 26, 0.26);
+  --add-line: rgba(51, 112, 26, 0.5);
+  --del: #b42f3e;
+  --del-bg: rgba(180, 47, 62, 0.09);
+  --del-word: rgba(180, 47, 62, 0.24);
+  --del-line: rgba(180, 47, 62, 0.5);
+  --mod: #8a5c00;
+  --ren: #6447bf;
+  --warn: #8a5c00;
+  --warn-line: rgba(138, 92, 0, 0.45);
+  --warn-faint: rgba(138, 92, 0, 0.08);
+  --success-bg: rgba(51, 112, 26, 0.13);
+  --success-hover: rgba(51, 112, 26, 0.85);
+  --success-border: #33701a;
+  --success-text: #1f4a0e;
   --syn-keyword: #0000ff;
   --syn-control: #af00db;
   --syn-string: #a31515;
@@ -158,21 +171,21 @@
   --syn-tag: #800000;
   --syn-attr: #e50000;
   --syn-regexp: #811f3f;
-  --danger-bg: rgba(159, 26, 22, 0.12);
-  --danger-hover: rgba(159, 26, 22, 0.6);
-  --danger-border: #9f1a16;
-  --danger-text: #6b100d;
-  --warning-bg: rgba(222, 155, 67, 0.18);
-  --warning-hover: rgba(222, 155, 67, 0.6);
-  --warning-border: #c98b2c;
-  --warning-text: #6b4710;
-  --pill-branch-bg: #cdeef3;
-  --pill-branch-text: #0b4a55;
-  --pill-from-bg: #d9e0fb;
-  --pill-from-text: #1c2c6b;
+  --danger-bg: rgba(180, 47, 62, 0.1);
+  --danger-hover: rgba(180, 47, 62, 0.85);
+  --danger-border: #b42f3e;
+  --danger-text: #6e1622;
+  --warning-bg: rgba(138, 92, 0, 0.13);
+  --warning-hover: rgba(138, 92, 0, 0.85);
+  --warning-border: #a87412;
+  --warning-text: #553800;
+  --pill-branch-bg: #cdebe6;
+  --pill-branch-text: #0b443d;
+  --pill-from-bg: #e2dcfa;
+  --pill-from-text: #2c2163;
   --checker-a: #fff;
-  --checker-b: #e6e6e6;
-  --ref-text: #111;
+  --checker-b: #e1e8e8;
+  --ref-text: #0a1214;
   color-scheme: light;
 }
 
@@ -212,7 +225,7 @@ button:disabled {
 button.primary {
   background: var(--green);
   border-color: var(--green);
-  color: #fff;
+  color: var(--on-fill);
 }
 button.primary:hover:not(:disabled) {
   background: var(--green-dark);
@@ -223,7 +236,7 @@ button.danger {
 .dialog-actions button.danger {
   background: var(--red);
   border-color: var(--red);
-  color: #fff;
+  color: var(--on-fill);
 }
 button.link {
   background: none;
@@ -319,7 +332,7 @@ code,
 .btn-small.green {
   background: var(--green);
   border-color: var(--green);
-  color: #fff;
+  color: var(--on-fill);
 }
 .btn-small.green:hover:not(:disabled) {
   background: var(--green-dark);
@@ -327,7 +340,7 @@ code,
 .btn-small.red {
   background: var(--red);
   border-color: var(--red);
-  color: #fff;
+  color: var(--on-fill);
 }
 .btn-small.red:hover:not(:disabled) {
   background: var(--red-dark);
@@ -621,7 +634,7 @@ code,
   padding: 0 4px;
   border-radius: 8px;
   background: var(--accent);
-  color: #fff;
+  color: var(--on-fill);
   font-size: 10px;
   line-height: 15px;
   text-align: center;
@@ -1356,7 +1369,7 @@ code,
 .file-action.green {
   background: var(--green);
   border-color: var(--green);
-  color: #fff;
+  color: var(--on-fill);
 }
 .file-action.green:hover:not(:disabled) {
   background: var(--green-dark);
@@ -1364,7 +1377,7 @@ code,
 .file-action.red {
   background: var(--red);
   border-color: var(--red);
-  color: #fff;
+  color: var(--on-fill);
 }
 .file-action.red:hover:not(:disabled) {
   background: var(--red-dark);
@@ -1427,7 +1440,7 @@ code,
   font-size: 13.5px;
   background: var(--green);
   border-color: var(--green);
-  color: #fff;
+  color: var(--on-fill);
 }
 .commit-btn:hover:not(:disabled) {
   background: var(--green-dark);
@@ -1947,10 +1960,10 @@ code,
   color: var(--muted);
 }
 .star.on {
-  color: #f2ca33;
+  color: var(--warn);
 }
 .star.on .icon {
-  fill: #f2ca33;
+  fill: var(--warn);
 }
 .dash-remove {
   visibility: hidden;
@@ -2091,7 +2104,7 @@ kbd {
 }
 .context-menu button.danger:hover:not(:disabled) {
   background: var(--red-dark);
-  color: #fff;
+  color: var(--on-fill);
 }
 .menu-sep {
   height: 1px;
@@ -2233,7 +2246,7 @@ kbd {
 }
 .dialog-actions button.primary:hover:not(:disabled) {
   background: var(--green);
-  color: #fff;
+  color: var(--on-fill);
 }
 
 .modal.full {
@@ -2506,7 +2519,7 @@ kbd {
 }
 .btn-outline.green:hover:not(:disabled) {
   background: var(--success-hover);
-  color: #fff;
+  color: var(--on-fill);
 }
 .btn-outline.red {
   background: var(--danger-bg);
@@ -2515,7 +2528,7 @@ kbd {
 }
 .btn-outline.red:hover:not(:disabled) {
   background: var(--danger-hover);
-  color: #fff;
+  color: var(--on-fill);
 }
 
 /* left panel collapses to an icon strip while a file is open */
@@ -2573,7 +2586,7 @@ kbd {
   color: var(--red);
 }
 .discard-all:hover:not(:disabled) {
-  color: #fff;
+  color: var(--on-fill);
   background: var(--red-dark);
 }
 .wip-title {
@@ -3177,7 +3190,7 @@ td.del .word {
 }
 .btn-outline.orange:hover:not(:disabled) {
   background: var(--warning-hover);
-  color: #fff;
+  color: var(--on-fill);
 }
 .file-action.orange {
   background: var(--warning-bg);
@@ -3186,7 +3199,7 @@ td.del .word {
 }
 .file-action.orange:hover:not(:disabled) {
   background: var(--warning-hover);
-  color: #fff;
+  color: var(--on-fill);
 }
 .file-row.pinned-actions .file-actions {
   display: flex;
@@ -3777,7 +3790,7 @@ td.del .word {
   display: grid;
   place-items: center;
   background: var(--accent);
-  color: #fff;
+  color: var(--on-fill);
   font-size: 11px;
   font-weight: 700;
 }
@@ -4422,7 +4435,7 @@ select option {
   height: 14px;
   border-radius: 50%;
   background: var(--link);
-  color: #fff;
+  color: var(--on-fill);
   display: inline-flex;
   align-items: center;
   justify-content: center;
