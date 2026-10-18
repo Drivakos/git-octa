@@ -9,12 +9,12 @@ import { dragSource, dropTarget } from '../dnd.js';
 const ROW = 30;
 const MAX_LANES = 20;
 const REFS_W = 190;
-// The Branch / Tag, Author and Changes columns' widths; the first two shrink
+// The Refs, Author and Changes columns' widths; the first two shrink
 // to an icon in the compact layout.
 const ICON_W = 40;
 const CHANGES_W = 200;
 const FILES_W = 52;
-// The graph column: lanes, nodes and lines; "Compact Graph Column" draws
+// The graph column: lanes, nodes and lines; "Slim Graph Column" draws
 // narrow lanes with small dots instead of avatars.
 const GEOMETRY = {
   normal: { lane: 22, nodeR: 10, line: 2, elbow: 8 },
@@ -272,7 +272,7 @@ function TrackIndicator({ label, onTrack }) {
 }
 
 // Drag a label onto another one for a merge / rebase / push menu.
-// `iconOnly`: the compact Branch / Tag column, one icon per label.
+// `iconOnly`: the compact Refs column, one icon per label.
 // `onHoverLabel` highlights the label's rows while the pointer is on it.
 function RefPill({ l, style, onContext, onCheckout, onTrack, onRefDrop, iconOnly, ghost, onHoverLabel }) {
   const dnd = l.head ? {} : { ...dragSource(l), ...dropTarget(l, onRefDrop) };
@@ -396,14 +396,14 @@ function RefPopover({ hover, onEnter, onLeave, onContext, onCheckout, onTrack, o
   );
 }
 
-// The "// WIP" box on the WIP row: the work-in-progress message. It
+// The "Work in progress" box on the WIP row: the work-in-progress message. It
 // is the commit summary too, and Stash uses it as the stash's name.
 function WipInput({ value, onChange }) {
   return (
     <input
       className="wip-box wip-input"
       data-test="wip-input"
-      placeholder="// WIP"
+      placeholder="Work in progress"
       title="Name your work in progress: it becomes the commit summary, and Stash uses it as the stash name"
       spellCheck={false}
       value={value}
@@ -420,7 +420,7 @@ function WipInput({ value, onChange }) {
 }
 
 // "Show … in graph" options; `desc` is 'always', 'hover' or 'never'.
-// `compactGraph` is "Compact Graph Column"; `compactRefs` / `compactAuthor`
+// `compactGraph` is "Slim Graph Column"; `compactRefs` / `compactAuthor`
 // narrow those columns to icons (only the compact layout sets them).
 export const DEFAULT_COLUMNS = {
   refs: true,
@@ -435,7 +435,7 @@ export const DEFAULT_COLUMNS = {
   compactRefs: false,
   compactAuthor: false,
 };
-// "Reset columns to compact layout": every column, the narrow ones as icons.
+// "Switch to compact columns": every column, the narrow ones as icons.
 export const COMPACT_COLUMNS = {
   ...DEFAULT_COLUMNS,
   author: true,
@@ -485,7 +485,7 @@ export default function Graph({
   const commits = useMemo(() => {
     const rows = withStashes(log, stashes);
     return showWip
-      ? [{ sha: WIP, parents: headSha ? [headSha] : [], subject: '// WIP', author: '', email: '' }, ...rows]
+      ? [{ sha: WIP, parents: headSha ? [headSha] : [], subject: 'Work in progress', author: '', email: '' }, ...rows]
       : rows;
   }, [log, stashes, showWip, headSha]);
   // "Pin to Left": that branch's line takes the leftmost column.
@@ -498,7 +498,7 @@ export default function Graph({
   const chain = useMemo(() => (pinnedSha ? pinnedChain(commits, pinnedSha) : null), [commits, pinnedSha]);
   const layout = useMemo(() => layoutGraph(commits, chain), [commits, chain]);
   const labels = useMemo(() => buildLabels(refs, status), [refs, status]);
-  // Which labels each row belongs to, for highlighting and ghost labels.
+  // Which labels each row belongs to, for highlighting and faded labels.
   const owners = useMemo(
     () => (highlightRows || ghostRefs ? refOwners(commits, labels) : null),
     [commits, labels, highlightRows, ghostRefs],
@@ -599,8 +599,8 @@ export default function Graph({
     <div className={`graph desc-${cols.desc}`}>
       <div className="graph-header">
         {cols.refs && (
-          <span className="c-refs" style={{ width: refsW }} title={cols.compactRefs ? 'Branch / Tag' : undefined}>
-            {cols.compactRefs ? <Icon name="branch" size={12} /> : 'Branch / Tag'}
+          <span className="c-refs" style={{ width: refsW }} title={cols.compactRefs ? 'Refs' : undefined}>
+            {cols.compactRefs ? <Icon name="branch" size={12} /> : 'Refs'}
           </span>
         )}
         {cols.graph && (
@@ -627,7 +627,7 @@ export default function Graph({
         {pinnedSha && (
           <button
             className="icon-btn tiny header-pin"
-            title="Jump to pinned branch"
+            title="Scroll to the pinned branch"
             onClick={() => onJumpToPinned?.(pinnedSha)}
           >
             <Icon name="pin" size={13} />
@@ -664,7 +664,7 @@ export default function Graph({
             const selected = picked ? picked.has(c.sha) : selSha === c.sha;
             const owner = owners?.get(c.sha);
             const refDim = hoverIds && !isWip && !ownedBy(owner, hoverIds, !!hoverLabel.tag);
-            // The ghost label: the branch a commit without labels belongs to,
+            // The faded label: the branch a commit without labels belongs to,
             // shown while the row is hovered or selected.
             const ghost = ghostRefs && !rowLabels && !isWip && !stash ? owner?.inherited : null;
             const creating = inline?.kind === 'create' && inline.sha === (isWip ? WIP : c.sha);

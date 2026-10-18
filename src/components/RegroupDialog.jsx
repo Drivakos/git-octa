@@ -152,7 +152,7 @@ export default function RegroupDialog({ result, close }) {
                 <input
                   value={r.summary}
                   spellCheck={false}
-                  placeholder="Commit summary"
+                  placeholder="Summary"
                   onChange={(e) => set(i, { summary: e.target.value })}
                 />
                 <span className={`summary-count ${r.summary.length > SUMMARY_LIMIT ? 'over' : ''}`}>

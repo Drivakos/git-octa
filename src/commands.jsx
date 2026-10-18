@@ -13,7 +13,7 @@ const SHORTCUTS = [
   ['Ctrl+D', 'Open the file in the external diff tool'],
   ['Ctrl+B', 'Create branch'],
   ['Ctrl+Shift+S', 'Stage all changes'],
-  ['Ctrl+Shift+U', 'Unstage all changes'],
+  ['Ctrl+Shift+U', 'Unstage everything'],
   ['Ctrl+Shift+M', 'Focus the commit message'],
   ['Ctrl+Enter', 'Commit (in the message box)'],
   ['Ctrl+Shift+Enter', 'Stage all changes and commit (in the message box)'],
@@ -190,7 +190,7 @@ export default function appCommands(ctx) {
     const C = (label, run, extra = {}) => ({ label, run, ...extra });
     const repoOpen = {
       prefix: 'Open Repo',
-      placeholder: 'Search for a repository to open',
+      placeholder: 'Which repository?',
       items: [
         ...recent.map((p) => ({ id: p, label: p.split('/').pop(), detail: p, keywords: p, run: () => openPath(p) })),
         C('Browse for a repository…', repoActions.open),
@@ -198,7 +198,7 @@ export default function appCommands(ctx) {
     };
     const themes = {
       prefix: 'Theme',
-      placeholder: 'Search for a theme to switch to',
+      placeholder: 'Pick a theme',
       items: [
         ['dark', 'Dark'],
         ['light', 'Light'],
@@ -217,7 +217,7 @@ export default function appCommands(ctx) {
       C('AI Preferences', () => setPrefs('ai'), { keywords: 'api key openai anthropic claude gemini ollama' }),
       C('Switch Theme', null, { list: async () => themes, keywords: 'dark light' }),
       C(
-        'Toggle Syntax Highlighting',
+        'Syntax Highlighting On/Off',
         () => setEditor((e) => ({ ...e, syntaxHighlighting: e.syntaxHighlighting === false })),
         { keywords: 'colors code language' },
       ),
@@ -259,9 +259,9 @@ export default function appCommands(ctx) {
         C('Stash Changes', act.stash),
         C('Pop Stash', act.pop),
         C('Stage All Changes', () => act.stageAll(), { keys: 'Ctrl+Shift+S' }),
-        C('Unstage All Changes', () => act.unstageAll(), { keys: 'Ctrl+Shift+U' }),
+        C('Unstage Everything', () => act.unstageAll(), { keys: 'Ctrl+Shift+U' }),
         C('Discard All Changes', act.discardAll),
-        C('View Working Directory Changes', showWip, { keywords: 'wip' }),
+        C('Show Uncommitted Changes', showWip, { keywords: 'wip' }),
         C('Focus Commit Message', () => wipEvent('octa:focus-commit'), { keys: 'Ctrl+Shift+M' }),
         C('Generate Commit Message with AI', () => wipEvent('octa:ai-commit'), {
           keywords: 'chatgpt openai claude anthropic ai',
@@ -277,7 +277,7 @@ export default function appCommands(ctx) {
         C('Undo', act.undo, { keys: 'Ctrl+Z' }),
         C('Redo', act.redo, { keys: 'Ctrl+Y' }),
         C('History', null, {
-          list: () => fileList('History', 'Search for a file to view its history', (f) => openFileMode(f, 'history')),
+          list: () => fileList('History', 'Whose history? Pick a file', (f) => openFileMode(f, 'history')),
           keys: 'Ctrl+Shift+H',
           keywords: 'file log',
         }),
@@ -286,30 +286,30 @@ export default function appCommands(ctx) {
             fileList('Blame', 'Search for a file to view who changed each line', (f) => openFileMode(f, 'blame')),
         }),
         C('Open File', null, {
-          list: () => fileList('Open File', 'Search for a file to open', (f) => act.openFile(f)),
+          list: () => fileList('Open File', 'Which file to open?', (f) => act.openFile(f)),
         }),
         C('Edit File', null, {
-          list: () => fileList('Edit File', 'Search for a file to edit', (f) => act.editFile(f)),
+          list: () => fileList('Edit File', 'Which file to edit?', (f) => act.editFile(f)),
         }),
         C('Create File', () => act.createFile(), { keywords: 'create new file' }),
         C('Delete File', null, {
-          list: () => fileList('Delete File', 'Search for a file to delete', (f) => act.deleteFile(f)),
+          list: () => fileList('Delete File', 'Which file to delete?', (f) => act.deleteFile(f)),
         }),
         C('Create Tag', () => act.createTag()),
-        C('Create Annotated Tag', () => act.createTag(undefined, true)),
+        C('New Annotated Tag', () => act.createTag(undefined, true)),
         C('Add Submodule', act.addSubmodule),
         C('Add Worktree', () => act.createWorktree()),
         C('Open in File Manager', () => act.showInFolder(), { keywords: 'folder explorer finder' }),
         C(refView.hideTags ? 'Show All Tags' : 'Hide All Tags', act.toggleHideTags),
         C(refView.hideStashes ? 'Show All Stashes' : 'Hide All Stashes', act.toggleHideStashes),
-        C('Toggle Commit Details Panel', () => setDetailsHidden((v) => !v), { keys: 'Ctrl+K' }),
+        C('Show or Hide Commit Details', () => setDetailsHidden((v) => !v), { keys: 'Ctrl+K' }),
         C('Open in Terminal', act.terminal),
         C('Add Remote', act.addRemote),
-        C('Configure Commit Signing', act.signing, { keywords: 'gpg ssh' }),
+        C('Set Up Commit Signing', act.signing, { keywords: 'gpg ssh' }),
         C(data.gitflow?.initialized ? 'Gitflow Settings' : 'Initialize Gitflow', act.gitflowInit),
       );
     }
-    const root = { placeholder: 'Search for commands and actions (e.g., Open Repo)', items };
+    const root = { placeholder: 'Type a command or action', items };
     if (start === 'repo') return { ...repoOpen, items: repoOpen.items };
     return root;
   };
@@ -318,9 +318,7 @@ export default function appCommands(ctx) {
     if (start === 'history') {
       if (!repoPath || !data) return;
       try {
-        setPalette(
-          await fileList('History', 'Search for a file to view its history', (f) => openFileMode(f, 'history')),
-        );
+        setPalette(await fileList('History', 'Whose history? Pick a file', (f) => openFileMode(f, 'history')));
       } catch (e) {
         toast(e.message, 'error');
       }

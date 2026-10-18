@@ -24,7 +24,7 @@ export default function SigningDialog({ initial, close, onCopy }) {
     };
   }, [v.format, gen]);
 
-  // "Generate new GPG Key": it becomes the signing key here.
+  // "Create a GPG Key": it becomes the signing key here.
   const generate = async () => {
     setGen('busy');
     try {
@@ -37,7 +37,7 @@ export default function SigningDialog({ initial, close, onCopy }) {
     }
   };
 
-  const missingKey = ssh && !v.key.trim() ? 'A key is required for SSH signing.' : null;
+  const missingKey = ssh && !v.key.trim() ? 'SSH signing needs a key.' : null;
   const submit = (e) => {
     e.preventDefault();
     if (!missingKey) close({ values: v, global });
@@ -114,7 +114,7 @@ export default function SigningDialog({ initial, close, onCopy }) {
             disabled={gen === 'busy'}
           />
           <button type="button" onClick={generate} disabled={gen === 'busy'}>
-            {gen === 'busy' ? 'Generating…' : 'Generate new GPG Key'}
+            {gen === 'busy' ? 'Generating…' : 'Create a GPG Key'}
           </button>
         </div>
       )}
@@ -136,11 +136,11 @@ export default function SigningDialog({ initial, close, onCopy }) {
       </label>
       <label className="check">
         <input type="checkbox" checked={v.signCommits} onChange={(e) => set({ signCommits: e.target.checked })} /> Sign
-        Commits by Default
+        every commit
       </label>
       <label className="check">
-        <input type="checkbox" checked={v.signTags} onChange={(e) => set({ signTags: e.target.checked })} /> Sign Tags
-        by Default
+        <input type="checkbox" checked={v.signTags} onChange={(e) => set({ signTags: e.target.checked })} /> Sign every
+        tag
       </label>
       <div className="field">
         <span>Save for</span>

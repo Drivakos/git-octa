@@ -102,11 +102,11 @@ export default function refMenus(ctx) {
       const anyHidden = all.some((r) => refView.hide.includes(r));
       openMenu(e, [
         {
-          label: 'Hide all local branches',
+          label: 'Hide local branches',
           onClick: () => act.hideRefs(all, true),
           disabled: !all.length || all.every((r) => refView.hide.includes(r)),
         },
-        { label: 'Show all local branches', onClick: () => act.hideRefs(all, false), disabled: !anyHidden },
+        { label: 'Show local branches', onClick: () => act.hideRefs(all, false), disabled: !anyHidden },
       ]);
     },
     // Several local branches picked in the left panel.
@@ -126,7 +126,7 @@ export default function refMenus(ctx) {
             ),
         },
         {
-          label: allSolo ? `Stop soloing ${list.length} branches` : `Solo ${list.length} branches`,
+          label: allSolo ? `Stop focusing ${list.length} branches` : `Focus ${list.length} branches`,
           onClick: () => act.soloRefs(refsOf, !allSolo),
         },
         '-',
@@ -154,7 +154,7 @@ export default function refMenus(ctx) {
               !allHidden,
             ),
         },
-        { label: `Solo ${list.length} branches`, onClick: () => act.soloRefs(refsOf, true) },
+        { label: `Focus ${list.length} branches`, onClick: () => act.soloRefs(refsOf, true) },
         '-',
         {
           label: n === 1 ? `Delete 1 branch in folder "${folder}"` : `Delete ${n} branches in folder "${folder}"`,
@@ -168,7 +168,7 @@ export default function refMenus(ctx) {
       openMenu(e, [
         { label: 'Apply stash', onClick: () => act.stashApply(s) },
         { label: 'Pop stash', onClick: () => act.stashPop(s) },
-        { label: 'Edit stash message', onClick: () => act.stashRename(s) },
+        { label: 'Rename stash', onClick: () => act.stashRename(s) },
         '-',
         { label: 'Delete stash', onClick: () => act.stashDrop(s), danger: true },
       ]),

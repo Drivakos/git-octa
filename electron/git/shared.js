@@ -27,7 +27,7 @@ const QUIET = { GIT_ASKPASS: 'false', SSH_ASKPASS: 'false', SSH_ASKPASS_REQUIRE:
 const quietRun = () => ({ env: QUIET, timeout: options.quietTimeout });
 const pruneArg = () => (options.prune ? ['--prune'] : []);
 
-// "Keep submodules up to date": after an action that changes which commit is
+// "Update submodules automatically": after an action that changes which commit is
 // checked out, update submodules to the commits it records.
 const MOVES_HEAD = new Set([
   'checkout',
@@ -215,7 +215,7 @@ function parseNameStatus(out) {
 }
 
 // Leading/trailing whitespace changes left out of a diff
-// ("Ignore Leading/Trailing Whitespace").
+// ("Ignore Whitespace at Line Ends").
 const wsArgs = (ignoreWs) => (ignoreWs ? ['--ignore-space-change'] : []);
 const unifiedArg = (context) => `-U${Math.max(0, Math.min(Number(context) || 3, 1e6))}`;
 // Files shown whole in the File View and edited in the app.

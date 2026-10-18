@@ -41,10 +41,10 @@ export default function fileActions(ctx) {
       const tracked = f.status !== '?';
       const choice = await dialogs.choose({
         title: 'Ignore',
-        message: `Add ${pattern} to .gitignore?${tracked ? `\n\n${f.path} is tracked; ignoring only affects files that aren't. "Ignore and Stop Tracking" also removes it from the repository (the file stays on disk).` : ''}`,
+        message: `Add ${pattern} to .gitignore?${tracked ? `\n\n${f.path} is tracked; ignoring only affects files that aren't. "Untrack and Ignore" also removes it from the repository (the file stays on disk).` : ''}`,
         choices: [
           { label: 'Ignore', value: 'ignore', primary: !tracked },
-          ...(tracked ? [{ label: 'Ignore and Stop Tracking', value: 'untrack', primary: true }] : []),
+          ...(tracked ? [{ label: 'Untrack and Ignore', value: 'untrack', primary: true }] : []),
         ],
       });
       if (choice)
@@ -59,10 +59,10 @@ export default function fileActions(ctx) {
       const tracked = files.filter((f) => f.status !== '?');
       const choice = await dialogs.choose({
         title: `Ignore ${files.length} files?`,
-        message: `Add ${files.length} entries to .gitignore?${tracked.length ? `\n\n${tracked.length} of them are tracked; ignoring only affects files that aren't. "Ignore and Stop Tracking" also removes them from the repository (the files stay on disk).` : ''}`,
+        message: `Add ${files.length} entries to .gitignore?${tracked.length ? `\n\n${tracked.length} of them are tracked; ignoring only affects files that aren't. "Untrack and Ignore" also removes them from the repository (the files stay on disk).` : ''}`,
         choices: [
           { label: 'Ignore', value: 'ignore', primary: !tracked.length },
-          ...(tracked.length ? [{ label: 'Ignore and Stop Tracking', value: 'untrack', primary: true }] : []),
+          ...(tracked.length ? [{ label: 'Untrack and Ignore', value: 'untrack', primary: true }] : []),
         ],
       });
       if (choice) {
@@ -106,7 +106,7 @@ export default function fileActions(ctx) {
       });
       if (ok) run('Restoring…', () => api.git('restoreFromCommit', sha, [path]), `Restored ${path} from ${short(sha)}`);
     },
-    // "Copy file contents to clipboard": `where` is 'worktree',
+    // "Copy file contents": `where` is 'worktree',
     // 'index' or a commit.
     copyFileContents: async (path, where = 'worktree') => {
       try {
@@ -120,14 +120,12 @@ export default function fileActions(ctx) {
       }
     },
     saveFile: (path, text) => run('Saving…', () => api.git('saveFile', path, text), `Saved ${path}`),
-    // "Create a file in this folder" / "Create File".
+    // "New file here" / "Create File".
     createFile: async (folder = '') => {
       const r = await dialogs.prompt({
         title: folder ? `Create a file in ${folder}/` : 'Create File',
         submitLabel: 'Create File',
-        fields: [
-          { name: 'name', label: 'File name', placeholder: 'Enter a new file name', value: folder ? `${folder}/` : '' },
-        ],
+        fields: [{ name: 'name', label: 'File name', placeholder: 'File name', value: folder ? `${folder}/` : '' }],
       });
       const name = r?.name.trim().replace(/^\/+/, '');
       if (!name) return;
@@ -154,7 +152,7 @@ export default function fileActions(ctx) {
           setDiff(null);
       }
     },
-    // "Create Patch from changes in directory".
+    // "Save folder changes as a patch".
     folderPatch: async (folder, paths, staged) => {
       try {
         const text = await api.git('wipPatch', paths, staged);
@@ -191,8 +189,8 @@ export default function fileActions(ctx) {
         title: `Save ${path}?`,
         message: `The file has been modified outside of Git Octa. Do you want to discard your changes, or overwrite the file?`,
         choices: [
-          { label: 'Discard these changes', value: 'discard' },
-          { label: 'Save and overwrite', value: 'overwrite', primary: true },
+          { label: 'Drop my edits', value: 'discard' },
+          { label: 'Overwrite with my edits', value: 'overwrite', primary: true },
         ],
       }),
     unstageAll: () => run('Unstaging…', () => api.git('unstageAll')),

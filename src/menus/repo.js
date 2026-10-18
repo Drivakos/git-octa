@@ -57,7 +57,7 @@ export default function repoMenus(ctx) {
         { label: 'Start Hotfix', onClick: () => act.gitflowStart('hotfix') },
         { label: 'Start Support', onClick: () => act.gitflowStart('support') },
         '-',
-        { label: 'Update Gitflow Config…', onClick: act.gitflowInit },
+        { label: 'Save Gitflow Settings…', onClick: act.gitflowInit },
       ]),
     submodule: (e, m) =>
       openMenu(e, [
@@ -68,12 +68,12 @@ export default function repoMenus(ctx) {
         { label: 'Open submodule', onClick: () => act.openSubmodule(m.path), disabled: m.state === 'uninitialized' },
         { label: 'Edit Submodule', onClick: () => act.selectSubmodule(m.path) },
         {
-          label: 'Discard Submodule Changes',
+          label: 'Discard Changes in Submodule',
           onClick: () => act.submoduleReset({ path: m.path, name: m.path }),
           disabled: m.state === 'uninitialized',
         },
         {
-          label: 'Delete this submodule',
+          label: 'Remove submodule',
           onClick: () => act.submoduleRemove({ path: m.path, name: m.path }),
           danger: true,
         },
@@ -88,7 +88,7 @@ export default function repoMenus(ctx) {
           ? []
           : [
               { label: 'Open worktree', onClick: () => act.openWorktree(w.path) },
-              { label: 'Open worktree in new tab', onClick: () => openInNewTab([w.path]) },
+              { label: 'Open in a new tab', onClick: () => openInNewTab([w.path]) },
             ]),
         { label: 'Copy path', onClick: () => act.copy(w.path) },
         ...(w.main
@@ -96,15 +96,15 @@ export default function repoMenus(ctx) {
           : [
               '-',
               w.locked
-                ? { label: 'Unlock this worktree', onClick: () => act.unlockWorktree(w) }
-                : { label: 'Lock this worktree', onClick: () => act.lockWorktree(w) },
+                ? { label: 'Unlock worktree', onClick: () => act.unlockWorktree(w) }
+                : { label: 'Lock worktree', onClick: () => act.lockWorktree(w) },
               ...(w.prunable ? [{ label: 'Prune worktrees', onClick: act.pruneWorktrees }] : []),
               '-',
               { label: 'Remove worktree', onClick: () => act.removeWorktree(w), danger: true },
               ...(w.branch
                 ? [
                     {
-                      label: 'Remove worktree and delete branch',
+                      label: 'Remove worktree and its branch',
                       onClick: () => act.removeWorktree(w, 'local'),
                       danger: true,
                     },
@@ -113,7 +113,7 @@ export default function repoMenus(ctx) {
               ...(w.branch && upstream
                 ? [
                     {
-                      label: 'Remove worktree and delete branch (local and remote)',
+                      label: 'Remove worktree and its branch (local and remote)',
                       onClick: () => act.removeWorktree(w, 'remote'),
                       danger: true,
                     },
@@ -123,7 +123,7 @@ export default function repoMenus(ctx) {
       ]);
     },
     // The repository picker: Favorites (Ctrl+Alt+1…9), Recently
-    // opened, and "View all repositories" (the dashboard, in a new tab).
+    // opened, and "All repositories" (the dashboard, in a new tab).
     repo: (e) =>
       menuBelow(e, [
         ...(favorites.length ? [{ label: 'Favorites', disabled: true }] : []),
@@ -141,7 +141,7 @@ export default function repoMenus(ctx) {
           .filter((p) => p !== repoPath && !favorites.includes(p))
           .slice(0, 10)
           .map((p) => ({ label: aliasOf(p), onClick: () => openPath(p) })),
-        { label: 'View all repositories', onClick: addTab },
+        { label: 'All repositories', onClick: addTab },
         '-',
         { label: 'Open repository…', onClick: repoActions.open },
         { label: 'Clone repository…', onClick: repoActions.clone },
@@ -149,7 +149,7 @@ export default function repoMenus(ctx) {
         '-',
         { label: data?.gitflow?.initialized ? 'Gitflow settings…' : 'Initialize Gitflow…', onClick: act.gitflowInit },
         {
-          label: data?.sparse?.enabled ? 'Edit sparse checkout paths…' : 'Enable sparse checkout…',
+          label: data?.sparse?.enabled ? 'Change sparse checkout paths…' : 'Enable sparse checkout…',
           onClick: act.sparseEdit,
         },
         '-',
@@ -159,7 +159,7 @@ export default function repoMenus(ctx) {
     columns: (e) =>
       menuBelow(e, [
         ...[
-          ['refs', 'Branch / Tag'],
+          ['refs', 'Refs'],
           ['graph', 'Graph'],
           ['message', 'Commit message'],
           ['author', 'Author'],
@@ -172,13 +172,13 @@ export default function repoMenus(ctx) {
         })),
         '-',
         {
-          label: `${columns.compactGraph ? '✓ ' : ' '}Compact Graph Column`,
+          label: `${columns.compactGraph ? '✓ ' : ' '}Slim Graph Column`,
           onClick: () => setColumns((c) => ({ ...c, compactGraph: !c.compactGraph })),
         },
-        { label: `${smartBranches ? '✓ ' : ' '}Smart Branch Visibility`, onClick: act.toggleSmartBranches },
+        { label: `${smartBranches ? '✓ ' : ' '}Auto-Focus Branches`, onClick: act.toggleSmartBranches },
         '-',
-        { label: 'Reset columns to default layout', onClick: () => setColumns({ ...DEFAULT_COLUMNS }) },
-        { label: 'Reset columns to compact layout', onClick: () => setColumns({ ...COMPACT_COLUMNS }) },
+        { label: 'Restore default columns', onClick: () => setColumns({ ...DEFAULT_COLUMNS }) },
+        { label: 'Switch to compact columns', onClick: () => setColumns({ ...COMPACT_COLUMNS }) },
       ]),
   };
 }

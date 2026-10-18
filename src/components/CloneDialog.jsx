@@ -7,7 +7,7 @@ function dateError(text) {
   const d = m && new Date(Date.UTC(+m[1], +m[2] - 1, +m[3]));
   if (!d || d.getUTCMonth() !== +m[2] - 1 || d.getUTCDate() !== +m[3])
     return "Enter a valid date in 'YYYY-MM-DD' format";
-  return d.getTime() > Date.now() ? 'Date cannot be in the future' : '';
+  return d.getTime() > Date.now() ? 'Pick a date that is not in the future' : '';
 }
 
 // Hosts whose connected account's repositories the dialog lists.
@@ -304,7 +304,7 @@ export default function CloneDialog({ close }) {
               {sinceError ? (
                 <span className="warn-text small">{sinceError}</span>
               ) : (
-                <span className="muted small">Commits older than this date will not be cloned.</span>
+                <span className="muted small">Leaves out commits made before this date.</span>
               )}
             </label>
           )}

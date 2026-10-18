@@ -151,7 +151,7 @@ if (
   !g.labels.includes(main) ||
   (!g.labels.includes('v1.0') && !g.labels.length) ||
   g.lines < 3 ||
-  g.unstaged !== 'Unstaged Files (2)' ||
+  g.unstaged !== 'Unstaged (2)' ||
   g.tools !== 'Undo,Redo,Pull,Push,Branch,Stash,Pop,Terminal,Search'
 )
   throw new Error(JSON.stringify(g));
@@ -190,13 +190,13 @@ await run(`$all('.hunk')[0].querySelector('tr.add td.ln').click()`);
 await waitFor(`$t('.hunk-actions button', 'Stage 1 line')`, 'line selected');
 await shot('04d-line-selected');
 await run(`$click('.hunk-actions button', 'Stage 1 line')`);
-await waitFor(`$t('.group-head', 'Staged Files (1)')`, 'one line staged');
+await waitFor(`$t('.group-head', 'Staged (1)')`, 'one line staged');
 let cached = gitc(demo, 'diff', '--cached');
 if (!/^\+line 3 EDITED$/m.test(cached) || /^-line 3$/m.test(cached)) throw new Error('wrong line staged:\n' + cached);
 // Unstaging from outside changes only the index: the watcher refreshes the
 // status alone, well before the 4 s status poll.
 gitc(demo, 'reset', '-q');
-await waitFor(`$t('.group-head', 'Staged Files (0)') && $all('.hunk').length === 2`, 'unstaged again', 2500);
+await waitFor(`$t('.group-head', 'Staged (0)') && $all('.hunk').length === 2`, 'unstaged again', 2500);
 // the del line, then Shift+click the add line: the whole change
 await run(`$all('.hunk')[0].querySelector('tr.del td.ln').click()`);
 await run(
@@ -204,7 +204,7 @@ await run(
 );
 await waitFor(`$t('.hunk-actions button', 'Stage 2 lines')`, 'range selected');
 await run(`$click('.hunk-actions button', 'Stage 2 lines')`);
-await waitFor(`$t('.group-head', 'Staged Files (1)')`, 'one staged file');
+await waitFor(`$t('.group-head', 'Staged (1)')`, 'one staged file');
 cached = gitc(demo, 'diff', '--cached');
 if (!cached.includes('line 3 EDITED') || cached.includes('line 27 EDITED'))
   throw new Error('wrong lines staged:\n' + cached);
@@ -376,20 +376,20 @@ const menuItems = await run(`return $all('.context-menu .menu-item').map((b) => 
 const expected = [
   'Checkout this commit',
   'Create branch here',
-  'Create worktree from this commit',
+  'New worktree at this commit',
   'Create tag here',
-  'Create annotated tag here',
+  'Tag here (annotated)',
   'Cherry pick commit',
   `Rebase ${main} onto this commit`,
   `Reset ${main} to this commit`,
   'Revert commit',
   'Copy commit sha',
-  'Create patch from commit',
+  'Save as a patch',
 ];
 if (JSON.stringify(menuItems) !== JSON.stringify(expected))
   throw new Error('commit menu: ' + JSON.stringify(menuItems));
 await run(`$click('.context-menu .menu-item', 'Reset ${main} to this commit')`);
-await waitFor(`$t('.context-menu.nested .menu-item', 'Mixed - keep working copy but reset index')`, 'reset submenu');
+await waitFor(`$t('.context-menu.nested .menu-item', 'Mixed: changes stay, unstaged')`, 'reset submenu');
 await shot('07b-reset-submenu');
 await key('Escape');
 ok('commit menu in the expected order, with Reset ▸ Soft / Mixed / Hard submenu');
@@ -668,13 +668,13 @@ await shot('07e-merge-editor');
 await run(`$click('.modal button', 'Cancel')`);
 await run(`$ctx($t('.file-row', 'README.md'))`);
 await run(`$click('.context-menu .menu-item', 'Take incoming (clash)')`);
-await waitFor(`!document.querySelector('.conflict-banner') && $t('.group-head', 'Staged Files (1)')`, 'resolved');
+await waitFor(`!document.querySelector('.conflict-banner') && $t('.group-head', 'Staged (1)')`, 'resolved');
 // Mark conflicted undoes Mark resolved
 await run(`$click('.file-action', 'Mark conflicted')`);
 await waitFor(`$t('.group-head', 'Conflicted Files (1)')`, 'conflicted again');
 await run(`$ctx($t('.file-row', 'README.md'))`);
 await run(`$click('.context-menu .menu-item', 'Take incoming (clash)')`);
-await waitFor(`!document.querySelector('.conflict-banner') && $t('.group-head', 'Staged Files (1)')`, 'resolved again');
+await waitFor(`!document.querySelector('.conflict-banner') && $t('.group-head', 'Staged (1)')`, 'resolved again');
 if (fs.readFileSync(path.join(demo, 'README.md'), 'utf8') !== 'clash version\n')
   throw new Error('take incoming wrong content');
 await waitFor(`document.querySelector('.summary').value.startsWith("Merge branch 'clash'")`, 'merge message prefilled');
@@ -738,9 +738,9 @@ ok('private repo cloned through in-app login and opened in a second tab');
 
 const clone = path.join(fixture, 'private-clone');
 fs.writeFileSync(path.join(clone, 'pushed.txt'), 'hello\n');
-await waitFor(`$t('.group-head', 'Unstaged Files (1)')`, 'new file detected', 10000);
+await waitFor(`$t('.group-head', 'Unstaged (1)')`, 'new file detected', 10000);
 await run(`$click('.btn-outline', 'Stage All Changes')`);
-await waitFor(`$t('.group-head', 'Staged Files (1)')`, 'staged');
+await waitFor(`$t('.group-head', 'Staged (1)')`, 'staged');
 await run(`$type('.summary', 'Push over authenticated HTTP')`);
 await waitFor(`$commitOptions() && $t('.commit-options label', 'Push after committing')`, 'commit options open');
 await run(`$t('.commit-options label', 'Push after committing').querySelector('input').click()`);
@@ -819,7 +819,7 @@ await waitFor(`$t('.pref-control button', 'Settings for demo')`, 'signing page')
 await run(`$click('.pref-control button', 'Settings for demo')`);
 await waitFor(`$t('.modal h3', 'Commit Signing')`, 'signing dialog');
 await run(`$click('.modal .seg button', 'SSH')`);
-await waitFor(`$t('.modal .warn-text', 'A key is required for SSH signing')`, 'key required');
+await waitFor(`$t('.modal .warn-text', 'SSH signing needs a key')`, 'key required');
 // The listed key fills the field when picked.
 await waitFor(`$t('.modal .key-choice', 'signing-key.pub (ada@example.com)')`, 'ssh key listed');
 await run(`$click('.modal .key-choice', 'signing-key.pub')`);
@@ -828,7 +828,7 @@ await waitFor(
   'ssh key picked',
 );
 await run(
-  `$t('.modal .check', 'Sign Commits by Default').querySelector('input').click(); $click('.modal .seg button', 'This repository')`,
+  `$t('.modal .check', 'Sign every commit').querySelector('input').click(); $click('.modal .seg button', 'This repository')`,
 );
 await shot('13-signing-dialog');
 await run(`$click('.modal button[type=submit]')`);
@@ -891,7 +891,7 @@ ok(
 );
 
 // The Commit Signing page edits the global git config:
-// Generate new GPG Key (in the test's private GNUPGHOME) becomes the key.
+// Create a GPG Key (in the test's private GNUPGHOME) becomes the key.
 await openPrefs('Commit Signing');
 await waitFor(
   `document.querySelector('[data-test=signing-format]')?.value === 'openpgp' && document.querySelector('[data-test=gpg-generate]')`,
@@ -937,7 +937,7 @@ await run(`document.querySelector('[data-test=sign-tags]').click()`);
 for (let i = 0; i < 30 && globalGit('tag.gpgSign') !== 'false'; i++) await sleep(100);
 await run(`$click('.pref-exit')`);
 ok(
-  `Commit Signing page (global): GPG format, program, key list, Generate new GPG Key sets the new 4096-bit key (${genKey}), sign tags by default`,
+  `Commit Signing page (global): GPG format, program, key list, Create a GPG Key sets the new 4096-bit key (${genKey}), sign tags by default`,
 );
 
 // multi-select files: Ctrl+click two, stage them; Shift+click a range, unstage it from the context menu
@@ -959,11 +959,11 @@ await waitFor(
 );
 await shot('15-files-selected');
 await run(`$click('.selection-bar button', 'Stage Selected')`);
-await waitFor(`$t('.group-head', 'Staged Files (2)')`, 'two staged');
+await waitFor(`$t('.group-head', 'Staged (2)')`, 'two staged');
 if (gitc(demo, 'diff', '--cached', '--name-only') !== 'm1.txt\nm3.txt')
   throw new Error('wrong files staged: ' + gitc(demo, 'diff', '--cached', '--name-only'));
 const stagedRow = (name) =>
-  `$all('.file-group').find((g) => g.textContent.includes('Staged Files')).querySelector('.file-row[title="${name}"]')`;
+  `$all('.file-group').find((g) => g.textContent.includes('Staged')).querySelector('.file-row[title="${name}"]')`;
 await run(`${stagedRow('m1.txt')}.click()`);
 await run(`${stagedRow('m3.txt')}.dispatchEvent(new MouseEvent('click', { bubbles: true, shiftKey: true }))`);
 await waitFor(`$t('.selection-bar', '2 files selected')`, 'range selected');
@@ -972,7 +972,7 @@ const multiMenu = await run(`return $all('.context-menu .menu-item').map((b) => 
 if (!multiMenu.includes('Unstage 2 files') || !multiMenu.includes('Stash 2 files'))
   throw new Error('multi menu: ' + multiMenu);
 await run(`$click('.context-menu .menu-item', 'Unstage 2 files')`);
-await waitFor(`$t('.group-head', 'Staged Files (0)')`, 'unstaged again');
+await waitFor(`$t('.group-head', 'Staged (0)')`, 'unstaged again');
 await key('Escape');
 for (const n of ['m1', 'm2', 'm3']) fs.rmSync(path.join(demo, `${n}.txt`));
 ok(
@@ -1038,7 +1038,7 @@ for (const want of [
   'Revert 2 commits',
   'Squash 2 commits',
   'Drop 2 commits',
-  'Create patch from commits',
+  'Save commits as a patch',
 ])
   if (!commitsMenu.includes(want)) throw new Error('commits menu: ' + commitsMenu);
 await run(`$click('.context-menu .menu-item', 'Drop 2 commits')`);
@@ -1074,10 +1074,7 @@ const flowDefaults = await run(`return $all('.modal input').map((i) => i.value)`
 if (flowDefaults.join('|') !== `${main}|develop|feature/|release/|hotfix/|support/|`)
   throw new Error('gitflow defaults: ' + flowDefaults);
 await run(`$click('.modal button[type=submit]')`);
-await waitFor(
-  `$t('.toast, .sb-note', 'Gitflow has been initialized') && $t('.side-title', 'Gitflow')`,
-  'gitflow section',
-);
+await waitFor(`$t('.toast, .sb-note', 'Gitflow is set up') && $t('.side-title', 'Gitflow')`, 'gitflow section');
 if (gitc(demo, 'config', 'gitflow.branch.develop') !== 'develop' || !gitc(demo, 'branch', '--list', 'develop'))
   throw new Error('develop not created');
 await run(
@@ -1428,7 +1425,7 @@ ok(
   "command palette: Switch Theme sub-list, History (Ctrl+Shift+H) opens a file's history, Checkout lists branches (Esc steps back); Ctrl+/ shortcut sheet, ↓ moves through the graph, Ctrl+W / Ctrl+Shift+T close and reopen a tab",
 );
 
-// Name the WIP on the graph's "// WIP" row, then stash it in one click
+// Name the WIP on the graph's "Work in progress" row, then stash it in one click
 {
   const branchNow = gitc(demo, 'branch', '--show-current');
   fs.writeFileSync(path.join(demo, 'wip-name.txt'), 'named work\n');
@@ -1486,7 +1483,7 @@ ok(
   await waitFor(`$t('.side-item.selected', 'second')`, 'clicking a stash in the graph selects it');
   await run(`$click('.side-item', 'first')`);
   await waitFor(
-    `document.querySelector('.message-box.view.editable')?.title === 'Click to amend your stash message'`,
+    `document.querySelector('.message-box.view.editable')?.title === 'Click to rename this stash'`,
     'editable stash message',
   );
   await run(`document.querySelector('.message-box.view.editable').click()`);
@@ -1508,7 +1505,7 @@ ok(
   ok("clicking a stash's message rewords it, and it stays at stash@{1}");
 }
 
-// Conflict prevention: the toolbar warns before a merge would conflict
+// Conflict warnings: the toolbar warns before a merge would conflict
 {
   const startBranch = gitc(demo, 'branch', '--show-current');
   const cpo = path.join(fixture, 'cp-origin.git');
@@ -1542,7 +1539,10 @@ ok(
   await waitFor(`$t('.cd-files li', 'README.md')`, 'conflicting files');
   await shot('24-conflict-prevention');
   const options = await run(`return $all('.cd-option').map((b) => b.textContent.trim())`);
-  if (options.join('|') !== `Rebase onto cp/${main}|Merge cp/${main} into this branch|Set target branches in settings`)
+  if (
+    options.join('|') !==
+    `Rebase onto cp/${main}|Merge cp/${main} into this branch|Choose target branches in Preferences`
+  )
     throw new Error('options ' + options);
   if (gitc(demo, 'status', '--porcelain')) throw new Error('the check touched the working tree');
   await run(`$click('.cd-option', 'Merge cp/')`);
@@ -1555,8 +1555,8 @@ ok(
   await run(`$click('.modal button', 'Abort')`);
   await waitFor(`$all('.tool.cd.conflict').length`, 'warning back after abort');
   await run(`$tool('Conflicts').querySelector('.tool-btn').click()`);
-  await waitFor(`$t('.cd-option', 'Set target branches in settings')`, 'popover again');
-  await run(`$click('.cd-option', 'Set target branches in settings')`);
+  await waitFor(`$t('.cd-option', 'Choose target branches in Preferences')`, 'popover again');
+  await run(`$click('.cd-option', 'Choose target branches in Preferences')`);
   await waitFor(`$t('.pref-row', 'Target branches')?.querySelector('textarea')`, 'conflict preferences');
   await run(`$type($t('.pref-row', 'Target branches').querySelector('textarea'), '!cp/**')`);
   await run(
@@ -1585,7 +1585,7 @@ ok(
   if (await run(`return $all('.tb-left .tool.cd').length !== $all('.tool.cd').length`))
     throw new Error('conflict indicator is not next to the branch');
   ok(
-    'conflict prevention: target found from the reflog, warning with the conflicting file once the target moves, Merge from the popover hits that conflict, "Set target branches in settings" opens the rules',
+    'conflict prevention: target found from the reflog, warning with the conflicting file once the target moves, Merge from the popover hits that conflict, "Choose target branches in Preferences" opens the rules',
   );
 }
 
@@ -1659,18 +1659,18 @@ ok(
 {
   await openPrefs('General');
   await waitFor(
-    `document.querySelector('[data-test=auto-prune]')?.disabled === false && $t('.pref-label', 'Initial Commits in Graph') && $t('.pref-label', 'Usernames and Passwords')`,
+    `document.querySelector('[data-test=auto-prune]')?.disabled === false && $t('.pref-label', 'Commits to load at first') && $t('.pref-label', 'Saved credentials')`,
     'general page',
   );
   const labels = await run(`return $all('.pref-label').map((l) => l.textContent)`);
   for (const l of [
-    'Auto-Fetch Interval',
+    'Background fetch (minutes)',
     'Auto-Prune',
-    'Keep submodules up to date',
-    'Default Branch Name',
+    'Update submodules automatically',
+    'Initial branch for new repositories',
     'Delete ".orig" files after merging',
-    'Show All Commits in Graph',
-    'Lazy Load Commits in Graph',
+    'Load the whole history',
+    'Load older commits while scrolling',
     'Remember tabs',
   ]) {
     if (!labels.includes(l)) throw new Error('missing ' + l + ' in ' + labels);
@@ -2034,7 +2034,7 @@ ok(
 {
   await openPrefs('Gitflow');
   await waitFor(
-    `document.querySelector('[data-test=gitflow-hotfix]')?.value === 'hotfix/' && $t('[data-test=gitflow-save]', 'Update Gitflow Config')`,
+    `document.querySelector('[data-test=gitflow-hotfix]')?.value === 'hotfix/' && $t('[data-test=gitflow-save]', 'Save Gitflow Settings')`,
     'gitflow form',
   );
   await run(`$type('[data-test=gitflow-hotfix]', 'fix/'); document.querySelector('[data-test=gitflow-save]').click()`);
@@ -2400,7 +2400,7 @@ const keyAdded = async (host, name) => {
   );
   assert(
     JSON.stringify(await groups('Pull Requests')) ===
-      JSON.stringify(['My Pull Requests 1', 'Assigned To Me 1', 'Awaiting My Review 1', 'All Pull Requests 3']),
+      JSON.stringify(['My Pull Requests 1', 'Assigned To Me 1', 'Review Requested 1', 'All Pull Requests 3']),
     'default pull request filters: ' + (await groups('Pull Requests')),
   );
   await waitFor(
@@ -2421,7 +2421,7 @@ const keyAdded = async (host, name) => {
   );
   const prPanel = `document.querySelector('[data-test=pr-panel]')`;
   await waitFor(
-    `${prPanel}?.textContent.includes('All checks have passed') && ${prPanel}.querySelector('.md strong')?.textContent === 'login'`,
+    `${prPanel}?.textContent.includes('Every check passed') && ${prPanel}.querySelector('.md strong')?.textContent === 'login'`,
     'pull request view',
   );
   assert(
@@ -2471,7 +2471,7 @@ const keyAdded = async (host, name) => {
     'disabled merge methods hidden',
   );
   await run(`$click('[data-test=pr-panel] button', 'Confirm Squash and merge')`);
-  await waitFor(`$t('[data-test=pr-panel]', 'Pull request successfully merged and closed')`, 'merged');
+  await waitFor(`$t('[data-test=pr-panel]', 'Pull request merged')`, 'merged');
   await run(`$click('[data-test=pr-panel] button', 'Delete branch')`);
   await waitFor(`$t('.toast, .sb-note', 'Deleted feature/login on GitHub')`, 'branch deleted on GitHub');
   const w = (url) => writes.find((x) => x.url === url);
@@ -2530,7 +2530,7 @@ const keyAdded = async (host, name) => {
   await shot('41-create-pull-request');
   await run(`$click('[data-test=create-pr] button', 'Create Pull Request')`);
   await waitFor(
-    `$t('.toast, .sb-note', 'Successfully created pull request') && !document.querySelector('[data-test=create-pr]')`,
+    `$t('.toast, .sb-note', 'Pull request opened') && !document.querySelector('[data-test=create-pr]')`,
     'pull request created',
   );
   assert(
@@ -2578,17 +2578,17 @@ const keyAdded = async (host, name) => {
   ).repos[demo];
   assert(
     repoSettings.pullRequests.filters.map((f) => f.name).join() ===
-      'My Pull Requests,Assigned To Me,Awaiting My Review,All Pull Requests,Bugs',
+      'My Pull Requests,Assigned To Me,Review Requested,All Pull Requests,Bugs',
     'filters saved for the repository',
   );
   await run(`$ctx($all('.side-item.group').find((g) => g.textContent === 'Bugs1'))`);
-  await run(`$click('.context-menu .menu-item', 'Remove this filter')`);
+  await run(`$click('.context-menu .menu-item', 'Delete filter')`);
   await run(`$click('.modal button', 'Remove')`);
   await waitFor(`!$all('.side-item.group').some((g) => g.textContent === 'Bugs1')`, 'custom filter removed');
 
   // An issue's menu creates a branch named after it.
   await run(`$ctx($t('.side-item', '#4 Login fails'))`);
-  await run(`$click('.context-menu .menu-item', 'Create a Branch for This Issue')`);
+  await run(`$click('.context-menu .menu-item', 'Start a Branch for This Issue')`);
   await waitFor(`$all('.modal .field input')[0]?.value === '4-login-fails'`, 'issue branch name');
   await run(`$click('.modal button[type=submit]')`);
   await waitFor(`$t('.toast, .sb-note', 'Created branch 4-login-fails')`, 'issue branch created');
@@ -2904,7 +2904,7 @@ const keyAdded = async (host, name) => {
   // The filters saved above use @me, so they follow the account on each host.
   assert(
     JSON.stringify(await groups('Pull Requests')) ===
-      JSON.stringify(['My Pull Requests 1', 'Assigned To Me 0', 'Awaiting My Review 1', 'All Pull Requests 2']),
+      JSON.stringify(['My Pull Requests 1', 'Assigned To Me 0', 'Review Requested 1', 'All Pull Requests 2']),
     'bitbucket pull request filters: ' + (await groups('Pull Requests')),
   );
   assert(
@@ -2920,7 +2920,7 @@ const keyAdded = async (host, name) => {
     'bitbucket pull request head selected in the graph',
   );
   await waitFor(
-    `${prPanel}?.textContent.includes('All checks have passed') && ${prPanel}.querySelector('.md strong')?.textContent === 'login'`,
+    `${prPanel}?.textContent.includes('Every check passed') && ${prPanel}.querySelector('.md strong')?.textContent === 'login'`,
     'bitbucket pull request view',
   );
   assert(await run(`return !window.hacked && !${prPanel}.querySelector('script, [onerror]')`), 'description sanitized');
@@ -2954,7 +2954,7 @@ const keyAdded = async (host, name) => {
   );
   await run(`$select(${prPanel}.querySelector('.gh-block select'), 'squash')`);
   await run(`$click('[data-test=pr-panel] button', 'Confirm Squash and merge')`);
-  await waitFor(`$t('[data-test=pr-panel]', 'Pull request successfully merged and closed')`, 'bitbucket merged');
+  await waitFor(`$t('[data-test=pr-panel]', 'Pull request merged')`, 'bitbucket merged');
   await run(`$click('[data-test=pr-panel] button', 'Delete branch')`);
   await waitFor(`$t('.toast, .sb-note', 'Deleted feature/login on Bitbucket')`, 'branch deleted on Bitbucket');
   assert(
@@ -3001,7 +3001,7 @@ const keyAdded = async (host, name) => {
   await run(`$all('[data-test=create-pr] .gh-draft input')[0].click()`);
   await run(`$click('[data-test=create-pr] button', 'Create Pull Request')`);
   await waitFor(
-    `$t('.toast, .sb-note', 'Successfully created pull request') && !document.querySelector('[data-test=create-pr]')`,
+    `$t('.toast, .sb-note', 'Pull request opened') && !document.querySelector('[data-test=create-pr]')`,
     'bitbucket pull request created',
   );
   assert(
@@ -3254,7 +3254,7 @@ const keyAdded = async (host, name) => {
   );
   assert(
     JSON.stringify(await groups('Pull Requests')) ===
-      JSON.stringify(['My Pull Requests 0', 'Assigned To Me 0', 'Awaiting My Review 1', 'All Pull Requests 1']),
+      JSON.stringify(['My Pull Requests 0', 'Assigned To Me 0', 'Review Requested 1', 'All Pull Requests 1']),
     'data center pull request filters: ' + (await groups('Pull Requests')),
   );
   assert(
@@ -3268,7 +3268,7 @@ const keyAdded = async (host, name) => {
   );
   assert(
     await run(
-      `return ${prPanel}.textContent.includes('bob wants to merge feature/login into ${main}') && ${prPanel}.textContent.includes('2 commits · 1 file changed') && !${prPanel}.querySelector('.gh-stats .add-text') && $t('[data-test=pr-panel] .warn-text', 'Requires 1 approval') && $t('[data-test=pr-panel] button', 'Confirm Create a merge commit').disabled`,
+      `return ${prPanel}.textContent.includes('bob wants to merge feature/login into ${main}') && ${prPanel}.textContent.includes('2 commits · 1 file changed') && !${prPanel}.querySelector('.gh-stats .add-text') && $t('[data-test=pr-panel] .warn-text', 'Requires 1 approval') && $t('[data-test=pr-panel] button', 'Confirm Merge commit').disabled`,
     ),
     'data center summary, stats without line counts, merge blocked until approved',
   );
@@ -3278,12 +3278,9 @@ const keyAdded = async (host, name) => {
   );
   await run(`$click('[data-test=pr-panel] button', 'Submit Review')`);
   await waitFor(`$t('.toast, .sb-note', 'Review submitted')`, 'data center review submitted');
-  await waitFor(
-    `!$t('[data-test=pr-panel] button', 'Confirm Create a merge commit').disabled`,
-    'merge allowed after approval',
-  );
-  await run(`$click('[data-test=pr-panel] button', 'Confirm Create a merge commit')`);
-  await waitFor(`$t('[data-test=pr-panel]', 'Pull request successfully merged and closed')`, 'data center merged');
+  await waitFor(`!$t('[data-test=pr-panel] button', 'Confirm Merge commit').disabled`, 'merge allowed after approval');
+  await run(`$click('[data-test=pr-panel] button', 'Confirm Merge commit')`);
+  await waitFor(`$t('[data-test=pr-panel]', 'Pull request merged')`, 'data center merged');
   await run(`$click('[data-test=pr-panel] button', 'Delete branch')`);
   const dw = (method, path) => dcWrites.find((x) => x.method === method && x.url.split('?')[0] === path);
   for (let i = 0; i < 50 && !dw('DELETE', '/rest/branch-utils/1.0/projects/ADA/repos/demo/branches'); i++)

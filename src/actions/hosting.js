@@ -70,7 +70,7 @@ export default function hostingActions(ctx) {
             name: 'name',
             label: 'Filter name',
             value: filter?.name ?? '',
-            placeholder: 'Enter a name for this filter',
+            placeholder: 'Filter name',
           },
           {
             name: 'query',
@@ -87,11 +87,11 @@ export default function hostingActions(ctx) {
       const name = r.name.trim();
       const [, err] = parseQuery(r.query, kind);
       if (!name) {
-        toast('Enter a name for this filter', 'error');
+        toast('Filter name', 'error');
         return;
       }
       if (filters.some((f) => f.name === name && f.id !== filter?.id)) {
-        toast('Duplicate filter name', 'error');
+        toast('A filter with this name already exists', 'error');
         return;
       }
       if (err) {
@@ -157,10 +157,10 @@ export default function hostingActions(ctx) {
     },
     issueBranch: async (issue) => {
       const r = await dialogs.prompt({
-        title: 'Create a Branch for This Issue',
+        title: 'Start a Branch for This Issue',
         submitLabel: 'Create branch',
         fields: [
-          { name: 'name', label: 'Branch name', value: issueBranchName(issue), placeholder: 'Enter a branch name' },
+          { name: 'name', label: 'Branch name', value: issueBranchName(issue), placeholder: 'e.g. fix/login-timeout' },
         ],
       });
       if (r?.name.trim()) act.doCreateBranch(r.name.trim(), undefined, true);

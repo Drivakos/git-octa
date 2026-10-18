@@ -51,7 +51,8 @@ function Status({ s, summary }) {
     const gone = /no such file|not a git repository|ENOENT|cannot change to/i.test(s.error);
     return (
       <span className="dash-status warn-text" title={s.error}>
-        <Icon name="warning" size={12} /> {gone ? 'Repo is unreachable and may have been deleted' : 'unavailable'}
+        <Icon name="warning" size={12} />{' '}
+        {gone ? 'Cannot reach this repository. It may have moved or been deleted' : 'unavailable'}
       </span>
     );
   }
@@ -144,7 +145,7 @@ function RepoGroup({
                 />
                 <button
                   className={`icon-btn tiny star ${fav >= 0 ? 'on' : ''}`}
-                  title={fav >= 0 ? 'Remove repository from favorites' : 'Add repository to favorites'}
+                  title={fav >= 0 ? 'Unstar this repository' : 'Star this repository'}
                   onClick={() => onToggleFavorite(p)}
                 >
                   <Icon name="star" size={14} />
@@ -340,7 +341,7 @@ export default function Dashboard({
       },
       '-',
       {
-        label: fav ? 'Remove repository from favorites' : 'Add repository to favorites',
+        label: fav ? 'Unstar this repository' : 'Star this repository',
         onClick: () => toggleFavorite(p),
       },
       { label: 'Remove repository', onClick: () => remove([p]), danger: true },
@@ -418,7 +419,7 @@ export default function Dashboard({
                   className="btn-outline"
                   disabled={!!bulk || !!busy}
                   onClick={() => runAll('fetch')}
-                  title={n ? 'Fetch the selected repositories' : 'Fetch all repositories'}
+                  title={n ? 'Fetch the selected repositories' : 'Fetch every repository'}
                 >
                   <Icon name="fetch" size={13} />{' '}
                   {n ? many(n, 'Fetch 1 repository', 'Fetch {0} repositories') : 'Fetch all'}
@@ -472,10 +473,10 @@ export default function Dashboard({
               </div>
               <label
                 className="check"
-                title="Display WIP summary for all repos. Note: large repos may take longer to load this data."
+                title="Count uncommitted changes in every repository. Very large repositories make this slower."
               >
-                <input type="checkbox" checked={wipSummary} onChange={(e) => setWipSummary(e.target.checked)} /> WIP
-                summary
+                <input type="checkbox" checked={wipSummary} onChange={(e) => setWipSummary(e.target.checked)} /> Change
+                counts
               </label>
             </div>
           )}

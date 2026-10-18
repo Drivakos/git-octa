@@ -152,7 +152,7 @@ async function clone(url, dest, { depth, since, branch, flags, submodules, spars
     const date = day && new Date(Date.UTC(+day[1], +day[2] - 1, +day[3]));
     if (!date || date.getUTCMonth() !== +day[2] - 1 || date.getUTCDate() !== +day[3])
       throw new Error("Enter a valid date in 'YYYY-MM-DD' format");
-    if (date.getTime() > Date.now()) throw new Error('Date cannot be in the future');
+    if (date.getTime() > Date.now()) throw new Error('Pick a date that is not in the future');
   }
   const extra = typeof flags === 'string' ? splitFlags(flags) : [];
   if (extra.some((f) => f === '--')) throw new Error('Custom flags cannot include "--"');

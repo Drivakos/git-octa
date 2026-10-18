@@ -95,7 +95,7 @@ export default function App() {
   const [columns, setColumns] = usePersistedState('columns', DEFAULT_COLUMNS);
   // Hovering a label dims the rows of other branches; hovering or selecting
   // a commit without labels shows its branch's label, faded (ghost).
-  // "Smart Branch Visibility": the graph solos the checked-out branch, its
+  // "Auto-Focus Branches": the graph solos the checked-out branch, its
   // upstream and its base, following HEAD. Changing which branches are shown
   // by hand turns it off.
   const [smartBranches, setSmartBranches] = usePersistedState('smartBranches', false);
@@ -110,7 +110,7 @@ export default function App() {
   const [fileView, setFileView] = usePersistedState('fileView', 'path');
   const [diffView, setDiffView] = usePersistedState('diffView', 'hunk');
   const [diffWrap, setDiffWrap] = usePersistedState('diffWrap', true);
-  // "Ignore Leading/Trailing Whitespace" in diffs.
+  // "Ignore Whitespace at Line Ends" in diffs.
   const [ignoreWs, setIgnoreWs] = usePersistedState('diffIgnoreWs', false);
   // Repository aliases (Rename tab), by path.
   const [aliases, setAliases] = usePersistedState('repoAliases', {});
@@ -154,7 +154,7 @@ export default function App() {
   // Dates are formatted while rendering, so the settings apply before children render.
   setDateConfig(dateFormats);
   const [autoFetch, setAutoFetch] = usePersistedState('autoFetch', 0);
-  // Conflict Prevention for all repositories (each can also turn it off).
+  // Conflict Warnings for all repositories (each can also turn it off).
   const [conflictDetection, setConflictDetection] = usePersistedState('conflictDetection', true);
   // Preferences > General: how many commits the graph loads, and whether it
   // loads more when you scroll to the end.
@@ -164,7 +164,7 @@ export default function App() {
     lazy: true,
   });
   const loadingMoreRef = useRef(false);
-  // The "// WIP" message per repository: typed in the graph's WIP row or the
+  // The "Work in progress" message per repository: typed in the graph's WIP row or the
   // commit summary (they are the same text), and used to name a stash.
   const [wipMessages, setWipMessages] = useState({});
   const [wipBodies, setWipBodies] = useState({});
@@ -312,7 +312,7 @@ export default function App() {
       title: `Unsaved changes in ${e.path}`,
       message: "Do you want to save your changes before staging, or only stage what's already saved to the disk?",
       choices: [
-        { label: 'Stage saved changes only', value: 'saved' },
+        { label: 'Stage the saved version', value: 'saved' },
         { label: 'Save and stage', value: 'save', primary: true },
       ],
     });
@@ -320,7 +320,7 @@ export default function App() {
     return choice === 'saved';
   };
 
-  // Showing or hiding branches by hand: Smart Branch Visibility stops.
+  // Showing or hiding branches by hand: Auto-Focus Branches stops.
   const pickRefs = (fn) => {
     if (refViewRef.current.smart) setSmartBranches(false);
     setRefView((v) => ({ ...fn(v), smart: false }));
@@ -333,7 +333,7 @@ export default function App() {
     prefsEpoch,
   });
 
-  // Smart Branch Visibility: solo the branches it picks whenever HEAD, the
+  // Auto-Focus Branches: solo the branches it picks whenever HEAD, the
   // branches or the current branch's pull request change. Turned off, it
   // drops the solo it made (in this repository when it is opened).
   const headBranch = data?.status.branch ?? null;
@@ -436,7 +436,7 @@ export default function App() {
   };
 
   const openPath = (dir) => withBusy('Opening…', async () => showRepo(await api.openRepo(dir)));
-  // "Open all repos in new tabs": each in a tab of its own.
+  // "Open each in its own tab": each in a tab of its own.
   const openInNewTab = (dirs) =>
     withBusy('Opening…', async () => {
       for (const dir of dirs) showRepo(await api.openRepo(dir));

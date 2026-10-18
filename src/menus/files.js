@@ -20,7 +20,7 @@ export default function fileMenus(ctx) {
           : { label: 'Stage folder', onClick: () => act.stage(paths) },
         ...(mode === 'staged'
           ? []
-          : [{ label: 'Discard all changes in folder', onClick: () => act.discardFiles(files), danger: true }]),
+          : [{ label: 'Discard changes in this folder', onClick: () => act.discardFiles(files), danger: true }]),
         { label: 'Stash folder', onClick: () => act.stashFiles(paths) },
         ...(mode === 'staged'
           ? []
@@ -32,10 +32,10 @@ export default function fileMenus(ctx) {
             ]),
         '-',
         {
-          label: 'Create Patch from changes in directory',
+          label: 'Save folder changes as a patch',
           onClick: () => act.folderPatch(folder, paths, mode === 'staged'),
         },
-        { label: 'Create a file in this folder', onClick: () => act.createFile(folder) },
+        { label: 'New file here', onClick: () => act.createFile(folder) },
         '-',
         { label: 'Open folder', onClick: () => act.showInFolder(folder) },
         { label: 'Copy folder path', onClick: () => act.copy(folder) },
@@ -43,7 +43,7 @@ export default function fileMenus(ctx) {
     },
     sparse: (e) =>
       openMenu(e, [
-        { label: 'Edit sparse checkout paths', onClick: act.sparseEdit },
+        { label: 'Change sparse checkout paths', onClick: act.sparseEdit },
         { label: 'Reapply sparse checkout', onClick: act.sparseReapply },
         '-',
         { label: 'Disable sparse checkout', onClick: act.sparseDisable, danger: true },
@@ -51,14 +51,14 @@ export default function fileMenus(ctx) {
     // The LFS section (`p` is a pattern when the click was on one).
     lfsPattern: (e, p) =>
       openMenu(e, [
-        { label: 'Fetch all LFS files', onClick: () => act.lfsCommand('fetch') },
-        { label: 'Pull all LFS files', onClick: act.lfsPull },
-        { label: 'Push all LFS files', onClick: () => act.lfsCommand('push') },
-        { label: 'Checkout all LFS files', onClick: () => act.lfsCommand('checkout') },
-        { label: 'Prune local LFS repository', onClick: () => act.lfsCommand('prune') },
+        { label: 'Fetch LFS objects', onClick: () => act.lfsCommand('fetch') },
+        { label: 'Pull LFS objects', onClick: act.lfsPull },
+        { label: 'Push LFS objects', onClick: () => act.lfsCommand('push') },
+        { label: 'Check out LFS files', onClick: () => act.lfsCommand('checkout') },
+        { label: 'Prune old LFS objects', onClick: () => act.lfsCommand('prune') },
         '-',
-        { label: 'Add tracking pattern…', onClick: act.lfsAddPattern },
-        { label: 'View .gitattributes in editor', onClick: () => act.editFile('.gitattributes') },
+        { label: 'Track a pattern with LFS…', onClick: act.lfsAddPattern },
+        { label: 'Open .gitattributes', onClick: () => act.editFile('.gitattributes') },
         ...(p ? ['-', { label: `Stop tracking ${p}`, onClick: () => act.lfsUntrack(p), danger: true }] : []),
       ]),
     conflict: (e, f) =>
@@ -139,7 +139,7 @@ export default function fileMenus(ctx) {
         '-',
         { label: 'Copy file path', onClick: () => act.copy(f.path) },
         {
-          label: 'Copy file contents to clipboard',
+          label: 'Copy file contents',
           onClick: () => act.copyFileContents(f.path, mode === 'staged' ? 'index' : 'worktree'),
           disabled: f.status === 'D',
         },

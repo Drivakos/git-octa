@@ -10,11 +10,11 @@ export default function gitflowActions(ctx) {
       const names = refs?.local.map((b) => b.name) ?? [];
       const master = cfg?.master || ['main', 'master'].find((n) => names.includes(n)) || status?.branch || 'main';
       const r = await dialogs.prompt({
-        title: cfg?.initialized ? 'Update Gitflow Config' : 'Initialize Gitflow',
+        title: cfg?.initialized ? 'Save Gitflow Settings' : 'Initialize Gitflow',
         message: cfg?.initialized
-          ? 'Changing these prefixes will cause any existing branches with different prefixes to be ignored by Gitflow.'
+          ? 'Gitflow only recognises branches named with these prefixes. Branches you already have with other prefixes drop out of it.'
           : 'Gitflow keeps finished work on main/master and ongoing work on develop, with feature, release and hotfix branches.',
-        submitLabel: cfg?.initialized ? 'Update Gitflow Config' : 'Initialize Gitflow',
+        submitLabel: cfg?.initialized ? 'Save Gitflow Settings' : 'Initialize Gitflow',
         fields: [
           { name: 'master', label: 'Main/Master branch', value: master },
           { name: 'develop', label: 'Develop branch', value: cfg?.develop || 'develop' },
@@ -99,7 +99,7 @@ export default function gitflowActions(ctx) {
       run(
         'Setting up Gitflow…',
         () => api.git('gitflowInit', opts),
-        data?.gitflow?.initialized ? 'Gitflow config updated' : 'Gitflow has been initialized',
+        data?.gitflow?.initialized ? 'Gitflow config updated' : 'Gitflow is set up',
       ),
   };
 }

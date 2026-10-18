@@ -1,8 +1,8 @@
 import * as api from '../api.js';
 
 export const PULL_MODES = {
-  ff: 'Pull (fast-forward if possible)',
-  'ff-only': 'Pull (fast-forward only)',
+  ff: 'Pull, fast-forward when possible',
+  'ff-only': 'Pull, fast-forward or stop',
   rebase: 'Pull (rebase)',
 };
 

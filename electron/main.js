@@ -333,7 +333,7 @@ async function profilesSave(next) {
   return profilesGet();
 }
 
-// Preferences > SSH > Generate new Private/Public key: an ed25519 pair in
+// Preferences > SSH > Create an SSH key pair: an ed25519 pair in
 // ~/.ssh (GITOCTA_SSH_DIR in tests), used from then on instead of the agent.
 const sshDir = () => process.env.GITOCTA_SSH_DIR || path.join(os.homedir(), '.ssh');
 async function generateSshKey() {

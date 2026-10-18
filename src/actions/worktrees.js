@@ -6,7 +6,7 @@ export default function worktreeActions(ctx) {
   const { dialogs, openPath, refresh, refs, repo, repoPath, run, setBusy, status, toast } = ctx;
   return {
     openWorktree: (p) => openPath(p),
-    // With no branch or commit: a new branch from HEAD ("Add a new worktree").
+    // With no branch or commit: a new branch from HEAD ("Add Worktree").
     createWorktree: async (branch, start = branch ? undefined : status?.oid) => {
       if (!branch && !start) {
         toast('Make a commit first, then add a worktree', 'error');
@@ -120,7 +120,7 @@ export default function worktreeActions(ctx) {
     },
     lockWorktree: async (w) => {
       const r = await dialogs.prompt({
-        title: 'Lock this worktree',
+        title: 'Lock worktree',
         message: 'A locked worktree is kept by "Prune worktrees", say while its drive is unplugged.',
         submitLabel: 'Lock',
         fields: [{ name: 'reason', label: 'Reason (optional)', placeholder: 'Why it is locked' }],

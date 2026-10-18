@@ -806,7 +806,7 @@ chain('pull, conflicts, rebase and history editing: two clones of one remote', (
       const recursed = path.join(tmp, 'recursed');
       await clone(a, recursed, { submodules: true });
       assert.equal(read(recursed, 'vendor/lib/lib.txt'), 'lib\n');
-      // "Keep submodules up to date": an action that moves HEAD also updates submodules
+      // "Update submodules automatically": an action that moves HEAD also updates submodules
       write(sub, 'lib2.txt', 'two\n');
       await commitAll(sub, 'lib2');
       await new Promise((res, rej) =>
@@ -1305,7 +1305,7 @@ test('AI context: staged diff (amend adds the commit being amended), branch, las
 
 test('conflict prevention: base branch from the reflog or %(is-base), rules include/exclude, merge-tree reports conflicting files without touching the working tree, ahead/behind; auto-prune on/off; log limit 0 loads all commits', async () => {
   {
-    // Conflict prevention: base branch from the reflog, from %(is-base), rules
+    // Conflict warnings: base branch from the reflog, from %(is-base), rules
     const t = path.join(tmp, 'cp');
     const o = path.join(tmp, 'cp-origin');
     const run = (cwd, ...a) =>
@@ -1888,7 +1888,7 @@ test("github: pull requests and issues per repository, paging, errors per reposi
       assert.deepEqual(byFilter(defaultPullRequestFilters(true), origin.pulls, 'pr'), {
         'My Pull Requests': [1],
         'Assigned To Me': [3],
-        'Awaiting My Review': [2],
+        'Review Requested': [2],
         'All Pull Requests': [1, 2, 3],
       });
       assert.deepEqual(byFilter(defaultIssueFilters(true), origin.issues, 'issue'), {
@@ -2441,9 +2441,9 @@ test('Changes column stats (merges, binary files, unknown shas) and the labels e
   }
 });
 
-test('Smart Branch Visibility picks the branch, its upstream and its base (pull request target, start point, default branch)', async () => {
+test('Auto-Focus Branches picks the branch, its upstream and its base (pull request target, start point, default branch)', async () => {
   {
-    // Smart Branch Visibility: the branch, its upstream and its base.
+    // Auto-Focus Branches: the branch, its upstream and its base.
     const origin = path.join(tmp, 'smart-origin.git');
     const r = path.join(tmp, 'smart');
     const sh = (cwd, ...a) =>

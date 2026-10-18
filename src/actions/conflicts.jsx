@@ -21,7 +21,7 @@ export default function conflictActions(ctx) {
           ? `${f.path} was deleted on both sides.`
           : `${f.path} has been modified on ${modifiedOn}, but deleted on ${deletedOn}.`,
       choices: [
-        ...(f.kind === 'DD' ? [] : [{ label: 'Keep Modified Version', value: 'keep', primary: true }]),
+        ...(f.kind === 'DD' ? [] : [{ label: 'Keep the Modified File', value: 'keep', primary: true }]),
         { label: 'Delete The File', value: 'delete', danger: true },
       ],
     });
@@ -62,7 +62,7 @@ export default function conflictActions(ctx) {
           await api.git('writeFile', path, parts.merged);
           await api.git('stage', [path]);
         },
-        'Merge tool automatically resolved your conflict',
+        'The merge tool resolved this conflict on its own',
       );
     }
     const saved = await dialogs.custom(

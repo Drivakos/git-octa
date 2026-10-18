@@ -137,7 +137,7 @@ async function hashFiles(repo, list, write) {
 
 // --- conflict prevention ---------------------------------------------------
 
-// Conflict Prevention: guess which branch the current one will
+// Conflict Warnings: guess which branch the current one will
 // be merged into (its "base" or target), then do the merge in memory with
 // `git merge-tree` to see whether it would conflict. Nothing is written to the
 // working tree or the index.
@@ -387,7 +387,7 @@ module.exports = {
     return (await git(repo, ['ls-files', '-z'])).split('\0').filter(Boolean);
   },
 
-  // "Create Patch from changes in directory": the staged or
+  // "Save folder changes as a patch": the staged or
   // unstaged changes to these files, new (untracked) files included.
   async wipPatch(repo, list, staged) {
     const specs = literal(list);
@@ -408,7 +408,7 @@ module.exports = {
   },
 
   // Add a pattern to .gitignore; `untrack` files also leave the index
-  // ("Ignore and Stop Tracking").
+  // ("Untrack and Ignore").
   // `pattern` may be a list (ignoring several selected files).
   async ignore(repo, pattern, untrack = []) {
     const patterns = Array.isArray(pattern) ? pattern : [pattern];

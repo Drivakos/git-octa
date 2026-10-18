@@ -54,8 +54,8 @@ module.exports = {
     ]);
   },
 
-  // "Lock this worktree" (so prune leaves it alone, say on a removable
-  // drive), with an optional reason; and "Unlock this worktree".
+  // "Lock worktree" (so prune leaves it alone, say on a removable
+  // drive), with an optional reason; and "Unlock worktree".
   async lockWorktree(repo, dir, reason) {
     const known = (await ops.worktrees(repo)).find((w) => w.path === dir && !w.main);
     if (!known) throw new Error(`Not a linked worktree of this repository: ${dir}`);

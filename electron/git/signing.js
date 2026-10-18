@@ -85,7 +85,7 @@ module.exports = {
     return keys.filter((k) => k.usable);
   },
 
-  // "Generate new GPG Key": a 4096-bit key for the commit name
+  // "Create a GPG Key": a 4096-bit key for the commit name
   // and email that expires in 2 years. Returns the new key ({ id, label }).
   async gpgGenerateKey(repo, passphrase = '') {
     if (typeof passphrase !== 'string' || /[\n\0]/.test(passphrase)) throw new Error('Invalid passphrase');
@@ -124,7 +124,7 @@ module.exports = {
   async publicKey(repo) {
     const cfg = await ops.signingConfig(repo);
     if (cfg.format === 'ssh') {
-      if (!cfg.key) throw new Error('A key is required for SSH signing.');
+      if (!cfg.key) throw new Error('SSH signing needs a key.');
       if (cfg.key.startsWith('key::')) return cfg.key.slice(5);
       const file = cfg.key.replace(/^~(?=\/)/, os.homedir());
       return (await fs.readFile(file.endsWith('.pub') ? file : `${file}.pub`, 'utf8')).trim();

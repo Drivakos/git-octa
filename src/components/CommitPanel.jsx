@@ -22,7 +22,7 @@ function MessageBox({
   onGenerate,
   single,
   editRequest,
-  tip = 'Click to amend your commit message',
+  tip = 'Click to edit the last commit message',
 }) {
   const [editing, setEditing] = useState(false);
   useEffect(() => {
@@ -97,7 +97,7 @@ function MessageBox({
               className="summary"
               autoFocus
               spellCheck={false}
-              placeholder="Commit summary"
+              placeholder="Summary"
               value={summary}
               onChange={(e) => setSummary(e.target.value)}
               onKeyDown={keys}
@@ -110,7 +110,7 @@ function MessageBox({
                 className="ai-btn"
                 disabled={generating}
                 onClick={generate}
-                title={generating ? 'Generating message…' : 'Generate a commit message with AI'}
+                title={generating ? 'Generating message…' : 'Write the message with AI'}
               >
                 {generating ? <span className="spinner" /> : <Icon name="sparkles" size={15} />}
               </button>
@@ -293,7 +293,7 @@ export default function CommitPanel({
             message={stash.message.replace(/^(?:WIP on|On) [^:]+: /, '')}
             editable
             single
-            tip="Click to amend your stash message"
+            tip="Click to rename this stash"
             onSave={(text) => act.stashRenameTo(stash, text.replace(/\s*\n\s*/g, ' '))}
           />
         ) : (

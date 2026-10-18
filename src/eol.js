@@ -1,4 +1,4 @@
-// Preferences > Editor > End of Line Character, used when the app writes a
+// Preferences > Editor > Line Endings, used when the app writes a
 // file you edited (the conflict editor's output). 'auto' keeps the endings
 // the text already has.
 let eol = 'auto';

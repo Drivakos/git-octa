@@ -39,7 +39,7 @@ function Toast({ t, onDismiss, onHold }) {
   );
 }
 
-// `position`: Preferences > UI Customization > Notification Location.
+// `position`: Preferences > UI Customization > Where notifications appear.
 export default function Toasts({ toasts, onDismiss, onHold, position = 'bottom-right' }) {
   return (
     <div className={`toasts ${position}`}>

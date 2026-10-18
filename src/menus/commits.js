@@ -12,7 +12,7 @@ export default function commitMenus(ctx) {
             ...commitItems(c),
             '-',
             { label: 'Copy commit sha', onClick: () => act.copy(c.sha) },
-            { label: 'Create patch from commit', onClick: () => act.createPatch(c) },
+            { label: 'Save as a patch', onClick: () => act.createPatch(c) },
           ]),
     commits: (e, list) =>
       openMenu(e, [
@@ -28,7 +28,7 @@ export default function commitMenus(ctx) {
           ? [{ label: `Regroup ${list.length} commits with AI`, onClick: () => act.regroup(list) }]
           : []),
         '-',
-        { label: 'Create patch from commits', onClick: () => act.createPatches(list) },
+        { label: 'Save commits as a patch', onClick: () => act.createPatches(list) },
         { label: 'Copy commit shas', onClick: () => act.copy(list.map((c) => c.sha).join('\n')) },
       ]),
     commitFile: (e, f, { sha, stash, files = [f], folder }) =>
@@ -39,7 +39,7 @@ export default function commitMenus(ctx) {
               ...(stash
                 ? [
                     {
-                      label: 'Apply stashed folder',
+                      label: 'Apply this folder from the stash',
                       onClick: () =>
                         run(
                           'Applying files…',
@@ -86,7 +86,7 @@ export default function commitMenus(ctx) {
                     ]
                   : [
                       {
-                        label: 'Restore selected files from this commit',
+                        label: 'Restore selected files to this version',
                         onClick: () =>
                           act.restoreFiles(
                             sha,
@@ -101,14 +101,14 @@ export default function commitMenus(ctx) {
                 ...(stash
                   ? [
                       {
-                        label: 'Apply stashed file',
+                        label: 'Apply this file from the stash',
                         onClick: () => act.stashApplyFile(stash, f.path),
                         disabled: f.status === 'D',
                       },
                     ]
                   : [
                       {
-                        label: 'Restore file from this commit',
+                        label: 'Restore this version of the file',
                         onClick: () => act.restoreFile(sha, f.path),
                         disabled: f.status === 'D',
                       },
@@ -131,7 +131,7 @@ export default function commitMenus(ctx) {
                 '-',
                 { label: 'Copy file path', onClick: () => act.copy(f.path) },
                 {
-                  label: 'Copy file contents to clipboard',
+                  label: 'Copy file contents',
                   onClick: () => act.copyFileContents(f.path, sha),
                   disabled: f.status === 'D',
                 },

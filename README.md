@@ -110,10 +110,10 @@ right.
   (in a workspace and project) or Bitbucket Data Center (in a project), clone
   it and push that commit
 - Commit graph: lane-coloured branch/tag labels joined to their commit, avatar
-  nodes, a `// WIP` node linked to HEAD, optional Author / Changes / Date / SHA
+  nodes, a "Work in progress" node linked to HEAD, optional Author / Changes / Date / SHA
   columns, a compact graph column and layout. Hovering a branch label dims the
   other branches' rows; a commit without labels shows its branch's label, faded,
-  while hovered or selected. Smart Branch Visibility shows only the checked-out
+  while hovered or selected. Auto-Focus Branches shows only the checked-out
   branch, its upstream and the branch it is based on, and follows you as you
   switch
 - Commit search (Ctrl+F) by message, author or SHA
@@ -125,7 +125,7 @@ right.
 - Blame (who changed each line) and file History (every commit touching a file)
 - Click the HEAD commit's message to reword it; "Push after committing" option
 - Right-click menus with Reset ▸ Soft / Mixed / Hard,
-  Rebase onto, Fast-forward, Set Upstream, Create patch from commit
+  Rebase onto, Fast-forward, Set Upstream, Save as a patch
 - Branches are created and renamed inline in the graph's branch column
 - Conflicts: "Merging X into Y" view, Take current / Take incoming, Mark
   resolved / Mark all resolved, in-app merge editor, abort; rebase continue
@@ -149,11 +149,11 @@ right.
   also opens .gitattributes in the editor
 - Submodules: add, initialize, update, open; a panel with the submodule's
   state (in sync, out of sync, uncommitted changes, not initialized), its
-  URL, Commit Changes, Discard Submodule Changes and Delete
-- Name your work on the graph's `// WIP` row (it is also the commit summary):
+  URL, Commit Changes, Discard Changes in Submodule and Delete
+- Name your work on the graph's "Work in progress" row (it is also the commit summary):
   Stash uses that name in one click and Pop / Apply put it back. Click a
   stash's message to reword it in place
-- Conflict prevention: an indicator next to the branch picker checks, in
+- Conflict warnings: an indicator next to the branch picker checks, in
   memory (`git merge-tree`), whether the branch would conflict with its
   target. The target is where the branch was created from, git's
   `%(is-base)` guess, or the upstream for main. Its popover offers Rebase /
@@ -177,7 +177,7 @@ right.
   - Commit Signing, Editor (font, line numbers, line endings) and
     Experimental (which git executable to run)
   - Per repository: Encoding, Gitflow, Git Hooks, Commit (template, squash
-    merges), Conflict Prevention, LFS and Sparse Checkout
+    merges), Conflict Warnings, LFS and Sparse Checkout
 - External diff tool for any change: file menus or Ctrl+D
 - AI commit and stash messages with your own API key: OpenAI, Anthropic,
   Google Gemini, Azure OpenAI, Ollama or any OpenAI-compatible URL. Requests
@@ -367,7 +367,7 @@ The git suite uses `node:test`. Run one test by name; steps that build on each
 other are grouped in a chain, so name the chain to run them:
 
 ```bash
-node --test --test-name-pattern="Smart Branch" tests/git-ops.test.mjs
+node --test --test-name-pattern="Auto-Focus" tests/git-ops.test.mjs
 ```
 
 Before committing, lint, format and type-check the code (CI checks all three):

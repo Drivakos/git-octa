@@ -28,7 +28,7 @@ export default function stashActions(ctx) {
         return undefined;
       }
     },
-    // A message typed on the "// WIP" row names the stash
+    // A message typed on the "Work in progress" row names the stash
     // straight away; with none, ask for one (AI can write it).
     // One click: the commit summary and description are the
     // stash's message; with no summary it is "WIP on <branch>".
@@ -85,7 +85,7 @@ export default function stashActions(ctx) {
     },
     stashRename: async (s) => {
       const r = await dialogs.prompt({
-        title: 'Edit stash message',
+        title: 'Rename stash',
         submitLabel: 'Save',
         fields: [{ name: 'message', label: 'Message', value: s.message.replace(/^(?:WIP on|On) [^:]+: /, '') }],
       });

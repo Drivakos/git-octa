@@ -231,7 +231,7 @@ export default function InitDialog({ close }) {
               onChange={(e) => setBranch(e.target.value)}
               data-test="init-branch"
             />
-            {!validBranch && <span className="warn-text small">Invalid branch name.</span>}
+            {!validBranch && <span className="warn-text small">Not a valid branch name.</span>}
           </label>
           <label className="field">
             <span>.gitignore template (optional)</span>
@@ -278,7 +278,7 @@ export default function InitDialog({ close }) {
           Cancel
         </button>
         <button type="submit" className="primary" disabled={!canSubmit} data-test="init-create">
-          {host && cloneAfter ? 'Create Repository and Clone' : 'Create Repository'}
+          {host && cloneAfter ? 'Create and Clone' : 'Create Repository'}
         </button>
       </div>
     </form>

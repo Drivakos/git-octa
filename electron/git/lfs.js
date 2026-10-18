@@ -27,7 +27,7 @@ module.exports = {
     return { installed: Boolean(version), version, patterns, initialized: /git[ -]lfs/.test(prePush) };
   },
 
-  // Preferences > LFS > Initialize LFS on This Repo.
+  // Preferences > LFS > Set up LFS here.
   async lfsInit(repo) {
     if (!(await ops.lfsInfo(repo)).installed)
       throw new Error('git-lfs is not installed. Install it from https://git-lfs.com first.');

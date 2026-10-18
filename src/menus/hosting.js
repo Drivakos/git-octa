@@ -27,20 +27,20 @@ export default function hostingMenus(ctx) {
         { label: `View issue #${issue.number} in browser`, onClick: () => act.openUrl(issue.url) },
         { label: 'Copy issue link', onClick: () => act.copy(issue.url) },
         '-',
-        { label: 'Create a Branch for This Issue', onClick: () => act.issueBranch(issue) },
+        { label: 'Start a Branch for This Issue', onClick: () => act.issueBranch(issue) },
       ]),
     hostingFilter: (e, kind, filters, f) => {
       const i = filters.findIndex((x) => x.id === f.id);
       openMenu(e, [
         { label: 'Edit this filter', onClick: () => act.editHostingFilter(kind, filters, f) },
-        { label: 'Move this filter up', disabled: i === 0, onClick: () => act.moveHostingFilter(kind, filters, f, -1) },
+        { label: 'Move up', disabled: i === 0, onClick: () => act.moveHostingFilter(kind, filters, f, -1) },
         {
-          label: 'Move this filter down',
+          label: 'Move down',
           disabled: i === filters.length - 1,
           onClick: () => act.moveHostingFilter(kind, filters, f, 1),
         },
         '-',
-        { label: 'Remove this filter', danger: true, onClick: () => act.removeHostingFilter(kind, filters, f) },
+        { label: 'Delete filter', danger: true, onClick: () => act.removeHostingFilter(kind, filters, f) },
       ]);
     },
   };

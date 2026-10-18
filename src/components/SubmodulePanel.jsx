@@ -5,15 +5,14 @@ import { formatDate } from '../datefmt.js';
 
 // What state a submodule is in, as a coloured line: [kind, icon, text].
 export function submoduleStatus(m, repoName) {
-  if (m.isNew && m.isUninitialized)
-    return ['warn', 'warning', 'Your submodule has been added but needs to be initialized.'];
-  if (m.isNew) return ['ok', 'plus', 'Your submodule has been added and initialized but not committed.'];
-  if (m.isDeleted) return ['bad', 'minus', 'You have removed the submodule folder, but not the submodule in git.'];
-  if (m.isUninitialized) return ['warn', 'warning', 'Your submodule directory has not been initialized.'];
+  if (m.isNew && m.isUninitialized) return ['warn', 'warning', 'Added, but not initialized yet.'];
+  if (m.isNew) return ['ok', 'plus', 'Added and initialized. Commit to record it in this repository.'];
+  if (m.isDeleted) return ['bad', 'minus', 'The folder is gone, yet git still lists this submodule.'];
+  if (m.isUninitialized) return ['warn', 'warning', 'Not initialized: its folder is still empty.'];
   if (m.isOutOfSync && m.isDirty)
     return ['warn', 'refresh', `This submodule has uncommitted changes and is out-of-sync with ${repoName}.`];
   if (m.isOutOfSync) return ['warn', 'refresh', `This submodule is out-of-sync with ${repoName}.`];
-  if (m.isDirty) return ['warn', 'refresh', 'There are uncommitted changes in this submodule.'];
+  if (m.isDirty) return ['warn', 'refresh', 'This submodule has uncommitted changes.'];
   return ['ok', 'check', `This submodule is in-sync with your repository (${repoName}).`];
 }
 
@@ -124,7 +123,7 @@ export default function SubmodulePanel({ path, repoName, refreshKey, act, onClos
           )}
           {can.reset && (
             <button className="btn-outline red" onClick={() => act.submoduleReset(info)}>
-              Discard Submodule Changes
+              Discard Changes in Submodule
             </button>
           )}
         </div>
@@ -152,10 +151,7 @@ export default function SubmodulePanel({ path, repoName, refreshKey, act, onClos
         {(info.headCommit || info.recordedCommit) && (
           <div className="gh-block">
             {info.headCommit && (
-              <CommitBox
-                title={info.isOutOfSync ? 'Checked Out Commit' : 'Current Revision'}
-                commit={info.headCommit}
-              />
+              <CommitBox title={info.isOutOfSync ? 'Current Commit' : 'Current Revision'} commit={info.headCommit} />
             )}
             {info.recordedCommit && !info.isNew && !info.isDirty && (
               <CommitBox title="Expected Commit" commit={info.recordedCommit} />
@@ -172,7 +168,7 @@ export default function SubmodulePanel({ path, repoName, refreshKey, act, onClos
             </button>
           )}
           <button className="btn-outline red" onClick={() => act.submoduleRemove(info)}>
-            Delete this submodule
+            Remove submodule
           </button>
         </div>
       </div>

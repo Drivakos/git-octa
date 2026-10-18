@@ -5,19 +5,19 @@ import { short } from '../util.js';
 export default function tagActions(ctx) {
   const { act, data, defaultRemote, dialogs, goTo, refs, run, smartCheckout, status, toast, undoable } = ctx;
   return {
-    // "Create tag here" (a name) and "Create annotated tag here"
+    // "Create tag here" (a name) and "Tag here (annotated)"
     // (a name and a message, signed when tag.gpgSign says so).
     createTag: async (sha = status?.oid, annotated = false) => {
       if (!sha) return;
       const r = await dialogs.prompt({
         title: `Create ${annotated ? 'annotated ' : ''}tag at ${short(sha)}`,
-        message: 'Enter a name for the new tag:',
-        submitLabel: annotated ? 'Create Annotated Tag' : 'Create Tag',
+        message: 'Name the tag:',
+        submitLabel: annotated ? 'New Annotated Tag' : 'Create Tag',
         fields: [
           { name: 'name', label: 'Tag name', placeholder: 'tag name' },
           ...(annotated
             ? [
-                { name: 'message', type: 'textarea', label: 'Message:', placeholder: 'Annotation message' },
+                { name: 'message', type: 'textarea', label: 'Message:', placeholder: 'What this tag marks' },
                 { name: 'sign', type: 'checkbox', label: 'Sign tag', value: !!data?.signing?.signTags },
               ]
             : []),
@@ -40,7 +40,7 @@ export default function tagActions(ctx) {
         title: `Annotate ${t.name}`,
         submitLabel: 'Annotate',
         fields: [
-          { name: 'message', type: 'textarea', label: 'Message:', placeholder: 'Annotation message' },
+          { name: 'message', type: 'textarea', label: 'Message:', placeholder: 'What this tag marks' },
           { name: 'sign', type: 'checkbox', label: 'Sign tag', value: !!data?.signing?.signTags },
         ],
       });

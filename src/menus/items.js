@@ -21,9 +21,9 @@ export default function menuItems(ctx) {
   const resetItem = (sha) => ({
     label: `Reset ${cur} to this commit`,
     submenu: [
-      { label: 'Soft - keep all changes', onClick: () => act.reset(sha, 'soft') },
-      { label: 'Mixed - keep working copy but reset index', onClick: () => act.reset(sha, 'mixed') },
-      { label: 'Hard - discard all changes', onClick: () => act.reset(sha, 'hard'), danger: true },
+      { label: 'Soft: changes stay staged', onClick: () => act.reset(sha, 'soft') },
+      { label: 'Mixed: changes stay, unstaged', onClick: () => act.reset(sha, 'mixed') },
+      { label: 'Hard: changes are thrown away', onClick: () => act.reset(sha, 'hard'), danger: true },
     ],
   });
 
@@ -35,9 +35,9 @@ export default function menuItems(ctx) {
         ? [{ label: 'Checkout this commit', onClick: () => act.checkoutCommit(c.sha), disabled: isHead }, '-']
         : []),
       { label: 'Create branch here', onClick: () => act.createBranch(c.sha) },
-      { label: 'Create worktree from this commit', onClick: () => act.createWorktree(undefined, c.sha) },
+      { label: 'New worktree at this commit', onClick: () => act.createWorktree(undefined, c.sha) },
       { label: 'Create tag here', onClick: () => act.createTag(c.sha) },
-      { label: 'Create annotated tag here', onClick: () => act.createTag(c.sha, true) },
+      { label: 'Tag here (annotated)', onClick: () => act.createTag(c.sha, true) },
       '-',
       { label: 'Cherry pick commit', onClick: () => act.cherryPick(c), disabled: isHead },
       ...(status?.branch && !status.operation && !isHead
@@ -65,7 +65,7 @@ export default function menuItems(ctx) {
     const soloed = refView.solo.includes(ref);
     return [
       { label: hidden ? 'Show in graph' : 'Hide', onClick: () => act.toggleHide(ref), disabled: current && !hidden },
-      { label: soloed ? 'Stop soloing' : 'Solo', onClick: () => act.toggleSolo(ref) },
+      { label: soloed ? 'Stop focusing' : 'Focus', onClick: () => act.toggleSolo(ref) },
       { label: refView.pinned === ref ? 'Unpin from Left' : 'Pin to Left', onClick: () => act.togglePin(ref) },
       ...(refView.hide.length || refView.solo.length ? [{ label: 'Show all branches', onClick: act.showAllRefs }] : []),
     ];
@@ -93,7 +93,7 @@ export default function menuItems(ctx) {
       : []),
     ...(current
       ? [
-          { label: 'Pull (fast-forward if possible)', onClick: () => act.pull('ff') },
+          { label: 'Pull, fast-forward when possible', onClick: () => act.pull('ff') },
           { label: 'Push', onClick: act.push },
           { label: 'Set Upstream', onClick: () => act.setUpstream(name) },
         ]

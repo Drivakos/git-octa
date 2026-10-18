@@ -133,9 +133,9 @@ await waitFor(
   'bulk actions for the checked repository',
 );
 await run(`$t('.dash-repo', 'demo').querySelector('.dash-check').click()`);
-await run(`$t('.dash-options label', 'WIP summary').querySelector('input').click()`);
+await run(`$t('.dash-options label', 'Change counts').querySelector('input').click()`);
 await waitFor(`!$t('.dash-repo', 'demo').querySelector('.dash-chip.wip')`, 'WIP summary off');
-await run(`$t('.dash-options label', 'WIP summary').querySelector('input').click()`);
+await run(`$t('.dash-options label', 'Change counts').querySelector('input').click()`);
 await run(`$t('.dash-repo', 'demo').querySelector('.star').click()`);
 await waitFor(
   `$t('.dash-repo', 'demo')?.querySelector('.dash-fav-key')?.textContent === 'Ctrl+Alt+1'`,
@@ -205,7 +205,7 @@ await waitFor(
 );
 if (gitc(demo, 'cat-file', '-t', 'refs/tags/v0.3') !== 'commit') throw new Error('v0.3 should be lightweight');
 await run(`$ctx(${rowOf('Commit number 2')})`);
-await clickMenu('Create annotated tag here');
+await clickMenu('Tag here (annotated)');
 await prompt(['v0.2', 'Second release']);
 await waitFor(`$t('.toast, .sb-note', 'annotated tag v0.2')`, 'annotated tag created');
 if (gitc(demo, 'tag', '-l', '--format=%(objecttype) %(contents:subject)', 'v0.2') !== 'tag Second release')
@@ -242,17 +242,17 @@ ok(
 );
 
 // --- diff: whitespace, File View, editing ---------------------------------------
-await waitFor(`$t('.group-head', 'Unstaged Files')`, 'WIP panel');
+await waitFor(`$t('.group-head', 'Unstaged')`, 'WIP panel');
 await run(`$click('.graph-row.wip')`).catch(() => {});
 await waitFor(`$t('.file-row', 'app.txt')`, 'app.txt listed');
 await run(`$click('.file-row', 'app.txt')`);
 await waitFor(`$all('.hunk').length === 2 && $t('.hunk-actions button', 'Stage Hunk')`, 'hunks with stage buttons');
-await run(`document.querySelector('.view-btn[title="Ignore Leading/Trailing Whitespace"]').click()`);
+await run(`document.querySelector('.view-btn[title="Ignore Whitespace at Line Ends"]').click()`);
 await waitFor(
   `$all('.hunk').length === 2 && !$t('.hunk-actions button', 'Stage Hunk')`,
   'whitespace ignored: no partial staging',
 );
-await run(`document.querySelector('.view-btn[title="Ignore Leading/Trailing Whitespace"]').click()`);
+await run(`document.querySelector('.view-btn[title="Ignore Whitespace at Line Ends"]').click()`);
 await run(`document.querySelector('.view-btn[title="File View"]').click()`);
 await waitFor(
   `$all('.file-lines tr').length === 31 && $t('.file-view-bar button', 'Edit This File')`,
@@ -273,7 +273,7 @@ await shot('b03-file-view');
 await run(`document.querySelector('.view-btn[title="Hunk View"]').click()`);
 await run(`document.querySelector('.diff-view .icon-btn[title="Close (Esc)"]').click()`);
 ok(
-  'diff: Ignore Leading/Trailing Whitespace (no partial staging while on), File View of the whole file, Edit This File and save with Ctrl+S',
+  'diff: Ignore Whitespace at Line Ends (no partial staging while on), File View of the whole file, Edit This File and save with Ctrl+S',
 );
 
 // --- folder menu, file menu, create / delete files ------------------------------
@@ -286,18 +286,18 @@ await run(`$click('.seg button', 'Tree')`);
 await waitFor(`$all('.file-row.dir').some((e) => e.textContent.trim() === 'pkg')`, 'tree view');
 await run(`$ctx($all('.file-row.dir').find((e) => e.textContent.trim() === 'pkg'))`);
 await waitFor(
-  `${menuItem('Discard all changes in folder')} && ${menuItem('Stash folder')} && ${menuItem('Create Patch from changes in directory')}`,
+  `${menuItem('Discard changes in this folder')} && ${menuItem('Stash folder')} && ${menuItem('Save folder changes as a patch')}`,
   'folder menu',
 );
 await clickMenu('Stage folder');
-await waitFor(`$t('.group-head', 'Staged Files (2)')`, 'folder staged');
+await waitFor(`$t('.group-head', 'Staged (2)')`, 'folder staged');
 await run(`$ctx($all('.file-row.dir').find((e) => e.textContent.trim() === 'pkg'))`);
 await clickMenu('Unstage folder');
-await waitFor(`$t('.group-head', 'Staged Files (0)')`, 'folder unstaged');
+await waitFor(`$t('.group-head', 'Staged (0)')`, 'folder unstaged');
 await run(`$click('.seg button', 'Path')`);
 await run(`$ctx($t('.file-row', 'pkg/a.txt'))`);
 await waitFor(
-  `${menuItem('Show in folder')} && ${menuItem('Copy file contents to clipboard')} && ${menuItem('Edit file')}`,
+  `${menuItem('Show in folder')} && ${menuItem('Copy file contents')} && ${menuItem('Edit file')}`,
   'file menu additions',
 );
 await clickMenu('Delete file');
@@ -385,12 +385,12 @@ await run(`$click('.file-row', 'skey.txt')`);
 await waitFor(`document.querySelector('.diff-view')`, 'diff open');
 await run(`document.activeElement?.blur()`);
 await keyX('s');
-await waitFor(`$t('.group-head', 'Staged Files (1)')`, 'S stages the open file');
+await waitFor(`$t('.group-head', 'Staged (1)')`, 'S stages the open file');
 await run(`$click('.file-row', 'skey.txt')`);
 await waitFor(`$t('.diff-view .pill', 'Staged')`, 'staged diff open');
 await run(`document.activeElement?.blur()`);
 await keyX('u');
-await waitFor(`$t('.group-head', 'Staged Files (0)')`, 'U unstages it');
+await waitFor(`$t('.group-head', 'Staged (0)')`, 'U unstages it');
 await run(`document.querySelector('.diff-view .icon-btn[title="Close (Esc)"]')?.click()`);
 await run(`$type('.summary', 'Commit everything at once')`);
 await run(
@@ -427,7 +427,7 @@ await run(`${sideItem('login')}.dispatchEvent(new MouseEvent('click', { bubbles:
 await waitFor(`$t('.picked-bar', '2 branches selected')`, 'two branches picked');
 await run(`$ctx(${sideItem('experiment')})`);
 await waitFor(
-  `${menuItem('Delete 2 local branches')} && ${menuItem('Hide 2 branches')} && ${menuItem('Solo 2 branches')}`,
+  `${menuItem('Delete 2 local branches')} && ${menuItem('Hide 2 branches')} && ${menuItem('Focus 2 branches')}`,
   'multi-branch menu',
 );
 await clickMenu('Hide 2 branches');
@@ -537,9 +537,9 @@ await waitFor(
 await shot('b05-syntax');
 await key('P', { ctrl: true, shift: true });
 await waitFor(`document.querySelector('.palette')`, 'palette');
-await run(`$type('.palette-input input', 'Toggle Syntax')`);
+await run(`$type('.palette-input input', 'Syntax High')`);
 await run(
-  `$all('.palette-item').find((b) => b.querySelector('.palette-label').textContent === 'Toggle Syntax Highlighting').click()`,
+  `$all('.palette-item').find((b) => b.querySelector('.palette-label').textContent === 'Syntax Highlighting On/Off').click()`,
 );
 await waitFor(
   `$all('.hunk').length === 2 && !document.querySelector('.diff-view .code .hljs-keyword')`,
@@ -547,9 +547,9 @@ await waitFor(
 );
 await key('P', { ctrl: true, shift: true });
 await waitFor(`document.querySelector('.palette')`, 'palette');
-await run(`$type('.palette-input input', 'Toggle Syntax')`);
+await run(`$type('.palette-input input', 'Syntax High')`);
 await run(
-  `$all('.palette-item').find((b) => b.querySelector('.palette-label').textContent === 'Toggle Syntax Highlighting').click()`,
+  `$all('.palette-item').find((b) => b.querySelector('.palette-label').textContent === 'Syntax Highlighting On/Off').click()`,
 );
 await waitFor(`document.querySelector('.diff-view .code .hljs-keyword')`, 'highlighting on again');
 ok('syntax highlighting in a commit diff, toggled from the command palette');
@@ -607,7 +607,7 @@ ok(
   'detached HEAD: warning in the commit panel, Push and Pull disabled with tooltips (pull menu kept); the toolbar Pull button pulls',
 );
 
-// --- T49: Changes column, compact layout, row highlight and ghost labels ---
+// --- T49: Changes column, compact layout, row highlight and faded labels ---
 const headRow = `$all('.graph-row').find((r) => r.querySelector('.c-refs .ref-label.current'))`;
 const columnsMenu = async (item) => {
   const find = `$all('.context-menu button').find((b) => b.textContent.replace(/^[✓\\s]+/, '').startsWith(${JSON.stringify(item)}))`;
@@ -632,30 +632,28 @@ await waitFor(`${headRow}?.querySelector('.c-changes .changes-files')`, 'changes
 await shot('b07-changes-column');
 const graphW = () => run(`return document.querySelector('.graph-header .c-graph').getBoundingClientRect().width`);
 const wide = await graphW();
-await columnsMenu('Compact Graph Column');
+await columnsMenu('Slim Graph Column');
 await waitFor(
   `document.querySelector('.graph-header .c-graph').getBoundingClientRect().width < ${wide}`,
   'narrower graph column',
 );
-await columnsMenu('Compact Graph Column');
+await columnsMenu('Slim Graph Column');
 await waitFor(
   `document.querySelector('.graph-header .c-graph').getBoundingClientRect().width === ${wide}`,
   'graph column back',
 );
-await columnsMenu('Reset columns to compact layout');
+await columnsMenu('Switch to compact columns');
 await waitFor(
   `document.querySelector('.ref-label.icon-only') && document.querySelector('.c-author.compact .avatar, .c-author.compact img, .c-author.compact span') && document.querySelector('.graph-header .c-sha') && document.querySelector('.graph-header .c-date')`,
   'compact layout',
 );
 await shot('b08-compact-layout');
-await columnsMenu('Reset columns to default layout');
+await columnsMenu('Restore default columns');
 await waitFor(
   `!document.querySelector('.ref-label.icon-only') && !document.querySelector('.graph-header .c-changes') && !document.querySelector('.graph-header .c-sha')`,
   'default layout',
 );
-ok(
-  "graph columns: Changes column with the commit's numbers, Compact Graph Column, reset to compact and default layouts",
-);
+ok("graph columns: Changes column with the commit's numbers, Slim Graph Column, reset to compact and default layouts");
 
 // Hovering the current branch's label dims rows of other branches.
 await run(
@@ -673,13 +671,13 @@ await waitFor(`!document.querySelector('.graph-row.ref-dim')`, 'highlight cleare
 // A commit without labels shows its branch's label, faded, once selected.
 // Not one under the real mouse pointer (a desktop run) or already selected.
 const plain = `$all('.graph-row').find((r) => r.querySelector('.ghost-refs') && !r.matches(':hover, .show-ghost'))`;
-await waitFor(plain, 'a commit with a ghost label');
+await waitFor(plain, 'a commit with a faded label');
 if ((await run(`return getComputedStyle(${plain}.querySelector('.ghost-refs')).display`)) !== 'none')
-  throw new Error('ghost label shown before hover or select');
+  throw new Error('faded label shown before hover or select');
 await run(`${plain}.click()`);
 await waitFor(
   `$all('.graph-row.selected .ghost-refs').some((g) => getComputedStyle(g).display === 'flex' && g.querySelector('.ref-label.ghost .ref-name'))`,
-  'ghost label on the selected commit',
+  'faded label on the selected commit',
 );
 await shot('b10-ghost-label');
 await run(`$prefs()`);
@@ -690,7 +688,7 @@ await run(
   `document.querySelector('[data-test=ghost-refs]').click(); document.querySelector('[data-test=highlight-rows]').click()`,
 );
 await run(`$click('.pref-exit')`);
-await waitFor(`!document.querySelector('.prefs') && !document.querySelector('.ghost-refs')`, 'ghost labels off');
+await waitFor(`!document.querySelector('.prefs') && !document.querySelector('.ghost-refs')`, 'faded labels off');
 await run(
   `${headRow}.querySelector('.c-refs .ref-label.current').dispatchEvent(new MouseEvent('mouseover', { bubbles: true, relatedTarget: document.body }))`,
 );
@@ -700,12 +698,12 @@ await run(
   `${headRow}.querySelector('.c-refs .ref-label.current').dispatchEvent(new MouseEvent('mouseout', { bubbles: true, relatedTarget: document.body }))`,
 );
 ok(
-  "hovering a branch label dims other branches' rows; a selected commit shows its branch as a ghost label; both can be turned off",
+  "hovering a branch label dims other branches' rows; a selected commit shows its branch as a faded label; both can be turned off",
 );
 
-// --- T50: Smart Branch Visibility ---
+// --- T50: Auto-Focus Branches ---
 const smartList = () => run(`return (await window.octa.git('smartBranches', ${JSON.stringify(demo)}, null)).data`);
-// Every branch label in the graph is one Smart Branch Visibility picked.
+// Every branch label in the graph is one Auto-Focus Branches picked.
 const labelsPicked = async () => {
   const want = (await smartList()).map((r) => r.replace(/^refs\/(heads|remotes)\//, ''));
   const names = await run(
@@ -715,8 +713,8 @@ const labelsPicked = async () => {
     names.length > 0 && names.every((n) => want.includes(n)) && want.every((n) => n.includes('/') || names.includes(n))
   );
 };
-const smartOn = `$t('.viewing', 'Smart Branches')`;
-await columnsMenu('Smart Branch Visibility');
+const smartOn = `$t('.viewing', 'Auto-Focus')`;
+await columnsMenu('Auto-Focus Branches');
 await waitFor(smartOn, 'smart branches on');
 for (let i = 0; i < 40 && !(await labelsPicked()); i++) await sleep(250);
 if (!(await labelsPicked())) throw new Error('graph labels should be the picked branches');
@@ -729,7 +727,7 @@ if (!(await labelsPicked())) throw new Error('picked branches after switching');
 const eyeOf = (name) =>
   `$all('.side-item').find((e) => e.querySelector('.item-name')?.textContent === ${JSON.stringify(name)} && e.querySelector('.ref-view button:not(:disabled)'))`;
 await run(`${eyeOf('experiment')}.querySelector('.ref-view button').click()`);
-await waitFor(`!${smartOn} && $t('.viewing', 'Soloing')`, 'a manual change turns smart branches off');
+await waitFor(`!${smartOn} && $t('.viewing', 'Focused')`, 'a manual change turns smart branches off');
 await run(`$prefs()`);
 await waitFor(`$all('.pref-nav').find((b) => b.textContent.trim() === 'UI Customization')`, 'preferences');
 await run(`$all('.pref-nav').find((b) => b.textContent.trim() === 'UI Customization').click()`);
@@ -741,12 +739,12 @@ await run(`$select('[data-test=branch-visibility]', 'smart')`);
 await run(`$click('.pref-exit')`);
 await waitFor(smartOn, 'smart branches on from Preferences');
 await run(`$click('.viewing .show-all')`);
-await waitFor(`$t('.viewing', 'Viewing') && !$t('.viewing', 'Soloing')`, 'Turn Off shows every branch');
+await waitFor(`$t('.viewing', 'Viewing') && !$t('.viewing', 'Focused')`, 'Turn Off shows every branch');
 gitc(demo, 'checkout', '-q', 'irb');
 await refreshNow();
 await waitFor(`$t('.graph-row .c-refs .ref-label.current', 'irb')`, 'back on irb');
 ok(
-  'Smart Branch Visibility: the graph shows the branch, its upstream and base, follows HEAD, stops on a manual change; toggled from the column menu, Preferences and Turn Off',
+  'Auto-Focus Branches: the graph shows the branch, its upstream and base, follows HEAD, stops on a manual change; toggled from the column menu, Preferences and Turn Off',
 );
 
 // --- T51: the Init form, locally and on GitHub ---
@@ -831,7 +829,7 @@ ok(
     $type($t('.modal .field', 'Clone into').querySelector('input'), ${JSON.stringify(fixture)});
   `);
   await waitFor(
-    `$t('[data-test=init-create]', 'Create Repository and Clone') && !document.querySelector('[data-test=init-create]').disabled`,
+    `$t('[data-test=init-create]', 'Create and Clone') && !document.querySelector('[data-test=init-create]').disabled`,
     'create and clone',
   );
   await run(`$click('[data-test=init-create]')`);
@@ -935,7 +933,7 @@ ok('clone: Shallow Clone with Branch to clone, Since date (invalid and future da
   await ctrlS();
   await waitFor(`$t('.modal .dialog-msg', 'modified outside of Git Octa')`, 'outside change noticed');
   await shot('b14-modified-outside');
-  await choose('Discard these changes');
+  await choose('Drop my edits');
   await waitFor(`!document.querySelector('[data-test=file-editor]')`, 'edit dropped');
   if (fs.readFileSync(readme, 'utf8') !== 'changed outside\n') throw new Error('discard keeps the file on disk');
   await run(`$click('.file-view-bar button', 'Edit This File')`);
@@ -943,7 +941,7 @@ ok('clone: Shallow Clone with Branch to clone, Since date (invalid and future da
   await run(`$type('[data-test=file-editor]', 'mine\\n')`);
   fs.writeFileSync(readme, 'changed outside again\n');
   await ctrlS();
-  await choose('Save and overwrite');
+  await choose('Overwrite with my edits');
   await waitFor(`$t('.toast, .sb-note', 'Saved README.md')`, 'overwritten');
   if (fs.readFileSync(readme, 'utf8') !== 'mine\n') throw new Error('overwrite saves the edit');
 
@@ -953,7 +951,7 @@ ok('clone: Shallow Clone with Branch to clone, Since date (invalid and future da
   await run(`$type('[data-test=file-editor]', 'unsaved\\n')`);
   await run(`${row}.querySelector('.file-action.green').click()`);
   await waitFor(`$t('.modal .dialog-msg', 'save your changes before staging')`, 'save before staging asked');
-  await choose('Stage saved changes only');
+  await choose('Stage the saved version');
   for (let i = 0; i < 40 && gitc(demo, 'show', ':README.md') !== 'mine'; i++) await sleep(150);
   if (gitc(demo, 'show', ':README.md') !== 'mine') throw new Error('stages the saved file only');
   gitc(demo, 'reset', '-q', '--', 'README.md');
@@ -990,7 +988,7 @@ ok(
   const statusText = `(document.querySelector('[data-test=submodule-status]')?.textContent ?? '')`;
   const smUrl = gitc(demo, 'config', '-f', '.gitmodules', 'submodule.deps/fresh.url');
   await waitFor(
-    `${statusText}.includes('added and initialized but not committed') && document.querySelector('[data-test=submodule-url]').value === ${JSON.stringify(smUrl)}`,
+    `${statusText}.includes('Added and initialized. Commit to record it') && document.querySelector('[data-test=submodule-url]').value === ${JSON.stringify(smUrl)}`,
     'new submodule panel',
   );
   await shot('b15-submodule-new');
@@ -1004,8 +1002,8 @@ ok(
   fs.writeFileSync(path.join(demo, 'deps/fresh/junk.txt'), 'junk\n');
   await refreshNow();
   await run(`document.querySelector('[data-test=submodule-panel] .icon-btn[title=Refresh]').click()`);
-  await waitFor(`${statusText}.includes('uncommitted changes in this submodule')`, 'dirty submodule');
-  await run(`$click('[data-test=submodule-panel] button', 'Discard Submodule Changes')`);
+  await waitFor(`${statusText}.includes('This submodule has uncommitted changes')`, 'dirty submodule');
+  await run(`$click('[data-test=submodule-panel] button', 'Discard Changes in Submodule')`);
   await chooseBtn('Discard');
   await waitFor(
     `$t('.toast, .sb-note', 'Discarded changes in deps/fresh') && ${statusText}.includes('in-sync')`,
@@ -1019,7 +1017,7 @@ ok(
   if (gitc(demo, 'config', '-f', '.gitmodules', 'submodule.deps/fresh.url') !== 'https://example.com/fresh.git')
     throw new Error('url in .gitmodules');
   gitc(demo, 'commit', '-qam', 'url');
-  await run(`$click('[data-test=submodule-panel] button', 'Delete this submodule')`);
+  await run(`$click('[data-test=submodule-panel] button', 'Remove submodule')`);
   await chooseBtn('Delete and Commit');
   await waitFor(
     `$t('.toast, .sb-note', 'Deleted deps/fresh') && !${item} && !document.querySelector('[data-test=submodule-panel]')`,
@@ -1047,14 +1045,14 @@ ok('submodule panel: status line, commit the new submodule, discard its changes,
     await run(`$ctx(${item(p)})`);
     await clickMenu(label);
   };
-  await menuOf(wt, 'Lock this worktree');
+  await menuOf(wt, 'Lock worktree');
   await prompt(['kept on a USB drive']);
   await waitFor(`$t('.toast, .sb-note', 'Locked ${wt}') && ${item(wt)}.textContent.includes('locked')`, 'locked');
   if (!gitc(demo, 'worktree', 'list', '--porcelain').includes('locked kept on a USB drive'))
     throw new Error('lock reason');
-  await menuOf(wt, 'Unlock this worktree');
+  await menuOf(wt, 'Unlock worktree');
   await waitFor(`$t('.toast, .sb-note', 'Unlocked ${wt}') && !${item(wt)}.textContent.includes('locked')`, 'unlocked');
-  await menuOf(wt, 'Open worktree in new tab');
+  await menuOf(wt, 'Open in a new tab');
   await waitFor(`$t('.tab.active .tab-name', 'wt-feature')`, 'worktree in a new tab');
   await run(`$all('.tab').find((t) => t.querySelector('.tab-name').textContent === 'demo').click()`);
   await waitFor(`$t('.tab.active .tab-name', 'demo') && ${item(wt)}`, 'back on demo');
@@ -1063,7 +1061,7 @@ ok('submodule panel: status line, commit the new submodule, discard its changes,
   await waitFor(`${item(gone)}?.textContent.includes('missing')`, 'missing worktree');
   await menuOf(gone, 'Prune worktrees');
   await waitFor(`$t('.toast, .sb-note', 'Pruned worktrees') && !${item(gone)}`, 'pruned');
-  await menuOf(wt, 'Remove worktree and delete branch (local and remote)');
+  await menuOf(wt, 'Remove worktree and its branch (local and remote)');
   await waitFor(`$t('.modal .dialog-msg', 'mirror/wt-feature is deleted from mirror')`, 'remove and delete confirm');
   await run(`$click('.modal .dialog-actions button.danger', 'Remove')`);
   await waitFor(`$t('.toast, .sb-note', 'Deleted mirror/wt-feature') && !${item(wt)}`, 'removed with branches');
@@ -1104,25 +1102,25 @@ ok(
   await waitFor(`$t('.toast, .sb-note', 'Git LFS now tracks *.psd')`, 'pattern added');
   await run(`$ctx(${lfsHead})`);
   for (const item of [
-    'Fetch all LFS files',
-    'Pull all LFS files',
-    'Push all LFS files',
-    'Checkout all LFS files',
-    'Prune local LFS repository',
-    'View .gitattributes in editor',
+    'Fetch LFS objects',
+    'Pull LFS objects',
+    'Push LFS objects',
+    'Check out LFS files',
+    'Prune old LFS objects',
+    'Open .gitattributes',
   ]) {
     await waitFor(menuItem(item), `menu item ${item}`);
   }
   await shot('b16-lfs-menu');
-  await clickMenu('Fetch all LFS files');
+  await clickMenu('Fetch LFS objects');
   // Without git-lfs the app refuses; with it (the bundled git has one) the
   // fetch from the mirror remote runs.
   await waitFor(
-    `$t('.toast, .sb-note', 'git-lfs is not installed') || $t('.toast, .sb-note', 'LFS fetched successfully')`,
+    `$t('.toast, .sb-note', 'git-lfs is not installed') || $t('.toast, .sb-note', 'LFS objects fetched')`,
     'LFS fetch refused or run by git-lfs',
   );
   await run(`$ctx(${lfsHead})`);
-  await clickMenu('View .gitattributes in editor');
+  await clickMenu('Open .gitattributes');
   await waitFor(
     `document.querySelector('[data-test=file-editor]')?.value.includes('*.psd filter=lfs')`,
     '.gitattributes in the editor',
@@ -1147,8 +1145,8 @@ const setAutoFetch = async (n) => {
   await run(`$prefs()`);
   await waitFor(`$all('.pref-nav').find((b) => b.textContent.trim() === 'General')`, 'preferences');
   await run(`$all('.pref-nav').find((b) => b.textContent.trim() === 'General').click()`);
-  await waitFor(`$t('.pref-row', 'Auto-Fetch Interval')`, 'general preferences');
-  await run(`$type($t('.pref-row', 'Auto-Fetch Interval').querySelector('input'), '${n}')`);
+  await waitFor(`$t('.pref-row', 'Background fetch (minutes)')`, 'general preferences');
+  await run(`$type($t('.pref-row', 'Background fetch (minutes)').querySelector('input'), '${n}')`);
   await run(`$click('.pref-exit')`);
   await waitFor(`!document.querySelector('.prefs')`, 'preferences closed');
 };
@@ -1159,7 +1157,7 @@ await waitFor(`$t('.side-item.group', 'broken')`, 'broken remote listed');
 if (await run(`return !!${warning}`)) throw new Error('no warning before an auto-fetch');
 await setAutoFetch(1);
 await waitFor(warning, 'warning after a failed auto-fetch');
-if ((await run(`return ${warning}.title`)) !== 'Autofetch failed. Fetch manually for more information.')
+if ((await run(`return ${warning}.title`)) !== 'Background fetch failed. Run Fetch to see the error.')
   throw new Error('warning tooltip');
 if (await run(`return !!$t('.toast, .sb-note', 'broken')`)) throw new Error('auto-fetch should not toast');
 await shot('b06-autofetch-failed');

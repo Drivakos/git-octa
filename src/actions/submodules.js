@@ -4,10 +4,10 @@ import * as api from '../api.js';
 export default function submoduleActions(ctx) {
   const { dialogs, openPath, repoPath, run, setDiff, setSelection, setWipMessage, status, wipMessage } = ctx;
   return {
-    // "Add a new submodule".
+    // "Add Submodule".
     addSubmodule: async () => {
       const r = await dialogs.prompt({
-        title: 'Add a new submodule',
+        title: 'Add Submodule',
         submitLabel: 'Add Submodule',
         fields: [
           { name: 'url', label: 'URL', placeholder: 'https://github.com/owner/repo.git' },
@@ -37,7 +37,7 @@ export default function submoduleActions(ctx) {
       run('Updating submodule…', () => api.git('submoduleSetUrl', m.path, url), `${m.name} now points to ${url}`),
     submoduleReset: async (m) => {
       const ok = await dialogs.confirm({
-        title: 'Discard Submodule Changes',
+        title: 'Discard Changes in Submodule',
         message: `Check out the commit this repository records for ${m.name} and discard its uncommitted changes and untracked files? This cannot be undone.`,
         confirmLabel: 'Discard',
         danger: true,
@@ -45,14 +45,14 @@ export default function submoduleActions(ctx) {
       if (ok)
         run('Discarding submodule changes…', () => api.git('submoduleReset', m.path), `Discarded changes in ${m.name}`);
     },
-    // The pending summary (the "// WIP" text) leads the commit message.
+    // The pending summary (the "Work in progress" text) leads the commit message.
     submoduleCommit: async (m) => {
       const others = (status?.staged ?? []).filter((f) => f.path !== m.path && f.path !== '.gitmodules');
       if (
         others.length &&
         !(await dialogs.confirm({
           title: 'Commit Changes',
-          message: 'You already have staged changes, would you like to commit these too?',
+          message: 'Other changes are staged already. Include them in this commit?',
           confirmLabel: 'Yes',
         }))
       )
@@ -62,7 +62,7 @@ export default function submoduleActions(ctx) {
     },
     submoduleRemove: async (m) => {
       const choice = await dialogs.choose({
-        title: 'Delete this submodule',
+        title: 'Remove submodule',
         message: `This is a destructive operation, are you sure you want to delete "${m.name}"? Its folder and local copy are removed.`,
         choices: [
           { label: 'Delete', value: 'delete', danger: true },

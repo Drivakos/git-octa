@@ -488,7 +488,7 @@ function DiffContent({ spec, view, refreshKey, act, hunkRefs, ignoreWs, lang }) 
       return (
         <button
           className="btn-outline"
-          title="Apply the inverse of this hunk to your working directory"
+          title="Undo this hunk in your working files"
           data-test="revert-hunk"
           onClick={() => act.revertHunk(revertPatch(file, hunk, spec.status, spec.path))}
         >
@@ -900,8 +900,8 @@ export default function DiffView({
           {mode !== 'blame' && shownView !== 'file' && setIgnoreWs && (
             <button
               className={`icon-btn tiny view-btn ${ignoreWs ? 'on' : ''}`}
-              title="Ignore Leading/Trailing Whitespace"
-              aria-label="Ignore Leading/Trailing Whitespace"
+              title="Ignore Whitespace at Line Ends"
+              aria-label="Ignore Whitespace at Line Ends"
               onClick={() => setIgnoreWs((v) => !v)}
             >
               <Icon name="whitespace" size={14} />

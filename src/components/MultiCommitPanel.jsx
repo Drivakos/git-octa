@@ -102,7 +102,7 @@ export default function MultiCommitPanel({
           onClick={() => act.createPatches(commits)}
           title="Save these commits to one .patch file, which git am can apply to another repository."
         >
-          Create patch from commits
+          Save commits as a patch
         </button>
       </div>
       <div className="multi-list">

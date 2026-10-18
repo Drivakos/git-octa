@@ -34,7 +34,7 @@ function Group({ title, open, setOpen, action, children, tone, height, onResize 
   );
 }
 
-// `summary` and `body` live in App: the summary is also the "// WIP" message
+// `summary` and `body` live in App: the summary is also the "Work in progress" message
 // on the graph's WIP row, and Stash uses both as the stash's message.
 export default function WipPanel({
   status,
@@ -59,7 +59,7 @@ export default function WipPanel({
 }) {
   const [amend, setAmend] = useState(false);
   const [skipHooks, setSkipHooks] = useState(false);
-  // Follows "Sign Commits by Default" (commit.gpgsign) until changed here.
+  // Follows "Sign every commit" (commit.gpgsign) until changed here.
   const [sign, setSign] = useState(!!signing?.signCommits);
   useEffect(() => setSign(!!signing?.signCommits), [signing?.signCommits]);
   const [open, setOpen] = useState({ unstaged: true, staged: true, conflicted: true, options: false });
@@ -204,7 +204,7 @@ export default function WipPanel({
     const stageFirst = all === true && !amend && unstaged.length > 0;
     if (!(canCommit || (stageFirst && summary.trim() && !conflicted.length))) return;
     if (stageFirst && !(await act.stageAll())) return;
-    // Preferences > Commit > Remove comments from commit messages.
+    // Preferences > Commit > Strip # comment lines from the message.
     const strip = (t) =>
       (repoPrefs.stripComments
         ? t
@@ -248,12 +248,12 @@ export default function WipPanel({
   const total = new Set([...unstaged, ...staged, ...conflicted].map((f) => f.path)).size;
   const n = staged.length;
   let commitLabel = amend
-    ? 'Amend Previous Commit'
+    ? 'Amend Last Commit'
     : op && !n
       ? `Commit ${OP_LABEL[op]}`
       : n
         ? `Commit Changes to ${n} File${n === 1 ? '' : 's'}`
-        : 'Stage Changes to Commit';
+        : 'Stage Something to Commit';
   if (pushAfterCommit && (n || amend || op)) commitLabel += ' and Push';
   if (skipHooks && (n || amend || op)) commitLabel += ' (Skip Hooks)';
 
@@ -333,7 +333,7 @@ export default function WipPanel({
       )}
 
       <Group
-        title={`Unstaged Files (${unstaged.length})`}
+        title={`Unstaged (${unstaged.length})`}
         open={open.unstaged}
         setOpen={toggle('unstaged')}
         height={sizes.unstaged}
@@ -377,7 +377,7 @@ export default function WipPanel({
       </Group>
 
       <Group
-        title={`Staged Files (${staged.length})`}
+        title={`Staged (${staged.length})`}
         open={open.staged}
         setOpen={toggle('staged')}
         height={sizes.staged}
@@ -385,7 +385,7 @@ export default function WipPanel({
         action={
           staged.length > 0 && (
             <button className="btn-outline red" onClick={act.unstageAll}>
-              Unstage All Changes
+              Unstage Everything
             </button>
           )
         }
@@ -447,7 +447,7 @@ export default function WipPanel({
             <input
               ref={summaryRef}
               className="summary"
-              placeholder="Commit summary"
+              placeholder="Summary"
               value={summary}
               onChange={(e) => setSummary(e.target.value)}
               onKeyDown={(e) => e.key === 'Enter' && (e.ctrlKey || e.metaKey) && commit(e.shiftKey)}
@@ -460,7 +460,7 @@ export default function WipPanel({
                 generating
                   ? 'Generating message…'
                   : canGenerate
-                    ? 'Generate a commit message with AI'
+                    ? 'Write the message with AI'
                     : 'No staged changes to describe'
               }
             >

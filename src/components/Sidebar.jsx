@@ -26,7 +26,7 @@ function Count({ value }) {
 }
 
 // The warning shown in place of the Remote section's icon.
-const FETCH_FAILED = 'Autofetch failed. Fetch manually for more information.';
+const FETCH_FAILED = 'Background fetch failed. Run Fetch to see the error.';
 
 function Section({ id, icon, warning, title, count, collapsed, toggle, action, onContext, children }) {
   const { sizes, setSize } = useContext(Sizes);
@@ -111,7 +111,7 @@ function ViewToggle({ refname, current, refView, act }) {
   return (
     <span className={`ref-view ${hidden || soloed ? 'on' : ''}`} onClick={(e) => e.stopPropagation()}>
       {soloed ? (
-        <button className="icon-btn tiny" title="Stop soloing" onClick={() => act.toggleSolo(refname)}>
+        <button className="icon-btn tiny" title="Stop focusing" onClick={() => act.toggleSolo(refname)}>
           <Icon name="solo" size={12} />
         </button>
       ) : (
@@ -384,9 +384,9 @@ export default function Sidebar({
     : allRefs.filter(([r, current]) => !isDimmed(r, current)).length;
   const status =
     refView.smart && soloing
-      ? ['Smart Branches', 'Turn Off', act.toggleSmartBranches]
+      ? ['Auto-Focus', 'Turn Off', act.toggleSmartBranches]
       : soloing
-        ? ['Soloing', 'Stop Soloing', act.showAllRefs]
+        ? ['Focused', 'Stop Focusing', act.showAllRefs]
         : q
           ? ['Filtering', 'Clear filter', () => setQ('')]
           : ['Viewing', 'Show All', act.showAllRefs];
@@ -690,7 +690,7 @@ export default function Sidebar({
               count={worktrees.length}
               collapsed={collapsed.worktrees}
               toggle={toggle}
-              action={{ title: 'Add a new worktree', onClick: () => act.createWorktree() }}
+              action={{ title: 'Add Worktree', onClick: () => act.createWorktree() }}
             >
               {worktrees.map((w) => (
                 <div
@@ -787,7 +787,7 @@ export default function Sidebar({
               count={submodules.length}
               collapsed={collapsed.submodules}
               toggle={toggle}
-              action={{ title: 'Add a new submodule', onClick: act.addSubmodule }}
+              action={{ title: 'Add Submodule', onClick: act.addSubmodule }}
             >
               {submodules.length === 0 && <div className="side-empty">No submodules. Use + to add one.</div>}
               {submodules.map((m) => (
@@ -818,7 +818,7 @@ export default function Sidebar({
               count={sparse.paths.length}
               collapsed={collapsed.sparse}
               toggle={toggle}
-              action={{ title: 'Edit sparse checkout paths', onClick: act.sparseEdit }}
+              action={{ title: 'Change sparse checkout paths', onClick: act.sparseEdit }}
             >
               {sparse.paths.length === 0 && (
                 <div className="side-empty" onContextMenu={(e) => menus.sparse(e)}>
@@ -849,7 +849,7 @@ export default function Sidebar({
               count={lfs.patterns.length}
               collapsed={collapsed.lfs}
               toggle={toggle}
-              action={{ title: 'Add tracking pattern', onClick: act.lfsAddPattern }}
+              action={{ title: 'Track a pattern with LFS', onClick: act.lfsAddPattern }}
               onContext={(e) => menus.lfsPattern(e, null)}
             >
               {!lfs.installed && (

@@ -12,7 +12,7 @@ export function defaultPullRequestFilters(known, assignees = true) {
       ? [
           { id: 'my', name: 'My Pull Requests', query: 'author:@me' },
           ...(assignees ? [{ id: 'assigned', name: 'Assigned To Me', query: 'assignee:@me' }] : []),
-          { id: 'review', name: 'Awaiting My Review', query: 'review-requested:@me' },
+          { id: 'review', name: 'Review Requested', query: 'review-requested:@me' },
         ]
       : []),
     { id: 'all', name: 'All Pull Requests', query: '' },

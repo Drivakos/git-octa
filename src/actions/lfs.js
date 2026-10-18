@@ -27,17 +27,17 @@ export default function lfsActions(ctx) {
         `LFS ${command}…`,
         () => api.git('lfsCommand', command),
         {
-          fetch: 'LFS fetched successfully',
-          checkout: 'LFS checkout successful',
-          push: 'LFS pushed successfully',
-          prune: 'LFS pruned successfully',
+          fetch: 'LFS objects fetched',
+          checkout: 'LFS files checked out',
+          push: 'LFS objects pushed',
+          prune: 'Old LFS objects pruned',
         }[command],
       ),
     lfsAddPattern: async () => {
       const r = await dialogs.prompt({
-        title: 'Add tracking pattern',
+        title: 'Track a pattern with LFS',
         submitLabel: 'Track',
-        fields: [{ name: 'pattern', label: 'Pattern', placeholder: 'Enter a pattern (e.g., *.zip)' }],
+        fields: [{ name: 'pattern', label: 'Pattern', placeholder: 'Pattern, e.g. *.psd' }],
       });
       const pattern = r?.pattern.trim();
       if (pattern) act.lfsTrack(pattern);

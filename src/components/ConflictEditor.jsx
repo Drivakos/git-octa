@@ -190,7 +190,7 @@ export default function ConflictEditor({ path, segments, labels, close, onExtern
       {error && <p className="error-text">{error}</p>}
       {askMarkers ? (
         <div className="dialog-actions">
-          <span className="warn-text">You have unresolved conflicts. How would you like to proceed?</span>
+          <span className="warn-text">Some conflicts are still unresolved. What next?</span>
           <button onClick={() => setAskMarkers(false)}>Keep editing</button>
           <button className="danger" onClick={() => save(true)}>
             Save with conflict markers

@@ -8,7 +8,7 @@ export default function sparseActions(ctx) {
     sparseEdit: async () => {
       const cur = data?.sparse;
       const r = await dialogs.prompt({
-        title: cur?.enabled ? 'Update sparse checkout paths' : 'Enable sparse checkout',
+        title: cur?.enabled ? 'Save sparse checkout paths' : 'Enable sparse checkout',
         message:
           'Only these folders and the files at the top of the repository are checked out. Other files stay in the repository but leave your working folder.',
         submitLabel: cur?.enabled ? 'Update' : 'Enable',

@@ -173,7 +173,7 @@ export function layoutGraph(commits, pinned) {
 }
 
 // The labels a commit belongs to, for highlighting a branch's rows and the
-// ghost label. A commit with a branch label belongs to its own labels. Any
+// faded label. A commit with a branch label belongs to its own labels. Any
 // other commit takes them from one child, preferring a child it is the first
 // parent of, then the newest such child, so a branch's labels run down its
 // first-parent line until they meet a commit another branch already reached.

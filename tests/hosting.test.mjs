@@ -94,7 +94,7 @@ describe('filters', () => {
   test('defaults: "Assigned To Me" only where pull requests have assignees', () => {
     assert.deepEqual(
       defaultPullRequestFilters(true, false).map((f) => f.name),
-      ['My Pull Requests', 'Awaiting My Review', 'All Pull Requests'],
+      ['My Pull Requests', 'Review Requested', 'All Pull Requests'],
     );
     assert.deepEqual(
       defaultPullRequestFilters(false).map((f) => f.name),

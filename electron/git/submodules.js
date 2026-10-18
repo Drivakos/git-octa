@@ -93,7 +93,7 @@ module.exports = {
     return git(repo, ['submodule', 'set-url', '--', files([sub])[0], url.trim()]);
   },
 
-  // "Discard Submodule Changes": back to the commit HEAD records, with
+  // "Discard Changes in Submodule": back to the commit HEAD records, with
   // its uncommitted changes and untracked files gone. A deleted folder comes back.
   async submoduleReset(repo, sub) {
     const p = files([sub])[0];
@@ -115,7 +115,7 @@ module.exports = {
     return ops.commit(repo, `${String(message ?? '').trim()}\n${line}`.trim());
   },
 
-  // "Delete this submodule": its folder, .gitmodules entry, config and
+  // "Remove submodule": its folder, .gitmodules entry, config and
   // .git/modules copy. `commit` also commits the removal (only that).
   async submoduleRemove(repo, sub, commit) {
     const info = await ops.submoduleInfo(repo, sub);
@@ -142,7 +142,7 @@ module.exports = {
     return git(repo, ['submodule', 'update', '--init', '--recursive', ...(list?.length ? ['--', ...files(list)] : [])]);
   },
 
-  // "Add a new submodule": clone `url` into `dir` and record it.
+  // "Add Submodule": clone `url` into `dir` and record it.
   submoduleAdd(repo, url, dir) {
     name(url);
     return git(repo, ['submodule', 'add', '--', url, ...(dir ? [name(dir)] : [])]);

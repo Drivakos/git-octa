@@ -59,7 +59,7 @@ export default function Toolbar({
             <Icon name="caret" size={12} />
           </span>
         </button>
-        {/* Conflict Prevention sits right after the branch */}
+        {/* Conflict Warnings sits right after the branch */}
         {children}
       </div>
       <div className="tb-center">
@@ -95,7 +95,7 @@ export default function Toolbar({
           onClick={act.push}
           disabled={off || !status?.branch}
           badge={status?.ahead}
-          title={detached ? 'Push is not available when in a detached HEAD state' : undefined}
+          title={detached ? 'Cannot push from a detached HEAD' : undefined}
         />
         <Tool icon="branch" label="Branch" onClick={() => act.createBranch()} disabled={off || !status?.oid} />
         <Tool icon="stash" label="Stash" onClick={act.stash} disabled={off || !dirty} />

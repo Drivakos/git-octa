@@ -1,5 +1,5 @@
 // The commit graph and history: log, refs for the graph, commit details,
-// search, blame, file history, Smart Branch Visibility and conflict prevention.
+// search, blame, file history, Auto-Focus Branches and conflict prevention.
 const { textOf } = require('./encoding');
 const ops = require('./ops');
 const { git } = require('./run');
@@ -236,7 +236,7 @@ module.exports = {
     return stats;
   },
 
-  // "Smart Branch Visibility": the branches worth showing next to the
+  // "Auto-Focus Branches": the branches worth showing next to the
   // checked-out one (full ref names). That is the branch and its upstream,
   // plus its base: the target of its open pull request (`prBase`), else the
   // branch it was created from, else the default branch with the local

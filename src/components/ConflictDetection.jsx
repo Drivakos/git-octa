@@ -2,13 +2,13 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import * as api from '../api.js';
 import Icon from '../icons.jsx';
 
-// Conflict Prevention: a toolbar button that warns when the
+// Conflict Warnings: a toolbar button that warns when the
 // current branch would conflict with the branch it will be merged into.
 // The check runs in memory (`git merge-tree`, see conflictCheck in electron/git/history.js)
 // after every change to the branch or the remotes and once a minute.
 // Clicking the button says whether the branch merges cleanly and,
 // when it doesn't, offers to rebase onto or merge in the target now. Turning
-// detection off or excluding remotes lives in Preferences > Conflict Prevention.
+// detection off or excluding remotes lives in Preferences > Conflict Warnings.
 
 const EVERY = 60000;
 
@@ -133,10 +133,10 @@ export default function ConflictDetection({
         </button>
       </span>
       {open && (
-        <div className="cd-pop" role="dialog" aria-label="Conflict prevention">
+        <div className="cd-pop" role="dialog" aria-label="Conflict warnings">
           <div className={`cd-title ${conflicted ? 'warn' : 'ok'}`}>
             <Icon name={conflicted ? 'warning' : 'check'} size={18} />
-            {conflicted ? 'Conflict Detected with Merge Target' : 'Up to Date with Merge Target'}
+            {conflicted ? 'Conflict Detected with Merge Target' : 'No Conflicts with Merge Target'}
           </div>
           <p className="cd-explain">
             Your current branch{' '}
@@ -196,7 +196,7 @@ export default function ConflictDetection({
               </>
             )}
             <Option icon="gear" onClick={pick(() => onOpenPrefs('conflicts'))}>
-              Set target branches in settings
+              Choose target branches in Preferences
             </Option>
           </div>
         </div>

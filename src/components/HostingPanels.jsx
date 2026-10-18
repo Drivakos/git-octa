@@ -208,12 +208,12 @@ function BuildStatus({ checks, act }) {
   const [ok, failed, pending] = [n('success'), n('failure'), n('pending')];
   const summary =
     failed === checks.length
-      ? 'All checks have failed'
+      ? 'Every check failed'
       : failed
-        ? 'Some checks were not successful'
+        ? 'Not every check passed'
         : pending
           ? "Some checks haven't completed yet"
-          : 'All checks have passed';
+          : 'Every check passed';
   const parts = [ok && `${ok} successful`, failed && `${failed} failed`, pending && `${pending} pending`]
     .filter(Boolean)
     .join(', ');
@@ -262,13 +262,9 @@ const REVIEW_TEXT = {
 };
 
 const MERGE_METHODS = [
-  [
-    'merge',
-    'Create a merge commit',
-    'All commits from this branch will be added to the base branch via a merge commit.',
-  ],
-  ['squash', 'Squash and merge', 'The commits from this branch will be added to the base branch.'],
-  ['rebase', 'Rebase and merge', 'The commits from this branch will be rebased and added to the base branch.'],
+  ['merge', 'Merge commit', 'Joins this branch into the base branch with a new merge commit.'],
+  ['squash', 'Squash and merge', 'Folds this branch into one new commit on the base branch.'],
+  ['rebase', 'Rebase and merge', 'Replays each commit of this branch on top of the base branch.'],
   ['ff', 'Fast-forward', 'The base branch will move to this branch’s head, without a merge commit.'],
 ];
 // Rebasing and fast-forwarding keep the branch's own commits, so there is no message to write.
@@ -315,7 +311,7 @@ function MergeForm({ pr, repo, info, act, onDone }) {
     const sameRepo = !pr.head.repo || pr.head.repo.toLowerCase() === repo.slug.toLowerCase();
     return (
       <div className="gh-block gh-merged">
-        <div className="ok-text">Pull request successfully merged and closed</div>
+        <div className="ok-text">Pull request merged</div>
         {sameRepo && (
           <>
             <div className="muted small">
@@ -346,8 +342,8 @@ function MergeForm({ pr, repo, info, act, onDone }) {
   return (
     <div className="gh-block">
       <div className="gh-block-title">Merge Pull Request</div>
-      {conflict && <div className="warn-text">Merge conflict detected</div>}
-      {pr.draft && <div className="muted small">This pull request is a draft</div>}
+      {conflict && <div className="warn-text">Merging would conflict</div>}
+      {pr.draft && <div className="muted small">Draft: mark it ready to merge</div>}
       {(pr.blockers ?? []).map((b) => (
         <div key={b} className="warn-text small">
           {b}
@@ -374,14 +370,14 @@ function MergeForm({ pr, repo, info, act, onDone }) {
           <input
             value={title ?? defaultTitle}
             onChange={(e) => setTitle(e.target.value)}
-            placeholder="Add a commit summary"
+            placeholder="Merge commit summary"
             disabled={busy}
           />
           <textarea
             rows={3}
             value={message ?? (method === 'squash' ? '' : pr.title)}
             onChange={(e) => setMessage(e.target.value)}
-            placeholder="Add a commit description"
+            placeholder="Extra details (optional)"
             disabled={busy}
           />
         </>
@@ -398,9 +394,9 @@ function ReviewForm({ pr, repo, act, onDone }) {
   const [body, setBody] = useState('');
   const [busy, setBusy] = useState(false);
   const options = [
-    ['COMMENT', 'Comment', 'Submit general feedback without explicit approval.'],
-    ['APPROVE', 'Approve', 'Submit feedback and approve merging these changes.'],
-    ['REQUEST_CHANGES', 'Request Changes', 'Submit feedback that must be addressed before merging.'],
+    ['COMMENT', 'Comment', 'Leave comments without approving.'],
+    ['APPROVE', 'Approve', 'Sign off on the changes so they can merge.'],
+    ['REQUEST_CHANGES', 'Request Changes', 'Ask for changes before this can merge.'],
   ];
   const submit = async () => {
     setBusy(true);
@@ -538,7 +534,9 @@ export function PullRequestPanel({
             <b>{pr.author}</b> wants to merge{' '}
             <span
               className={`ref-chip ${inGraph(pr.head.sha) ? 'link' : ''}`}
-              title={inGraph(pr.head.sha) ? 'Click to view. Double-click to checkout.' : 'Double-click to checkout.'}
+              title={
+                inGraph(pr.head.sha) ? 'Click to open, double-click to switch to it.' : 'Double-click to switch to it.'
+              }
               onClick={() => inGraph(pr.head.sha) && onSelectSha(pr.head.sha)}
               onDoubleClick={() => act.checkoutPullRequest(pr, repo)}
             >
@@ -550,8 +548,7 @@ export function PullRequestPanel({
         </div>
         {!inGraph(pr.head.sha) && pr.state === 'open' && (
           <div className="muted small gh-note">
-            Pull request head branch is not found locally. Local repo is most likely out of sync with remote (try
-            fetching).
+            The head of this pull request is not in your local graph yet. Fetch to bring this repository up to date.
           </div>
         )}
         <div className="gh-actions">
@@ -727,7 +724,7 @@ export function IssuePanel({ repo, number, act, refs, status, onSelectSha, onClo
             <div
               key={b.name}
               className="gh-check link"
-              title="Click to view. Double-click to checkout."
+              title="Click to open, double-click to switch to it."
               onClick={() => onSelectSha(b.sha)}
               onDoubleClick={() => !b.current && act.checkout(b.name)}
             >
@@ -740,11 +737,11 @@ export function IssuePanel({ repo, number, act, refs, status, onSelectSha, onClo
           <label className="gh-input-label">Branch name</label>
           <input
             value={branchName}
-            placeholder="Enter a branch name"
+            placeholder="e.g. fix/login-timeout"
             onChange={(e) => setName(e.target.value)}
             data-test="issue-branch-name"
           />
-          <label className="gh-input-label">Base new branch on</label>
+          <label className="gh-input-label">Start from</label>
           <select value={base} onChange={(e) => setBaseOn(e.target.value)}>
             {local.map((b) => (
               <option key={b.name} value={b.name}>
@@ -891,7 +888,7 @@ export function CreatePullRequest({ hosting, refs, log, branch, from: presetFrom
         assignees,
         labels,
       });
-      act.toast('Successfully created pull request');
+      act.toast('Pull request opened');
       for (const w of r.warnings) act.toastError(w);
       act.refreshHosting();
       act.selectPullRequest(to, r.number);

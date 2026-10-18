@@ -6,7 +6,7 @@ import { formatDate, LOCALES, localeName } from '../datefmt.js';
 import { ENCODINGS } from '../encodings.js';
 
 // Full-window preferences: "Exit Preferences",
-// app-wide sections, then a "Repo-Specific Preferences" group for the open
+// app-wide sections, then a "This Repository" group for the open
 // repository. Each page is a column of setting rows (label, control, help).
 
 // The app-wide sections, in order.
@@ -28,7 +28,7 @@ const REPO_SECTIONS = [
   ['gitflow', 'Gitflow', 'gitflow'],
   ['hooks', 'Git Hooks', 'braces'],
   ['commit', 'Commit', 'commit'],
-  ['conflicts', 'Conflict Prevention', 'warning'],
+  ['conflicts', 'Conflict Warnings', 'warning'],
   ['lfs', 'LFS', 'file'],
   ['sparse', 'Sparse Checkout', 'layers'],
 ];
@@ -37,28 +37,28 @@ const REPO_SECTIONS = [
 // settings on its page. Keep in step with the pages below.
 const KEYWORDS = {
   general:
-    'auto-fetch interval auto-prune keep submodules up to date default pull rebase fast-forward default branch name show all commits in graph initial commits lazy load remember tabs usernames and passwords credentials proactive conflict detection',
+    'background fetch auto-fetch interval minutes auto-prune update submodules automatically default pull rebase fast-forward initial branch default branch name load the whole history commits to load at first lazy load older commits scrolling remember tabs saved credentials passwords warn about conflicts target branch',
   profile: 'my profiles profile name author name author email identity user .gitconfig',
-  ssh: 'ssh private key public key use local ssh agent generate new private/public key copy public key add public key to github bitbucket',
+  ssh: 'ssh private key public key use the system ssh agent create an ssh key pair generate copy public key add public key to github bitbucket',
   integrations:
     'github bitbucket bitbucket data center server personal access token api token authorize sign in connect disconnect oauth pull requests issues',
   ai: 'ai features provider openai anthropic claude gemini azure ollama openai-compatible api key model sending code custom instructions commit messages stash messages regroup commits',
   tools:
     'external merge tool diff tool external editor open file command open repo command external terminal terminal command',
-  notifications: 'desktop notifications',
-  ui: 'theme dark light logo notification location toasts date/time locale date format date word format date verbose format toolbar icon labels spell checking spellcheck author initials avatars gravatar branch visibility show branches and tags in graph commit author date/time message description sha changes tree compact graph column highlight associated rows hovering ghost branch/tag left panel zoom columns',
+  notifications: 'system notifications desktop',
+  ui: 'theme dark light logo where notifications appear toasts date/time locale date format date word format long date format text under toolbar icons labels spell-check spellcheck author initials avatars gravatar branches shown in the graph auto-focus refs column author date message description sha changes graph lines slim graph column dim other branches hovering faded label left panel zoom columns',
   signing:
-    'gpg format openpgp ssh gpg program signing key generate new gpg key sign commits by default sign tags by default passphrase',
+    'gpg format openpgp ssh gpg program signing key create a gpg key generate sign every commit sign every tag passphrase',
   editor:
-    'font font size tab size end of line character eol crlf lf syntax highlighting show line numbers word wrap default diff view inline split hunk',
+    'font monospace font size tab size line endings eol crlf lf syntax highlighting show line numbers word wrap default diff view inline split hunk',
   experimental: 'git executable bundled git system git openssh',
   encoding: 'default encoding charset utf-8 windows-1252 latin',
   gitflow: 'gitflow branches prefixes feature release hotfix support develop master main initialize version tag',
-  hooks: 'git hooks directory folder hooks that will run skip git hooks by default when committing pre-commit',
+  hooks: 'git hooks folder directory core.hookspath commit without running hooks no-verify pre-commit',
   commit:
-    'push after each commit skip git hooks merge behavior squash commit template apply this template remove comments from commit messages summary description',
-  conflicts: 'conflict detection conflict prevention target branches current target',
-  lfs: 'git lfs large files initialize lfs tracked patterns track untrack lfs pull fetch',
+    'push right after committing no-verify hooks merge behavior squash commit template start new messages from the template strip comment lines summary description',
+  conflicts: 'conflict warnings warn about conflicts target branches current target',
+  lfs: 'git lfs large files set up lfs initialize tracked patterns track untrack lfs pull fetch',
   sparse: 'sparse checkout paths to include cone disable sparse checkout reapply',
 };
 
@@ -71,19 +71,19 @@ const matchesQuery = (text, words) => {
 // One-click custom instructions, offered under each AI feature.
 const SNIPPETS = {
   global: [
-    ['Respond in <language>', 'Respond in <language>.'],
-    ['Keep responses concise', 'Keep responses brief and to the point.'],
+    ['Answer in <language>', 'Write every answer in <language>.'],
+    ['Be brief', 'Keep it short; skip filler.'],
     ['Technical tone', 'Use a technical, professional tone suitable for a development team.'],
   ],
   commitMessage: [
     [
-      'Conventional commits',
+      'Conventional Commits style',
       'Use the Conventional Commits format: type(scope): description, with types feat, fix, docs, style, refactor, perf, test, build, ci, chore.',
     ],
     ['50 character limit', 'Keep the summary under 50 characters.'],
     ['No body', 'Write only the summary line, with no body.'],
     [
-      'Include issue numbers',
+      'Mention the issue',
       'Include the issue number when the branch name has one, e.g. "fix: handle empty input (#123)".',
     ],
     ['Imperative mood', 'Write the summary in the imperative mood ("Add", "Fix", "Update").'],
@@ -91,10 +91,10 @@ const SNIPPETS = {
   regroup: [
     ['Separate tests', 'Put test changes in their own commit.'],
     ['Fewer commits', 'Prefer fewer, larger commits; split only clearly unrelated changes.'],
-    ['Conventional commits', 'Use the Conventional Commits format: type(scope): description.'],
+    ['Conventional Commits style', 'Use the Conventional Commits format: type(scope): description.'],
   ],
   stashMessage: [
-    ['Include branch name', 'Start with the branch name in brackets: "[branch] description".'],
+    ['Lead with the branch', 'Start with the branch name in brackets: "[branch] description".'],
     ['Action verbs', 'Start with a verb such as "Adding", "Fixing" or "Refactoring".'],
   ],
 };
@@ -180,7 +180,7 @@ function General({ ui, toast }) {
   return (
     <>
       <Row
-        label="Auto-Fetch Interval"
+        label="Background fetch (minutes)"
         help="In minutes, between 0 and 60 (0 disables auto-fetch). Fetches all remotes."
       >
         <input
@@ -201,9 +201,9 @@ function General({ ui, toast }) {
           data-test="auto-prune"
         />
       </Row>
-      <Row label="Keep submodules up to date">
+      <Row label="Update submodules automatically">
         <Check checked={!!g?.updateSubmodules} onChange={(v) => saveGeneral({ updateSubmodules: v })}>
-          Automatically update all submodules after performing a Git action
+          Run a submodule update after checkout, pull, merge and similar actions
         </Check>
       </Row>
       <Row label="Default Pull" help="What the Pull button does.">
@@ -214,7 +214,7 @@ function General({ ui, toast }) {
         </select>
       </Row>
       <Row
-        label="Default Branch Name"
+        label="Initial branch for new repositories"
         help="Sets the default branch name when initializing new repositories (init.defaultBranch in your global git config)."
       >
         <SavedInput
@@ -235,7 +235,7 @@ function General({ ui, toast }) {
           onChange={(e) => saveGeneral({ deleteOrig: e.target.checked })}
         />
       </Row>
-      <Row label="Show All Commits in Graph" warn="Enabling this option may slow the graph down in large repositories.">
+      <Row label="Load the whole history" warn="Enabling this option may slow the graph down in large repositories.">
         <input
           type="checkbox"
           checked={commits.showAll}
@@ -244,7 +244,7 @@ function General({ ui, toast }) {
         />
       </Row>
       <Row
-        label="Initial Commits in Graph"
+        label="Commits to load at first"
         help="Minimum 500. With lazy loading on, more commits load when you reach the oldest one in the graph."
         warn="Increasing this value may slow the graph down."
       >
@@ -264,7 +264,7 @@ function General({ ui, toast }) {
           onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()}
         />
       </Row>
-      <Row label="Lazy Load Commits in Graph">
+      <Row label="Load older commits while scrolling">
         <input
           type="checkbox"
           checked={commits.lazy}
@@ -276,7 +276,7 @@ function General({ ui, toast }) {
         <input type="checkbox" checked={ui.rememberTabs} onChange={(e) => ui.setRememberTabs(e.target.checked)} />
       </Row>
       <Row
-        label="Usernames and Passwords"
+        label="Saved credentials"
         help={
           helpers.length
             ? `Git Octa never stores credentials. Git's credential helper (${helpers.join(', ')}) keeps them; remove them there, e.g. with your system's keyring app.`
@@ -286,8 +286,8 @@ function General({ ui, toast }) {
         <span className="muted">{helpers.length ? helpers.join(', ') : 'Nothing stored'}</span>
       </Row>
       <Row
-        label="Enable proactive conflict detection with target branch"
-        help="Unchecking this turns conflict detection off for all repositories. You can turn it off for one repository in its Conflict Prevention preferences."
+        label="Warn about conflicts with the target branch"
+        help="Unchecking this turns conflict detection off for all repositories. You can turn it off for one repository in its Conflict Warnings preferences."
       >
         <input
           type="checkbox"
@@ -1212,7 +1212,7 @@ function Ssh({ toast }) {
   return (
     <>
       <Row
-        label="Use local SSH agent"
+        label="Use the system SSH agent"
         help={
           off
             ? 'ssh uses your agent and its usual keys (~/.ssh/id_*, ~/.ssh/config).'
@@ -1223,7 +1223,7 @@ function Ssh({ toast }) {
       </Row>
       {file('SSH Private Key', 'private', ssh.privateKey)}
       {file('SSH Public Key', 'public', ssh.publicKey)}
-      <Row label="Generate new Private/Public key" help="This will create new keys and configure Git Octa to use them.">
+      <Row label="Create an SSH key pair" help="This will create new keys and configure Git Octa to use them.">
         <div className="input-row">
           <button className="btn-outline green" disabled={busy} onClick={generate} data-test="ssh-generate">
             {busy ? 'Generating…' : 'Generate'}
@@ -1326,7 +1326,7 @@ function Tools({ toast }) {
           onChange={(e) => save({ mergeTool: e.target.value })}
           data-test="merge-tool"
         >
-          <option value="">Git Config Default</option>
+          <option value="">From git config</option>
           {toolOptions(found.mergeTools, tools.mergeTool)}
         </select>
       </Row>
@@ -1338,7 +1338,7 @@ function Tools({ toast }) {
           data-test="diff-tool"
         >
           <option value="merge">&lt;Use Merge Tool&gt;</option>
-          <option value="">Git Config Default</option>
+          <option value="">From git config</option>
           {toolOptions(found.diffTools, tools.diffTool)}
         </select>
       </Row>
@@ -1416,7 +1416,7 @@ const DATE_FIELDS = [
   ['date', 'Date Format', 'DD/MM/YYYY'],
   ['word', 'Date word Format', 'D MMMM YYYY'],
   ['dateTime', 'Date/Time Format', 'DD/MM/YYYY @ h:mm A'],
-  ['verbose', 'Date verbose Format', 'D MMMM YYYY h:mm A'],
+  ['verbose', 'Long date format', 'D MMMM YYYY h:mm A'],
 ];
 
 function Ui({ ui }) {
@@ -1443,7 +1443,7 @@ function Ui({ ui }) {
           <option value="light">Light</option>
         </select>
       </Row>
-      <Row label="Notification Location">
+      <Row label="Where notifications appear">
         <select
           value={ui.toastPosition}
           onChange={(e) => ui.setToastPosition(e.target.value)}
@@ -1496,8 +1496,8 @@ function Ui({ ui }) {
         </Row>
       ))}
       <hr className="pref-rule" />
-      <Row label="Show toolbar icon labels">{box(ui.toolbarLabels, ui.setToolbarLabels, 'toolbar-labels')}</Row>
-      <Row label="Enable spell checking">{box(ui.spellcheck, ui.setSpellcheck)}</Row>
+      <Row label="Text under toolbar icons">{box(ui.toolbarLabels, ui.setToolbarLabels, 'toolbar-labels')}</Row>
+      <Row label="Spell-check commit messages">{box(ui.spellcheck, ui.setSpellcheck)}</Row>
       <Row label="Display author initials instead of avatars">
         {box(ui.initialsOnly, ui.setInitialsOnly, 'initials-only')}
       </Row>
@@ -1513,7 +1513,7 @@ function Ui({ ui }) {
         </Check>
       </Row>
       <Row
-        label="Branch visibility in commit graph"
+        label="Branches shown in the graph"
         help="Smart shows the checked-out branch, its upstream and the branch it is based on (its pull request's target, the branch it was created from, or the default branch), and follows you as you switch branches."
       >
         <select
@@ -1522,32 +1522,32 @@ function Ui({ ui }) {
           data-test="branch-visibility"
         >
           <option value="all">All</option>
-          <option value="smart">Smart Branch Visibility</option>
+          <option value="smart">Auto-Focus Branches</option>
         </select>
       </Row>
-      <Row label="Show branches and tags in graph">{box(cols.refs, (v) => setCol('refs', v), 'col-refs')}</Row>
-      <Row label="Show commit author in graph">{box(cols.author, (v) => setCol('author', v))}</Row>
-      <Row label="Show commit date/time in graph">{box(cols.date, (v) => setCol('date', v), 'col-date')}</Row>
-      <Row label="Show commit message in graph">{box(cols.message, (v) => setCol('message', v))}</Row>
-      <Row label="Show commit description in graph">
+      <Row label="Refs column">{box(cols.refs, (v) => setCol('refs', v), 'col-refs')}</Row>
+      <Row label="Author column">{box(cols.author, (v) => setCol('author', v))}</Row>
+      <Row label="Date column">{box(cols.date, (v) => setCol('date', v), 'col-date')}</Row>
+      <Row label="Message column">{box(cols.message, (v) => setCol('message', v))}</Row>
+      <Row label="Description under the message">
         <select value={cols.desc} onChange={(e) => setCol('desc', e.target.value)} data-test="col-desc">
           <option value="always">Always</option>
           <option value="hover">On hover</option>
           <option value="never">Never</option>
         </select>
       </Row>
-      <Row label="Show commit sha in graph">{box(cols.sha, (v) => setCol('sha', v))}</Row>
-      <Row label="Show commit changes in graph" help="Files changed and lines added / deleted by each commit.">
+      <Row label="SHA column">{box(cols.sha, (v) => setCol('sha', v))}</Row>
+      <Row label="Changes column" help="Files changed and lines added / deleted by each commit.">
         {box(cols.changes, (v) => setCol('changes', v), 'col-changes')}
       </Row>
-      <Row label="Show commit tree in graph">{box(cols.graph, (v) => setCol('graph', v))}</Row>
-      <Row label="Compact graph column">
+      <Row label="Graph lines column">{box(cols.graph, (v) => setCol('graph', v))}</Row>
+      <Row label="Slim graph column">
         {box(cols.compactGraph, (v) => setCol('compactGraph', v), 'col-compact-graph')}
       </Row>
-      <Row label="Highlight associated rows when hovering over a branch">
+      <Row label="Dim other branches while hovering a branch label">
         {box(ui.graphHover.highlightRows, (v) => ui.setGraphHover({ highlightRows: v }), 'highlight-rows')}
       </Row>
-      <Row label="Show ghost branch/tag when hovering over or selecting a commit">
+      <Row label="Faded label for the branch of a hovered or selected commit">
         {box(ui.graphHover.ghostRefs, (v) => ui.setGraphHover({ ghostRefs: v }), 'ghost-refs')}
       </Row>
       <Row label="Show the left panel">{box(!ui.sidebarCollapsed, (v) => ui.setSidebarCollapsed(!v))}</Row>
@@ -1619,7 +1619,7 @@ function Editor({ ui }) {
             onChange={(e) => setMonoOnly(e.target.checked)}
             data-test="mono-only"
           />{' '}
-          Show Only Monospace Fonts
+          Monospace fonts only
         </label>
       </Row>
       <Row label="Font Size">
@@ -1642,7 +1642,7 @@ function Editor({ ui }) {
         />
       </Row>
       <Row
-        label="End of Line Character"
+        label="Line Endings"
         help="Used when saving a file from the conflict editor. Auto keeps the file's own line endings."
       >
         <select value={ui.editor.eol ?? 'auto'} onChange={(e) => set({ eol: e.target.value })} data-test="editor-eol">
@@ -1682,7 +1682,7 @@ function Notifications({ ui, toast }) {
   return (
     <>
       <Row
-        label="Enable Desktop Notifications"
+        label="System notifications"
         help="Allow Git Octa to send desktop notifications: when a push, pull, fetch or other action finishes or fails while the window isn't focused."
       >
         <input
@@ -1836,7 +1836,7 @@ function Signing({ repo, act, toast }) {
       </Row>
       {format === 'openpgp' && (
         <Row
-          label="Generate new GPG Key"
+          label="Create a GPG Key"
           help="This will create a 4096 bit key with the name and email in your git profile that expires in 2 years. This will also be set as your active signing key."
         >
           <div className="input-row">
@@ -1854,8 +1854,8 @@ function Signing({ repo, act, toast }) {
           </div>
         </Row>
       )}
-      <Row label="Sign Commits by Default">{box(v.signCommits, (c) => save({ signCommits: c }), 'sign-commits')}</Row>
-      <Row label="Sign Tags by Default">{box(v.signTags, (c) => save({ signTags: c }), 'sign-tags')}</Row>
+      <Row label="Sign every commit">{box(v.signCommits, (c) => save({ signCommits: c }), 'sign-commits')}</Row>
+      <Row label="Sign every tag">{box(v.signTags, (c) => save({ signTags: c }), 'sign-tags')}</Row>
       <Row
         label=""
         help={repo ? 'This page sets every repository. A repository can have its own signing settings too.' : null}
@@ -1903,31 +1903,30 @@ function Commit({ repo, ui, toast }) {
   return (
     <>
       <Row
-        label="Push after each commit"
+        label="Push right after committing"
         help="Also the toggle under the commit button; it applies to every repository."
       >
         {box(ui.pushAfterCommit, ui.setPushAfterCommit, 'push-after-commit')}
       </Row>
-      <Row label="Skip git hooks by default when committing">
+      <Row label="Commit without running hooks (--no-verify)">
         {box(s.skipHooks, (v) => save({ skipHooks: v }), 'skip-hooks')}
       </Row>
       <h3 className="pref-sub">Merge Behavior</h3>
       <Row
         label="Squash"
-        help="When enabled, merging branches locally will stage all changes without creating a merge commit automatically. You will need to commit manually."
+        help="A local merge stages the combined result and stops there, so you review it and write the commit yourself."
       >
         {box(s.squashMerge, (v) => save({ squashMerge: v }), 'squash-merge')}
       </Row>
       <h3 className="pref-sub">Commit Template</h3>
       <p className="pref-intro">
-        Create and apply a default initial message for commits to maintain consistency in commit summaries and
-        descriptions.
+        Text that every new commit message starts from, so summaries and descriptions follow the same shape.
       </p>
-      <Row label="Apply this template to commit messages">
+      <Row label="Start new messages from the template">
         {box(tpl.apply, (v) => save({ template: { ...tpl, apply: v } }), 'template-apply')}
       </Row>
       <Row
-        label="Remove comments from commit messages"
+        label="Strip # comment lines from the message"
         help="Lines starting with # are left out of the commit message, so the template can carry notes."
       >
         {box(s.stripComments, (v) => save({ stripComments: v }), 'strip-comments')}
@@ -1989,7 +1988,7 @@ function Hooks({ repo, toast }) {
         Git hooks are scripts git runs at points such as committing or pushing (pre-commit, commit-msg, pre-push…).
       </p>
       <Row
-        label="Git Hooks directory"
+        label="Hooks folder"
         help={`The directory that Git hooks will use for this repository and its linked worktrees (core.hooksPath). Empty: ${info.dir}`}
       >
         <div className="input-row">
@@ -2014,7 +2013,7 @@ function Hooks({ repo, toast }) {
           )}
         </div>
       </Row>
-      <Row label="Skip git hooks by default when committing">
+      <Row label="Commit without running hooks (--no-verify)">
         {box(s.skipHooks, (v) => save({ skipHooks: v }), 'hooks-skip')}
       </Row>
     </>
@@ -2077,11 +2076,11 @@ function Conflicts({ repo, ui, toast, setSection }) {
         them would conflict, so you can rebase or merge early. The check runs in memory and never touches your files.
       </p>
       <Row
-        label="Conflict detection"
+        label="Warn about conflicts"
         warn={!ui.conflictDetection ? 'Turned off for all repositories in General preferences.' : null}
       >
         <Check checked={conf.enabled !== false} onChange={(v) => save({ enabled: v })}>
-          Enable proactive conflict detection for {repo.name}
+          Warn about conflicts in {repo.name}
         </Check>
         {!ui.conflictDetection && (
           <button className="link" onClick={() => setSection('general')}>
@@ -2289,7 +2288,7 @@ function Gitflow({ gitflow, act, repo }) {
         label=""
         help={
           init
-            ? 'Changing these prefixes will cause any existing branches with different prefixes to be ignored by Gitflow.'
+            ? 'Gitflow only recognises branches named with these prefixes. Branches you already have with other prefixes drop out of it.'
             : null
         }
       >
@@ -2299,7 +2298,7 @@ function Gitflow({ gitflow, act, repo }) {
           onClick={save}
           data-test="gitflow-save"
         >
-          {init ? 'Update Gitflow Config' : 'Initialize Gitflow'}
+          {init ? 'Save Gitflow Settings' : 'Initialize Gitflow'}
         </button>
       </Row>
     </>
@@ -2365,7 +2364,7 @@ function Lfs({ lfs, act, repo }) {
         <>
           <p className="pref-intro">LFS has not been initialized on {repo.name}</p>
           <button className="btn-outline green" onClick={act.lfsInit} data-test="lfs-init">
-            Initialize LFS on This Repo
+            Set up LFS here
           </button>
         </>
       )}
@@ -2436,8 +2435,8 @@ function Sparse({ sparse, act }) {
           data-test="sparse-paths"
         />
         <div className="pref-help">
-          Enter one path per line. Only these paths will be checked out in your working directory. If no paths are
-          provided, only root files will be checked out.
+          One path per line. Your working files hold just these paths; leave the list empty to get the top-level files
+          only.
         </div>
         <label className="check small">
           <input type="checkbox" checked={patterns} onChange={(e) => setPatterns(e.target.checked)} /> Use patterns
@@ -2580,7 +2579,7 @@ export default function Preferences({ section, setSection, onClose, repo, ui, ac
         {repoShown.length > 0 && (
           <>
             <div className="pref-group repo">
-              <div>Repo-Specific Preferences</div>
+              <div>This Repository</div>
               <div className="pref-repo">
                 <Icon name="folder" size={13} /> Repo: {repo.name}
               </div>
