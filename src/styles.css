@@ -1,5 +1,5 @@
 /* Theme tokens. Git Octa's own "Tidepool" palette: teal-tinted slate
-   surfaces, a sea-teal accent, lime for additions, coral for deletions and
+   surfaces, a violet accent, lime for additions, coral for deletions and
    gold for warnings. Text colours meet WCAG AA on every surface; --on-fill
    is the text colour for solid accent, green and red fills. */
 :root {
@@ -12,9 +12,9 @@
   --bg-input: rgba(0, 0, 0, 0.28);
   --bg-code: #111618;
   --bg-code-empty: #0f1315;
-  --bg-hover: rgba(56, 196, 174, 0.08);
-  --bg-sel: rgba(56, 196, 174, 0.18);
-  --bg-sel-strong: rgba(56, 196, 174, 0.3);
+  --bg-hover: rgba(164, 141, 247, 0.08);
+  --bg-sel: rgba(164, 141, 247, 0.18);
+  --bg-sel-strong: rgba(164, 141, 247, 0.3);
   --bg-pill: #283135;
   --bg-menu: #1e2629;
   --bg-modal: #222a2e;
@@ -32,14 +32,14 @@
   --text: #d3dcdb;
   --text-dim: #b0bcbb;
   --muted: #98a6a5;
-  --text-accent: #8fd6c9;
+  --text-accent: #c3b5fa;
   --link: #86b8f4;
-  --accent: #38c4ae;
-  --accent-dark: #16756a;
-  --accent-dim: rgba(56, 196, 174, 0.45);
-  --accent-line: rgba(56, 196, 174, 0.35);
-  --accent-faint: rgba(56, 196, 174, 0.07);
-  --menu-hover: #16756a;
+  --accent: #a48df7;
+  --accent-dark: #6447c9;
+  --accent-dim: rgba(164, 141, 247, 0.45);
+  --accent-line: rgba(164, 141, 247, 0.35);
+  --accent-faint: rgba(164, 141, 247, 0.07);
+  --menu-hover: #6447c9;
   --on-fill: #0c1112;
   --green: #8cc75a;
   --green-dark: #79b548;
@@ -110,9 +110,9 @@
   --bg-input: #fff;
   --bg-code: #fff;
   --bg-code-empty: #eef2f2;
-  --bg-hover: rgba(11, 116, 104, 0.07);
-  --bg-sel: rgba(11, 116, 104, 0.15);
-  --bg-sel-strong: rgba(11, 116, 104, 0.26);
+  --bg-hover: rgba(103, 64, 196, 0.07);
+  --bg-sel: rgba(103, 64, 196, 0.15);
+  --bg-sel-strong: rgba(103, 64, 196, 0.26);
   --bg-pill: #e1e8e8;
   --bg-menu: #f9fbfb;
   --bg-modal: #f9fbfb;
@@ -130,14 +130,14 @@
   --text: #1f2a2c;
   --text-dim: #3d4a4d;
   --muted: #56646a;
-  --text-accent: #2b6b62;
+  --text-accent: #5a3fa8;
   --link: #1f5fae;
-  --accent: #0b7468;
-  --accent-dark: #0b7468;
-  --accent-dim: rgba(11, 116, 104, 0.5);
-  --accent-line: rgba(11, 116, 104, 0.35);
-  --accent-faint: rgba(11, 116, 104, 0.06);
-  --menu-hover: #0b7468;
+  --accent: #6740c4;
+  --accent-dark: #6740c4;
+  --accent-dim: rgba(103, 64, 196, 0.5);
+  --accent-line: rgba(103, 64, 196, 0.35);
+  --accent-faint: rgba(103, 64, 196, 0.06);
+  --menu-hover: #6740c4;
   --on-fill: #fff;
   --green: #33701a;
   --green-dark: #2a5e15;
