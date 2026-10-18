@@ -368,6 +368,8 @@ function RefPopover({ hover, onEnter, onLeave, onContext, onCheckout, onTrack, o
         left: rect.left,
         top: rect.top,
         minWidth: rect.width,
+        // One line per label: grow to the window edge, then ellipsize.
+        maxWidth: `calc(100vw - ${rect.left}px - 8px)`,
         background: `color-mix(in srgb, ${color} 22%, var(--bg-graph))`,
         borderColor: `${color}aa`,
       }}

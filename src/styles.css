@@ -1057,7 +1057,9 @@ code,
   opacity: 0.85;
 }
 .ref-label .ref-name {
+  min-width: 0;
   overflow: hidden;
+  white-space: nowrap;
   text-overflow: ellipsis;
 }
 .ref-label.current {
@@ -1087,7 +1089,6 @@ code,
   flex-direction: column;
   gap: 2px;
   padding: 3px;
-  max-width: 460px;
   border: 1px solid;
   border-radius: 4px;
   box-shadow: 0 6px 18px rgba(0, 0, 0, 0.45);
@@ -1097,9 +1098,6 @@ code,
   height: 24px;
   border-color: transparent;
   background: transparent;
-}
-.ref-popover .ref-label .ref-name {
-  overflow: visible;
 }
 .ref-popover .ref-label:hover {
   background: rgba(255, 255, 255, 0.08);

@@ -293,19 +293,25 @@ ok(
 // Hovering a commit's labels lists them all; double-click checks one out at once, stashing local changes around it
 {
   const old = gitc(demo, 'rev-parse', ':/Commit number 2');
+  const long = 'hover-b-with-a-rather-long-name-that-goes-on-and-on-past-the-old-popover-width';
   gitc(demo, 'branch', 'hover-a', old);
-  gitc(demo, 'branch', 'hover-b-with-a-rather-long-name', old);
+  gitc(demo, 'branch', long, old);
   await waitFor(`$t('.graph-row .c-refs', 'hover-')?.querySelector('.ref-more')`, 'two labels on one commit');
   await run(`$t('.graph-row .c-refs', 'hover-').dispatchEvent(new MouseEvent('mouseover', { bubbles: true }))`);
   await waitFor(
-    `$all('.ref-popover .ref-label').length === 2 && $t('.ref-popover .ref-label', 'hover-b-with-a-rather-long-name')`,
+    `$all('.ref-popover .ref-label').length === 2 && $t('.ref-popover .ref-label', '${long}')`,
     'hover lists every label',
   );
+  // A long name stays on one line inside its pill instead of wrapping over the next row.
+  if (
+    !(await run(
+      `return $all('.ref-popover .ref-name').every((n) => n.getClientRects().length === 1 && n.scrollHeight <= n.parentElement.clientHeight)`,
+    ))
+  )
+    throw new Error('popover label wrapped');
   await shot('05d-ref-popover');
-  await run(
-    `$t('.ref-popover .ref-label', 'hover-b-with-a-rather-long-name').dispatchEvent(new MouseEvent('dblclick', { bubbles: true }))`,
-  );
-  await waitFor(`$all('.tb-big')[1]?.textContent === 'hover-b-with-a-rather-long-name'`, 'double-click checks out');
+  await run(`$t('.ref-popover .ref-label', '${long}').dispatchEvent(new MouseEvent('dblclick', { bubbles: true }))`);
+  await waitFor(`$all('.tb-big')[1]?.textContent === '${long}'`, 'double-click checks out');
   if (await run(`return !!document.querySelector('.modal')`))
     throw new Error('double-click checkout asked about local changes');
   if (!fs.readFileSync(path.join(demo, 'app.txt'), 'utf8').includes('line 27 EDITED'))
@@ -313,7 +319,7 @@ ok(
   if (gitc(demo, 'stash', 'list')) throw new Error('auto-stash left behind');
   await run(`$t('.graph-row .ref-label', '${main}').dispatchEvent(new MouseEvent('dblclick', { bubbles: true }))`);
   await waitFor(`$all('.tb-big')[1]?.textContent === '${main}'`, 'back on main');
-  gitc(demo, 'branch', '-D', 'hover-a', 'hover-b-with-a-rather-long-name');
+  gitc(demo, 'branch', '-D', 'hover-a', long);
   ok('hovering labels lists them all; double-click checks out instantly, carrying local changes over');
 }
 
