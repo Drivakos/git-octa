@@ -2202,7 +2202,13 @@ const keyAdded = async (host, name) => {
         ...pr(1, 'Add login page', 'ada', { ref: 'feature/login', sha: loginSha, repo: 'ada/demo' }),
         body: 'Adds the login',
         body_html:
-          '<p>Adds the <strong>login</strong></p><script>window.hacked = 1</script><img src=x onerror="window.hacked = 2">',
+          '<p>Adds the <strong>login</strong></p><script>window.hacked = 1</script><img src=x onerror="window.hacked = 2">' +
+          '<noscript><p title="</noscript><img src=x onerror=window.hacked=3>"></p></noscript>' +
+          '<a href="java&#x09;script:window.hacked=4">js</a><a href="data:text/html,x">data</a><a href="https://example.com/ok">ok</a>' +
+          '<form action="https://example.com"><button formaction="javascript:1">b</button><input name="q"></form>' +
+          '<svg><a xlink:href="javascript:1"><text>s</text></a></svg><iframe srcdoc="<script>parent.hacked=5</script>"></iframe>' +
+          '<ul><li class="task-list-item modal-backdrop"><input type="checkbox" checked> done</li></ul>' +
+          '<p style="position:fixed;inset:0" class="modal">styled</p>',
         state: merged ? 'closed' : 'open',
         merged,
         mergeable: true,
@@ -2372,7 +2378,17 @@ const keyAdded = async (host, name) => {
     `${prPanel}?.textContent.includes('All checks have passed') && ${prPanel}.querySelector('.md strong')?.textContent === 'login'`,
     'pull request view',
   );
-  assert(await run(`return !window.hacked && !${prPanel}.querySelector('script, [onerror]')`), 'description sanitized');
+  assert(
+    await run(`const md = ${prPanel}.querySelector('.md');
+      const links = [...md.querySelectorAll('a[href]')].map((a) => a.getAttribute('href'));
+      const box = md.querySelector('input');
+      return !window.hacked && !md.querySelector('script, noscript, form, button, svg, iframe, [onerror], [style], [formaction], .modal, .modal-backdrop')
+        && md.querySelectorAll('input').length === 1 && box.type === 'checkbox' && box.disabled && box.checked
+        && md.querySelector('li').className === 'task-list-item'
+        && links.length === 1 && links[0] === 'https://example.com/ok'
+        && [...md.querySelectorAll('a')].every((a) => a.target === '_blank' && a.rel === 'noreferrer')`),
+    'description sanitized',
+  );
   assert(
     await run(
       `return ${prPanel}.textContent.includes('ada wants to merge feature/login into ${main}') && $t('.gh-reviewer', 'bob')?.textContent.includes('approved')`,

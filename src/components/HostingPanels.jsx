@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import DOMPurify from 'dompurify';
 import * as api from '../api.js';
 import Icon from '../icons.jsx';
 import { formatDate } from '../datefmt.js';
@@ -12,37 +13,45 @@ import FileList, { ViewToggle } from './FileList.jsx';
 
 const when = (iso) => (iso ? formatDate(Date.parse(iso) / 1000, 'dateTime') : '');
 
-// GitHub and Bitbucket Cloud render bodies to HTML and sanitize them; anything
-// active that might remain is dropped here too, and links open in the browser.
+// GitHub and Bitbucket render bodies to HTML. DOMPurify keeps only the
+// markup Markdown produces; links and images must be http(s), mailto or #,
+// task-list checkboxes are read-only and links open in the browser.
+const MARKDOWN_TAGS = (
+  'a abbr b blockquote br caption cite code col colgroup dd del details div dl dt em figcaption figure ' +
+  'h1 h2 h3 h4 h5 h6 hr i img input ins kbd li mark ol p pre q rp rt ruby s samp small span strike strong ' +
+  'sub summary sup table tbody td tfoot th thead tr tt u ul var'
+).split(' ');
+const MARKDOWN_ATTRS = 'align alt checked class colspan dir height href open rowspan src start title type width'.split(
+  ' ',
+);
+const CLASSES = new Set(['task-list-item']);
+
 function sanitize(html) {
-  const doc = new DOMParser().parseFromString(html ?? '', 'text/html');
-  doc.body
-    .querySelectorAll(
-      'script, style, iframe, frame, object, embed, form, button, textarea, select, link, meta, base, svg, math',
-    )
-    .forEach((e) => e.remove());
-  doc.body.querySelectorAll('input').forEach((e) => {
-    if (e.type !== 'checkbox') e.remove();
-    else e.setAttribute('disabled', '');
+  const body = DOMPurify.sanitize(html ?? '', {
+    ALLOWED_TAGS: MARKDOWN_TAGS,
+    ALLOWED_ATTR: MARKDOWN_ATTRS,
+    RETURN_DOM: true,
   });
-  for (const el of doc.body.querySelectorAll('*')) {
-    for (const a of [...el.attributes]) {
-      const n = a.name.toLowerCase();
-      const url = n === 'href' || n === 'src' || n === 'xlink:href' || n === 'action' || n === 'formaction';
-      if (
-        n.startsWith('on') ||
-        n === 'style' ||
-        n === 'srcset' ||
-        (url && !/^(https?:|mailto:|#)/i.test(a.value.trim()))
-      )
-        el.removeAttribute(a.name);
+  for (const el of body.querySelectorAll('*')) {
+    for (const name of ['href', 'src']) {
+      if (el.hasAttribute(name) && !/^(https?:|mailto:|#)/i.test(el.getAttribute(name).trim()))
+        el.removeAttribute(name);
+    }
+    if (el.hasAttribute('class')) {
+      const kept = [...el.classList].filter((c) => CLASSES.has(c));
+      if (kept.length) el.setAttribute('class', kept.join(' '));
+      else el.removeAttribute('class');
+    }
+    if (el.tagName === 'INPUT') {
+      if (el.type !== 'checkbox') el.remove();
+      else el.setAttribute('disabled', '');
     }
     if (el.tagName === 'A') {
       el.setAttribute('target', '_blank');
       el.setAttribute('rel', 'noreferrer');
     }
   }
-  return doc.body.innerHTML;
+  return body.innerHTML;
 }
 
 export function Markdown({ html, text, empty = 'No description provided.' }) {
