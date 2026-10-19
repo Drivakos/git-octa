@@ -2,7 +2,8 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import Icon from '../icons.jsx';
 
 // items: [{ label, onClick, danger, disabled, keys, submenu: [...] } | '-']
-function MenuList({ items, onClose, style, innerRef, nested }) {
+// `header` (a node, or a function of onClose) goes above the items.
+function MenuList({ items, onClose, style, innerRef, nested, header }) {
   const [open, setOpen] = useState(null);
   const [subPos, setSubPos] = useState(null);
   const ref = useRef(null);
@@ -58,13 +59,14 @@ function MenuList({ items, onClose, style, innerRef, nested }) {
       }}
       style={style}
     >
+      {typeof header === 'function' ? header(onClose) : header}
       {rows}
       {openItem?.submenu && subPos && <MenuList items={openItem.submenu} onClose={onClose} style={subPos} nested />}
     </div>
   );
 }
 
-export default function ContextMenu({ x, y, items, onClose }) {
+export default function ContextMenu({ x, y, items, header, onClose }) {
   const ref = useRef(null);
   const [pos, setPos] = useState({ left: x, top: y });
 
@@ -89,5 +91,5 @@ export default function ContextMenu({ x, y, items, onClose }) {
     };
   }, [onClose]);
 
-  return <MenuList items={items} onClose={onClose} style={pos} innerRef={ref} />;
+  return <MenuList items={items} header={header} onClose={onClose} style={pos} innerRef={ref} />;
 }

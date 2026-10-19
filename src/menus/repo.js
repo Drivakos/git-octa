@@ -1,4 +1,6 @@
+import { createElement } from 'react';
 import { COMPACT_COLUMNS, DEFAULT_COLUMNS } from '../components/Graph.jsx';
+import { TabGroupEditor } from '../components/TabBar.jsx';
 
 // Context menus for tabs, the repository, graph columns, Gitflow, submodules and worktrees.
 export default function repoMenus(ctx) {
@@ -23,10 +25,50 @@ export default function repoMenus(ctx) {
     repoActions,
     repoPath,
     setColumns,
+    setMenu,
     smartBranches,
+    tabState,
     tabs,
   } = ctx;
+  const { groups } = tabState;
+  const groupName = (g) => g.title || `Unnamed ${g.color} group`;
+  // The group editor: name, color, and the group's actions, below its label.
+  const editGroup = (g, rect) =>
+    setMenu({
+      x: rect.left,
+      y: rect.bottom + 4,
+      header: (onClose) =>
+        createElement(TabGroupEditor, {
+          group: g,
+          onChange: (changes) => tabState.updateGroup(g.id, changes),
+          onDone: onClose,
+        }),
+      items: [
+        '-',
+        { label: 'New tab in group', onClick: () => tabState.newTabInGroup(g.id) },
+        { label: g.collapsed ? 'Expand group' : 'Collapse group', onClick: () => tabState.toggleGroup(g.id) },
+        { label: 'Ungroup', onClick: () => tabState.ungroup(g.id) },
+        { label: 'Close group', onClick: () => tabState.closeGroup(g.id), danger: true },
+      ],
+    });
+  // A new group opens its editor, so it can be named right away.
+  const newGroup = (ids) => editNewGroup(tabState.addToNewGroup(ids));
+  const editNewGroup = (g) =>
+    window.requestAnimationFrame(() => {
+      const el = window.document.querySelector(`.tab-group[data-group="${g.id}"]`);
+      if (el) editGroup(g, el.getBoundingClientRect());
+    });
   return {
+    // A tab dropped on the middle of another (drag and drop).
+    groupTabs: (id, target) => {
+      const g = tabState.groupWith(id, target);
+      if (g) editNewGroup(g);
+    },
+    // A tab group's label.
+    tabGroup: (e, g) => {
+      e.preventDefault();
+      editGroup(g, e.currentTarget.getBoundingClientRect());
+    },
     // A repository tab (the tab menu).
     tab: (e, t) => {
       const i = tabs.findIndex((x) => x.id === t.id);
@@ -42,6 +84,20 @@ export default function repoMenus(ctx) {
           onClick: () => closeTabs(tabs.slice(i + 1).map((x) => x.id)),
           disabled: i === tabs.length - 1,
         },
+        '-',
+        groups.some((g) => g.id !== t.group)
+          ? {
+              label: 'Add tab to group',
+              submenu: [
+                { label: 'New group', onClick: () => newGroup([t.id]) },
+                '-',
+                ...groups
+                  .filter((g) => g.id !== t.group)
+                  .map((g) => ({ label: groupName(g), onClick: () => tabState.addToGroup([t.id], g.id) })),
+              ],
+            }
+          : { label: 'Add tab to new group', onClick: () => newGroup([t.id]) },
+        ...(t.group ? [{ label: 'Remove from group', onClick: () => tabState.removeFromGroup([t.id]) }] : []),
         '-',
         { label: 'Rename tab', onClick: () => renameTab(t), disabled: !t.path },
         { label: 'Reopen Closed Tab', onClick: reopenTab, disabled: !closedTabs.current.length, keys: 'Ctrl+Shift+T' },

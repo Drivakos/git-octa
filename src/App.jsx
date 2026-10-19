@@ -182,8 +182,20 @@ export default function App() {
   // Where a Shift+click range in the graph starts.
   const anchorRef = useRef(null);
 
-  const { tabs, activeTab, closedTabs, activate, addTab, closeTab, closeTabs, showRepo, clearRepo } =
-    useTabs(rememberTabs);
+  const tabState = useTabs(rememberTabs);
+  const {
+    tabs,
+    groups,
+    visibleTabs,
+    activeTab,
+    closedTabs,
+    activate,
+    addTab,
+    closeTab,
+    closeTabs,
+    showRepo,
+    clearRepo,
+  } = tabState;
   const repo = activeTab?.path ? { path: activeTab.path, name: activeTab.name } : null;
   const repoPath = repo?.path ?? null;
   useEffect(() => {
@@ -859,6 +871,8 @@ export default function App() {
     setZoom,
     status,
     tabs,
+    groups,
+    visibleTabs,
     theme,
     toast,
     wipCounts,
@@ -929,6 +943,7 @@ export default function App() {
     smartBranches,
     status,
     tabs,
+    tabState,
   };
   for (const build of MENUS) Object.assign(menus, build(menuCtx));
 
@@ -949,6 +964,15 @@ export default function App() {
             } else setPrefs('general');
           }}
           onContext={menus.tab}
+          groups={groups}
+          onGroupContext={menus.tabGroup}
+          onToggleGroup={tabState.toggleGroup}
+          onDropTab={(id, target, after) => (target ? tabState.dropTab(id, target, after) : tabState.dropTabAtEnd(id))}
+          onDropGroup={(group, target, after) =>
+            target ? tabState.dropGroup(group, target, after) : tabState.dropGroupAtEnd(group)
+          }
+          onDropOnGroup={(id, group) => tabState.addToGroup([id], group)}
+          onGroupTabs={menus.groupTabs}
           onTabsList={() => setPalette(tabsList())}
           aliases={aliases}
         />

@@ -102,6 +102,7 @@ panel on the left, the commit graph in the middle and the commit panel on the
 right.
 
 - Tabs: several repositories open at once; tabs are restored on restart (Ctrl+T new tab)
+- Tab groups: right-click a tab › Add tab to group; name and colour the group, click its label to collapse it, drag tabs in and out, or drop one tab on the middle of another to group them (restored on restart)
 - Open, clone (HTTPS or SSH, public or private; shallow by depth or date, one
   branch, sparse, extra `git clone` flags) and init repositories; recent list.
   Clone also lists the repositories of your connected GitHub, GitLab,

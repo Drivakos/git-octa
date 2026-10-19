@@ -35,6 +35,17 @@
   --text-accent: #c3b5fa;
   --link: #86b8f4;
   --accent: #a48df7;
+  /* Tab group colours; --on-group is the text on a group label. */
+  --group-grey: #c3c9cc;
+  --group-blue: #8ab4f8;
+  --group-red: #f28b82;
+  --group-yellow: #fdd663;
+  --group-green: #81c995;
+  --group-pink: #ff8bcb;
+  --group-purple: #c58af9;
+  --group-cyan: #78d9ec;
+  --group-orange: #fcad70;
+  --on-group: #13181a;
   --accent-dark: #6447c9;
   --accent-dim: rgba(164, 141, 247, 0.45);
   --accent-line: rgba(164, 141, 247, 0.35);
@@ -133,6 +144,16 @@
   --text-accent: #5a3fa8;
   --link: #1f5fae;
   --accent: #6740c4;
+  --group-grey: #5f6368;
+  --group-blue: #1a73e8;
+  --group-red: #d93025;
+  --group-yellow: #b06000;
+  --group-green: #1e8e3e;
+  --group-pink: #d01884;
+  --group-purple: #9334e6;
+  --group-cyan: #007b83;
+  --group-orange: #c26401;
+  --on-group: #ffffff;
   --accent-dark: #6740c4;
   --accent-dim: rgba(103, 64, 196, 0.5);
   --accent-line: rgba(103, 64, 196, 0.35);
@@ -511,6 +532,106 @@ code,
 .tab-close:hover:not(:disabled) {
   color: var(--text-strong);
   background: var(--bg-hover);
+}
+
+/* Tab groups: a coloured label before the group's tabs, and a line in the
+   group's colour under them. */
+.tab-group {
+  display: flex;
+  align-items: center;
+  padding: 0 6px 0 8px;
+  cursor: pointer;
+  box-shadow: inset 0 -2px 0 var(--group-color);
+}
+.tab-group.collapsed {
+  box-shadow: none;
+  border-right: 1px solid var(--border-soft);
+  padding-right: 8px;
+}
+.tab-group-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 160px;
+  padding: 2px 9px;
+  border-radius: 999px;
+  background: var(--group-color);
+  color: var(--on-group);
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 16px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.tab-group-label.empty {
+  min-width: 14px;
+  padding: 2px 5px;
+}
+.tab-group-count {
+  font-weight: 600;
+  opacity: 0.75;
+}
+.tab-group:hover .tab-group-label {
+  filter: brightness(1.08);
+}
+.tab-group.drop-into .tab-group-label {
+  outline: 2px solid var(--text-strong);
+  outline-offset: 1px;
+}
+.tab.grouped {
+  box-shadow: inset 0 -2px 0 var(--group-color);
+}
+.tab.grouped.active {
+  box-shadow:
+    inset 0 2px 0 var(--accent),
+    inset 0 -2px 0 var(--group-color);
+}
+.tab.group-end {
+  margin-right: 6px;
+}
+.tab.dragging {
+  opacity: 0.5;
+}
+.tabs .tab.drop-before,
+.tab-icon-btn.drop-before {
+  box-shadow: inset 2px 0 0 var(--accent);
+}
+.tabs .tab.drop-after {
+  box-shadow: inset -2px 0 0 var(--accent);
+}
+/* Dropping here groups the two tabs. */
+.tabs .tab.drop-into {
+  background: var(--bg-hover);
+  box-shadow: inset 0 0 0 2px var(--accent);
+  color: var(--text-strong);
+}
+.tab-group-editor {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 8px 14px 6px;
+}
+.tab-group-editor input {
+  width: 100%;
+}
+.tab-group-colors {
+  display: flex;
+  gap: 6px;
+}
+/* Beats the context menu's button styles. */
+.tab-group-editor .tab-group-swatch,
+.tab-group-editor .tab-group-swatch:hover:not(:disabled) {
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: none;
+  border-radius: 50%;
+  background: var(--group-color);
+}
+.tab-group-editor .tab-group-swatch.selected {
+  outline: 2px solid var(--text-strong);
+  outline-offset: 2px;
 }
 
 /* ---------- toolbar ---------- */

@@ -272,7 +272,10 @@ function General({ ui, toast }) {
           onChange={(e) => ui.setCommitLoading({ lazy: e.target.checked })}
         />
       </Row>
-      <Row label="Remember tabs" help="Reopen the repositories you had open when the app starts.">
+      <Row
+        label="Remember tabs"
+        help="Reopen the repositories you had open, and their tab groups, when the app starts."
+      >
         <input type="checkbox" checked={ui.rememberTabs} onChange={(e) => ui.setRememberTabs(e.target.checked)} />
       </Row>
       <Row

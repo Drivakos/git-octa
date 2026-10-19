@@ -82,6 +82,8 @@ export default function appCommands(ctx) {
     setZoom,
     status,
     tabs,
+    groups,
+    visibleTabs,
     theme,
     toast,
     wipCounts,
@@ -180,8 +182,10 @@ export default function appCommands(ctx) {
       ...tabs.map((t) => ({
         id: t.id,
         label: t.path ? aliasOf(t.path) : 'New tab',
-        detail: t.id === activeTab.id ? 'Open Tabs · current' : 'Open Tabs',
-        keywords: t.path ?? 'new tab',
+        detail: ['Open Tabs', groups.find((g) => g.id === t.group)?.title, t.id === activeTab.id && 'current']
+          .filter(Boolean)
+          .join(' · '),
+        keywords: `${t.path ?? 'new tab'} ${groups.find((g) => g.id === t.group)?.title ?? ''}`,
         run: () => activate(t.id),
       })),
       ...[...closedTabs.current]
@@ -503,12 +507,14 @@ export default function appCommands(ctx) {
     zoomIn: () => setZoom(zoom + 0.1),
     zoomOut: () => setZoom(zoom - 0.1),
     zoomReset: () => setZoom(1),
-    nextTab: () => activate(tabs[(tabs.indexOf(activeTab) + 1) % tabs.length].id),
-    previousTab: () => activate(tabs[(tabs.indexOf(activeTab) - 1 + tabs.length) % tabs.length].id),
+    // Tabs hidden in a collapsed group are skipped.
+    nextTab: () => activate(visibleTabs[(visibleTabs.indexOf(activeTab) + 1) % visibleTabs.length].id),
+    previousTab: () =>
+      activate(visibleTabs[(visibleTabs.indexOf(activeTab) - 1 + visibleTabs.length) % visibleTabs.length].id),
     toggleLeft: keys.toggleLeft,
     toggleDetails: keys.toggleDetails,
     tab: (i) => {
-      if (tabs[i]) activate(tabs[i].id);
+      if (visibleTabs[i]) activate(visibleTabs[i].id);
     },
     favorite: keys.openFavorite,
   };
