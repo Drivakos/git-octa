@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import Icon from '../icons.jsx';
 import { splitPath } from '../util.js';
 
@@ -33,10 +33,15 @@ export function countByKind(files) {
   return c;
 }
 
-function FileRow({ file, label, depth = 0, active, picked, onClick, actions, onContext, pinnedActions }) {
+function FileRow({ file, label, depth = 0, active, picked, cursor, onClick, actions, onContext, pinnedActions }) {
+  const row = useRef(null);
+  useEffect(() => {
+    if (cursor) row.current?.scrollIntoView({ block: 'nearest' });
+  }, [cursor]);
   return (
     <div
-      className={`file-row ${active ? 'active' : ''} ${picked ? 'picked' : ''} ${pinnedActions ? 'pinned-actions' : ''}`}
+      ref={row}
+      className={`file-row ${active ? 'active' : ''} ${picked ? 'picked' : ''} ${cursor ? 'cursor' : ''} ${pinnedActions ? 'pinned-actions' : ''}`}
       style={{ paddingLeft: 14 + depth * 14 }}
       onClick={onClick}
       onContextMenu={onContext ? (e) => onContext(e, file) : undefined}
@@ -82,6 +87,8 @@ function buildTree(files) {
 // just that file and opens it.
 // `onFolderContext(e, folder, files)` gives tree folders a folder
 // menu, for the files under them.
+// `cursor` is the path the arrow keys are on; `orderRef` gets the paths in
+// the order shown (folded tree folders leave theirs out).
 export default function FileList({
   files,
   mode,
@@ -94,10 +101,15 @@ export default function FileList({
   pinnedActions,
   selected,
   onSelect,
+  cursor,
+  orderRef,
 }) {
   const [closed, setClosed] = useState({});
   const anchor = useRef(null);
   const order = [];
+  useEffect(() => {
+    if (orderRef) orderRef.current = order;
+  });
   const click = (f) => (e) => {
     if (onSelect && (e.ctrlKey || e.metaKey)) {
       const next = new Set(selected);
@@ -159,6 +171,7 @@ export default function FileList({
             depth={depth}
             active={isActive?.(f)}
             picked={picked(f)}
+            cursor={cursor === f.path}
             onClick={click(f)}
             actions={actionsFor?.(f)}
             onContext={onContext}
@@ -203,6 +216,7 @@ export default function FileList({
         file={f}
         active={isActive?.(f)}
         picked={picked(f)}
+        cursor={cursor === f.path}
         onClick={click(f)}
         actions={actionsFor?.(f)}
         onContext={onContext}

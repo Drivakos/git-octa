@@ -21,9 +21,11 @@ const SHORTCUTS = [
   ['Ctrl+Z / Ctrl+Y', 'Undo / redo'],
   ['Ctrl+J', 'Toggle the left panel'],
   ['Ctrl+K', 'Toggle the commit details panel'],
-  ['↑ ↓ / K J', 'Previous / next commit in the graph'],
+  ['↑ ↓ / K J', 'Previous / next commit in the graph, or file in its changed files'],
+  ['→ / ←', "Into the selected commit's changed files / back to the commit in the graph"],
+  ['→ (in the changed files)', "Open or close the file's diff"],
   ['Shift+↑ ↓ / Shift+K J', 'Child / parent of the selected commit'],
-  ['Ctrl+Home / Ctrl+End', 'First / last commit in the graph'],
+  ['Ctrl+Home / Ctrl+End', 'First / last commit in the graph, or file in its changed files'],
   ['Ctrl+Shift+A', 'Tabs list'],
   ['Ctrl+Alt+1 … 9', 'Open favorite repository 1 to 9'],
   ['Ctrl+S', 'Save (merge editor, file editor)'],
@@ -47,9 +49,13 @@ export default function appCommands(ctx) {
     closeTab,
     closedTabs,
     data,
+    commitDiff,
+    detailsHidden,
     dialogs,
     diff,
     favorites,
+    fileNavRef,
+    filePath,
     openPath,
     paletteRef,
     recent,
@@ -64,6 +70,8 @@ export default function appCommands(ctx) {
     setDetailsHidden,
     setDiff,
     setEditor,
+    setFileCursor,
+    setFocus,
     setPalette,
     setPrefs,
     setSearchOpen,
@@ -327,8 +335,55 @@ export default function appCommands(ctx) {
     setPalette(paletteRoot(start));
   };
 
+  // The selected commit's changed files, as its panel shows them (see
+  // CommitPanel), when the details panel is showing them.
+  const commitFiles = () => {
+    const nav = fileNavRef.current;
+    return nav && !detailsHidden && nav.sha === selection.sha ? nav : null;
+  };
+
+  // Up/Down in the changed files: with a diff open, the next file's diff opens.
+  const stepFile = (delta) => {
+    const nav = commitFiles();
+    if (!nav || filePath == null) return false;
+    const files = nav.files();
+    const at = files.findIndex((f) => f.path === filePath);
+    const next = at === -1 ? files[0] : files[Math.max(0, Math.min(files.length - 1, at + delta))];
+    if (!next) return true;
+    setFileCursor({ selection, path: next.path });
+    if (commitDiff && next.path !== commitDiff.path) nav.open(next);
+    return true;
+  };
+
+  // Right: from the graph into the commit's files (the first one); in the
+  // files, open or close the file's diff. Left: back to the commit.
+  const fileRight = (e) => {
+    const nav = commitFiles();
+    if (!nav) return;
+    e.preventDefault();
+    // Holding the key would open and close the diff over and over.
+    if (e.repeat) return;
+    if (commitDiff) {
+      setFileCursor({ selection, path: commitDiff.path });
+      setDiff(null);
+      return;
+    }
+    const files = nav.files();
+    const f = files.find((x) => x.path === filePath);
+    if (f) nav.open(f);
+    else if (files[0]) setFileCursor({ selection, path: files[0].path });
+  };
+  const fileLeft = (e) => {
+    if (filePath == null || !commitFiles()) return;
+    e.preventDefault();
+    setFileCursor(null);
+    setDiff(null);
+    setFocus({ sha: selection.sha, n: Date.now() });
+  };
+
   // Up/Down (or J/K) in the graph.
   const stepGraph = (delta) => {
+    if (stepFile(delta)) return;
     if (!data || diff) return;
     const rows = [...(wipCounts ? ['wip'] : []), ...data.log.map((c) => c.sha)];
     const cur = selection.type === 'wip' ? 'wip' : selection.type === 'commit' ? selection.sha : null;
@@ -353,6 +408,7 @@ export default function appCommands(ctx) {
 
   // Ctrl+Home / Ctrl+End: the first / last row of the graph.
   const edgeGraph = (dir) => {
+    if (stepFile(dir * Infinity)) return;
     if (!data || diff) return;
     if (dir < 0 && wipCounts) {
       showWip();
@@ -367,7 +423,8 @@ export default function appCommands(ctx) {
       if (searchOpen) {
         setSearchOpen(false);
         setSearch('');
-      } else setDiff(null);
+      } else if (diff) setDiff(null);
+      else setFileCursor(null);
     },
     newTab: addTab,
     openSearch: () => {
@@ -381,6 +438,8 @@ export default function appCommands(ctx) {
     stepGraph,
     stepTopo,
     edgeGraph,
+    fileRight,
+    fileLeft,
     reopenTab,
     shortcutsSheet,
     closeTab: () => closeTab(activeTab.id),

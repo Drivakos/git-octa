@@ -1308,6 +1308,9 @@ code,
 .file-row.active {
   background: var(--bg-sel);
 }
+.file-row.cursor {
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
 .file-row.dir {
   color: var(--text-dim);
 }

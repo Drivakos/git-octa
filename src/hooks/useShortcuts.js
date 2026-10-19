@@ -56,6 +56,8 @@ export default function useShortcuts({ keysRef, actRef, paletteRef, repoRef }) {
         take(() => keys.stepTopo(-1));
       else if (!mod && !e.altKey && !typing && (e.key === 'ArrowDown' || e.key === 'j')) take(() => keys.stepGraph(1));
       else if (!mod && !e.altKey && !typing && (e.key === 'ArrowUp' || e.key === 'k')) take(() => keys.stepGraph(-1));
+      else if (!mod && !e.altKey && !e.shiftKey && !typing && e.key === 'ArrowRight') keys.fileRight(e);
+      else if (!mod && !e.altKey && !e.shiftKey && !typing && e.key === 'ArrowLeft') keys.fileLeft(e);
       // S / U: stage or unstage the file that's open.
       else if (!mod && !e.altKey && !e.shiftKey && !typing && (k === 's' || k === 'u')) keys.stageKey(k, e);
     };

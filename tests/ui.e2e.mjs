@@ -1431,6 +1431,41 @@ await run(`$click('.graph-row.wip')`).catch(() => {});
 await run(`document.activeElement?.blur()`);
 await key('ArrowDown');
 await waitFor(`document.querySelector('.commit-head')`, 'arrow down selects a commit');
+// → into the commit's changed files, ↑ ↓ through them, → opens and closes a
+// diff (↓ with one open opens the next file's), ← back to the commit.
+{
+  await run(`$click('.graph-scroll .graph-row', 'Commit number 2')`);
+  await waitFor(`$all('.commit-panel .file-row').length === 2`, 'commit with two files');
+  const names = await run(`return $all('.commit-panel .file-row').map((r) => r.title)`);
+  const cursorOn = (name) =>
+    `document.querySelector('.commit-panel .file-row.cursor')?.title === ${JSON.stringify(name)}`;
+  const diffOf = (name) => `document.querySelector('.diff-path')?.title === ${JSON.stringify(name)}`;
+  await key('ArrowRight');
+  await waitFor(
+    `${cursorOn(names[0])} && !document.querySelector('.diff-view')`,
+    '→ puts the cursor on the first file',
+  );
+  await key('ArrowDown');
+  await waitFor(cursorOn(names[1]), '↓ moves to the next file');
+  await key('ArrowRight');
+  await waitFor(diffOf(names[1]), '→ opens the diff');
+  await key('ArrowUp');
+  await waitFor(`${diffOf(names[0])} && ${cursorOn(names[0])}`, '↑ opens the previous file');
+  await key('ArrowRight');
+  await waitFor(`!document.querySelector('.diff-view') && ${cursorOn(names[0])}`, '→ closes the diff');
+  await key('ArrowRight');
+  await waitFor(diffOf(names[0]), '→ opens it again');
+  await key('ArrowLeft');
+  await waitFor(
+    `!document.querySelector('.diff-view') && !document.querySelector('.commit-panel .file-row.cursor') && $t('.commit-subject', 'Commit number 2')`,
+    '← back to the commit in the graph',
+  );
+  await key('ArrowDown');
+  await waitFor(`$t('.commit-subject', 'Commit number 1')`, '↓ steps commits again');
+  ok(
+    "→ steps into a commit's changed files, ↑ ↓ move through them (and their diffs), → opens and closes a diff, ← goes back to the graph",
+  );
+}
 const tabsBefore = await run(`return $all('.tab').length`);
 await key('w', { ctrl: true });
 await waitFor(`$all('.tab').length === ${tabsBefore - 1}`, 'tab closed');

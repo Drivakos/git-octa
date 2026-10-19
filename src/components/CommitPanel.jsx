@@ -203,6 +203,8 @@ export default function CommitPanel({
   act,
   fileView,
   setFileView,
+  navRef,
+  cursor,
 }) {
   const [info, setInfo] = useState(null);
   const [files, setFiles] = useState(null);
@@ -227,6 +229,31 @@ export default function CommitPanel({
       live = false;
     };
   }, [sha]);
+
+  const open = (f) =>
+    onOpenDiff({
+      kind: 'commit',
+      sha,
+      path: f.path,
+      orig: f.orig,
+      status: f.status,
+      label: stash ? stash.ref : short(sha),
+    });
+  // The files in the order the list shows them, for the arrow keys (see
+  // stepFile in src/commands.jsx).
+  const orderRef = useRef([]);
+  useEffect(() => {
+    if (!navRef || !files) return;
+    const nav = {
+      sha,
+      files: () => orderRef.current.map((p) => files.find((f) => f.path === p)).filter(Boolean),
+      open,
+    };
+    navRef.current = nav;
+    return () => {
+      if (navRef.current === nav) navRef.current = null;
+    };
+  });
 
   if (error)
     return (
@@ -420,16 +447,9 @@ export default function CommitPanel({
           onSelect={setSelected}
           isActive={(f) => activeDiff?.kind === 'commit' && activeDiff.sha === sha && activeDiff.path === f.path}
           onClose={() => onOpenDiff(null)}
-          onOpen={(f) =>
-            onOpenDiff({
-              kind: 'commit',
-              sha,
-              path: f.path,
-              orig: f.orig,
-              status: f.status,
-              label: stash ? stash.ref : short(sha),
-            })
-          }
+          onOpen={open}
+          cursor={cursor}
+          orderRef={orderRef}
           onContext={onFileMenu && ((e, f) => onFileMenu(e, f, { sha, stash, files: menuFiles(f) }))}
           onFolderContext={
             onFileMenu && ((e, dir, list) => onFileMenu(e, list[0], { sha, stash, files: list, folder: dir }))

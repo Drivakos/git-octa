@@ -85,6 +85,10 @@ export default function App() {
   const [recent, setRecent] = useState([]);
   const [selection, setSelection] = useState({ type: 'wip' });
   const [diff, setDiff] = useState(null);
+  // → from the graph puts the arrow keys on the selected commit's files:
+  // { selection, path }, for as long as that selection lasts.
+  const [fileCursor, setFileCursor] = useState(null);
+  const fileNavRef = useRef(null);
   const [focus, setFocus] = useState(null);
   const [busy, setBusy] = useState(null);
   // How many network commands the user started are running (they can be cancelled).
@@ -554,6 +558,10 @@ export default function App() {
   actRef.current = act;
   // Handlers for the keyboard, the application menu and the palette; set on
   // every render from src/commands.jsx.
+  // The commit file the arrow keys are on: the open diff's, or the one → picked.
+  const commitDiff = diff?.kind === 'commit' && selection.sha && diff.sha === selection.sha ? diff : null;
+  const filePath = commitDiff ? commitDiff.path : fileCursor?.selection === selection ? fileCursor.path : null;
+
   const keysRef = useRef({});
   const menuRef = useRef({});
   const paletteRef = useRef(null);
@@ -819,9 +827,13 @@ export default function App() {
     closeTab,
     closedTabs,
     data,
+    commitDiff,
+    detailsHidden,
     dialogs,
     diff,
     favorites,
+    fileNavRef,
+    filePath,
     openPath,
     paletteRef,
     recent,
@@ -836,6 +848,8 @@ export default function App() {
     setDetailsHidden,
     setDiff,
     setEditor,
+    setFileCursor,
+    setFocus,
     setPalette,
     setPrefs,
     setSearchOpen,
@@ -1165,6 +1179,8 @@ export default function App() {
                     onFileMenu={menus.commitFile}
                     fileView={fileView}
                     setFileView={setFileView}
+                    navRef={fileNavRef}
+                    cursor={filePath}
                   />
                 )}
                 {selection.type === 'commits' && selectedCommits.length > 1 && (
@@ -1191,6 +1207,8 @@ export default function App() {
                     onFileMenu={menus.commitFile}
                     fileView={fileView}
                     setFileView={setFileView}
+                    navRef={fileNavRef}
+                    cursor={filePath}
                   />
                 )}
                 {selection.type === 'stash' && !stash && (
