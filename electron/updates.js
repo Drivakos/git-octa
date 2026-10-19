@@ -87,6 +87,10 @@ let updater = null;
 // The download's Activity Log entry. On macOS downloadUpdate() resolves after
 // update-downloaded, so whichever comes first ends it.
 let downloadLog = null;
+// The last 'error' event. electron-updater reports a failed install (a deb or
+// rpm when the user can't use sudo) only as an event, and an 'error' event with
+// no listener would throw in the main process.
+let lastError = null;
 function getUpdater() {
   if (updater) return updater;
   updater = require('electron-updater').autoUpdater;
@@ -95,6 +99,7 @@ function getUpdater() {
   updater.logger = null;
   if (process.env.GITOCTA_UPDATE_FEED)
     updater.setFeedURL({ provider: 'generic', url: process.env.GITOCTA_UPDATE_FEED });
+  updater.on('error', (e) => (lastError = e));
   updater.on('download-progress', (p) => setState({ ...state, status: 'downloading', percent: Math.floor(p.percent) }));
   updater.on('update-downloaded', (info) => {
     downloadLog?.done();
@@ -149,12 +154,15 @@ async function download() {
   }
 }
 
-// Quits, installs and starts the new version. Deferred so the reply reaches
-// the renderer first. On Windows the installer runs silently in the folder
-// the app was installed to; the deb and rpm ask for an administrator password.
-function install() {
+// Quits, installs and starts the new version; rejects if the install fails
+// and the app keeps running. On Windows the installer runs silently in the
+// folder the app was installed to; the deb and rpm ask for an administrator
+// password.
+async function install() {
   if (state.status !== 'ready') throw new Error('The update has not been downloaded yet');
-  setImmediate(() => getUpdater().quitAndInstall(true, true));
+  lastError = null;
+  getUpdater().quitAndInstall(true, true);
+  if (lastError) throw lastError;
 }
 
 /**
