@@ -7,6 +7,7 @@
 // organization is where the Clone and Init forms look; remotes in other
 // organizations work too when the token covers them.
 // GITOCTA_AZURE_API / _GIT point the client at another server (tests).
+const activity = require('../activity');
 const { asks, hostAndPath, httpError, names, text } = require('./shared');
 
 const API = (process.env.GITOCTA_AZURE_API || 'https://dev.azure.com').replace(/\/$/, '');
@@ -129,7 +130,7 @@ async function request(url, { method = 'GET', body, version = true } = {}) {
   };
   if (body !== undefined)
     headers['Content-Type'] = method === 'PATCH' ? 'application/json' : 'application/json; charset=utf-8';
-  const res = await fetch(version ? q(url) : url, {
+  const res = await activity.request(version ? q(url) : url, {
     method,
     headers,
     body: body === undefined ? undefined : JSON.stringify(body),

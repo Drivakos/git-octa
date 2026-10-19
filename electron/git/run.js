@@ -6,6 +6,7 @@ const { existsSync } = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { decodeText } = require('./encoding');
+const activity = require('../activity');
 
 let extraEnv = {};
 const setEnv = (env) => {
@@ -99,6 +100,61 @@ const isHookedCommand = (args) => {
 };
 const LOCAL_CANCEL_MS = 2000;
 
+// Commands that only read. The app runs them on every refresh, so the
+// activity log hides them unless asked.
+const READS = new Set([
+  'status',
+  'log',
+  'rev-parse',
+  'rev-list',
+  'for-each-ref',
+  'diff',
+  'diff-tree',
+  'diff-index',
+  'diff-files',
+  'show',
+  'show-ref',
+  'cat-file',
+  'ls-files',
+  'ls-tree',
+  'merge-base',
+  'merge-tree',
+  'describe',
+  'blame',
+  'var',
+  'symbolic-ref',
+  'name-rev',
+  'count-objects',
+  'check-ignore',
+  'check-attr',
+  'check-ref-format',
+  'shortlog',
+  'grep',
+  'cherry',
+  'hash-object',
+  'version',
+]);
+const READ_SUB = {
+  stash: ['list', 'show'],
+  worktree: ['list'],
+  submodule: ['status', 'summary', undefined],
+  lfs: ['ls-files', 'status', 'env', 'version', 'locks'],
+  remote: ['get-url', undefined],
+  reflog: ['show', 'exists', undefined],
+  notes: ['list', 'show'],
+  'sparse-checkout': ['list'],
+};
+const CONFIG_READ = /^--(get|get-all|get-regexp|get-urlmatch|list|show-origin|show-scope)$|^-l$/;
+const isReadCommand = (args) => {
+  const [cmd, sub] = words(args);
+  if (cmd === undefined) return true; // --version
+  if (READS.has(cmd) || !!READ_SUB[cmd]?.includes(sub)) return true;
+  if (cmd === 'config') return args.some((a) => CONFIG_READ.test(a));
+  if (cmd === 'branch' || cmd === 'tag')
+    return args.some((a) => /^(--list|-l|--show-current|--contains|--points-at)$/.test(a));
+  return false;
+};
+
 // Cancelable commands in flight: network ones, and hooked local ones (see
 // above). Network commands without a timeout may be waiting on a credential
 // prompt, so they can't time out; the user cancels them instead.
@@ -169,6 +225,12 @@ function run(cmd, cwd, args, { input, okCodes = [0], env, raw, decode, timeout }
       },
     });
     const entry = { child, group, timeout, isNetwork };
+    const log = activity.add({
+      kind: 'command',
+      text: activity.commandLine(cmd, args, PARSE_SAFE_KV),
+      repo: cwd,
+      read: path.basename(cmd).startsWith('git') && isReadCommand(args),
+    });
     let timer;
     if (timeout)
       timer = setTimeout(
@@ -184,7 +246,8 @@ function run(cmd, cwd, args, { input, okCodes = [0], env, raw, decode, timeout }
           networkListener(cancelableCount());
         }, LOCAL_CANCEL_MS);
     }
-    const done = () => {
+    const done = (error) => {
+      log.done(error);
       clearTimeout(timer);
       clearTimeout(entry.slowTimer);
       if (running.delete(entry) && offered(entry)) networkListener(cancelableCount());
@@ -194,24 +257,28 @@ function run(cmd, cwd, args, { input, okCodes = [0], env, raw, decode, timeout }
     child.stdout.on('data', (d) => out.push(d));
     child.stderr.on('data', (d) => err.push(d));
     child.on('error', (e) => {
-      done();
+      done(e);
       reject(e);
     });
     child.on('close', (code) => {
-      done();
-      if (entry.error) return reject(entry.error);
+      if (entry.error) {
+        done(entry.error);
+        return reject(entry.error);
+      }
       const stdout = decode ? decodeText(Buffer.concat(out), decode) : Buffer.concat(out).toString('utf8');
       // Paths go to git as `:(literal)<path>` (validate.literal); show them plain.
       const stderr = stripLoaderNoise(Buffer.concat(err).toString('utf8')).replace(/:\(literal\)/g, '');
-      if (okCodes.includes(code)) resolve(raw ? Buffer.concat(out) : stdout);
+      if (okCodes.includes(code)) {
+        done();
+        return resolve(raw ? Buffer.concat(out) : stdout);
+      }
       // Merge/rebase report conflicts on stdout, so keep both streams.
-      else
-        reject(
-          new Error(
-            [stderr.trim(), stdout.trim()].filter(Boolean).join('\n') ||
-              `${cmd} ${subcommand(args)} exited with code ${code}`,
-          ),
-        );
+      const error = new Error(
+        [stderr.trim(), stdout.trim()].filter(Boolean).join('\n') ||
+          `${cmd} ${subcommand(args)} exited with code ${code}`,
+      );
+      done(error);
+      reject(error);
     });
     child.stdin.on('error', () => {});
     child.stdin.end(input ?? undefined);
@@ -329,12 +396,13 @@ function setGitPath(p) {
 // User config that changes the output the app parses: log.showSignature puts
 // gpg's lines in `git log`, diff.noprefix / mnemonicPrefix change the a/ b/
 // headers `git apply` needs to stage hunks, color.ui=always adds escapes.
-const PARSE_SAFE = [
+const PARSE_SAFE_KV = new Set([
   'log.showSignature=false',
   'diff.noprefix=false',
   'diff.mnemonicPrefix=false',
   'color.ui=false',
-].flatMap((kv) => ['-c', kv]);
+]);
+const PARSE_SAFE = [...PARSE_SAFE_KV].flatMap((kv) => ['-c', kv]);
 const git = (cwd, args, opts) =>
   run(gitBin, cwd, [...PARSE_SAFE, ...args], { ...opts, env: { ...gitEnv, ...opts?.env } });
 

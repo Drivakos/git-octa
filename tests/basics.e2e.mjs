@@ -1181,6 +1181,36 @@ ok(
   'auto-fetch failure: red warning with tooltip on the Remote section and no toast; Fetch All reports it, a successful fetch or removing the remote clears it',
 );
 
+// Status bar > Activity Log: the failed fetch above is in the repository's
+// log with git's error; read-only commands only when asked.
+await run(`$click('.statusbar .sb-btn[aria-label="Activity Log"]')`);
+await waitFor(
+  `$all('.activity-row.failed').some((r) => r.textContent.includes('git fetch') && r.textContent.includes('missing.git'))`,
+  'the failed fetch logged with its error',
+);
+await shot('b07-activity-log');
+if (await run(`return $all('.activity-text').some((r) => r.textContent.startsWith('git status '))`))
+  throw new Error('read-only commands are hidden by default');
+await run(`$click('.activity-reads input')`);
+await waitFor(
+  `$all('.activity-text').some((r) => r.textContent.startsWith('git status '))`,
+  'read-only commands shown',
+);
+await run(`$click('.activity-reads input')`);
+await run(`$click('.activity .seg button', 'Application')`);
+await waitFor(
+  `$t('.activity .seg button.on', 'Application') && !$t('.activity-row', 'missing.git')`,
+  'Application tab',
+);
+await run(`$click('.activity .dialog-actions button', 'Close')`);
+await waitFor(`!document.querySelector('.activity')`, 'activity log closed');
+await run(`$click('.statusbar .sb-btn[aria-label="Keyboard Shortcuts"]')`);
+await waitFor(`$t('.modal h3', 'Keyboard shortcuts')`, 'shortcuts from the status bar');
+await run(`$click('.modal .dialog-actions button', 'Close')`);
+ok(
+  'status bar: Activity Log (repository commands with errors, reads on request, Application tab) and Keyboard Shortcuts',
+);
+
 const real = errors.filter((e) => !/Electron Security Warning|DevTools/.test(e));
 if (real.length) {
   console.log('renderer errors:\n' + real.join('\n'));

@@ -3,6 +3,7 @@
 // sends no token: it's a public, anonymous request. Builds aren't signed, so
 // there is no automatic install; the user downloads the new version.
 // GITOCTA_GITHUB_API points it at another server (tests).
+const activity = require('./activity');
 const API = (process.env.GITOCTA_GITHUB_API || 'https://api.github.com').replace(/\/$/, '');
 const REPO = 'Drivakos/git-octa';
 
@@ -24,7 +25,7 @@ function newer(latest, current) {
 // Resolves { current, latest, url, available }. Drafts and pre-releases are
 // not "latest" on GitHub, so they're never offered.
 async function checkForUpdates(current) {
-  const res = await fetch(`${API}/repos/${REPO}/releases/latest`, {
+  const res = await activity.request(`${API}/repos/${REPO}/releases/latest`, {
     headers: { Accept: 'application/vnd.github+json', 'User-Agent': 'Git-Octa' },
     signal: AbortSignal.timeout(15000),
   });

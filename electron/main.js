@@ -4,6 +4,7 @@ const { spawn, spawnSync } = require('node:child_process');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
+const activity = require('./activity');
 const git = require('./git');
 const { watchGitDir } = require('./watch');
 const { checkForUpdates } = require('./updates');
@@ -420,6 +421,16 @@ app.whenReady().then(async () => {
   // credential helper; the status bar offers Cancel while one runs.
   git.onNetworkChange((count) => emit('git:network', count));
   handle('git:cancel', () => git.cancel());
+  // Status bar > Activity Log. Changes come in bursts (a refresh runs several
+  // commands), so the open log hears about them at most every 300 ms.
+  handle('activity:list', () => activity.list());
+  let activityTimer = null;
+  activity.onChange(() => {
+    activityTimer ??= setTimeout(() => {
+      activityTimer = null;
+      emit('activity:changed');
+    }, 300);
+  });
   handle('repo:pickDir', async (title) => {
     const r = await dialog.showOpenDialog(win, { title, properties: ['openDirectory', 'createDirectory'] });
     return r.canceled ? null : r.filePaths[0];

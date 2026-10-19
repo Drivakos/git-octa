@@ -42,6 +42,7 @@ export type HostingCredentials =
 export interface Invoke {
   git: [op: keyof Ops, repo: Repo, ...args: unknown[]];
   'git:cancel': [];
+  'activity:list': [];
   'repo:pickDir': [title: string];
   'repo:open': [dir: Dir];
   'repo:create': [opts?: CreateOptions];
@@ -127,6 +128,7 @@ export interface Events {
   'repo:changed': [scope: 'status' | 'full'];
   'askpass:prompt': [id: number, prompt: string];
   'git:network': [count: number];
+  'activity:changed': [];
 }
 
 /** What every handle() resolves with, so error messages survive IPC. */

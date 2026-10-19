@@ -1283,6 +1283,8 @@ export default function App() {
           setZoom={setZoom}
           version={version}
           repo={repo}
+          onActivityLog={() => keysRef.current.activityLog()}
+          onShortcuts={() => keysRef.current.shortcutsSheet()}
         />
         {prefs && (
           <Preferences

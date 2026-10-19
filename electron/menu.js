@@ -165,6 +165,7 @@ function template() {
       submenu: [
         shown('Open Command Palette', 'palette', 'CmdOrCtrl+Shift+P'),
         shown('Keyboard Shortcuts', 'shortcuts', 'CmdOrCtrl+/'),
+        item('Activity Log', 'activityLog'),
         sep,
         ...(mac ? [] : [{ label: `About ${app.name}`, click: about }]),
         { label: `Version ${app.getVersion()} (${process.arch})`, enabled: false },

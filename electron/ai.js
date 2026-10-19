@@ -2,6 +2,7 @@
 // CORS, the key never reaches the page), fills a prompt template with the
 // diff and some repository context, and reads the answer from <subject> and
 // <details> tags.
+const activity = require('./activity');
 const settings = require('./settings');
 
 const ANTHROPIC_FALLBACK_MODELS = new Set([
@@ -203,7 +204,7 @@ function check(cfg) {
 async function request(url, init) {
   let res;
   try {
-    res = await fetch(url, { ...init, signal: AbortSignal.timeout(init.timeout ?? 120000) });
+    res = await activity.request(url, { ...init, signal: AbortSignal.timeout(init.timeout ?? 120000) });
   } catch (e) {
     const reason = e.name === 'TimeoutError' ? 'the request timed out' : e.cause?.code || e.message;
     throw new Error(`Couldn't reach ${new URL(url).host}: ${reason}`, { cause: e });

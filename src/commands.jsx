@@ -1,4 +1,5 @@
 import * as api from './api.js';
+import ActivityLog from './components/ActivityLog.jsx';
 
 // The keyboard shortcuts, as Ctrl+/ lists them.
 const SHORTCUTS = [
@@ -145,6 +146,11 @@ export default function appCommands(ctx) {
       { wide: true },
     );
 
+  const activityLog = () =>
+    dialogs.custom(({ close }) => <ActivityLog repo={repoPath} toast={toast} onClose={() => close(null)} />, {
+      wide: true,
+    });
+
   const fileList = async (prefix, placeholder, open) => {
     const files = await api.git('trackedFiles');
     return {
@@ -230,6 +236,7 @@ export default function appCommands(ctx) {
         { keywords: 'colors code language' },
       ),
       C('Keyboard Shortcuts', shortcutsSheet, { keys: 'Ctrl+/' }),
+      C('Activity Log', activityLog, { keywords: 'commands history git output requests debug' }),
       C('Check for Updates', checkUpdates, { keywords: 'version release new' }),
       C('Toggle Left Panel', () => setSidebarCollapsed((v) => !v), { keys: 'Ctrl+J' }),
       C('Zoom In', () => setZoom(zoom + 0.1), { keys: 'Ctrl+=' }),
@@ -442,6 +449,7 @@ export default function appCommands(ctx) {
     fileLeft,
     reopenTab,
     shortcutsSheet,
+    activityLog,
     closeTab: () => closeTab(activeTab.id),
     wipEvent,
     toggleLeft: () => setSidebarCollapsed((v) => !v),
@@ -481,6 +489,7 @@ export default function appCommands(ctx) {
     preferences: keys.prefs,
     palette: () => paletteRef.current(),
     shortcuts: shortcutsSheet,
+    activityLog,
     checkUpdates,
     // In a text box these edit the text; elsewhere they undo Git actions.
     undo: () =>

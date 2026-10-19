@@ -7,6 +7,7 @@
 // personal access token. git over HTTPS takes the username "oauth2" and the
 // token as the password, for both kinds.
 // GITOCTA_GITLAB_WEB / _API / _GIT point gitlab.com at another server (tests).
+const activity = require('../activity');
 const { asks, hostAndPath, httpError, loopbackSignIn, pkce, text } = require('./shared');
 
 const MAX_PAGES = 5;
@@ -122,7 +123,7 @@ function make({ id, label, selfManaged }) {
   const clientId = () => (selfManaged ? '' : (process.env.GITOCTA_GITLAB_CLIENT_ID ?? CLIENT_ID));
 
   async function oauth(body) {
-    const res = await fetch(`${CLOUD_WEB}/oauth/token`, {
+    const res = await activity.request(`${CLOUD_WEB}/oauth/token`, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/x-www-form-urlencoded',
@@ -215,7 +216,7 @@ function make({ id, label, selfManaged }) {
     const tok = await accessToken();
     if (tok) headers.Authorization = `Bearer ${tok}`;
     if (body !== undefined) headers['Content-Type'] = 'application/json';
-    const res = await fetch(path.startsWith('http') ? path : `${api()}${path}`, {
+    const res = await activity.request(path.startsWith('http') ? path : `${api()}${path}`, {
       method,
       headers,
       body: body === undefined ? undefined : JSON.stringify(body),

@@ -1,6 +1,6 @@
 import Icon from '../icons.jsx';
 
-export default function StatusBar({ busy, note, onCancel, zoom, setZoom, version, repo }) {
+export default function StatusBar({ busy, note, onCancel, zoom, setZoom, version, repo, onActivityLog, onShortcuts }) {
   return (
     <footer className="statusbar">
       <span className="sb-left">
@@ -22,6 +22,18 @@ export default function StatusBar({ busy, note, onCancel, zoom, setZoom, version
         ) : null}
       </span>
       <span className="sb-right">
+        <button className="sb-btn" title="Activity Log" aria-label="Activity Log" onClick={onActivityLog}>
+          <Icon name="list" size={13} />
+        </button>
+        <button
+          className="sb-btn"
+          title="Keyboard Shortcuts (Ctrl+/)"
+          aria-label="Keyboard Shortcuts"
+          onClick={onShortcuts}
+        >
+          <Icon name="keyboard" size={13} />
+        </button>
+        <span className="sb-sep" />
         <button className="sb-btn" title="Zoom out (Ctrl+-)" onClick={() => setZoom(zoom - 0.1)}>
           <Icon name="zoomOut" size={13} />
         </button>

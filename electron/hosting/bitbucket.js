@@ -7,6 +7,7 @@
 // the username x-bitbucket-api-token-auth) or an OAuth login from "Connect to
 // Bitbucket". OAuth access tokens last two hours and are refreshed here.
 // GITOCTA_BITBUCKET_API / _WEB / _GIT point the client at another server (tests).
+const activity = require('../activity');
 const { escapeRe, fullShas, httpError, loopbackSignIn, mergeMethods, names, text } = require('./shared');
 
 const API = (process.env.GITOCTA_BITBUCKET_API || 'https://api.bitbucket.org/2.0').replace(/\/$/, '');
@@ -60,7 +61,7 @@ const useStore = (s) => {
 };
 
 async function oauth(body) {
-  const res = await fetch(`${WEB}/site/oauth2/access_token`, {
+  const res = await activity.request(`${WEB}/site/oauth2/access_token`, {
     method: 'POST',
     headers: {
       Authorization: 'Basic ' + Buffer.from(`${clientId()}:${clientSecret()}`).toString('base64'),
@@ -116,7 +117,7 @@ async function request(path, { method = 'GET', body, retry = true } = {}) {
   const auth = await authHeader();
   if (auth) headers.Authorization = auth;
   if (body !== undefined) headers['Content-Type'] = 'application/json';
-  const res = await fetch(path.startsWith('http') ? path : `${API}${path}`, {
+  const res = await activity.request(path.startsWith('http') ? path : `${API}${path}`, {
     method,
     headers,
     body: body === undefined ? undefined : JSON.stringify(body),

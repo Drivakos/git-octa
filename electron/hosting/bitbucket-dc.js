@@ -6,6 +6,7 @@
 // token; git over HTTPS takes the username and the token as the password.
 // Data Center has no issues of its own (they live in Jira), so it only
 // fills the Pull Requests section.
+const activity = require('../activity');
 const { escapeRe, httpError, mergeMethods, names, text } = require('./shared');
 
 const MAX_PAGES = 5;
@@ -102,7 +103,7 @@ async function request(path, { method = 'GET', body } = {}) {
     'X-Atlassian-Token': 'no-check',
   };
   if (body !== undefined) headers['Content-Type'] = 'application/json';
-  const res = await fetch(`${c.url}${path}`, {
+  const res = await activity.request(`${c.url}${path}`, {
     method,
     headers,
     body: body === undefined ? undefined : JSON.stringify(body),

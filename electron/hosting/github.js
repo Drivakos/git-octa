@@ -9,6 +9,7 @@
 // answers REST at <address>/api/v3.
 // GITOCTA_GITHUB_API / GITOCTA_GITHUB_WEB point github.com at another server (tests).
 const { execFile } = require('node:child_process');
+const activity = require('../activity');
 const { PAGE, asks, hostAndPath, httpError, text } = require('./shared');
 
 const API = (process.env.GITOCTA_GITHUB_API || 'https://api.github.com').replace(/\/$/, '');
@@ -126,7 +127,7 @@ function make({ id, label, enterprise }) {
     const { token: tok, source } = await token();
     if (tok) headers.Authorization = `Bearer ${tok}`;
     if (body !== undefined) headers['Content-Type'] = 'application/json';
-    const res = await fetch(path.startsWith('http') ? path : `${api()}${path}`, {
+    const res = await activity.request(path.startsWith('http') ? path : `${api()}${path}`, {
       method,
       headers,
       body: body === undefined ? undefined : JSON.stringify(body),
@@ -572,7 +573,7 @@ function make({ id, label, enterprise }) {
   const clientSecret = () => process.env.GITOCTA_GITHUB_CLIENT_SECRET ?? CLIENT_SECRET;
 
   async function oauth(path, body) {
-    const res = await fetch(`${WEB}${path}`, {
+    const res = await activity.request(`${WEB}${path}`, {
       method: 'POST',
       headers: { Accept: 'application/json', 'Content-Type': 'application/json', 'User-Agent': 'git-octa' },
       body: JSON.stringify({ client_id: clientId(), ...body }),
