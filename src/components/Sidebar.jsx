@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useRef, useState } from 'react';
+import { Fragment, createContext, useContext, useEffect, useRef, useState } from 'react';
 import Icon from '../icons.jsx';
 import { trackCounts } from '../util.js';
 import { defaultIssueFilters, defaultPullRequestFilters, hostLink, issuesTitle, matches } from '../hosting.js';
@@ -274,9 +274,16 @@ function HostingSection({ kind, hosting, loading, collapsed, toggle, act, menus,
       </div>
       {loading && <div className="side-empty">Loading…</div>}
       {errors.map((r) => (
-        <div key={r.remote} className="side-empty warn-text" title={r.error}>
-          {r.remote}: {r.error}
-        </div>
+        <Fragment key={r.remote}>
+          <div className="side-empty warn-text" title={r.error}>
+            {r.remote}: {r.error}
+          </div>
+          {r.errorLink && (
+            <div className="side-empty link-row" title={r.errorLink.url} onClick={() => act.openUrl(r.errorLink.url)}>
+              {r.errorLink.label}
+            </div>
+          )}
+        </Fragment>
       ))}
       {!loading && !hosting?.connected && (
         <div className="side-empty link-row" onClick={act.openIntegrations}>

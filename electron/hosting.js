@@ -68,7 +68,7 @@ async function list(repo) {
         const { pulls, issues, features } = await p.lists(slug, repo);
         return { ...base, features: features ?? base.features, pulls, issues };
       } catch (e) {
-        return { ...base, pulls: [], issues: [], error: e.message };
+        return { ...base, pulls: [], issues: [], error: e.message, errorLink: e.link ?? null };
       }
     }),
   );

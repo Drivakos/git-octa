@@ -26,6 +26,8 @@ const SCOPES = 'repo read:org workflow write:public_key';
 const GITHUB_REMOTE = /github\.com[:/]([\w.-]+)\/([\w.-]+?)(?:\.git)?\/?$/i;
 const SLUG = /^\/([\w.-]+)\/([\w.-]+?)(?:\.git)?\/?$/;
 const MAX_PAGES = 5;
+const OAUTH_RESTRICTED = /the `([^`]+)` organization has enabled OAuth App access restrictions/i;
+const OAUTH_RESTRICTIONS_DOCS = 'https://docs.github.com/articles/restricting-access-to-your-organization-s-data/';
 
 // `enterprise`: the server comes from Preferences; else github.com.
 function make({ id, label, enterprise }) {
@@ -121,7 +123,7 @@ function make({ id, label, enterprise }) {
       'User-Agent': 'git-octa',
       'X-GitHub-Api-Version': '2022-11-28',
     };
-    const { token: tok } = await token();
+    const { token: tok, source } = await token();
     if (tok) headers.Authorization = `Bearer ${tok}`;
     if (body !== undefined) headers['Content-Type'] = 'application/json';
     const res = await fetch(path.startsWith('http') ? path : `${api()}${path}`, {
@@ -168,11 +170,27 @@ function make({ id, label, enterprise }) {
           ? `Repository not found on ${label}, or the token cannot read it.`
           : `Repository not found. If it is private, connect ${label} in Preferences > Integrations.`,
       );
-    const detail = await res
-      .json()
-      .then((b) => b?.message)
-      .catch(() => '');
-    throw fail(`GitHub: ${res.status}${detail ? ` ${detail}` : ''}`);
+    const b = await res.json().catch(() => null);
+    const org = res.status === 403 && OAUTH_RESTRICTED.exec(b?.message ?? '')?.[1];
+    if (org) throw restricted(fail, org, source, b.documentation_url);
+    throw fail(`GitHub: ${res.status}${b?.message ? ` ${b.message}` : ''}`);
+  }
+
+  // An organization with OAuth App access restrictions that hasn't approved
+  // the app the token came from. Git Octa's own sign-in links to the page
+  // where its user asks the organization for access.
+  function restricted(fail, org, source, docs) {
+    if (source === 'saved' && !enterprise) {
+      const e = fail(
+        `The ${org} organization has not approved Git Octa. Request access, then an owner of ${org} approves it.`,
+      );
+      e.link = { label: `Request access to ${org}`, url: `${WEB}/settings/connections/applications/${clientId()}` };
+      return e;
+    }
+    const behind = { gh: 'the GitHub CLI token', env: 'GITHUB_TOKEN / GH_TOKEN' }[source] ?? 'this token';
+    const e = fail(`The ${org} organization has not approved the app behind ${behind}.`);
+    e.link = { label: 'How organizations approve apps', url: docs || OAUTH_RESTRICTIONS_DOCS };
+    return e;
   }
 
   async function pages(path, opts) {

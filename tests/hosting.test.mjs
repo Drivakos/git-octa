@@ -337,6 +337,32 @@ describe('repositories, new repositories and SSH keys', () => {
     await assert.rejects(hosting.addSshKey('github', KEY, 'x'), /write:public_key/);
   });
 
+  test('GitHub: an organization that restricts OAuth apps', async () => {
+    const message =
+      'Although you appear to have the correct authorization credentials, the `esat` organization has enabled OAuth App access restrictions, meaning that data access to third-parties is limited.';
+    const docs = 'https://docs.github.com/articles/restricting-access-to-your-organization-s-data/';
+    routes['GET /repos/esat/web/pulls'] = [403, { message, documentation_url: docs }];
+    routes['GET /repos/esat/web/issues'] = [403, { message, documentation_url: docs }];
+    // GITHUB_TOKEN: the organization has to approve whatever app made it.
+    await assert.rejects(github.lists('esat/web'), (e) => {
+      assert.equal(e.status, 403);
+      assert.match(e.message, /^The esat organization has not approved the app behind GITHUB_TOKEN/);
+      assert.deepEqual(e.link, { label: 'How organizations approve apps', url: docs });
+      return true;
+    });
+    // Git Octa's own sign-in: its user can request access.
+    github.useStore(memory('gho_signed_in').store);
+    try {
+      await assert.rejects(github.lists('esat/web'), (e) => {
+        assert.match(e.message, /^The esat organization has not approved Git Octa\./);
+        assert.equal(e.link.url, 'https://github.com/settings/connections/applications/Ov23liFVas3HMN2yjhI6');
+        return true;
+      });
+    } finally {
+      github.useStore(memory().store);
+    }
+  });
+
   test('Bitbucket Cloud: repositories per workspace, a new repository, an SSH key', async () => {
     bitbucket.useStore(memory(JSON.stringify({ kind: 'token', email: 'ada@example.com', token: 'bb' })).store);
     const list = await hosting.repos('bitbucket');
