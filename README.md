@@ -46,9 +46,11 @@ Windows (or Wine), and `.deb` / `.rpm` need `rpmbuild` and the `libcrypt.so.1`
 that electron-builder's bundled `fpm` links against (Arch: `libxcrypt-compat`).
 `npx electron-builder --linux AppImage` skips those.
 
-[`.github/workflows/build.yml`](.github/workflows/build.yml) builds all three on
-GitHub Actions for every push and pull request; the files are on the run's
-page under Artifacts. Push a tag to publish them in a draft release:
+[`.github/workflows/build.yml`](.github/workflows/build.yml) tests and builds
+all three on GitHub Actions for release tags only, so pushes to branches and
+pull requests use no Actions minutes. To build without releasing, start it
+from Actions ▸ Build ▸ Run workflow; the files are on the run's page under
+Artifacts. Push a tag to publish them in a draft release:
 
 ```bash
 git tag v0.1.0 && git push origin v0.1.0
@@ -83,8 +85,8 @@ first release with updates is a manual download.
 ### Signing releases
 
 - **macOS**: release builds are signed with a Developer ID Application
-  certificate and notarized, on tag pushes only. Branch and pull request
-  builds, and local `npm run dist:mac`, stay ad-hoc signed (`identity: "-"`).
+  certificate and notarized, on tag pushes only. Manual workflow runs and
+  local `npm run dist:mac` stay ad-hoc signed (`identity: "-"`).
   In-app updates on macOS only install an app signed by the same team as the
   running one, so the release job fails when a secret is missing. Add these
   repository secrets (Settings ▸ Secrets and variables ▸ Actions):

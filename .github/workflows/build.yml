@@ -1,12 +1,12 @@
-# Runs the tests, then builds the installers on each OS. Pushing a v* tag
-# (e.g. v0.2.0) also attaches them to a draft GitHub release.
+# Runs the tests, then builds the installers on each OS. Only release tags
+# and manual runs (Actions > Build > Run workflow) start it, to keep the
+# macOS and Windows minutes down. Pushing a v* tag (e.g. v0.2.0) also attaches
+# the installers to a draft GitHub release.
 name: Build
 
 on:
   push:
-    branches: [main]
     tags: ['v*']
-  pull_request:
   workflow_dispatch:
 
 permissions:
@@ -88,11 +88,8 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y rpm
       - run: npm ci
       - run: npm run dist:${{ matrix.platform }}
-      # Only releases and manual runs keep the installers, so branch and PR
-      # builds don't fill the artifact storage quota. latest*.yml and the
-      # blockmaps are what in-app updates read.
+      # latest*.yml and the blockmaps are what in-app updates read.
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch'
         with:
           name: git-octa-${{ matrix.platform }}
           retention-days: 3
@@ -109,7 +106,7 @@ jobs:
             release/latest*.yml
 
   # Release tags sign the macOS app with the Developer ID certificate and
-  # notarize it; other builds stay ad-hoc signed. The secrets live in the
+  # notarize it; manual runs stay ad-hoc signed. The secrets live in the
   # production environment, which only release tags may use. In-app updates on
   # macOS only install an app signed by the same team as the running one, so a
   # release without the secrets fails instead of shipping unsigned.
