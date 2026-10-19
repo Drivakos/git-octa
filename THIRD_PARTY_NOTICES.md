@@ -38,6 +38,28 @@ To get the exact source of the bundled git, open an issue on
 | highlight.js | 11.11.1 | BSD-3-Clause ([text](licenses/highlight.js-LICENSE.txt)) |
 | [Feather](https://github.com/feathericons/feather) icons (some icon paths in `src/icons.jsx` are adapted from them) | 4.29.2 | MIT ([text](licenses/feather-icons-LICENSE.txt)) |
 
+## In-app updates
+
+The main process uses [electron-updater](https://github.com/electron-userland/electron-builder/tree/master/packages/electron-updater)
+to download and install new releases. It ships in `app.asar` with the
+packages it uses. All license texts are in
+[one file](licenses/electron-updater-LICENSES.txt).
+
+| Component | Version | License |
+|---|---|---|
+| electron-updater | 6.8.9 | MIT |
+| builder-util-runtime | 9.7.0 | MIT |
+| fs-extra, jsonfile, universalify | 10.1.0, 6.2.1, 2.0.1 | MIT |
+| graceful-fs | 4.2.11 | ISC |
+| js-yaml | 4.3.2 | MIT |
+| argparse | 2.0.1 | Python-2.0 |
+| lazy-val | 1.0.5 | MIT |
+| lodash.escaperegexp, lodash.isequal | 4.1.2, 4.5.0 | MIT |
+| semver | 7.7.4 | ISC |
+| tiny-typed-emitter | 2.1.0 | MIT |
+| debug, ms | 4.4.3, 2.1.3 | MIT |
+| sax | 1.6.1 | BlueOak-1.0.0 |
+
 ## Electron
 
 Git Octa runs on [Electron](https://www.electronjs.org/) (MIT), which

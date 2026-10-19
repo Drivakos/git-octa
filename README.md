@@ -54,33 +54,62 @@ page under Artifacts. Push a tag to publish them in a draft release:
 git tag v0.1.0 && git push origin v0.1.0
 ```
 
+Installed apps only see the release once you publish the draft. Each release
+must carry the `latest.yml`, `latest-mac.yml` and `latest-linux.yml` files
+and the `.blockmap` files the build makes, since in-app updates read them.
+
 The installed app runs your system `git` like the development build does, so
-git must be installed. Builds are not code-signed:
+git must be installed.
 
-- **macOS**: the app is ad-hoc signed only. After downloading, right-click ▸
-  Open the first time, or run `xattr -dr com.apple.quarantine "/Applications/Git Octa.app"`.
-- **Windows**: SmartScreen warns about an unknown publisher; choose More info ▸
-  Run anyway.
+### Updates
 
-There is no automatic update either (macOS only installs updates to signed
-apps). Help ▸ Check for Updates asks GitHub for the latest release, without
-sending your token, and opens its page when there is a newer one.
+A packaged Git Octa looks for a new release on GitHub at launch and once a
+day (Preferences ▸ General ▸ Check for updates automatically turns that off).
+The requests are anonymous and show in the Activity Log. When there is one,
+the status bar offers **Update**, which downloads it in the background, then
+**Restart to update**. Help ▸ Check for Updates does the same on demand.
+
+| Installed from | Updates in the app |
+|---|---|
+| macOS `.dmg` or `.zip` | Yes. Only signed releases can install updates (see below) |
+| Windows installer (`.exe`) | Yes, silently, in the folder it was installed to |
+| Linux AppImage | Yes, replaces the file |
+| Linux `.deb` or `.rpm` | Yes, asks for an administrator password |
+| Windows `.zip`, Linux `.tar.gz` | No, the status bar links to the release page |
+
+Versions up to 0.7.0 have no in-app updates, so moving from them to the
+first release with updates is a manual download.
 
 ### Signing releases
 
-Signing needs paid certificates, so it is off. To turn it on:
+- **macOS**: release builds are signed with a Developer ID Application
+  certificate and notarized, on tag pushes only. Branch and pull request
+  builds, and local `npm run dist:mac`, stay ad-hoc signed (`identity: "-"`).
+  In-app updates on macOS only install an app signed by the same team as the
+  running one, so the release job fails when a secret is missing. Add these
+  repository secrets (Settings ▸ Secrets and variables ▸ Actions):
 
-- **macOS** (an Apple Developer Program membership and a Developer ID
-  Application certificate): in `package.json`, remove `build.mac.identity`
-  and set `build.mac.hardenedRuntime` to `true`. Build with `CSC_LINK` (the
-  `.p12` file, or its base64) and `CSC_KEY_PASSWORD`; with `APPLE_ID`,
-  `APPLE_APP_SPECIFIC_PASSWORD` and `APPLE_TEAM_ID` set too, electron-builder
-  also notarizes the app. Not tried yet: the bundled git binaries must pass
-  notarization as well.
-- **Windows** (a code signing certificate): build with `CSC_LINK` and
-  `CSC_KEY_PASSWORD` (or `WIN_CSC_LINK` and `WIN_CSC_KEY_PASSWORD`).
-- **CI**: add those values as repository secrets and pass them as `env` to
-  the `npm run dist:…` step in `.github/workflows/build.yml`.
+  | Secret | Value |
+  |---|---|
+  | `MAC_CSC_LINK` | The Developer ID Application certificate and its private key, exported from Keychain Access as a `.p12`, then base64 (`base64 -i cert.p12 \| pbcopy`) |
+  | `MAC_CSC_KEY_PASSWORD` | The password you gave the `.p12` |
+  | `APPLE_ID` | The Apple ID of your developer account |
+  | `APPLE_APP_SPECIFIC_PASSWORD` | An app-specific password for it, from <https://account.apple.com> |
+  | `APPLE_TEAM_ID` | Your team ID, from <https://developer.apple.com/account> ▸ Membership details |
+
+  The workflow then removes `build.mac.identity`, turns on the hardened
+  runtime (with electron-builder's default entitlements: JIT, unsigned
+  executable memory and no library validation, which Electron and the
+  bundled Git Credential Manager need) and runs `npm run dist:mac`, which
+  signs every binary in the app, including the bundled git, and notarizes it.
+- **Windows**: not signed, so SmartScreen warns about an unknown publisher on
+  the first install (More info ▸ Run anyway). In-app updates still work:
+  they check the download against the SHA-512 in `latest.yml`. To sign, build
+  with `WIN_CSC_LINK` and `WIN_CSC_KEY_PASSWORD`; the updater then also
+  checks that each update has the same publisher.
+- An unsigned macOS build (local or from a branch) is ad-hoc signed only.
+  After downloading one, right-click ▸ Open the first time, or run
+  `xattr -dr com.apple.quarantine "/Applications/Git Octa.app"`.
 
 Set the GitHub client ID (see [GitHub](#github)) in `electron/hosting/github.js`, the
 Bitbucket OAuth client (see [Bitbucket](#bitbucket)) in `electron/hosting/bitbucket.js`,
@@ -191,7 +220,8 @@ right.
   go straight from the app to the provider; the key is encrypted with the OS
   keychain. Click the sparkles in the commit box
 - Command palette (Ctrl+Shift+P) and keyboard shortcuts; Ctrl+/ lists them
-- Help ▸ Check for Updates: compares with the latest GitHub release
+- Updates from inside the app: the status bar offers a new release, downloads
+  it and restarts into it (see [Updates](#updates))
 - Pull requests from GitHub, GitLab (merge requests), Bitbucket (Cloud and
   Data Center) and Azure DevOps, and GitHub and GitLab issues, in the left
   panel, with saved filters, pull request and issue views (checks, reviews,

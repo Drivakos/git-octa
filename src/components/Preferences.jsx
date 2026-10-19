@@ -37,7 +37,7 @@ const REPO_SECTIONS = [
 // settings on its page. Keep in step with the pages below.
 const KEYWORDS = {
   general:
-    'background fetch auto-fetch interval minutes auto-prune update submodules automatically default pull rebase fast-forward initial branch default branch name load the whole history commits to load at first lazy load older commits scrolling remember tabs saved credentials passwords warn about conflicts target branch',
+    'background fetch auto-fetch interval minutes check for updates automatically new version release auto-prune update submodules automatically default pull rebase fast-forward initial branch default branch name load the whole history commits to load at first lazy load older commits scrolling remember tabs saved credentials passwords warn about conflicts target branch',
   profile: 'my profiles profile name author name author email identity user .gitconfig',
   ssh: 'ssh private key public key use the system ssh agent create an ssh key pair generate copy public key add public key to github bitbucket',
   integrations:
@@ -199,6 +199,18 @@ function General({ ui, toast }) {
           disabled={!g}
           onChange={(e) => saveGeneral({ autoPrune: e.target.checked })}
           data-test="auto-prune"
+        />
+      </Row>
+      <Row
+        label="Check for updates automatically"
+        help="Look for a new Git Octa release on GitHub at launch and once a day. Nothing downloads until you click Update in the status bar."
+      >
+        <input
+          type="checkbox"
+          checked={g?.checkUpdates !== false}
+          disabled={!g}
+          onChange={(e) => saveGeneral({ checkUpdates: e.target.checked })}
+          data-test="check-updates"
         />
       </Row>
       <Row label="Update submodules automatically">

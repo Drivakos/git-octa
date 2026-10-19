@@ -1,11 +1,23 @@
-// Help > Check for Updates: asks GitHub for the latest release of Git Octa
-// and compares its version with this one. Only runs when the user asks, and
-// sends no token: it's a public, anonymous request. Builds aren't signed, so
-// there is no automatic install; the user downloads the new version.
-// GITOCTA_GITHUB_API points it at another server (tests).
+// Updates: asks GitHub for the latest release of Git Octa. Where the installed
+// format can replace itself (the macOS app, the Windows installer, the Linux
+// AppImage, deb and rpm), electron-updater downloads the release and installs
+// it on restart. The Windows zip, the Linux tar.gz and development builds only
+// get a link to the release page. Every request is anonymous: no token.
+//
+// A packaged app checks shortly after launch and then once a day, unless
+// Preferences > General turns that off. Nothing downloads until the user
+// clicks Update. GITOCTA_GITHUB_API points the release-page check, and
+// GITOCTA_UPDATE_FEED the installer's (a folder of latest*.yml files and
+// installers), at another server (tests).
+const fs = require('node:fs');
+const path = require('node:path');
+const { app } = require('electron');
 const activity = require('./activity');
 const API = (process.env.GITOCTA_GITHUB_API || 'https://api.github.com').replace(/\/$/, '');
 const REPO = 'Drivakos/git-octa';
+const RELEASES = `https://github.com/${REPO}/releases`;
+const FIRST_CHECK = 10_000;
+const DAY = 24 * 60 * 60 * 1000;
 
 // "v1.10.0" > "1.9.2"; a pre-release ("1.0.0-beta.1") counts as its release.
 function newer(latest, current) {
@@ -33,8 +45,130 @@ async function checkForUpdates(current) {
   if (!res.ok) throw new Error(`GitHub answered ${res.status} ${res.statusText}`);
   const release = await res.json();
   const latest = String(release.tag_name ?? '').replace(/^v/, '');
-  const url = /^https:\/\//.test(release.html_url) ? release.html_url : `https://github.com/${REPO}/releases`;
+  const url = /^https:\/\//.test(release.html_url) ? release.html_url : RELEASES;
   return { current, latest, url, available: !!latest && newer(latest, current) };
 }
 
-module.exports = { checkForUpdates, newer };
+/**
+ * Whether this installation can update itself. electron-builder writes the
+ * NSIS uninstaller next to the exe and `package-type` into the deb and rpm
+ * resources; the AppImage runtime sets APPIMAGE.
+ * @param {{ packaged: boolean, platform: string, exeDir: string, resources: string, appImage?: string }} at
+ */
+function installable(at) {
+  if (!at.packaged) return false;
+  if (at.platform === 'darwin') return true;
+  if (at.platform === 'win32') return fs.existsSync(path.join(at.exeDir, 'Uninstall Git Octa.exe'));
+  if (at.platform === 'linux') return !!at.appImage || fs.existsSync(path.join(at.resources, 'package-type'));
+  return false;
+}
+
+const here = () =>
+  installable({
+    packaged: app.isPackaged,
+    platform: process.platform,
+    exeDir: path.dirname(process.execPath),
+    resources: process.resourcesPath,
+    appImage: process.env.APPIMAGE,
+  });
+
+// What the status bar shows: 'idle', 'available' (with the release page for
+// formats that can't install), 'downloading' (percent) or 'ready' to restart.
+/** @type {{ status: 'idle' | 'available' | 'downloading' | 'ready', version?: string, percent?: number, installable?: boolean, url?: string }} */
+let state = { status: 'idle' };
+/** @type {(s: typeof state) => void} */
+let onState = () => {};
+function setState(next) {
+  state = next;
+  onState(state);
+}
+
+let updater = null;
+// The download's Activity Log entry. On macOS downloadUpdate() resolves after
+// update-downloaded, so whichever comes first ends it.
+let downloadLog = null;
+function getUpdater() {
+  if (updater) return updater;
+  updater = require('electron-updater').autoUpdater;
+  updater.autoDownload = false;
+  updater.autoInstallOnAppQuit = true;
+  updater.logger = null;
+  if (process.env.GITOCTA_UPDATE_FEED)
+    updater.setFeedURL({ provider: 'generic', url: process.env.GITOCTA_UPDATE_FEED });
+  updater.on('download-progress', (p) => setState({ ...state, status: 'downloading', percent: Math.floor(p.percent) }));
+  updater.on('update-downloaded', (info) => {
+    downloadLog?.done();
+    setState({ ...state, status: 'ready', version: info.version });
+  });
+  return updater;
+}
+
+// Help > Check for Updates and the daily check. Resolves { current, latest,
+// url, available, installable }.
+async function check() {
+  const current = app.getVersion();
+  if (state.status === 'downloading' || state.status === 'ready') {
+    return { current, latest: state.version, url: state.url, available: true, installable: true };
+  }
+  if (!here()) {
+    const r = await checkForUpdates(current);
+    setState(
+      r.available ? { status: 'available', version: r.latest, installable: false, url: r.url } : { status: 'idle' },
+    );
+    return { ...r, installable: false };
+  }
+  const log = activity.add({ kind: 'request', text: `GET ${RELEASES} (update check)` });
+  try {
+    const r = await getUpdater().checkForUpdates();
+    log.done();
+    const latest = r?.updateInfo.version ?? null;
+    const url = latest ? `${RELEASES}/tag/v${latest}` : RELEASES;
+    const available = !!r?.isUpdateAvailable;
+    setState(available ? { status: 'available', version: latest, installable: true, url } : { status: 'idle' });
+    return { current, latest, url, available, installable: true };
+  } catch (e) {
+    log.done(e);
+    throw e;
+  }
+}
+
+// Resolves when the update is downloaded; the status bar follows the progress.
+async function download() {
+  if (state.status === 'ready' || state.status === 'downloading') return;
+  if (state.status !== 'available' || !state.installable) throw new Error('There is no update to download');
+  const before = state;
+  setState({ ...state, status: 'downloading', percent: 0 });
+  const log = (downloadLog = activity.add({ kind: 'request', text: `Download Git Octa ${state.version}` }));
+  try {
+    await getUpdater().downloadUpdate();
+    log.done();
+  } catch (e) {
+    log.done(e);
+    setState(before);
+    throw e;
+  }
+}
+
+// Quits, installs and starts the new version. Deferred so the reply reaches
+// the renderer first. On Windows the installer runs silently in the folder
+// the app was installed to; the deb and rpm ask for an administrator password.
+function install() {
+  if (state.status !== 'ready') throw new Error('The update has not been downloaded yet');
+  setImmediate(() => getUpdater().quitAndInstall(true, true));
+}
+
+/**
+ * Starts the daily check in a packaged app.
+ * @param {{ onState: (s: typeof state) => void, enabled: () => boolean }} opts
+ */
+function start({ onState: fn, enabled }) {
+  onState = fn;
+  if (!app.isPackaged) return;
+  const tick = () => {
+    if (enabled() && (state.status === 'idle' || state.status === 'available')) check().catch(() => {});
+  };
+  setTimeout(tick, FIRST_CHECK);
+  setInterval(tick, DAY);
+}
+
+module.exports = { checkForUpdates, newer, installable, check, download, install, start, getState: () => state };

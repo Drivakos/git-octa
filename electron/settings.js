@@ -21,8 +21,9 @@ const DEFAULTS = {
   // 'custom'). mergeTool / diffTool '' mean git's own config; diffTool
   // 'merge' means the same tool as for merges.
   tools: { editor: '', editorRepo: '', editorId: '', terminal: '', terminalId: '', mergeTool: '', diffTool: 'merge' },
-  // Preferences > General settings the main process needs.
-  general: { autoPrune: true, updateSubmodules: false, deleteOrig: true },
+  // Preferences > General settings the main process needs. checkUpdates:
+  // look for a new Git Octa release at launch and once a day.
+  general: { autoPrune: true, updateSubmodules: false, deleteOrig: true, checkUpdates: true },
   ssh: { useAgent: true, privateKey: '', publicKey: '' },
   profiles: { list: [], active: '', syncGitconfig: true },
   // Preferences > Experimental: the git binary to run ('bundled' = the git

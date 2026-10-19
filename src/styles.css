@@ -1912,6 +1912,13 @@ code,
   border: 1px solid var(--border);
   border-radius: 3px;
 }
+.sb-update {
+  gap: 4px;
+  color: var(--accent);
+}
+.sb-update:disabled {
+  color: var(--muted);
+}
 .sb-version {
   white-space: nowrap;
   margin-left: 10px;

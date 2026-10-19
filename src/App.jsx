@@ -52,6 +52,7 @@ import appCommands from './commands.jsx';
 import useShortcuts from './hooks/useShortcuts.js';
 import useTheme from './hooks/useTheme.js';
 import useToasts from './hooks/useToasts.js';
+import useUpdates from './hooks/useUpdates.js';
 import useHosting from './hooks/useHosting.js';
 import useAutoFetch from './hooks/useAutoFetch.js';
 import useTabs from './hooks/useTabs.js';
@@ -277,6 +278,7 @@ export default function App() {
   // --- feedback --------------------------------------------------------
 
   const { toasts, toast, dismissToast, holdToast, note } = useToasts(desktopNotifications);
+  const updates = useUpdates(toast);
 
   // --- loading ---------------------------------------------------------
 
@@ -829,6 +831,7 @@ export default function App() {
   // values derived above; `menus` is filled in place for the same reason as `act`.
   const commandCtx = {
     act,
+    updates,
     searchOpen,
     setSearch,
     setZoomState,
@@ -1309,6 +1312,8 @@ export default function App() {
           repo={repo}
           onActivityLog={() => keysRef.current.activityLog()}
           onShortcuts={() => keysRef.current.shortcutsSheet()}
+          update={updates.update}
+          onUpdate={() => updates.act()}
         />
         {prefs && (
           <Preferences

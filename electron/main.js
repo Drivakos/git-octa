@@ -7,7 +7,7 @@ const path = require('node:path');
 const activity = require('./activity');
 const git = require('./git');
 const { watchGitDir } = require('./watch');
-const { checkForUpdates } = require('./updates');
+const updates = require('./updates');
 const askpass = require('./askpass-server');
 const recent = require('./recent');
 const settings = require('./settings');
@@ -502,7 +502,10 @@ app.whenReady().then(async () => {
     return openTerminal(repo);
   });
   handle('app:version', () => app.getVersion());
-  handle('app:checkUpdates', () => checkForUpdates(app.getVersion()));
+  handle('app:checkUpdates', () => updates.check());
+  handle('app:updateState', () => updates.getState());
+  handle('app:downloadUpdate', () => updates.download());
+  handle('app:installUpdate', () => updates.install());
   handle('app:savePatch', async (text, suggested) => {
     const r = await dialog.showSaveDialog(win, {
       title: 'Save patch',
@@ -759,6 +762,10 @@ app.whenReady().then(async () => {
   });
 
   createWindow();
+  updates.start({
+    onState: (s) => emit('updates:state', s),
+    enabled: () => settings.get().general.checkUpdates !== false,
+  });
   // Settings, keys or recent repositories that couldn't be read were moved
   // aside (electron/store.js) and the app started without them.
   if (store.corrupted.length)

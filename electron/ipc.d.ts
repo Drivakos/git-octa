@@ -54,6 +54,9 @@ export interface Invoke {
   'app:terminal': [repo: Repo];
   'app:version': [];
   'app:checkUpdates': [];
+  'app:updateState': [];
+  'app:downloadUpdate': [];
+  'app:installUpdate': [];
   'app:openFile': [repo: Repo, file: string];
   'app:savePatch': [text: string, name: string];
   'app:showInFolder': [repo: Repo, file: string];
@@ -129,6 +132,17 @@ export interface Events {
   'askpass:prompt': [id: number, prompt: string];
   'git:network': [count: number];
   'activity:changed': [];
+  'updates:state': [state: UpdateState];
+}
+
+/** electron/updates.js: an update offered in the status bar. */
+export interface UpdateState {
+  status: 'idle' | 'available' | 'downloading' | 'ready';
+  version?: string;
+  percent?: number;
+  /** false: this format can't update itself; `url` is the release page. */
+  installable?: boolean;
+  url?: string;
 }
 
 /** What every handle() resolves with, so error messages survive IPC. */

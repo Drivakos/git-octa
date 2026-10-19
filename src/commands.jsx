@@ -40,6 +40,7 @@ const SHORTCUTS = [
 export default function appCommands(ctx) {
   const {
     act,
+    updates,
     searchOpen,
     setSearch,
     setZoomState,
@@ -106,18 +107,31 @@ export default function appCommands(ctx) {
     if (p) openPath(p);
   };
 
-  // Help > Check for Updates: the latest release on GitHub. Builds aren't
-  // signed, so there's no automatic install; Download opens the release page.
+  // Help > Check for Updates: the latest release on GitHub. Formats that can
+  // update themselves download it in the background (the status bar shows
+  // the progress, then Restart); the others open the release page.
   const checkUpdates = async () => {
     try {
       const r = await api.checkUpdates();
       if (!r.available) return toast(`Git Octa ${r.current} is the latest version`, 'success');
-      const download = await dialogs.confirm({
+      if (updates.update.status === 'ready') {
+        const restart = await dialogs.confirm({
+          title: 'Update ready',
+          message: `Git Octa ${r.latest} is downloaded. Restart to install it.`,
+          confirmLabel: 'Restart',
+        });
+        if (restart) updates.install();
+        return;
+      }
+      if (updates.update.status === 'downloading') return toast(`Downloading Git Octa ${r.latest}…`);
+      const ok = await dialogs.confirm({
         title: 'Update available',
         message: `Git Octa ${r.latest} is available. You have ${r.current}.`,
-        confirmLabel: 'Download',
+        confirmLabel: r.installable ? 'Download and Install' : 'Download',
       });
-      if (download) window.open(r.url);
+      if (!ok) return;
+      if (r.installable) updates.download();
+      else window.open(r.url);
     } catch (e) {
       toast(`Couldn't check for updates: ${e.message}`, 'error');
     }

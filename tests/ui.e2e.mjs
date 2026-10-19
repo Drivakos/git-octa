@@ -2484,10 +2484,13 @@ const keyAdded = async (host, name) => {
   );
   await shot('39a-update-available');
   await run(`$click('.modal .dialog-actions button', 'Cancel')`);
+  // A development build can't install it, so the status bar links to the release page.
+  await waitFor(`$t('[data-test=update]', 'Git Octa 99.0.0 is available')`, 'update in the status bar');
   release = { tag_name: 'v0.5.0', html_url: release.html_url };
   await key('P', { ctrl: true, shift: true });
   await palette('check for updates');
   await waitFor(`$t('.toast, .sb-note', 'is the latest version')`, 'up to date');
+  await waitFor(`!document.querySelector('[data-test=update]')`, 'status bar update cleared');
   assert(
     releaseAuth.length === 2 && releaseAuth.every((a) => a === null),
     'no token sent: ' + JSON.stringify(releaseAuth),
