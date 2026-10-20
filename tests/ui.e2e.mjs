@@ -349,9 +349,31 @@ await searchKey('ArrowUp');
 await waitFor(`/3 of 3/.test(document.querySelector('.search-bar').textContent)`, 'Up wraps to the last match');
 await searchKey('ArrowDown');
 await waitFor(`/1 of 3/.test(document.querySelector('.search-bar').textContent)`, 'Down wraps to the first match');
+// ← → in the box step in and out of the match's files, as they do outside it.
+{
+  const cursor = `document.querySelector('.commit-panel .file-row.cursor')`;
+  await waitFor(`document.querySelector('.commit-panel .file-row')`, "the match's files");
+  await searchKey('ArrowRight');
+  await waitFor(`${cursor} && !document.querySelector('.diff-view')`, '→ in the search box steps into the files');
+  await searchKey('ArrowRight');
+  await waitFor(`document.querySelector('.diff-view')`, '→ again opens the diff');
+  await key('ArrowRight');
+  await waitFor(
+    `!document.querySelector('.diff-view') && document.activeElement === document.querySelector('.search-bar input')`,
+    'closing the diff goes back to the search box',
+  );
+  await searchKey('ArrowLeft');
+  await waitFor(`!${cursor}`, '← back to the match');
+  await searchKey('ArrowDown');
+  await waitFor(`/2 of 3/.test(document.querySelector('.search-bar').textContent)`, '↓ steps matches again');
+  await searchKey('ArrowUp');
+  await waitFor(`/1 of 3/.test(document.querySelector('.search-bar').textContent)`, '↑ back to the first match');
+}
 await shot('06-search');
 await key('Escape');
-ok('Ctrl+F search dims non-matching commits and steps through 3 matches with Enter and the arrow keys');
+ok(
+  "Ctrl+F search dims non-matching commits and steps through 3 matches with Enter and the arrow keys; ← → step in and out of a match's files",
+);
 
 await run(`document.querySelector('.tool-caret').click()`);
 await waitFor(`$t('.context-menu button', 'Pull (rebase)')`, 'pull menu');

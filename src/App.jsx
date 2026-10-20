@@ -778,6 +778,14 @@ export default function App() {
       commitLoadingRef,
       logLimitRef,
     });
+  // An arrow key in the search box opened a file's diff, which hides the box:
+  // focus goes back to it when the diff closes, to go on through the matches.
+  const searchResumeRef = useRef(false);
+  useEffect(() => {
+    if (diff || !searchResumeRef.current) return;
+    searchResumeRef.current = false;
+    searchRef.current?.focus();
+  }, [diff, searchRef]);
 
   // --- render ------------------------------------------------------------
 
@@ -1064,9 +1072,24 @@ export default function App() {
                       value={search}
                       spellCheck={false}
                       onChange={(e) => setSearch(e.target.value)}
+                      onFocus={() => (searchResumeRef.current = false)}
                       onKeyDown={(e) => {
+                        const keys = keysRef.current;
+                        const plain = !e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey;
+                        const t = e.target;
+                        const caretAtEnd = t.selectionStart === t.value.length && t.selectionEnd === t.value.length;
                         if (e.key === 'Enter') stepMatch(e.shiftKey ? -1 : 1);
-                        else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+                        // ← → step in and out of the commit's files as they do
+                        // outside the box (→ only with the caret at the end of the
+                        // text); in the files, ↑ ↓ move through them.
+                        else if (plain && e.key === 'ArrowRight' && (filePath != null || caretAtEnd)) {
+                          if (filePath != null && !commitDiff) searchResumeRef.current = true;
+                          keys.fileRight(e);
+                        } else if (plain && e.key === 'ArrowLeft' && filePath != null) keys.fileLeft(e);
+                        else if (plain && filePath != null && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) {
+                          e.preventDefault();
+                          keys.stepGraph(e.key === 'ArrowDown' ? 1 : -1);
+                        } else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
                           e.preventDefault();
                           stepMatch(e.key === 'ArrowDown' ? 1 : -1);
                         }
