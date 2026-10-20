@@ -80,7 +80,7 @@ export default function StatusBar({
         <button className="sb-btn" title="Zoom in (Ctrl+=)" onClick={() => setZoom(zoom + 0.1)}>
           <Icon name="zoomIn" size={13} />
         </button>
-        <span className="sb-version">Git Octa {version} · closed beta</span>
+        <span className="sb-version">Git Octa {version}</span>
       </span>
     </footer>
   );

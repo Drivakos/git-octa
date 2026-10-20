@@ -387,9 +387,7 @@ export default function Dashboard({
           <div className="dash-brand">
             <img className="brand-mark" src={logo === 'light' ? logoLight : logoDark} alt="" />
             <div>
-              <h1>
-                Git Octa <span className="beta-tag">Closed beta</span>
-              </h1>
+              <h1>Git Octa</h1>
               <p className="muted">A local Git client for public and private repositories.</p>
             </div>
           </div>
