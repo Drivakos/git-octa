@@ -19,6 +19,7 @@ Object.assign(process.env, {
   GITOCTA_BITBUCKET_CALLBACK_PORT: String(CALLBACK),
   // GitHub goes to the same mock, with a fake token (never the GitHub CLI's).
   GITOCTA_GITHUB_API: `http://127.0.0.1:${PORT}`,
+  GITOCTA_GITHUB_WEB: `http://127.0.0.1:${PORT}`,
   GITHUB_TOKEN: 'gh-test',
   // gitlab.com and Azure DevOps under their own paths of the mock.
   GITOCTA_GITLAB_WEB: `http://127.0.0.1:${PORT}/gl`,
@@ -303,7 +304,7 @@ describe('repositories, new repositories and SSH keys', () => {
       body: raw ? JSON.parse(raw) : null,
     });
     let out = routes[`${req.method} ${url.pathname}`];
-    if (typeof out === 'function') out = out(url);
+    if (typeof out === 'function') out = out(url, seen.at(-1));
     const [status, body] =
       out === undefined
         ? [404, { message: 'Not Found' }]
@@ -355,9 +356,115 @@ describe('repositories, new repositories and SSH keys', () => {
     try {
       await assert.rejects(github.lists('esat/web'), (e) => {
         assert.match(e.message, /^The esat organization has not approved Git Octa\./);
-        assert.equal(e.link.url, 'https://github.com/settings/connections/applications/Ov23liFVas3HMN2yjhI6');
+        assert.equal(e.link.url, `http://127.0.0.1:${PORT}/settings/connections/applications/Ov23liFVas3HMN2yjhI6`);
         return true;
       });
+    } finally {
+      github.useStore(memory().store);
+    }
+  });
+
+  // GitHub OAuth apps hand out 8-hour tokens with a refresh token (offline_access).
+  test('GitHub: Connect to GitHub keeps the refresh token and refreshes it', async () => {
+    const { box, store } = memory();
+    github.useStore(store);
+    let issued = 0;
+    let refreshError = null;
+    routes['POST /login/device/code'] = {
+      device_code: 'octa-device',
+      user_code: 'ABCD-EFGH',
+      verification_uri: `http://127.0.0.1:${PORT}/login/device`,
+      expires_in: 900,
+      interval: 0,
+    };
+    routes['POST /login/oauth/access_token'] = (_url, { body }) => {
+      if (body.grant_type === 'refresh_token' && refreshError) return { error: refreshError };
+      issued++;
+      return {
+        access_token: `gho_access-${issued}`,
+        refresh_token: `ghr_refresh-${issued}`,
+        expires_in: 28800,
+        refresh_token_expires_in: 15897600,
+        token_type: 'bearer',
+      };
+    };
+    let rejectOnce = false;
+    routes['GET /user'] = () => {
+      if (!rejectOnce) return { login: 'ada', name: 'Ada Lovelace' };
+      rejectOnce = false;
+      return [401, { message: 'Bad credentials' }];
+    };
+    routes['GET /repos/ada/demo/pulls'] = [];
+    routes['GET /repos/ada/demo/issues'] = [];
+    const all = (method, path) => seen.filter((s) => s.method === method && s.url.split('?')[0] === path);
+    try {
+      const start = await github.connectStart();
+      assert.deepEqual([start.mode, start.userCode], ['device', 'ABCD-EFGH']);
+      const scopes = sent('POST', '/login/device/code').body.scope.split(' ');
+      assert.ok(scopes.includes('repo') && scopes.includes('offline_access'), `scopes: ${scopes}`);
+      const status = await github.connectWait();
+      assert.deepEqual([status.source, status.login], ['saved', 'ada']);
+      const kept = JSON.parse(box.value);
+      assert.deepEqual([kept.kind, kept.access, kept.refresh], ['oauth', 'gho_access-1', 'ghr_refresh-1']);
+      assert.ok(Math.abs(kept.expires - (Date.now() + 28800 * 1000)) < 60000, 'expires in 8 hours');
+      assert.equal(sent('GET', '/user').auth, 'Bearer gho_access-1');
+      assert.equal(await github.credential(`Password for 'http://x-access-token@127.0.0.1:${PORT}': `), 'gho_access-1');
+
+      // Eight hours later: the next requests share one refresh, then use the new token.
+      box.value = JSON.stringify({ ...kept, expires: Date.now() - 1 });
+      github.resetToken();
+      seen.length = 0;
+      await github.lists('ada/demo');
+      const refreshes = all('POST', '/login/oauth/access_token');
+      assert.equal(refreshes.length, 1, 'one refresh for both requests');
+      assert.deepEqual(refreshes[0].body, {
+        client_id: 'Ov23liFVas3HMN2yjhI6',
+        grant_type: 'refresh_token',
+        refresh_token: 'ghr_refresh-1',
+      });
+      assert.deepEqual(
+        [...all('GET', '/repos/ada/demo/pulls'), ...all('GET', '/repos/ada/demo/issues')].map((s) => s.auth),
+        ['Bearer gho_access-2', 'Bearer gho_access-2'],
+      );
+      assert.equal(JSON.parse(box.value).refresh, 'ghr_refresh-2', 'the new pair is kept');
+
+      // GitHub rejects a token that hasn't expired yet: refresh, then retry once.
+      seen.length = 0;
+      rejectOnce = true;
+      assert.equal((await github.status()).login, 'ada');
+      assert.deepEqual(
+        seen.map((s) => [s.method, s.url, s.auth ?? s.body?.refresh_token]),
+        [
+          ['GET', '/user', 'Bearer gho_access-2'],
+          ['POST', '/login/oauth/access_token', 'ghr_refresh-2'],
+          ['GET', '/user', 'Bearer gho_access-3'],
+        ],
+      );
+
+      // The refresh token is no good any more: connect again.
+      refreshError = 'bad_refresh_token';
+      box.value = JSON.stringify({ ...JSON.parse(box.value), expires: Date.now() - 1 });
+      github.resetToken();
+      const expired = await github.status();
+      assert.equal(expired.source, 'saved');
+      assert.equal(expired.error, 'GitHub sign-in expired. Connect again in Preferences > Integrations.');
+      assert.equal(expired.reconnect, true);
+      // The sections still load: the lists say what's wrong.
+      assert.equal(await github.user(), null);
+      assert.equal(await github.connected(), true);
+      await assert.rejects(github.lists('ada/demo'), { status: 401, message: expired.error });
+
+      // A token saved before refresh tokens (or a pasted one) is used as it is.
+      github.useStore(memory('gho_old').store);
+      seen.length = 0;
+      await github.lists('ada/demo');
+      assert.deepEqual(all('POST', '/login/oauth/access_token'), []);
+      assert.equal(sent('GET', '/repos/ada/demo/pulls').auth, 'Bearer gho_old');
+      rejectOnce = true;
+      const rejected = await github.status();
+      assert.match(rejected.error, /^GitHub rejected the token/);
+      assert.equal(rejected.reconnect, true);
+      assert.deepEqual(all('POST', '/login/oauth/access_token'), [], 'nothing to refresh');
     } finally {
       github.useStore(memory().store);
     }

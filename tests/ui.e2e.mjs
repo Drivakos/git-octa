@@ -2366,7 +2366,14 @@ const keyAdded = async (host, name) => {
           200,
           writes.filter((x) => x.url === req.url).length < 2
             ? { error: 'authorization_pending' }
-            : { access_token: 'gho_octatest', token_type: 'bearer', scope: 'repo' },
+            : {
+                access_token: 'gho_octatest',
+                refresh_token: 'ghr_octatest',
+                expires_in: 28800,
+                refresh_token_expires_in: 15897600,
+                token_type: 'bearer',
+                scope: 'repo',
+              },
         );
       }
       return json(req.method === 'DELETE' ? 204 : 200, req.method === 'DELETE' ? undefined : {});
@@ -2750,7 +2757,9 @@ const keyAdded = async (host, name) => {
   );
   const device = writes.find((x) => x.url === '/login/device/code')?.body;
   assert(
-    device?.client_id === 'octa-test-client' && device.scope.split(' ').includes('repo'),
+    device?.client_id === 'octa-test-client' &&
+      device.scope.split(' ').includes('repo') &&
+      device.scope.split(' ').includes('offline_access'),
     'device code asked with the client ID and scopes ' + JSON.stringify(device),
   );
   assert(

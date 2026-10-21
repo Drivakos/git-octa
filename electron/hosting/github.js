@@ -23,7 +23,9 @@ const CLIENT_ID = 'Ov23liFVas3HMN2yjhI6';
 const CLIENT_SECRET = '';
 // Pull requests and issues (repo), org repos (read:org), pushing workflow
 // files over HTTPS (workflow) and adding SSH keys (write:public_key).
-const SCOPES = 'repo read:org workflow write:public_key';
+// offline_access: an 8-hour token with a refresh token (what GitHub now
+// gives new OAuth apps anyway), so the sign-in renews itself.
+const SCOPES = 'repo read:org workflow write:public_key offline_access';
 const GITHUB_REMOTE = /github\.com[:/]([\w.-]+)\/([\w.-]+?)(?:\.git)?\/?$/i;
 const SLUG = /^\/([\w.-]+)\/([\w.-]+?)(?:\.git)?\/?$/;
 const MAX_PAGES = 5;
@@ -32,8 +34,9 @@ const OAUTH_RESTRICTIONS_DOCS = 'https://docs.github.com/articles/restricting-ac
 
 // `enterprise`: the server comes from Preferences; else github.com.
 function make({ id, label, enterprise }) {
-  // The saved credentials: github.com's token string, or an Enterprise Server's
-  // { url, token } (null when not set up).
+  // The saved credentials: github.com's token string (pasted, or signed in
+  // before refresh tokens) or its sign-in { kind: 'oauth', access, refresh,
+  // expires }, or an Enterprise Server's { url, token } (null when not set up).
   let store = {
     get: () => require('../settings').getKey(id),
     set: (v) => require('../settings').setKey(id, v),
@@ -47,8 +50,17 @@ function make({ id, label, enterprise }) {
       } catch {
         /* outside Electron */
       }
-      if (!enterprise) cred = raw || null;
-      else {
+      if (!enterprise) {
+        cred = raw || null;
+        if (raw?.startsWith('{')) {
+          try {
+            const c = JSON.parse(raw);
+            if (c?.kind === 'oauth' && c.access && c.refresh) cred = c;
+          } catch {
+            /* a pasted token */
+          }
+        }
+      } else {
         try {
           const c = JSON.parse(raw || 'null');
           cred = c?.url && c?.token ? c : null;
@@ -79,10 +91,51 @@ function make({ id, label, enterprise }) {
     return m ? `${m[1]}/${m[2]}` : null;
   }
 
+  // A sign-in keeps the token and the refresh token (from the token endpoint's
+  // answer), or only the token when GitHub gave no refresh token.
+  const signedIn = (r) =>
+    r.refresh_token
+      ? {
+          kind: 'oauth',
+          access: r.access_token,
+          refresh: r.refresh_token,
+          expires: Date.now() + (r.expires_in ?? 28800) * 1000,
+        }
+      : r.access_token;
+  const save = (next) => store.set(typeof next === 'string' ? next : JSON.stringify(next));
+  const EXPIRED = `${label} sign-in expired. Connect again in Preferences > Integrations.`;
+
+  let refreshing = null;
+  // The signed-in token, refreshed when it is about to expire (or `force`).
+  // Each refresh also replaces the refresh token, so the new pair is saved
+  // before anything uses it, and requests in between share one refresh.
+  async function access(force = false) {
+    const c = saved();
+    if (!force && c.expires > Date.now() + 60000) return c.access;
+    refreshing ??= oauth('/login/oauth/access_token', {
+      grant_type: 'refresh_token',
+      refresh_token: c.refresh,
+      // Only a browser sign-in's token needs it; the device flow's doesn't.
+      ...(clientSecret() ? { client_secret: clientSecret() } : {}),
+    })
+      .then((r) => {
+        if (!r.access_token) throw httpError(401, EXPIRED);
+        const next = signedIn(r);
+        save(next);
+        cred = next;
+        return typeof next === 'string' ? next : next.access;
+      })
+      .finally(() => {
+        refreshing = null;
+      });
+    return refreshing;
+  }
+
   let tokenPromise = null;
   // { token, source: 'saved' | 'env' | 'gh' | null }; an Enterprise Server's
   // is only ever 'saved'.
   function token() {
+    if (!enterprise && saved()?.kind === 'oauth') return access().then((tok) => ({ token: tok, source: 'saved' }));
     tokenPromise ??= new Promise((resolve) => {
       const tok = enterprise ? saved()?.token : saved();
       if (tok) return resolve({ token: tok, source: 'saved' });
@@ -117,7 +170,7 @@ function make({ id, label, enterprise }) {
   const NOT_CONNECTED = `Connect ${label} in Preferences > Integrations to do this.`;
 
   // `accept: 'full'` also returns GitHub's rendered HTML for bodies.
-  async function request(path, { method = 'GET', body, accept } = {}) {
+  async function request(path, { method = 'GET', body, accept, retry = true } = {}) {
     if (enterprise && !saved()) throw new Error(`Set up ${label} in Preferences > Integrations.`);
     const headers = {
       Accept: accept === 'full' ? 'application/vnd.github.full+json' : 'application/vnd.github+json',
@@ -133,6 +186,11 @@ function make({ id, label, enterprise }) {
       body: body === undefined ? undefined : JSON.stringify(body),
       signal: AbortSignal.timeout(15000),
     });
+    // GitHub can turn down a token before it expires: refresh, then try once more.
+    if (res.status === 401 && retry && !enterprise && saved()?.kind === 'oauth') {
+      await access(true);
+      return request(path, { method, body, accept, retry: false });
+    }
     if (res.ok) {
       const text = await res.text();
       return {
@@ -208,8 +266,12 @@ function make({ id, label, enterprise }) {
   let login; // undefined: not asked yet
   async function user() {
     if (login !== undefined) return login;
-    const { token: tok } = await token();
-    if (!tok) return (login = null);
+    // A sign-in that can't be refreshed shows its error on the lists instead.
+    const tok = await token().then(
+      (t) => t.token,
+      () => '',
+    );
+    if (!tok) return null;
     login = await request('/user')
       .then(({ body }) => body.login ?? null)
       .catch(() => undefined);
@@ -461,7 +523,8 @@ function make({ id, label, enterprise }) {
   });
   // What the panels offer for its repositories.
   const FEATURES = { issues: true, labels: true, assignees: true, reopen: true, draft: true, lineStats: true };
-  const connected = async () => Boolean((await token()).token);
+  // Signed in, even when the sign-in has expired (its requests say so).
+  const connected = async () => (!enterprise && saved()?.kind === 'oauth') || Boolean((await token()).token);
 
   // Preferences > Integrations: github.com takes a pasted token, an Enterprise
   // Server { url, token }. '' disconnects.
@@ -659,7 +722,7 @@ function make({ id, label, enterprise }) {
                 code_verifier: verifier,
               });
               if (!r.access_token) throw new Error(r.error_description || r.error || 'GitHub did not return a token.');
-              return r.access_token;
+              return signedIn(r);
             } finally {
               clearTimeout(timer);
               close();
@@ -690,7 +753,7 @@ function make({ id, label, enterprise }) {
             device_code: r.device_code,
             grant_type: 'urn:ietf:params:oauth:grant-type:device_code',
           });
-          if (t.access_token) return t.access_token;
+          if (t.access_token) return signedIn(t);
           if (t.error === 'slow_down') d.interval = t.interval ?? d.interval + 5;
           else if (t.error === 'access_denied') throw new Error('GitHub access was denied.');
           else if (t.error === 'expired_token') throw new Error('The code expired. Connect again.');
@@ -709,15 +772,15 @@ function make({ id, label, enterprise }) {
     return pending.start;
   }
 
-  // Step 2: wait for GitHub, then keep the token like a pasted one. Resolves
-  // null when cancelled. `save` stores the token (the secrets store by default).
-  async function connectWait(save = (t) => store.set(t)) {
+  // Step 2: wait for GitHub, then keep the sign-in. Resolves null when
+  // cancelled. `keep` stores it (the secrets store by default).
+  async function connectWait(keep = save) {
     const p = pending;
     if (!p) throw new Error('Start connecting first');
     try {
       const tok = await p.wait();
       if (!tok) return null;
-      save(tok);
+      keep(tok);
       resetToken();
       return status();
     } finally {
@@ -745,16 +808,26 @@ function make({ id, label, enterprise }) {
 
   // Preferences > Integrations: where the token comes from and whose it is.
   async function status() {
-    const { token: tok, source } = await token();
     const signIn = !enterprise && !!clientId();
     const url = enterprise ? web() : undefined;
+    const failed = (e, source) => {
+      // A token GitHub turned down: signing in again is the way back.
+      const reconnect = e.status === 401 && source === 'saved';
+      return { source, url, login: null, error: e.message, signIn, ...(reconnect ? { reconnect } : {}) };
+    };
+    let tok, source;
+    try {
+      ({ token: tok, source } = await token());
+    } catch (e) {
+      return failed(e, 'saved'); // the sign-in could not be refreshed
+    }
     if (!tok) return { source: null, login: null, signIn };
     try {
       const { body } = await request('/user');
       login = body.login ?? null;
       return { source, url, login, name: body.name ?? null, avatar: avatar(body), signIn };
     } catch (e) {
-      return { source, url, login: null, error: e.message, signIn };
+      return failed(e, source);
     }
   }
 

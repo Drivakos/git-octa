@@ -252,7 +252,12 @@ server.
   GitHub asks you to authorize Git Octa, then sends the browser back to
   the app, which comes to the front connected. Builds without a client
   secret use GitHub's device flow instead: the app shows a code to enter on
-  github.com/login/device and waits while you approve it.
+  github.com/login/device and waits while you approve it. The sign-in asks
+  for `offline_access`, so GitHub gives an 8-hour token with a refresh
+  token (valid for six months). Git Octa renews the token before it
+  expires, and once more when GitHub turns it down, without asking. Only
+  when the refresh token no longer works does Integrations say to connect
+  again.
 - **Personal access token**: paste one instead (classic with the `repo`
   scope, or fine-grained with pull request and issue access). Preferences ▸
   SSH ▸ Add to GitHub also needs `write:public_key`, which Connect to GitHub

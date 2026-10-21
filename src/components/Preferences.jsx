@@ -845,7 +845,7 @@ function GitHubIntegration({ toast, setSection }) {
           Not connected. Pull requests and issues of public repositories still show, without the &quot;my&quot; filters.
         </NotConnected>
       )}
-      {status && !connected && (
+      {status && (!connected || status.reconnect) && (
         <Row label="Sign in">
           <div className="input-row">
             <button
