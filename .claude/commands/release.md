@@ -1,6 +1,6 @@
 ---
 description: Build this OS's Git Octa installers and add them to the draft release in Drivakos/git-octa-releases
-argument-hint: "[version, e.g. 0.8.2; defaults to package.json]"
+argument-hint: '[version, e.g. 0.8.2; defaults to package.json]'
 ---
 
 Release Git Octa from this machine. Each OS builds only its own installers:
@@ -14,6 +14,84 @@ Version: `$ARGUMENTS`, or the `version` in `package.json` when empty. Below,
 
 Stop and report at the first failing step. Never pass `--clobber` to
 `gh release upload`, and never delete release assets yourself.
+
+## How releases and updates work
+
+The source repository `Drivakos/git-octa` is private, and installed apps ask
+GitHub anonymously, so they can't read its releases. Installers are
+published to the public `Drivakos/git-octa-releases` instead. That repository
+holds only releases: no source code.
+
+```
+Mac  ── /release ──┐
+Windows ─ /release ┼─▶ draft vX.Y.Z in git-octa-releases ── publish ──▶ "latest" release
+Linux ─── /release ┘     (each OS appends its own files)                       │
+                                                                               ▼
+                               installed apps: check at launch + daily, download on click
+```
+
+1. The first machine runs the tests, bumps `package.json`, tags `vX.Y.Z` and
+   pushes. Every machine builds that tag.
+2. Each machine adds its installers and its `latest*.yml` to one draft.
+   Drafts are invisible to installed apps.
+3. Once all three `latest*.yml` are on the draft, it is published as the
+   latest release. From then on, installed apps see it.
+
+### What's in a build
+
+`build.publish` in `package.json` decides where an installed app looks.
+electron-builder writes it into the app as `Resources/app-update.yml`
+(`repo: git-octa-releases`). It writes this only for formats that can update
+themselves (dmg/zip, NSIS, AppImage, deb, rpm), never for `--dir` builds.
+`REPO` in `electron/updates.js` must match it.
+
+| OS      | Feed file          | Installed by the updater      | Link to the release page only |
+| ------- | ------------------ | ----------------------------- | ----------------------------- |
+| macOS   | `latest-mac.yml`   | the `.zip` (dmg and zip apps) | —                             |
+| Windows | `latest.yml`       | the NSIS `.exe`               | the portable `.zip`           |
+| Linux   | `latest-linux.yml` | AppImage, deb, rpm            | the `.tar.gz`                 |
+
+Each `latest*.yml` lists the version and the SHA-512 of every installer next
+to it. The `.blockmap` files allow partial downloads. If a feed file and its
+installers come from different builds, the update fails its checksum. That's
+why an OS's files are uploaded together or not at all.
+
+### What the installed app does (`electron/updates.js`)
+
+- **When:** 10 s after launch, then once a day, while Preferences > General >
+  "Check for updates automatically" is on. Help > Check for Updates… checks
+  at any time. Development (unpackaged) builds never check on their own.
+- **Self-updating installs** (Mac, Windows installer, AppImage, deb, rpm):
+  electron-updater reads the releases feed of `git-octa-releases` and
+  that OS's `latest*.yml`. It compares the versions, and the status bar
+  shows "Update to X". Nothing downloads until the user clicks. Then it reads
+  "Restart to update to X", which quits, installs and reopens the app. The deb
+  and rpm ask for an administrator password.
+- **Other installs** (Windows zip, Linux tar.gz): the app asks
+  `api.github.com/repos/Drivakos/git-octa-releases/releases/latest` and
+  shows "Git Octa X is available", which opens the release page.
+- **Failures:** a failed check shows "Couldn't check for updates" in red in
+  the status bar, with the reason in its tooltip. Clicking it tries again. A
+  404 means the releases repository has no published release, or is private.
+- No request carries a token. Drafts and pre-releases are never offered.
+
+### Rules that keep updates working
+
+- **macOS signing:** an update installs only if it is Developer ID signed by
+  the same team as the running app. An ad-hoc signed app (a plain local
+  `npm run dist:mac`) can never update itself, and nothing can update to one.
+  That's why step 3 signs and notarizes.
+- **The releases repository stays public.** If it is private, every check
+  fails with a 404.
+- **Versions only go up.** An app offers a release only when its version is
+  higher than the app's own.
+- Apps from 0.8.1 or earlier look in the private repository, so they never
+  see an update. They need one manual install of 0.8.2 or later.
+- **CI** (`.github/workflows/build.yml`) can do the same on a `v*` tag. It
+  builds every OS and creates the draft in `git-octa-releases`. That needs
+  the `RELEASES_TOKEN` secret: a fine-grained token with Contents: write on
+  that repository only. While CI is blocked, `/release` on each machine
+  replaces it.
 
 ## 1. Check the machine
 
