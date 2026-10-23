@@ -203,7 +203,7 @@ function General({ ui, toast }) {
       </Row>
       <Row
         label="Check for updates automatically"
-        help="Look for a new Git Octa release on GitHub at launch and once a day. Nothing downloads until you click Update in the status bar."
+        help="Look for a new Git Octa release on GitHub at launch and then every minute. Nothing downloads until you click Update in the status bar."
       >
         <input
           type="checkbox"

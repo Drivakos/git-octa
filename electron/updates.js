@@ -6,7 +6,7 @@
 // it on restart. The Windows zip, the Linux tar.gz and development builds only
 // get a link to the release page. Every request is anonymous: no token.
 //
-// A packaged app checks shortly after launch and then once a day, unless
+// A packaged app checks shortly after launch and then every minute, unless
 // Preferences > General turns that off. Nothing downloads until the user
 // clicks Update. A failed check shows in the status bar until one succeeds.
 // GITOCTA_GITHUB_API points the release-page check, and GITOCTA_UPDATE_FEED
@@ -21,7 +21,7 @@ const API = (process.env.GITOCTA_GITHUB_API || 'https://api.github.com').replace
 const REPO = 'Drivakos/git-octa-releases';
 const RELEASES = `https://github.com/${REPO}/releases`;
 const FIRST_CHECK = 10_000;
-const DAY = 24 * 60 * 60 * 1000;
+const INTERVAL = 60_000;
 
 // "v1.10.0" > "1.9.2"; a pre-release ("1.0.0-beta.1") counts as its release.
 function newer(latest, current) {
@@ -38,17 +38,36 @@ function newer(latest, current) {
   return false;
 }
 
+// The last answer and its ETag. Asking again with If-None-Match gets a 304
+// while nothing changed, which GitHub doesn't count against the 60 anonymous
+// requests an hour, so checking every minute stays inside the limit.
+let cached = null;
+
 // Resolves { current, latest, url, available }. Drafts and pre-releases are
 // not "latest" on GitHub, so they're never offered. A 404 means the releases
 // repository is missing, private or empty, which is an error, not "up to date".
 async function checkForUpdates(current) {
-  const res = await activity.request(`${API}/repos/${REPO}/releases/latest`, {
-    headers: { Accept: 'application/vnd.github+json', 'User-Agent': 'Git-Octa' },
-    signal: AbortSignal.timeout(15000),
-  });
-  if (res.status === 404) throw new Error(`No published release found at ${RELEASES}`);
-  if (!res.ok) throw new Error(`GitHub answered ${res.status} ${res.statusText}`);
-  const release = await res.json();
+  const res = await activity.request(
+    `${API}/repos/${REPO}/releases/latest`,
+    {
+      headers: {
+        Accept: 'application/vnd.github+json',
+        'User-Agent': 'Git-Octa',
+        ...(cached ? { 'If-None-Match': cached.etag } : {}),
+      },
+      signal: AbortSignal.timeout(15000),
+    },
+    { read: true },
+  );
+  let release;
+  if (res.status === 304 && cached) release = cached.release;
+  else {
+    if (res.status === 404) throw new Error(`No published release found at ${RELEASES}`);
+    if (!res.ok) throw new Error(`GitHub answered ${res.status} ${res.statusText}`);
+    release = await res.json();
+    const etag = res.headers.get('etag');
+    cached = etag ? { etag, release } : null;
+  }
   const latest = String(release.tag_name ?? '').replace(/^v/, '');
   const url = /^https:\/\//.test(release.html_url) ? release.html_url : RELEASES;
   return { current, latest, url, available: !!latest && newer(latest, current) };
@@ -123,7 +142,7 @@ const firstLine = (e) => {
   return line.length > 200 ? `${line.slice(0, 200)}…` : line;
 };
 
-// Help > Check for Updates and the daily check. Resolves { current, latest,
+// Help > Check for Updates and the periodic check. Resolves { current, latest,
 // url, available, installable }. A failure also puts 'error' in the status bar.
 async function check() {
   const current = app.getVersion();
@@ -146,7 +165,7 @@ async function checkNow(current) {
     );
     return { ...r, installable: false };
   }
-  const log = activity.add({ kind: 'request', text: `GET ${RELEASES} (update check)` });
+  const log = activity.add({ kind: 'request', text: `GET ${RELEASES} (update check)`, read: true });
   try {
     const r = await getUpdater().checkForUpdates();
     log.done();
@@ -190,7 +209,7 @@ async function install() {
 }
 
 /**
- * Starts the daily check in a packaged app.
+ * Starts the periodic check in a packaged app.
  * @param {{ onState: (s: typeof state) => void, enabled: () => boolean }} opts
  */
 function start({ onState: fn, enabled }) {
@@ -201,7 +220,7 @@ function start({ onState: fn, enabled }) {
     if (enabled() && ['idle', 'available', 'error'].includes(state.status)) check().catch(() => {});
   };
   setTimeout(tick, FIRST_CHECK);
-  setInterval(tick, DAY);
+  setInterval(tick, INTERVAL);
 }
 
 module.exports = { checkForUpdates, newer, installable, check, download, install, start, getState: () => state };

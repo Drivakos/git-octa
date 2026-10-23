@@ -82,7 +82,8 @@ function commandLine(cmd, args, hide = new Set()) {
 
 // fetch, logged as "GET https://host/path" (no query string: it can carry
 // tokens) and failed when the response isn't 2xx.
-async function request(url, init = {}) {
+// `read`: a request that changes nothing (kept with the reads, see MAX).
+async function request(url, init = {}, { read = false } = {}) {
   let shown = String(url);
   try {
     const u = new URL(shown);
@@ -90,7 +91,7 @@ async function request(url, init = {}) {
   } catch {
     // not a URL: fetch will say so
   }
-  const log = add({ kind: 'request', text: `${init.method ?? 'GET'} ${maskUrl(shown)}` });
+  const log = add({ kind: 'request', text: `${init.method ?? 'GET'} ${maskUrl(shown)}`, read });
   try {
     const res = await fetch(url, init);
     log.done(res.ok ? null : `HTTP ${res.status}${res.statusText ? ` ${res.statusText}` : ''}`);
