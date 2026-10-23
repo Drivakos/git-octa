@@ -46,6 +46,14 @@ describe('fromArgv', () => {
       { path: path.join(tmp, 'repo'), link: false },
     ]);
   });
+  test("Chromium's switches before the app's folder (a second instance) don't shift it", () => {
+    assert.deepEqual(fromArgv(['/bin/electron', '--allow-file-access-from-files', '/app', '.'], tmp, 2), [
+      { path: tmp, link: false },
+    ]);
+    assert.deepEqual(fromArgv(['C:\\Git Octa\\Git Octa.exe', '--original-process-start-time=1', 'repo'], tmp, 1), [
+      { path: path.join(tmp, 'repo'), link: false },
+    ]);
+  });
   test('a file opens its folder; a missing path is kept for the error', () => {
     fs.writeFileSync(path.join(tmp, 'repo', 'a.txt'), '');
     assert.deepEqual(fromArgv(['git-octa', 'repo/a.txt', 'missing'], tmp, 1), [

@@ -37,17 +37,23 @@ function fromUrl(url) {
 
 /**
  * What a command line asks to open. `argv` is the whole command line; its
- * first `skip` words are the executable (and, in development, the app's
- * folder). Options (`--…`, which Chromium also adds) are ignored; a file
- * opens the repository it is in.
+ * first `skip` words that aren't options are the executable (and, in
+ * development, the app's folder). Options (`--…`) are ignored, wherever they
+ * are: Chromium puts its own before the app's folder in a second instance's
+ * command line. A file opens the repository it is in.
  * @param {string[]} argv @param {string} cwd @param {number} skip
  * @returns {OpenTarget[]}
  */
 function fromArgv(argv, cwd, skip) {
   /** @type {OpenTarget[]} */
   const out = [];
-  for (const arg of argv.slice(skip)) {
+  let skipped = 0;
+  for (const arg of argv) {
     if (!arg || arg.startsWith('-')) continue;
+    if (skipped < skip) {
+      skipped += 1;
+      continue;
+    }
     if (arg.startsWith(`${PROTOCOL}:`)) {
       const t = fromUrl(arg);
       if (t) out.push(t);

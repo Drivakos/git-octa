@@ -1226,6 +1226,11 @@ const launch = (...args) => {
 const activeTab = `(document.querySelector('.tab.active')?.textContent ?? '')`;
 launch('demo-two');
 await waitFor(`${activeTab}.includes('demo-two')`, 'git-octa demo-two opens a tab');
+// In development Chromium puts its switches before the app's folder, which
+// must not open as a repository.
+const appTab = path.basename(path.resolve(import.meta.dirname, '..'));
+if (await run(`return $all('.tab').some((t) => t.textContent.includes(${JSON.stringify(appTab)}))`))
+  throw new Error('a second launch opened the app folder as a repository');
 const first = gitc(demo, 'log', '--format=%H', '--grep=Commit number 1');
 launch(`git-octa://open?path=${encodeURIComponent(demo)}&commit=${first.slice(0, 7)}`);
 await waitFor(
