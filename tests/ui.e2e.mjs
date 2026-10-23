@@ -61,7 +61,9 @@ const waitFor = async (cond, what, timeout = 15000) => {
     await sleep(150);
   }
   await shot('FAILED-' + what.replace(/\W+/g, '-'));
-  throw new Error(`Timed out waiting for: ${what}`);
+  // A hidden or covered window pauses animation frames (run-ui.sh asks Chromium not to).
+  const shown = await run('return document.visibilityState').catch(() => 'unknown');
+  throw new Error(`Timed out waiting for: ${what} (page ${shown})`);
 };
 const key = (k, mods = {}) =>
   run(

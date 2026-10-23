@@ -35,7 +35,10 @@ node $T/auth-git-server.mjs $F 9471 x-access-token:gho_octatest,x-bitbucket-api-
 # happens in a separate run.
 node -e "require('$APP/node_modules/electron')" >&2
 ELECTRON=$(node -p "require('$APP/node_modules/electron')")
-GITOCTA_USER_DATA=$S/userdata GITOCTA_DEBUG=1 ${GITOCTA_APP_BIN:-$ELECTRON $APP} --remote-debugging-port=9339 > $S/electron.log 2>&1 & EL=$!
+# Keep the window rendering while other windows cover it: Chromium otherwise
+# pauses animation frames there, and steps that wait for one time out.
+GITOCTA_USER_DATA=$S/userdata GITOCTA_DEBUG=1 ${GITOCTA_APP_BIN:-$ELECTRON $APP} --remote-debugging-port=9339 \
+  --disable-backgrounding-occluded-windows --disable-renderer-backgrounding --disable-background-timer-throttling > $S/electron.log 2>&1 & EL=$!
 node --no-warnings $T/${1:-ui.e2e.mjs} 9339 $F $S/shots 9471; RC=$?
 kill $EL $GS 2>/dev/null; wait 2>/dev/null
 gpgconf --kill gpg-agent 2>/dev/null
