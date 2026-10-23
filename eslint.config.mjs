@@ -18,9 +18,9 @@ const CONFUSING_GLOBALS = [
 export default [
   { ignores: ['dist/', 'release/', 'vendor/', 'tests/.out/'] },
   js.configs.recommended,
-  // Electron's main process: CommonJS on Node.
+  // Electron's main process and the launcher: CommonJS on Node.
   {
-    files: ['electron/**/*.js'],
+    files: ['electron/**/*.js', 'bin/**/*.js'],
     languageOptions: { sourceType: 'commonjs', globals: globals.node },
   },
   // The renderer, bundled by Vite.

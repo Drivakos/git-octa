@@ -20,15 +20,14 @@ If `npm install` skipped Electron's download step (the app fails with
 node node_modules/electron/install.js
 ```
 
-### Desktop launcher
+### Desktop launcher (Linux)
 
 ```bash
 bin/install-desktop.sh              # adds "Git Octa" to the app menu
 bin/install-desktop.sh --uninstall  # removes it
 ```
 
-The menu entry runs `bin/git-octa`, which rebuilds the interface first if
-anything in `src/` changed since the last build.
+The menu entry runs `bin/git-octa`.
 
 ### Open from the command line and links
 
@@ -36,6 +35,10 @@ anything in `src/` changed since the last build.
 bin/git-octa .            # the repository this folder (or file) is in
 bin/git-octa ~/src/app    # any path; a running Git Octa opens it in a tab
 ```
+
+On Windows, run `bin\git-octa.cmd .` (Command Prompt or PowerShell). Both
+launchers run `bin/launch.js` with Node, which rebuilds the interface first if
+anything in `src/` changed since the last build.
 
 Links of the form `git-octa://open?path=<folder>` open a repository, and
 `&commit=<sha>` or `&branch=<name>` select that commit or branch tip in the

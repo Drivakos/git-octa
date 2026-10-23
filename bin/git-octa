@@ -1,13 +1,6 @@
 #!/bin/bash
-# Starts Git Octa, rebuilding the renderer first if any source is newer than dist/.
-# Arguments open repositories: `git-octa .`, `git-octa <path>`, or a git-octa:// link.
-# Runs from the caller's folder, so relative paths resolve there.
-APP=$(cd "$(dirname "$(readlink -f "$0")")/.." && pwd)
-NODE=${GITOCTA_NODE:-$(command -v node || echo /usr/bin/node)}
-(
-  cd "$APP" || exit 1
-  if [ ! -f dist/index.html ] || [ -n "$(find src index.html vite.config.js -newer dist/index.html -print -quit)" ]; then
-    "$NODE" node_modules/vite/bin/vite.js build --logLevel error || exit 1
-  fi
-) || exit 1
-exec "$APP/node_modules/electron/dist/electron" "$APP" "$@"
+# Starts Git Octa from this checkout on macOS and Linux (bin\git-octa.cmd on
+# Windows); launch.js rebuilds the interface if needed and opens the arguments:
+# `git-octa .`, `git-octa <path>`, or a git-octa:// link.
+DIR=$(dirname "$(readlink -f "$0")")
+exec "${GITOCTA_NODE:-$(command -v node || echo /usr/bin/node)}" "$DIR/launch.js" "$@"
