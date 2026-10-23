@@ -88,10 +88,12 @@ why an OS's files are uploaded together or not at all.
 - Apps from 0.8.1 or earlier look in the private repository, so they never
   see an update. They need one manual install of 0.8.2 or later.
 - **CI** (`.github/workflows/build.yml`) can do the same on a `v*` tag. It
-  builds every OS and creates the draft in `git-octa-releases`. That needs
-  the `RELEASES_TOKEN` secret: a fine-grained token with Contents: write on
-  that repository only. While CI is blocked, `/release` on each machine
-  replaces it.
+  builds every OS and creates the draft in `git-octa-releases`, with the same
+  title and notes as `/release`. If that release already exists, CI stops
+  rather than mix its builds with the ones there. It needs the
+  `RELEASES_TOKEN` secret: a fine-grained token with Contents: write on that
+  repository only. While CI is blocked, `/release` on each machine replaces
+  it.
 
 ## 1. Check the machine
 

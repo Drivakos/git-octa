@@ -1,7 +1,8 @@
 # Runs the tests, then builds the installers on each OS. Only release tags
 # and manual runs (Actions > Build > Run workflow) start it, to keep the
 # macOS and Windows minutes down. Pushing a v* tag (e.g. v0.2.0) also attaches
-# the installers to a draft GitHub release.
+# the installers to a draft release in the public Drivakos/git-octa-releases,
+# the same one /release (.claude/commands/release.md) fills by hand.
 name: Build
 
 on:
@@ -151,9 +152,11 @@ jobs:
     if: startsWith(github.ref, 'refs/tags/v')
     needs: [build, mac-release]
     runs-on: ubuntu-latest
-    permissions:
-      contents: write
     steps:
+      # The whole history and tags, for the release notes.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           path: artifacts
@@ -161,12 +164,20 @@ jobs:
       # Releases go to the public Drivakos/git-octa-releases (build.publish in
       # package.json), so installed apps can read them while this repository
       # is private. RELEASES_TOKEN: a fine-grained token with Contents: write
-      # on that repository only. The notes are generated here, from this
-      # repository's history.
+      # on that repository only. Like /release, the notes list the commits
+      # since the previous tag, without links into this private repository,
+      # and a release that already exists is left alone: /release on each
+      # machine may have started it, and its files must not be mixed with
+      # these builds.
       - name: Create a draft release
-        run: |
-          gh api "repos/$GITHUB_REPOSITORY/releases/generate-notes" -f tag_name="$GITHUB_REF_NAME" --jq .body > notes.md
-          GH_TOKEN="$RELEASES_TOKEN" gh release create "$GITHUB_REF_NAME" artifacts/* --repo Drivakos/git-octa-releases --draft --notes-file notes.md
         env:
-          GH_TOKEN: ${{ github.token }}
-          RELEASES_TOKEN: ${{ secrets.RELEASES_TOKEN }}
+          GH_TOKEN: ${{ secrets.RELEASES_TOKEN }}
+        run: |
+          [ -n "$GH_TOKEN" ] || { echo "::error::The RELEASES_TOKEN secret is not set"; exit 1; }
+          if gh release view "$GITHUB_REF_NAME" --repo Drivakos/git-octa-releases >/dev/null 2>&1; then
+            echo "::error::$GITHUB_REF_NAME already exists on Drivakos/git-octa-releases. Add the missing files with /release, or delete that release and re-run this job."
+            exit 1
+          fi
+          PREV=$(git describe --tags --abbrev=0 "$GITHUB_REF_NAME^")
+          git log --no-merges --format='- %s' "$PREV..$GITHUB_REF_NAME" | { grep -v '^- chore(release)' || true; } > notes.md
+          gh release create "$GITHUB_REF_NAME" artifacts/* --repo Drivakos/git-octa-releases --draft --title "Git Octa ${GITHUB_REF_NAME#v}" --notes-file notes.md
