@@ -5,6 +5,8 @@ import { formatDate } from '../datefmt.js';
 import Icon, { PATHS } from '../icons.jsx';
 import Avatar, { SvgAvatar } from './Avatar.jsx';
 import { dragSource, dropTarget } from '../dnd.js';
+import { usePersistedState } from '../storage.js';
+import Splitter from './Splitter.jsx';
 
 const ROW = 30;
 const MAX_LANES = 20;
@@ -14,6 +16,13 @@ const REFS_W = 190;
 const ICON_W = 40;
 const CHANGES_W = 200;
 const FILES_W = 52;
+// Default widths of the columns without one above; the header's edges drag
+// them wider or narrower (Commit message takes what is left).
+const AUTHOR_W = 160;
+const DATE_W = 120;
+const SHA_W = 80;
+const COL_MIN = 48;
+const COL_MAX = 640;
 // The graph column: lanes, nodes and lines; "Slim Graph Column" draws
 // narrow lanes with small dots instead of avatars.
 const GEOMETRY = {
@@ -31,7 +40,7 @@ function elbow(x1, y1, x2, y2, r) {
   return `M${x1} ${y1}V${y2 - down * r}Q${x1} ${y2} ${x1 + dir * r} ${y2}H${x2}`;
 }
 
-function GraphCell({ row, commit, width, isHead, hasRefs, compact }) {
+function GraphCell({ row, commit, isHead, hasRefs, compact }) {
   const geo = compact ? GEOMETRY.compact : GEOMETRY.normal;
   const lx = (j) => laneX(geo, j);
   const nodeR = geo.nodeR;
@@ -126,12 +135,13 @@ function GraphCell({ row, commit, width, isHead, hasRefs, compact }) {
   }
 
   return (
-    <svg className="graph-cell" width={width} height={ROW}>
-      {/* the lane-coloured band from the node to its message */}
+    // As wide as the Graph column (also while its edge is dragged).
+    <svg className="graph-cell" width="100%" height={ROW}>
+      {/* the lane-coloured band from the node to its message; the svg clips it */}
       <rect
         x={cx}
         y={4}
-        width={Math.max(0, width - cx)}
+        width="100%"
         height={ROW - 8}
         fill={color}
         opacity={commit.sha === WIP || commit.stash ? 0.1 : 0.16}
@@ -147,10 +157,10 @@ function GraphCell({ row, commit, width, isHead, hasRefs, compact }) {
 
 // The Changes column: files changed and a bar of lines added / deleted,
 // scaled to `scale` lines (the bar's full width).
-function ChangesCell({ stats, scale }) {
+function ChangesCell({ stats, scale, width }) {
   if (!stats) return null;
   const total = stats.additions + stats.deletions;
-  const barMax = CHANGES_W - FILES_W - 20;
+  const barMax = Math.max(0, width - FILES_W - 20);
   const bar = total ? Math.max(3, (Math.min(total, scale) / scale) * barMax) : 0;
   return (
     <>
@@ -479,7 +489,11 @@ export default function Graph({
 }) {
   const cols = { ...DEFAULT_COLUMNS, ...columns };
   const geo = cols.compactGraph ? GEOMETRY.compact : GEOMETRY.normal;
-  const refsW = cols.compactRefs ? ICON_W : REFS_W;
+  // Widths (px) the columns were dragged to; unset is the default.
+  const [widths, setWidths] = usePersistedState('columnWidths', {});
+  const rootRef = useRef(null);
+  const refsW = cols.compactRefs ? ICON_W : (widths.refs ?? REFS_W);
+  const changesW = widths.changes ?? CHANGES_W;
   const headSha = status?.oid;
   const showWip = Boolean(wipCounts);
   const commits = useMemo(() => {
@@ -576,6 +590,41 @@ export default function Graph({
   }, [focus, commits]);
 
   const graphW = Math.max(cols.compactGraph ? 60 : 70, Math.min(layout.maxCols, MAX_LANES) * geo.lane + 12);
+  const graphColW = widths.graph ?? graphW;
+  const vars = {
+    '--w-refs': `${refsW}px`,
+    '--w-graph': `${graphColW}px`,
+    '--w-author': `${widths.author ?? AUTHOR_W}px`,
+    '--w-changes': `${changesW}px`,
+    '--w-date': `${widths.date ?? DATE_W}px`,
+    '--w-sha': `${widths.sha ?? SHA_W}px`,
+  };
+  const grip = (key, width, dir = 1) => (
+    <Splitter
+      className="col-split"
+      hostRef={rootRef}
+      name={`--w-${key}`}
+      width={width}
+      min={COL_MIN}
+      max={COL_MAX}
+      dir={dir}
+      onResize={(w) => setWidths((m) => ({ ...m, [key]: w ?? undefined }))}
+    />
+  );
+  // Commit message takes the room the other columns leave, so an edge to its
+  // right resizes the column after it (dragging left widens that one). The
+  // last column's edge and an icon-only Author have none.
+  const tail = ['author', 'changes', 'date', 'sha'].filter((k) => cols[k]);
+  const tailGrip = (key) => {
+    const next = tail[key ? tail.indexOf(key) + 1 : 0];
+    return next && !(next === 'author' && cols.compactAuthor) ? grip(next, colW[next], -1) : null;
+  };
+  const colW = {
+    author: widths.author ?? AUTHOR_W,
+    changes: changesW,
+    date: widths.date ?? DATE_W,
+    sha: widths.sha ?? SHA_W,
+  };
   const start = Math.max(0, Math.floor(scroll / ROW) - 15);
   const end = Math.min(commits.length, Math.ceil((scroll + height) / ROW) + 15);
   // Ask for the Changes column's numbers of the rows on screen.
@@ -596,34 +645,51 @@ export default function Graph({
   const picked = selection.type === 'commits' ? new Set(selection.shas) : null;
 
   return (
-    <div className={`graph desc-${cols.desc}`}>
+    <div ref={rootRef} className={`graph desc-${cols.desc}`} style={vars}>
       <div className="graph-header">
         {cols.refs && (
-          <span className="c-refs" style={{ width: refsW }} title={cols.compactRefs ? 'Refs' : undefined}>
+          <span className="c-refs" title={cols.compactRefs ? 'Refs' : undefined}>
             {cols.compactRefs ? <Icon name="branch" size={12} /> : 'Refs'}
+            {!cols.compactRefs && grip('refs', refsW)}
           </span>
         )}
         {cols.graph && (
-          <span className="c-graph" style={{ width: graphW }}>
+          <span className="c-graph">
             Graph
+            {grip('graph', graphColW)}
           </span>
         )}
-        <span className="c-msg">{cols.message ? 'Commit message' : ''}</span>
+        <span className="c-msg">
+          {cols.message ? 'Commit message' : ''}
+          {tailGrip(null)}
+        </span>
         {cols.author && (
           <span
             className={`c-author ${cols.compactAuthor ? 'compact' : ''}`}
             title={cols.compactAuthor ? 'Author' : undefined}
           >
             {cols.compactAuthor ? <Icon name="user" size={12} /> : 'Author'}
+            {tailGrip('author')}
           </span>
         )}
         {cols.changes && (
-          <span className="c-changes" style={{ width: CHANGES_W }}>
+          <span className="c-changes">
             Changes
+            {tailGrip('changes')}
           </span>
         )}
-        {cols.date && <span className="c-date">Date / Time</span>}
-        {cols.sha && <span className="c-sha">SHA</span>}
+        {cols.date && (
+          <span className="c-date">
+            Date / Time
+            {tailGrip('date')}
+          </span>
+        )}
+        {cols.sha && (
+          <span className="c-sha">
+            SHA
+            {tailGrip('sha')}
+          </span>
+        )}
         {pinnedSha && (
           <button
             className="icon-btn tiny header-pin"
@@ -691,7 +757,6 @@ export default function Graph({
                 {cols.refs && (
                   <span
                     className="c-refs"
-                    style={{ width: refsW }}
                     onMouseEnter={(e) => !inline && showHover(e, rowLabels, color)}
                     onMouseLeave={dropHover}
                   >
@@ -734,11 +799,10 @@ export default function Graph({
                   </span>
                 )}
                 {cols.graph && (
-                  <span className="c-graph" style={{ width: graphW }}>
+                  <span className="c-graph">
                     <GraphCell
                       row={row}
                       commit={c}
-                      width={graphW}
                       isHead={isHead}
                       hasRefs={cols.refs && rowLabels?.length > 0}
                       compact={cols.compactGraph}
@@ -797,12 +861,8 @@ export default function Graph({
                   </span>
                 )}
                 {cols.changes && (
-                  <span
-                    className="c-changes"
-                    style={{ width: CHANGES_W }}
-                    title={isWip ? '' : changesTitle(stats?.[c.sha])}
-                  >
-                    {!isWip && <ChangesCell stats={stats?.[c.sha]} scale={statsScale} />}
+                  <span className="c-changes" title={isWip ? '' : changesTitle(stats?.[c.sha])}>
+                    {!isWip && <ChangesCell stats={stats?.[c.sha]} scale={statsScale} width={changesW} />}
                   </span>
                 )}
                 {cols.date && <span className="c-date">{isWip ? '' : formatDate(c.time, 'dateTime')}</span>}

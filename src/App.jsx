@@ -20,6 +20,10 @@ import InitDialog from './components/InitDialog.jsx';
 import SubmodulePanel from './components/SubmodulePanel.jsx';
 import MultiCommitPanel from './components/MultiCommitPanel.jsx';
 import Toasts from './components/Toasts.jsx';
+import Splitter from './components/Splitter.jsx';
+
+// The graph keeps at least this much room when the side panels widen.
+const MIN_CENTER = 420;
 import Preferences from './components/Preferences.jsx';
 import CommandPalette from './components/CommandPalette.jsx';
 import ConflictDetection from './components/ConflictDetection.jsx';
@@ -122,6 +126,9 @@ export default function App() {
   const [favorites, setFavorites] = useState([]);
   // Ctrl+K hides the commit details panel on the right.
   const [detailsHidden, setDetailsHidden] = usePersistedState('detailsHidden', false);
+  // Widths (px) the left and right panels were dragged to; unset is the default.
+  const [panelWidths, setPanelWidths] = usePersistedState('panelWidths', {});
+  const appRef = useRef(null);
   // Editor preferences: code font size and tab width, applied as CSS variables.
   const [editor, setEditor] = usePersistedState('editor', {
     fontSize: 12,
@@ -1012,9 +1019,14 @@ export default function App() {
   };
   for (const build of MENUS) Object.assign(menus, build(menuCtx));
 
+  // The left panel shrinks to an icon strip while a file is open.
+  const compactLeft = (!!diff && !sidebarOpen) || sidebarCollapsed;
+  const leftW = panelWidths.left ?? 240;
+  const rightW = panelWidths.right ?? 380;
+
   return (
     <AvatarContext.Provider value={avatarSources}>
-      <div className="app">
+      <div ref={appRef} className="app" style={{ '--left-w': `${leftW}px`, '--right-w': `${rightW}px` }}>
         <TabBar
           tabs={tabs}
           activeId={activeTab.id}
@@ -1073,9 +1085,7 @@ export default function App() {
                 onOpenPrefs={setPrefs}
               />
             </Toolbar>
-            <div
-              className={`main ${(diff && !sidebarOpen) || sidebarCollapsed ? 'compact' : ''} ${detailsHidden ? 'no-details' : ''}`}
-            >
+            <div className={`main ${compactLeft ? 'compact' : ''} ${detailsHidden ? 'no-details' : ''}`}>
               <Sidebar
                 refs={refs}
                 refView={refView}
@@ -1098,7 +1108,7 @@ export default function App() {
                   setSelection({ type: 'stash', ref: s.ref, sha: s.sha });
                   setDiff(null);
                 }}
-                compact={(!!diff && !sidebarOpen) || sidebarCollapsed}
+                compact={compactLeft}
                 onExpand={() => {
                   if (sidebarCollapsed) setSidebarCollapsed(false);
                   else setSidebarOpen(true);
@@ -1106,6 +1116,29 @@ export default function App() {
                 onCollapse={() => setSidebarCollapsed(true)}
               />
               <main className="center">
+                {!compactLeft && (
+                  <Splitter
+                    className="split-left"
+                    hostRef={appRef}
+                    name="--left-w"
+                    width={leftW}
+                    min={180}
+                    max={() => Math.min(560, appRef.current.clientWidth - (detailsHidden ? 0 : rightW) - MIN_CENTER)}
+                    onResize={(w) => setPanelWidths((p) => ({ ...p, left: w ?? undefined }))}
+                  />
+                )}
+                {!detailsHidden && (
+                  <Splitter
+                    className="split-right"
+                    hostRef={appRef}
+                    name="--right-w"
+                    width={rightW}
+                    min={300}
+                    max={() => Math.min(960, appRef.current.clientWidth - (compactLeft ? 46 : leftW) - MIN_CENTER)}
+                    dir={-1}
+                    onResize={(w) => setPanelWidths((p) => ({ ...p, right: w ?? undefined }))}
+                  />
+                )}
                 {creatingPr && hosting?.remotes.length > 0 && (
                   <CreatePullRequest
                     hosting={hosting}

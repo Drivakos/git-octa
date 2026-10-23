@@ -1243,6 +1243,81 @@ ok(
   'git-octa <path> and git-octa:// links open (or switch to) a tab; a link selects its commit, an unknown folder asks first',
 );
 
+// --- resizing panels and graph columns ------------------------------------------
+await run(
+  `$all('.tab').find((t) => t.textContent.includes('demo') && !t.textContent.match(/demo-(two|three)/)).click()`,
+);
+await waitFor(`document.querySelector('.graph-row .c-refs')`, 'graph of demo');
+const drag = (sel, dx) =>
+  run(`
+    const h = document.querySelector(${JSON.stringify(sel)});
+    const r = h.getBoundingClientRect(), x = r.left + r.width / 2, y = r.top + 10;
+    h.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0, clientX: x, clientY: y }));
+    window.dispatchEvent(new PointerEvent('pointermove', { clientX: x + ${dx}, clientY: y }));
+    window.dispatchEvent(new PointerEvent('pointerup', { clientX: x + ${dx}, clientY: y }));
+  `);
+const widthOf = (sel) => `Math.round(document.querySelector(${JSON.stringify(sel)}).getBoundingClientRect().width)`;
+const left0 = await run(`return ${widthOf('.sidebar')}`);
+const right0 = await run(`return ${widthOf('.main > .right')}`);
+await drag('.split-left', 60);
+await drag('.split-right', -40);
+await waitFor(
+  `${widthOf('.sidebar')} === ${left0 + 60} && ${widthOf('.main > .right')} === ${right0 + 40}`,
+  'panels resized',
+);
+const refs0 = await run(`return ${widthOf('.graph-row .c-refs')}`);
+await drag('.graph-header .c-refs .splitter', 50);
+await waitFor(
+  `${widthOf('.graph-row .c-refs')} === ${refs0 + 50} && ${widthOf('.graph-header .c-refs')} === ${refs0 + 50}`,
+  'Refs column resized',
+);
+// The graph's lines and row bands fill a widened Graph column.
+const graph0 = await run(`return ${widthOf('.graph-row .c-graph')}`);
+await drag('.graph-header .c-graph .splitter', 80);
+await waitFor(
+  `${widthOf('.graph-row .c-graph')} === ${graph0 + 80} && ${widthOf('.graph-row .graph-cell')} === ${graph0 + 80}`,
+  'graph cells follow the Graph column',
+);
+await run(
+  `document.querySelector('.graph-header .c-graph .splitter').dispatchEvent(new MouseEvent('dblclick', { bubbles: true }))`,
+);
+await waitFor(`${widthOf('.graph-row .graph-cell')} === ${graph0}`, 'Graph column reset');
+if (!(await run(`return JSON.parse(localStorage.getItem('octa.panelWidths')).left === ${left0 + 60}`)))
+  throw new Error('panel widths are not saved');
+await run(
+  `$all('.split-left, .split-right, .graph-header .c-refs .splitter').forEach((h) => h.dispatchEvent(new MouseEvent('dblclick', { bubbles: true })))`,
+);
+await waitFor(
+  `${widthOf('.sidebar')} === ${left0} && ${widthOf('.main > .right')} === ${right0} && ${widthOf('.graph-row .c-refs')} === ${refs0}`,
+  'double-click resets the widths',
+);
+ok('drag the left / right panel edges and a graph column header edge to resize; saved; double-click resets');
+// Right of Commit message (which takes the room left), an edge resizes the
+// column after it; the last column has no edge.
+const toggleColumn = async (label) => {
+  await run(`$click('.graph-header .header-gear')`);
+  await clickMenu(label);
+};
+await toggleColumn('Date / Time');
+await toggleColumn('SHA');
+await waitFor(`document.querySelector('.graph-row .c-sha')`, 'Date and SHA columns');
+const date0 = await run(`return ${widthOf('.graph-row .c-date')}`);
+const sha0 = await run(`return ${widthOf('.graph-row .c-sha')}`);
+await drag('.graph-header .c-msg .splitter', -40);
+await drag('.graph-header .c-date .splitter', -30);
+await waitFor(
+  `${widthOf('.graph-row .c-date')} === ${date0 + 40} && ${widthOf('.graph-row .c-sha')} === ${sha0 + 30} && !document.querySelector('.graph-header .c-sha .splitter')`,
+  'message and Date edges resize the next column',
+);
+await run(
+  `$all('.graph-header .c-msg .splitter, .graph-header .c-date .splitter').forEach((h) => h.dispatchEvent(new MouseEvent('dblclick', { bubbles: true })))`,
+);
+await waitFor(`${widthOf('.graph-row .c-date')} === ${date0} && ${widthOf('.graph-row .c-sha')} === ${sha0}`, 'reset');
+await toggleColumn('✓ Date / Time');
+await toggleColumn('✓ SHA');
+await waitFor(`!document.querySelector('.graph-row .c-sha')`, 'Date and SHA columns off');
+ok('Commit message and the columns after it: an edge resizes the column to its right');
+
 const real = errors.filter((e) => !/Electron Security Warning|DevTools/.test(e));
 if (real.length) {
   console.log('renderer errors:\n' + real.join('\n'));
