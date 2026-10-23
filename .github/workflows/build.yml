@@ -52,6 +52,8 @@ jobs:
         run: npm run test:updates
       - name: Test opening from the command line and links
         run: npm run test:launch
+      - name: Test the git-octa terminal command
+        run: npm run test:cli
       - name: Test IPC senders and web permissions
         run: npm run test:security
       - name: Install a virtual display and Electron's libraries

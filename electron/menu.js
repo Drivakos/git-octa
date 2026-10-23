@@ -1,4 +1,6 @@
+const path = require('node:path');
 const { app, Menu, dialog, shell } = require('electron');
+const cli = require('./cli');
 
 // The application menu (File, Edit, View, Help) on Windows and Linux.
 //
@@ -31,6 +33,30 @@ function about() {
   });
 }
 
+async function installCommand() {
+  const where = { darwin: 'Terminal', win32: 'a new terminal' }[process.platform] ?? 'a terminal';
+  try {
+    const done = await cli.install(cli.appCommand(process, app.getAppPath()));
+    if (!done) return;
+    const dir = path.dirname(done.file);
+    dialog.showMessageBox(win, {
+      type: 'info',
+      message: 'The git-octa command is installed',
+      detail:
+        `In ${where}, run \`git-octa .\` to open the repository you are in, or \`git-octa <path>\` for another one.\n\n${done.file}` +
+        (done.onPath ? '' : `\n\nIf the command isn't found, add ${dir} to your PATH.`),
+      buttons: ['OK'],
+    });
+  } catch (e) {
+    dialog.showMessageBox(win, {
+      type: 'error',
+      message: "Couldn't install the git-octa command",
+      detail: String(e?.stderr || e?.message || e).trim(),
+      buttons: ['OK'],
+    });
+  }
+}
+
 function template() {
   const mac = process.platform === 'darwin';
   const repo = { enabled: state.repo };
@@ -48,6 +74,7 @@ function template() {
               { label: `About ${app.name}`, click: about },
               sep,
               shown('Preferences…', 'preferences', 'Cmd+,'),
+              { label: 'Install Command Line Tool…', click: installCommand },
               sep,
               { role: 'services' },
               sep,
@@ -80,6 +107,7 @@ function template() {
           : [
               sep,
               shown('&Preferences…', 'preferences', 'Ctrl+,'),
+              { label: 'Install Command &Line Tool…', click: installCommand },
               sep,
               { label: 'E&xit', accelerator: 'Ctrl+Q', click: () => app.quit() },
             ]),
