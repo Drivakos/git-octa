@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import * as api from '../api.js';
 import { hunkPatch, linesPatch, parseDiff, revertPatch } from '../diff.js';
-import { highlightHunk, highlightLines, langFor, markHtml } from '../highlight.js';
+import { highlightHunk, highlightLines, highlighterReady, langFor, loadHighlighter, markHtml } from '../highlight.js';
 import Icon from '../icons.jsx';
 import { hue, relTime, short, splitPath } from '../util.js';
 import Avatar from './Avatar.jsx';
@@ -749,6 +749,20 @@ const VIEWS = [
   ['file', 'fileView', 'File View'],
 ];
 
+// True once highlight.js has loaded; starts loading it when colouring is on.
+function useHighlighter(enabled) {
+  const [ready, setReady] = useState(highlighterReady);
+  useEffect(() => {
+    if (!enabled || ready) return;
+    let live = true;
+    loadHighlighter().then(() => live && setReady(true));
+    return () => {
+      live = false;
+    };
+  }, [enabled, ready]);
+  return ready;
+}
+
 export default function DiffView({
   spec,
   refreshKey,
@@ -785,7 +799,8 @@ export default function DiffView({
   }, [spec]);
 
   const wip = spec.kind === 'wip';
-  const lang = syntax ? langFor(spec.path) : null;
+  const hljsReady = useHighlighter(syntax);
+  const lang = syntax && hljsReady ? langFor(spec.path) : null;
   const [dir, base] = splitPath(spec.path);
   const status = spec.mode === 'untracked' ? 'A' : spec.orig ? 'R' : (spec.status ?? 'M');
 

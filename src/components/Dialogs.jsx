@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { Suspense, useCallback, useEffect, useMemo, useState } from 'react';
 import Icon from '../icons.jsx';
 
 // Promise-based dialogs: `await dialogs.prompt({...})` resolves with the
@@ -50,7 +50,7 @@ function Dialog({ d, close }) {
   if (d.kind === 'custom') {
     return (
       <Modal wide={d.wide} full={d.full} onClose={() => close(null)}>
-        {d.render({ close })}
+        <Suspense fallback={null}>{d.render({ close })}</Suspense>
       </Modal>
     );
   }

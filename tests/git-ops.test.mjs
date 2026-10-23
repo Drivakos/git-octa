@@ -31,7 +31,8 @@ const {
 } = require(APP + '/electron/git.js');
 const { layoutGraph, withStashes, pinnedChain, refOwners, labelIds, ownedBy } = await import(APP + '/src/graph.js');
 const { parseDiff, hunkPatch, linesPatch, revertPatch } = await import(APP + '/src/diff.js');
-const { langFor, highlightLines, markHtml, highlightHunk } = await import(APP + '/src/highlight.js');
+const { langFor, highlightLines, markHtml, highlightHunk, loadHighlighter } = await import(APP + '/src/highlight.js');
+await loadHighlighter();
 const { parseDiff3, compose, conflictCount, emptyPicks } = await import(APP + '/src/merge.js');
 const { combinedRange, planRebase, planMove } = await import(APP + '/src/multi.js');
 

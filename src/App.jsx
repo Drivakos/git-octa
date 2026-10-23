@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import * as api from './api.js';
 import { short } from './util.js';
 import { setDateConfig } from './datefmt.js';
@@ -15,8 +15,6 @@ import DiffView from './components/DiffView.jsx';
 import ContextMenu from './components/ContextMenu.jsx';
 import Picker from './components/Picker.jsx';
 import StatusBar from './components/StatusBar.jsx';
-import CloneDialog from './components/CloneDialog.jsx';
-import InitDialog from './components/InitDialog.jsx';
 import SubmodulePanel from './components/SubmodulePanel.jsx';
 import MultiCommitPanel from './components/MultiCommitPanel.jsx';
 import Toasts from './components/Toasts.jsx';
@@ -24,10 +22,8 @@ import Splitter from './components/Splitter.jsx';
 
 // The graph keeps at least this much room when the side panels widen.
 const MIN_CENTER = 420;
-import Preferences from './components/Preferences.jsx';
 import CommandPalette from './components/CommandPalette.jsx';
 import ConflictDetection from './components/ConflictDetection.jsx';
-import { CreatePullRequest, IssuePanel, PullRequestPanel } from './components/HostingPanels.jsx';
 import { AvatarContext } from './components/Avatar.jsx';
 import { setEol } from './eol.js';
 import { ENCODINGS } from './encodings.js';
@@ -64,6 +60,15 @@ import historyRules from './history-rules.js';
 import useCommitSearch from './hooks/useCommitSearch.js';
 import useRepoData from './hooks/useRepoData.js';
 import actionRunner from './actions/runner.js';
+
+// Opened on demand, so they load in chunks of their own rather than at start-up.
+const CloneDialog = lazy(() => import('./components/CloneDialog.jsx'));
+const InitDialog = lazy(() => import('./components/InitDialog.jsx'));
+const Preferences = lazy(() => import('./components/Preferences.jsx'));
+const hostingPanel = (name) => lazy(() => import('./components/HostingPanels.jsx').then((m) => ({ default: m[name] })));
+const CreatePullRequest = hostingPanel('CreatePullRequest');
+const IssuePanel = hostingPanel('IssuePanel');
+const PullRequestPanel = hostingPanel('PullRequestPanel');
 
 const ACTIONS = [
   commitActions,
@@ -1140,16 +1145,18 @@ export default function App() {
                   />
                 )}
                 {creatingPr && hosting?.remotes.length > 0 && (
-                  <CreatePullRequest
-                    hosting={hosting}
-                    refs={refs}
-                    log={data?.log}
-                    branch={creatingPr.branch}
-                    from={creatingPr.from}
-                    to={creatingPr.to}
-                    act={act}
-                    onClose={() => setCreatingPr(null)}
-                  />
+                  <Suspense fallback={null}>
+                    <CreatePullRequest
+                      hosting={hosting}
+                      refs={refs}
+                      log={data?.log}
+                      branch={creatingPr.branch}
+                      from={creatingPr.from}
+                      to={creatingPr.to}
+                      act={act}
+                      onClose={() => setCreatingPr(null)}
+                    />
+                  </Suspense>
                 )}
                 {searchOpen && !diff && (
                   <div className="search-bar">
@@ -1363,31 +1370,35 @@ export default function App() {
                   />
                 )}
                 {selection.type === 'pr' && hostingRepo && (
-                  <PullRequestPanel
-                    key={`${selection.remote}#${selection.number}`}
-                    repo={hostingRepo}
-                    number={selection.number}
-                    act={act}
-                    inGraph={(sha) => !!data?.log.some((c) => c.sha === sha)}
-                    onSelectSha={selectSha}
-                    onClose={() => setSelection({ type: 'wip' })}
-                    activeDiff={diff}
-                    onOpenDiff={setDiff}
-                    fileView={fileView}
-                    setFileView={setFileView}
-                  />
+                  <Suspense fallback={null}>
+                    <PullRequestPanel
+                      key={`${selection.remote}#${selection.number}`}
+                      repo={hostingRepo}
+                      number={selection.number}
+                      act={act}
+                      inGraph={(sha) => !!data?.log.some((c) => c.sha === sha)}
+                      onSelectSha={selectSha}
+                      onClose={() => setSelection({ type: 'wip' })}
+                      activeDiff={diff}
+                      onOpenDiff={setDiff}
+                      fileView={fileView}
+                      setFileView={setFileView}
+                    />
+                  </Suspense>
                 )}
                 {selection.type === 'issue' && hostingRepo && (
-                  <IssuePanel
-                    key={`${selection.remote}#${selection.number}`}
-                    repo={hostingRepo}
-                    number={selection.number}
-                    act={act}
-                    refs={refs}
-                    status={status}
-                    onSelectSha={selectSha}
-                    onClose={() => setSelection({ type: 'wip' })}
-                  />
+                  <Suspense fallback={null}>
+                    <IssuePanel
+                      key={`${selection.remote}#${selection.number}`}
+                      repo={hostingRepo}
+                      number={selection.number}
+                      act={act}
+                      refs={refs}
+                      status={status}
+                      onSelectSha={selectSha}
+                      onClose={() => setSelection({ type: 'wip' })}
+                    />
+                  </Suspense>
                 )}
               </aside>
             </div>
@@ -1426,21 +1437,23 @@ export default function App() {
           onUpdate={() => updates.act()}
         />
         {prefs && (
-          <Preferences
-            section={prefs}
-            setSection={setPrefs}
-            onClose={() => {
-              setPrefs(null);
-              setPrefsEpoch((n) => n + 1);
-            }}
-            repo={repo}
-            ui={ui}
-            act={act}
-            toast={toast}
-            gitflow={data?.gitflow}
-            lfs={data?.lfs}
-            sparse={data?.sparse}
-          />
+          <Suspense fallback={null}>
+            <Preferences
+              section={prefs}
+              setSection={setPrefs}
+              onClose={() => {
+                setPrefs(null);
+                setPrefsEpoch((n) => n + 1);
+              }}
+              repo={repo}
+              ui={ui}
+              act={act}
+              toast={toast}
+              gitflow={data?.gitflow}
+              lfs={data?.lfs}
+              sparse={data?.sparse}
+            />
+          </Suspense>
         )}
         {palette && <CommandPalette root={palette} onClose={() => setPalette(null)} />}
         {overlays}
