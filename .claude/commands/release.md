@@ -27,7 +27,7 @@ Mac  ── /release ──┐
 Windows ─ /release ┼─▶ draft vX.Y.Z in git-octa-releases ── publish ──▶ "latest" release
 Linux ─── /release ┘     (each OS appends its own files)                       │
                                                                                ▼
-                               installed apps: check at launch + daily, download on click
+                               installed apps: check at launch + every minute, download on click
 ```
 
 1. The first machine runs the tests, bumps `package.json`, tags `vX.Y.Z` and
@@ -58,7 +58,7 @@ why an OS's files are uploaded together or not at all.
 
 ### What the installed app does (`electron/updates.js`)
 
-- **When:** 10 s after launch, then once a day, while Preferences > General >
+- **When:** 10 s after launch, then every minute, while Preferences > General >
   "Check for updates automatically" is on. Help > Check for Updates… checks
   at any time. Development (unpackaged) builds never check on their own.
 - **Self-updating installs** (Mac, Windows installer, AppImage, deb, rpm):
