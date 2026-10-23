@@ -3790,6 +3790,20 @@ const keyAdded = async (host, name) => {
   );
 }
 
+// Web permissions: the page gets desktop notifications and nothing else.
+{
+  const states = await run(
+    `return Promise.all(['notifications', 'geolocation', 'camera', 'microphone'].map((name) => navigator.permissions.query({ name }).then((s) => s.state)))`,
+  );
+  if (JSON.stringify(states) !== JSON.stringify(['granted', 'denied', 'denied', 'denied']))
+    throw new Error('permission states ' + states);
+  const media = await run(
+    `return navigator.mediaDevices.getUserMedia({ audio: true }).then((s) => { s.getTracks().forEach((t) => t.stop()); return 'granted'; }, (e) => e.name)`,
+  );
+  if (media !== 'NotAllowedError') throw new Error('microphone request ' + media);
+  ok('web permissions: notifications granted; geolocation, camera and microphone denied');
+}
+
 const real = errors.filter((e) => !/Electron Security Warning|DevTools/.test(e));
 if (real.length) {
   console.log('renderer errors:\n' + real.join('\n'));

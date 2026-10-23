@@ -1,5 +1,5 @@
 // @ts-check
-const { app, BrowserWindow, ipcMain, dialog, clipboard, shell, nativeTheme } = require('electron');
+const { app, BrowserWindow, ipcMain, dialog, clipboard, shell, nativeTheme, session } = require('electron');
 const { spawn, execFile } = require('node:child_process');
 const fs = require('node:fs');
 const os = require('node:os');
@@ -18,6 +18,7 @@ const avatars = require('./avatars');
 const hosting = require('./hosting');
 const menu = require('./menu');
 const launch = require('./launch');
+const security = require('./security');
 
 // Lets tests (or a second profile) keep app data apart from the default.
 if (process.env.GITOCTA_USER_DATA) app.setPath('userData', process.env.GITOCTA_USER_DATA);
@@ -66,14 +67,15 @@ function createWindow() {
     win.webContents.on('console-message', (e) => console.log(`[renderer:${e.level}] ${e.message}`));
   }
   menu.init(win);
-  win.loadFile(path.join(__dirname, '..', 'dist', 'index.html'));
+  win.loadFile(security.PAGE);
   win.on('closed', () => {
     win = null;
   });
 }
 
 // Every handler returns { ok, data } / { ok, error } so error messages
-// survive the IPC boundary intact. Channels and their arguments are listed in
+// survive the IPC boundary intact. Messages from anywhere but the app's own
+// page in its window are refused. Channels and their arguments are listed in
 // ipc.d.ts.
 /**
  * @template {keyof import('./ipc').Invoke} K
@@ -81,7 +83,8 @@ function createWindow() {
  * @param {(...args: import('./ipc').Invoke[K]) => unknown} fn
  */
 function handle(channel, fn) {
-  ipcMain.handle(channel, async (_event, ...args) => {
+  ipcMain.handle(channel, async (event, ...args) => {
+    if (!security.trustedSender(event, win)) return { ok: false, error: 'Refused: not sent by the Git Octa window.' };
     try {
       return { ok: true, data: await fn(.../** @type {import('./ipc').Invoke[K]} */ (args)) };
     } catch (e) {
@@ -107,7 +110,9 @@ function emit(channel, ...args) {
  * @param {(event: Electron.IpcMainEvent, ...args: import('./ipc').Send[K]) => void} fn
  */
 function listen(channel, fn) {
-  ipcMain.on(channel, (event, ...args) => fn(event, .../** @type {import('./ipc').Send[K]} */ (args)));
+  ipcMain.on(channel, (event, ...args) => {
+    if (security.trustedSender(event, win)) fn(event, .../** @type {import('./ipc').Send[K]} */ (args));
+  });
 }
 
 function showWindow() {
@@ -459,6 +464,7 @@ async function openRepo(dir) {
 
 app.whenReady().then(async () => {
   if (!primary) return;
+  security.guardPermissions(session.defaultSession);
   git.setEnv(await askpass.start(() => win, hosting.credential));
   applyGeneral();
   // Up to 0.4 a picked binary was saved as git.path ('' meant PATH, which

@@ -21,7 +21,12 @@ Only the latest release gets security fixes.
 - **The app's interface.** The window runs sandboxed with context
   isolation and a strict Content Security Policy. Pull request and issue
   descriptions are sanitized before they are shown, and links open in your
-  browser.
+  browser. The main process answers only the app's own page in its window,
+  and the page gets one web permission, desktop notifications; camera,
+  microphone, location and the rest are denied.
+- **The app binary.** Release builds turn off Electron's `NODE_OPTIONS`
+  and `--inspect` switches and load the app only from its `app.asar`, so
+  they can't be used to run other code inside Git Octa.
 - **The commands it runs.** Git Octa runs git with argument lists (no
   shell) and refuses repository URLs, paths and names that could be read as
   options.
@@ -35,6 +40,11 @@ Only the latest release gets security fixes.
   with any git client. Cloning is safe, because a clone doesn't copy that
   config. A repository folder you copied or unpacked from somewhere else is
   not: check its `.git/config` and `.git/hooks` before opening it.
+- **Node mode.** The app binary still runs as plain Node.js when
+  `ELECTRON_RUN_AS_NODE` is set, because git and ssh ask for credentials
+  through a helper that runs that way. A program already running as you
+  could use it to run code as Git Octa, for example with macOS permissions
+  you granted Git Octa.
 - **Other programs running as you.** A program running under your user
   account can read what you can, including Git Octa's settings, and can ask
   Git Octa's credential helper for the connected GitHub or Bitbucket token. Git Octa does

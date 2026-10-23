@@ -13,7 +13,7 @@
     "build": "vite build",
     "start": "vite build && electron .",
     "dev": "vite build && electron .",
-    "test": "npm run test:git && npm run test:hosting && npm run test:tabs && npm run test:updates && npm run test:launch && npm run test:ui",
+    "test": "npm run test:git && npm run test:hosting && npm run test:tabs && npm run test:updates && npm run test:launch && npm run test:security && npm run test:ui",
     "test:git": "node --test tests/git-ops.test.mjs",
     "test:hosting": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --test tests/hosting.test.mjs",
     "test:tabs": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --test tests/tabgroups.test.mjs",
@@ -29,7 +29,8 @@
     "dist:mac": "vite build && node scripts/fetch-git.mjs darwin && electron-builder --mac --publish never",
     "fetch-git": "node scripts/fetch-git.mjs",
     "test:updates": "node --test tests/updates.test.mjs",
-    "test:launch": "node --test tests/launch.test.mjs"
+    "test:launch": "node --test tests/launch.test.mjs",
+    "test:security": "node --test tests/security.test.mjs"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
@@ -71,6 +72,11 @@
     "asarUnpack": [
       "electron/askpass.js"
     ],
+    "electronFuses": {
+      "enableNodeOptionsEnvironmentVariable": false,
+      "enableNodeCliInspectArguments": false,
+      "onlyLoadAppFromAsar": true
+    },
     "extraResources": [
       "LICENSE",
       "THIRD_PARTY_NOTICES.md",
