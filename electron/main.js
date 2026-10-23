@@ -1,9 +1,10 @@
 // @ts-check
 const { app, BrowserWindow, ipcMain, dialog, clipboard, shell, nativeTheme } = require('electron');
-const { spawn, spawnSync } = require('node:child_process');
+const { spawn, execFile } = require('node:child_process');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
+const { promisify } = require('node:util');
 const activity = require('./activity');
 const git = require('./git');
 const { watchGitDir } = require('./watch');
@@ -147,10 +148,23 @@ function closeWatcher() {
   unwatch = () => {};
 }
 
+const execFileP = promisify(execFile);
+const exists = (p) =>
+  fs.promises.access(p).then(
+    () => true,
+    () => false,
+  );
+// The paths still on disk, checked off the main thread: a folder on a network
+// drive that has gone away can be slow to answer.
+async function existing(paths) {
+  const found = await Promise.all(paths.map(exists));
+  return paths.filter((_, i) => found[i]);
+}
+
 // Where a program runs from: an absolute path that exists, or the first match
 // on PATH (on Windows with PATHEXT's .exe / .cmd / ... added). Null if none.
-function which(bin) {
-  if (path.isAbsolute(bin)) return fs.existsSync(bin) ? bin : null;
+async function which(bin) {
+  if (path.isAbsolute(bin)) return (await exists(bin)) ? bin : null;
   const win32 = process.platform === 'win32';
   const exts = win32 && !path.extname(bin) ? (process.env.PATHEXT || '.COM;.EXE;.BAT;.CMD').split(';') : [''];
   for (const dir of (process.env.PATH ?? '').split(path.delimiter)) {
@@ -158,8 +172,8 @@ function which(bin) {
     for (const ext of exts) {
       const file = path.join(dir, bin + ext);
       try {
-        if (!fs.statSync(file).isFile()) continue;
-        if (!win32) fs.accessSync(file, fs.constants.X_OK);
+        if (!(await fs.promises.stat(file)).isFile()) continue;
+        if (!win32) await fs.promises.access(file, fs.constants.X_OK);
         return file;
       } catch {
         // Not here; keep looking.
@@ -168,7 +182,7 @@ function which(bin) {
   }
   return null;
 }
-const installed = (bin) => which(bin) !== null;
+const installed = async (bin) => (await which(bin)) !== null;
 
 // Starts a program that outlives the app. Windows can only run .cmd / .bat
 // files (VS Code's `code`, for one) through cmd.exe; paths there can't
@@ -189,7 +203,7 @@ function spawnDetached(file, args, cwd) {
 // Terminals tried in order on this platform: id, name, the command that opens
 // one in a directory and, when that command is always there, how to tell
 // whether the terminal itself is installed.
-const macApp = (name) => () => fs.existsSync(`/Applications/${name}.app`);
+const macApp = (name) => () => exists(`/Applications/${name}.app`);
 const gitBash = path.join(process.env.ProgramFiles || 'C:\\Program Files', 'Git', 'git-bash.exe');
 const TERMINALS =
   {
@@ -218,7 +232,7 @@ const TERMINALS =
       ['cmd', 'Command Prompt', () => ['cmd']],
     ],
   }[process.platform] ?? [];
-const terminalInstalled = ([, , argv, available]) => (available ? available() : installed(argv('')[0]));
+const terminalInstalled = async ([, , argv, available]) => (available ? available() : installed(argv('')[0]));
 
 // Editors offered in Preferences > External Tools when installed: id, name,
 // open-file command, open-folder command.
@@ -243,9 +257,12 @@ const EDITORS = [
 // Font families for Preferences > Editor, each marked monospace or not
 // (fontconfig's spacing: 100 mono, 90 dual-width). Null without fontconfig;
 // the page then asks Chromium.
-function systemFonts() {
-  const r = spawnSync('fc-list', ['--format', '%{family[0]}\t%{spacing}\n'], { encoding: 'utf8' });
-  if (r.status !== 0 || !r.stdout) return null;
+async function systemFonts() {
+  const [r, match] = await Promise.all([
+    execFileP('fc-list', ['--format', '%{family[0]}\t%{spacing}\n'], { encoding: 'utf8' }).catch(() => null),
+    execFileP('fc-match', ['monospace', '--format', '%{family[0]}'], { encoding: 'utf8' }).catch(() => null),
+  ]);
+  if (!r?.stdout) return null;
   const fonts = new Map();
   for (const line of r.stdout.split('\n')) {
     const [family, spacing] = line.split('\t');
@@ -253,22 +270,25 @@ function systemFonts() {
     const mono = spacing === '100' || spacing === '90';
     fonts.set(family, fonts.get(family) || mono);
   }
-  const fallback =
-    spawnSync('fc-match', ['monospace', '--format', '%{family[0]}'], { encoding: 'utf8' }).stdout?.trim() || null;
   return {
     fonts: [...fonts].map(([family, mono]) => ({ family, mono })).sort((a, b) => a.family.localeCompare(b.family)),
-    monospace: fallback,
+    monospace: match?.stdout.trim() || null,
   };
 }
 
 // What Preferences > External Tools can offer on this machine.
 async function detectTools() {
-  const [mergeTools, diffTools] = await Promise.all([git.availableTools('merge'), git.availableTools('diff')]);
+  const [mergeTools, diffTools, editors, terminals] = await Promise.all([
+    git.availableTools('merge'),
+    git.availableTools('diff'),
+    Promise.all(EDITORS.map(([bin]) => installed(bin))),
+    Promise.all(TERMINALS.map(terminalInstalled)),
+  ]);
   return {
     mergeTools,
     diffTools,
-    editors: EDITORS.filter(([bin]) => installed(bin)).map(([id, label, file, repo]) => ({ id, label, file, repo })),
-    terminals: TERMINALS.filter(terminalInstalled).map(([id, label, argv]) => ({
+    editors: EDITORS.filter((_, i) => editors[i]).map(([id, label, file, repo]) => ({ id, label, file, repo })),
+    terminals: TERMINALS.filter((_, i) => terminals[i]).map(([id, label, argv]) => ({
       id,
       label,
       command: argv('%d')
@@ -284,9 +304,9 @@ function splitCommand(cmd) {
   return (cmd.match(/"[^"]*"|'[^']*'|\S+/g) ?? []).map((w) => w.replace(/^(["'])(.*)\1$/, '$2'));
 }
 
-function runTool(cmd, vars, cwd) {
+async function runTool(cmd, vars, cwd) {
   const [bin, ...args] = splitCommand(cmd);
-  const file = bin && which(bin);
+  const file = bin && (await which(bin));
   if (!file) throw new Error(`Command not found: ${bin || cmd}. Check Preferences > External Tools.`);
   const filled = args.map((a) => a.replace(/%([df])/g, (_, k) => vars[k] ?? ''));
   if (!args.some((a) => /%[df]/.test(a)) && vars.f) filled.push(vars.f);
@@ -294,16 +314,16 @@ function runTool(cmd, vars, cwd) {
   return bin;
 }
 
-function openTerminal(dir) {
+async function openTerminal(dir) {
   const custom = settings.get().tools.terminal.trim();
   if (custom) return runTool(custom, { d: dir }, dir);
   const preferred = process.env.TERMINAL
     ? [[process.env.TERMINAL, process.env.TERMINAL, () => [process.env.TERMINAL]]]
     : [];
   for (const terminal of [...preferred, ...TERMINALS]) {
-    if (!terminalInstalled(terminal)) continue;
+    if (!(await terminalInstalled(terminal))) continue;
     const [bin, ...args] = terminal[2](dir);
-    spawnDetached(which(bin), args, dir);
+    spawnDetached(await which(bin), args, dir);
     return terminal[0];
   }
   throw new Error('No terminal emulator found. Set the TERMINAL environment variable.');
@@ -385,8 +405,11 @@ async function generateSshKey() {
   for (let n = 2; fs.existsSync(file) || fs.existsSync(`${file}.pub`); n++)
     file = path.join(dir, `git_octa_ed25519_${n}`);
   const email = (await git.globalConfig().catch(() => ({})))['user.email'] || 'git-octa';
-  const r = spawnSync('ssh-keygen', ['-q', '-t', 'ed25519', '-N', '', '-C', email, '-f', file], { encoding: 'utf8' });
-  if (r.error || r.status !== 0) throw new Error(`Couldn't generate the key: ${r.error?.message || r.stderr.trim()}`);
+  try {
+    await execFileP('ssh-keygen', ['-q', '-t', 'ed25519', '-N', '', '-C', email, '-f', file], { encoding: 'utf8' });
+  } catch (e) {
+    throw new Error(`Couldn't generate the key: ${String(e.stderr ?? '').trim() || e.message}`, { cause: e });
+  }
   settings.update({ ssh: { useAgent: false, privateKey: file, publicKey: `${file}.pub` } });
   applyGeneral();
   return settings.get().ssh;
@@ -409,7 +432,7 @@ async function gitExecutables() {
     outdated: !!version && !git.versionAtLeast(version, git.GIT_MINIMUM),
     bundled,
     found: await git.findGits(chosen && chosen !== git.BUNDLED ? chosen : undefined),
-    ssh: git.sshVersion(),
+    ssh: await git.sshVersion(),
   };
 }
 
@@ -427,7 +450,7 @@ async function setGitExecutable(p) {
 async function openRepo(dir) {
   const top = await git.toplevel(dir);
   openRepos.add(top);
-  recent.add(top);
+  await recent.add(top);
   closeWatcher();
   unwatch = watchGitDir(await git.gitDir(top), (scope) => emit('repo:changed', scope));
   win?.setTitle(`${path.basename(top)} — Git Octa`);
@@ -481,7 +504,7 @@ app.whenReady().then(async () => {
   // Folders opened before (or open now) are known; the page asks before
   // opening any other folder a link names.
   handle('app:takeOpens', () => {
-    const known = new Set([...openRepos, ...recent.list(), ...settings.get().favorites]);
+    const known = new Set([...openRepos, ...recent.paths(), ...settings.get().favorites]);
     return pendingOpens.splice(0).map((t) => ({ ...t, known: known.has(t.path) }));
   });
   // The Init form. With `hosted`, the repository is created on that host
@@ -570,7 +593,7 @@ app.whenReady().then(async () => {
     if (!full.startsWith(repo + path.sep)) throw new Error('Path is outside the repository');
     const editor = settings.get().tools.editor.trim();
     if (editor) {
-      runTool(editor, { d: repo, f: full }, repo);
+      await runTool(editor, { d: repo, f: full }, repo);
       return;
     }
     const err = await shell.openPath(full);
@@ -589,7 +612,7 @@ app.whenReady().then(async () => {
     shell.showItemInFolder(full);
     return null;
   });
-  handle('recent:list', () => recent.list());
+  handle('recent:list', () => existing(recent.paths()));
   handle('recent:remove', (p) => recent.remove(p));
   handle('app:home', () => os.homedir());
   handle('app:copy', (text) => clipboard.writeText(String(text)));
@@ -749,10 +772,10 @@ app.whenReady().then(async () => {
   });
   // Dashboard. These only touch repositories the user has opened before.
   const known = (dir) => {
-    if (!recent.list().includes(dir) && !settings.get().favorites.includes(dir)) throw new Error('Unknown repository');
+    if (!recent.paths().includes(dir) && !settings.get().favorites.includes(dir)) throw new Error('Unknown repository');
     return dir;
   };
-  handle('dash:favorites', () => settings.get().favorites.filter((p) => fs.existsSync(p)));
+  handle('dash:favorites', () => existing(settings.get().favorites));
   handle('dash:toggleFavorite', (dir) => {
     const favs = settings.get().favorites;
     const next = favs.includes(dir) ? favs.filter((p) => p !== dir) : [...favs, known(dir)];

@@ -1,12 +1,15 @@
 // Runs git (and ssh, gpg): the environment, the process runner with its timeout
 // and cancel, and which git binary is used.
-const { spawn, spawnSync } = require('node:child_process');
+const { spawn, spawnSync, execFile } = require('node:child_process');
 const fs = require('node:fs/promises');
 const { existsSync } = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
+const { promisify } = require('node:util');
 const { decodeText } = require('./encoding');
 const activity = require('../activity');
+
+const execFileP = promisify(execFile);
 
 let extraEnv = {};
 const setEnv = (env) => {
@@ -462,8 +465,8 @@ async function findGits(extra) {
 
 // "OpenSSH_10.0p2, OpenSSL 3.5.0" (ssh -V writes to stderr), of the ssh the
 // current git runs.
-function sshVersion() {
-  const r = spawnSync(sshBin, ['-V'], { encoding: 'utf8', env: { ...process.env, ...gitEnv } });
+async function sshVersion() {
+  const r = await execFileP(sshBin, ['-V'], { encoding: 'utf8', env: { ...process.env, ...gitEnv } }).catch((e) => e);
   return /OpenSSH[_\w.]*/.exec(`${r.stderr ?? ''}${r.stdout ?? ''}`)?.[0] ?? null;
 }
 

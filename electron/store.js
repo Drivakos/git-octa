@@ -38,4 +38,31 @@ function writeJson(file, value, mode = 0o600) {
   fs.renameSync(tmp, file);
 }
 
-module.exports = { readJson, writeJson, corrupted };
+// The same write off the main thread, for files saved often (the recent
+// list, on every tab switch). Writes to one file run one at a time, in call
+// order, so they never share the temporary file.
+const queues = new Map();
+function writeJsonAsync(file, value, mode = 0o600) {
+  const text = JSON.stringify(value, null, 2);
+  const write = async () => {
+    await fs.promises.mkdir(path.dirname(file), { recursive: true });
+    const tmp = `${file}.tmp-${process.pid}`;
+    const fh = await fs.promises.open(tmp, 'w', mode);
+    try {
+      await fh.writeFile(text);
+      await fh.sync();
+    } finally {
+      await fh.close();
+    }
+    await fs.promises.rename(tmp, file);
+  };
+  const next = (queues.get(file) ?? Promise.resolve()).then(write, write);
+  const settle = () => {
+    if (queues.get(file) === next) queues.delete(file);
+  };
+  next.then(settle, settle);
+  queues.set(file, next);
+  return next;
+}
+
+module.exports = { readJson, writeJson, writeJsonAsync, corrupted };

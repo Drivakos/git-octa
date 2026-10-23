@@ -3032,6 +3032,24 @@ test('settings files: written whole through a rename (0600, no temporary file le
   assert.equal(fs.readFileSync(c.backup, 'utf8'), '{"profiles": ["me", "wo');
 });
 
+test('settings files written off the main thread: queued writes land in call order, whole (0600, no temporary file left)', async () => {
+  const store = require(APP + '/electron/store.js');
+  const dir = fs.mkdtempSync(path.join(tmp, 'store-async-'));
+  const f = path.join(dir, 'nested', 'recent.json');
+  const writes = Array.from({ length: 20 }, (_, i) => store.writeJsonAsync(f, [`/repo/${i}`]));
+  await Promise.all(writes);
+  assert.deepEqual(store.readJson(f, []), ['/repo/19']);
+  assert.equal(fs.statSync(f).mode & 0o777, 0o600);
+  assert.deepEqual(fs.readdirSync(path.dirname(f)), ['recent.json']);
+
+  // A failed write rejects its caller only; the next one still lands.
+  fs.mkdirSync(`${f}.tmp-${process.pid}`);
+  await assert.rejects(store.writeJsonAsync(f, ['/lost']));
+  fs.rmdirSync(`${f}.tmp-${process.pid}`);
+  await store.writeJsonAsync(f, ['/kept']);
+  assert.deepEqual(store.readJson(f, []), ['/kept']);
+});
+
 test('discard keeps what it throws away for Undo: modified (CRLF bytes, executable bit), deleted, untracked and symlinked files back as they were; refused once a file was edited since; discard all too', async () => {
   const repo = path.join(tmp, 'discard-undo');
   await init(repo);
