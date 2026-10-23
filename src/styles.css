@@ -1919,6 +1919,9 @@ code,
 .sb-update:disabled {
   color: var(--muted);
 }
+.sb-update-error {
+  color: var(--red);
+}
 .sb-version {
   white-space: nowrap;
   margin-left: 10px;

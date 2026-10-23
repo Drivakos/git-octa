@@ -56,6 +56,17 @@ Artifacts. Push a tag to publish them in a draft release:
 git tag v0.1.0 && git push origin v0.1.0
 ```
 
+Releases are published to
+[Drivakos/git-octa-releases](https://github.com/Drivakos/git-octa-releases),
+a public repository that holds only the installers, so installed apps can
+read them anonymously while the source repository is private. The
+workflow's release job needs a `RELEASES_TOKEN` secret: a fine-grained token
+with Contents: write on that repository only. To build and upload by hand
+instead, run `/release` in Claude Code on each OS
+([.claude/commands/release.md](.claude/commands/release.md)): it builds that
+OS's installers and adds them to the draft release without replacing files
+already there.
+
 Installed apps only see the release once you publish the draft. Each release
 must carry the `latest.yml`, `latest-mac.yml` and `latest-linux.yml` files
 and the `.blockmap` files the build makes, since in-app updates read them.
@@ -65,11 +76,15 @@ git must be installed.
 
 ### Updates
 
-A packaged Git Octa looks for a new release on GitHub at launch and once a
-day (Preferences ▸ General ▸ Check for updates automatically turns that off).
-The requests are anonymous and show in the Activity Log. When there is one,
-the status bar offers **Update**, which downloads it in the background, then
-**Restart to update**. Help ▸ Check for Updates does the same on demand.
+A packaged Git Octa looks for a new release in
+[Drivakos/git-octa-releases](https://github.com/Drivakos/git-octa-releases)
+at launch and once a day (Preferences ▸ General ▸ Check for updates
+automatically turns that off). The requests are anonymous and show in the
+Activity Log. When there is one, the status bar offers **Update**, which
+downloads it in the background, then **Restart to update**. Help ▸ Check for
+Updates does the same on demand. A failed check shows **Couldn't check for
+updates** in the status bar, with the reason in its tooltip; clicking it
+checks again.
 
 | Installed from | Updates in the app |
 |---|---|
@@ -79,8 +94,10 @@ the status bar offers **Update**, which downloads it in the background, then
 | Linux `.deb` or `.rpm` | Yes, asks for an administrator password |
 | Windows `.zip`, Linux `.tar.gz` | No, the status bar links to the release page |
 
-Versions up to 0.7.0 have no in-app updates, so moving from them to the
-first release with updates is a manual download.
+Versions up to 0.7.0 have no in-app updates, and versions up to 0.8.1 look
+for releases in the private source repository, which they can't read. Moving
+from them to the first release published to git-octa-releases is a manual
+download.
 
 ### Signing releases
 

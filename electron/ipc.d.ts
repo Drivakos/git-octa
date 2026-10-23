@@ -137,12 +137,14 @@ export interface Events {
 
 /** electron/updates.js: an update offered in the status bar. */
 export interface UpdateState {
-  status: 'idle' | 'available' | 'downloading' | 'ready';
+  status: 'idle' | 'available' | 'downloading' | 'ready' | 'error';
   version?: string;
   percent?: number;
   /** false: this format can't update itself; `url` is the release page. */
   installable?: boolean;
   url?: string;
+  /** Why the last check failed (status 'error'). */
+  error?: string;
 }
 
 /** What every handle() resolves with, so error messages survive IPC. */

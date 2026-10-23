@@ -2321,7 +2321,7 @@ const keyAdded = async (host, name) => {
   const writes = [];
   const comments = [];
   let merged = false;
-  let release = { tag_name: 'v99.0.0', html_url: 'https://github.com/Drivakos/git-octa/releases/tag/v99.0.0' };
+  let release = { tag_name: 'v99.0.0', html_url: 'https://github.com/Drivakos/git-octa-releases/releases/tag/v99.0.0' };
   const releaseAuth = [];
   const ghServer = http.createServer(async (req, res) => {
     let raw = '';
@@ -2330,9 +2330,9 @@ const keyAdded = async (host, name) => {
       res.writeHead(status, { 'content-type': 'application/json' });
       res.end(body === undefined ? '' : JSON.stringify(body));
     };
-    if (req.url === '/repos/Drivakos/git-octa/releases/latest') {
+    if (req.url === '/repos/Drivakos/git-octa-releases/releases/latest') {
       releaseAuth.push(req.headers.authorization ?? null);
-      return json(200, release);
+      return release ? json(200, release) : json(404, { message: 'Not Found' });
     }
     if (req.method !== 'GET') {
       const body = raw ? JSON.parse(raw) : null;
@@ -2522,8 +2522,22 @@ const keyAdded = async (host, name) => {
   await palette('check for updates');
   await waitFor(`$t('.toast, .sb-note', 'is the latest version')`, 'up to date');
   await waitFor(`!document.querySelector('[data-test=update]')`, 'status bar update cleared');
+  // A failed check stays in the status bar, and clicking it checks again.
+  const upToDate = release;
+  release = null;
+  await key('P', { ctrl: true, shift: true });
+  await palette('check for updates');
+  await waitFor(`$t('.toast', "Couldn't check for updates: No published release found")`, 'check error toast');
+  await waitFor(
+    `$t('[data-test=update]', "Couldn't check for updates") && document.querySelector('[data-test=update]').title.includes('git-octa-releases')`,
+    'check error in the status bar',
+  );
+  await shot('39b-update-check-failed');
+  release = upToDate;
+  await run(`$click('[data-test=update]')`);
+  await waitFor(`!document.querySelector('[data-test=update]')`, 'check error cleared after a retry');
   assert(
-    releaseAuth.length === 2 && releaseAuth.every((a) => a === null),
+    releaseAuth.length === 4 && releaseAuth.every((a) => a === null),
     'no token sent: ' + JSON.stringify(releaseAuth),
   );
   const startBranch = gitc(demo, 'branch', '--show-current');

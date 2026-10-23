@@ -1,0 +1,150 @@
+---
+description: Build this OS's Git Octa installers and add them to the draft release in Drivakos/git-octa-releases
+argument-hint: "[version, e.g. 0.8.2; defaults to package.json]"
+---
+
+Release Git Octa from this machine. Each OS builds only its own installers:
+macOS builds the Mac ones, Windows the Windows ones, Linux the Linux ones.
+Every machine adds its files to the same draft release in the public
+`Drivakos/git-octa-releases` repository (`build.publish` in `package.json`).
+It never replaces a file that is already there.
+
+Version: `$ARGUMENTS`, or the `version` in `package.json` when empty. Below,
+`$V` is that version without a leading `v`, and `$TAG` is `v$V`.
+
+Stop and report at the first failing step. Never pass `--clobber` to
+`gh release upload`, and never delete release assets yourself.
+
+## 1. Check the machine
+
+- Platform: `uname -s` (`Darwin`, `Linux`, or `MINGW*`/`MSYS*` in Git Bash on
+  Windows). Anything else: stop.
+- The working tree is clean (`git status --porcelain` empty) and the branch
+  is `main`. `git fetch origin --tags`.
+- GitHub account: on macOS run `zsh -ic 'gprofile list'` and switch with
+  `zsh -ic 'gprofile me'` if it isn't active. Elsewhere, `gh auth status`
+  must show the Drivakos account.
+- `gh repo view Drivakos/git-octa-releases --json visibility` answers
+  `PUBLIC`. Installed apps can't read a private one.
+
+## 2. Tag the release, or build the existing tag
+
+- **`$TAG` doesn't exist yet** (this is the first machine):
+  1. `git pull --ff-only`.
+  2. Run the release tests: `npm run test:git`, `npm run test:git:bundled`
+     and `npm run test:ui`. On macOS, run the git suites with
+     `TMPDIR=$(cd "$TMPDIR" && pwd -P)`.
+  3. If `package.json` isn't at `$V` yet:
+     `npm version $V --no-git-tag-version`, then commit `package.json` and
+     `package-lock.json` as `chore(release): $V`.
+  4. `git tag $TAG` and `git push origin main $TAG`.
+- **`$TAG` exists** (another machine made it): `git checkout $TAG`. Build
+  from the tag, never from a later commit.
+
+## 3. Build this OS's installers
+
+Delete the old build output first so no earlier version gets uploaded:
+`rm -rf release`. Then `npm ci`.
+
+### macOS: signed and notarized
+
+The Mac app must be Developer ID signed by the same team as the installed
+one, or in-app updates refuse to install it. Notarization uses the
+`git-octa` notarytool keychain profile.
+
+```bash
+npm pkg delete build.mac.identity
+npm pkg set build.mac.hardenedRuntime=true build.forceCodeSigning=true --json
+APPLE_KEYCHAIN_PROFILE=git-octa npm run dist:mac
+git checkout package.json
+```
+
+Run `git checkout package.json` even when the build fails. Then check the
+Apple Silicon and Intel apps (`release/mac-arm64/Git Octa.app` and
+`release/mac/Git Octa.app`):
+
+- `spctl -a -vv "<app>"` says `accepted` and `source=Notarized Developer ID`.
+- `<app>/Contents/Resources/app-update.yml` has `repo: git-octa-releases`.
+
+Files to upload: `git-octa-$V-mac-{arm64,x64}.{dmg,zip}`, their `.blockmap`
+files and `latest-mac.yml`.
+
+### Windows
+
+```bash
+npm run dist:win
+```
+
+Check `release/win-unpacked/resources/app-update.yml` has
+`repo: git-octa-releases`.
+
+Files to upload: `git-octa-$V-win-{x64,arm64}.exe`, their `.blockmap` files,
+`git-octa-$V-win-x64.zip` and `latest.yml`.
+
+### Linux
+
+```bash
+npm run dist:linux
+```
+
+Check `release/linux-unpacked/resources/app-update.yml` has
+`repo: git-octa-releases`.
+
+Files to upload: `git-octa-$V-linux-x86_64.AppImage`,
+`git-octa-$V-linux-amd64.deb`, `git-octa-$V-linux-x86_64.rpm`,
+`git-octa-$V-linux-x64.tar.gz` and `latest-linux.yml`.
+
+Every file in this OS's list must exist in `release/`. If one is missing,
+stop.
+
+## 4. Add the files to the draft release
+
+1. **Find or create the release.** If
+   `gh release view $TAG -R Drivakos/git-octa-releases` fails, create the
+   draft. Its notes list the changes since the previous tag, without links
+   into the private source repository:
+
+   ```bash
+   PREV=$(git describe --tags --abbrev=0 "$TAG^")
+   git log --no-merges --format='- %s' "$PREV..$TAG" | grep -v '^- chore(release)' > "$TMPDIR/notes.md"
+   gh release create $TAG -R Drivakos/git-octa-releases --draft --title "Git Octa $V" --notes-file "$TMPDIR/notes.md"
+   ```
+
+   If the release exists and is already published (`isDraft` false), stop
+   and ask before adding anything to it.
+
+2. **Check what is there.**
+   `gh release view $TAG -R Drivakos/git-octa-releases --json assets --jq '.assets[].name'`.
+
+3. **Append, never replace.**
+   - None of this OS's files are on the release: upload them all in one
+     `gh release upload $TAG <files…> -R Drivakos/git-octa-releases`
+     (no `--clobber`).
+   - All or some of them are already there: upload **nothing** for this OS,
+     and say which ones exist. A `latest*.yml` holds the SHA-512 of the
+     installers next to it, so mixing an earlier upload with this build
+     breaks updates. If the existing files are wrong, the user deletes them
+     on GitHub and runs `/release` again.
+   - Files of the other OSes are never touched.
+
+4. **Verify the upload.** For each uploaded file, the asset's `digest`
+   (`gh release view … --json assets`) equals `sha256:` plus the local
+   `shasum -a 256` (`sha256sum` on Windows and Linux).
+
+## 5. Publish when every OS is in
+
+The release is complete when it has `latest-mac.yml`, `latest.yml` and
+`latest-linux.yml`, each with all of its installers.
+
+- **Complete:** list the assets and ask the user whether to publish. Only on
+  a yes: `gh release edit $TAG -R Drivakos/git-octa-releases --draft=false --latest`.
+  Installed apps see it from then on.
+- **Incomplete:** say which OS is still missing and that `/release $V` on
+  that machine adds it.
+
+## 6. Clean up and report
+
+- If you checked out the tag, `git checkout main`.
+- `git status` is clean (`package.json` restored on macOS).
+- Report: the version, what was built and uploaded, what was skipped because
+  it already existed, and whether the release is still a draft.

@@ -1,4 +1,6 @@
-// Updates: asks GitHub for the latest release of Git Octa. Where the installed
+// Updates: asks GitHub for the latest release of Git Octa. Releases are
+// published to a public repository of their own (REPO), apart from the
+// source, so the anonymous requests can read them. Where the installed
 // format can replace itself (the macOS app, the Windows installer, the Linux
 // AppImage, deb and rpm), electron-updater downloads the release and installs
 // it on restart. The Windows zip, the Linux tar.gz and development builds only
@@ -6,15 +8,17 @@
 //
 // A packaged app checks shortly after launch and then once a day, unless
 // Preferences > General turns that off. Nothing downloads until the user
-// clicks Update. GITOCTA_GITHUB_API points the release-page check, and
-// GITOCTA_UPDATE_FEED the installer's (a folder of latest*.yml files and
-// installers), at another server (tests).
+// clicks Update. A failed check shows in the status bar until one succeeds.
+// GITOCTA_GITHUB_API points the release-page check, and GITOCTA_UPDATE_FEED
+// the installer's (a folder of latest*.yml files and installers), at another
+// server (tests).
 const fs = require('node:fs');
 const path = require('node:path');
 const { app } = require('electron');
 const activity = require('./activity');
 const API = (process.env.GITOCTA_GITHUB_API || 'https://api.github.com').replace(/\/$/, '');
-const REPO = 'Drivakos/git-octa';
+// Must match build.publish in package.json, which installers read.
+const REPO = 'Drivakos/git-octa-releases';
 const RELEASES = `https://github.com/${REPO}/releases`;
 const FIRST_CHECK = 10_000;
 const DAY = 24 * 60 * 60 * 1000;
@@ -35,13 +39,14 @@ function newer(latest, current) {
 }
 
 // Resolves { current, latest, url, available }. Drafts and pre-releases are
-// not "latest" on GitHub, so they're never offered.
+// not "latest" on GitHub, so they're never offered. A 404 means the releases
+// repository is missing, private or empty, which is an error, not "up to date".
 async function checkForUpdates(current) {
   const res = await activity.request(`${API}/repos/${REPO}/releases/latest`, {
     headers: { Accept: 'application/vnd.github+json', 'User-Agent': 'Git-Octa' },
     signal: AbortSignal.timeout(15000),
   });
-  if (res.status === 404) return { current, latest: null, url: null, available: false };
+  if (res.status === 404) throw new Error(`No published release found at ${RELEASES}`);
   if (!res.ok) throw new Error(`GitHub answered ${res.status} ${res.statusText}`);
   const release = await res.json();
   const latest = String(release.tag_name ?? '').replace(/^v/, '');
@@ -73,8 +78,9 @@ const here = () =>
   });
 
 // What the status bar shows: 'idle', 'available' (with the release page for
-// formats that can't install), 'downloading' (percent) or 'ready' to restart.
-/** @type {{ status: 'idle' | 'available' | 'downloading' | 'ready', version?: string, percent?: number, installable?: boolean, url?: string }} */
+// formats that can't install), 'downloading' (percent), 'ready' to restart or
+// 'error' when the last check failed.
+/** @type {{ status: 'idle' | 'available' | 'downloading' | 'ready' | 'error', version?: string, percent?: number, installable?: boolean, url?: string, error?: string }} */
 let state = { status: 'idle' };
 /** @type {(s: typeof state) => void} */
 let onState = () => {};
@@ -108,13 +114,31 @@ function getUpdater() {
   return updater;
 }
 
+// The first line of an error, short enough for the status bar's tooltip.
+// electron-updater's messages carry the response and a stack after it.
+const firstLine = (e) => {
+  const line = String(e?.message ?? e)
+    .split('\n')[0]
+    .trim();
+  return line.length > 200 ? `${line.slice(0, 200)}…` : line;
+};
+
 // Help > Check for Updates and the daily check. Resolves { current, latest,
-// url, available, installable }.
+// url, available, installable }. A failure also puts 'error' in the status bar.
 async function check() {
   const current = app.getVersion();
   if (state.status === 'downloading' || state.status === 'ready') {
     return { current, latest: state.version, url: state.url, available: true, installable: true };
   }
+  try {
+    return await checkNow(current);
+  } catch (e) {
+    setState({ status: 'error', error: firstLine(e) });
+    throw e;
+  }
+}
+
+async function checkNow(current) {
   if (!here()) {
     const r = await checkForUpdates(current);
     setState(
@@ -173,7 +197,8 @@ function start({ onState: fn, enabled }) {
   onState = fn;
   if (!app.isPackaged) return;
   const tick = () => {
-    if (enabled() && (state.status === 'idle' || state.status === 'available')) check().catch(() => {});
+    // check() has already put a failure in the status bar.
+    if (enabled() && ['idle', 'available', 'error'].includes(state.status)) check().catch(() => {});
   };
   setTimeout(tick, FIRST_CHECK);
   setInterval(tick, DAY);

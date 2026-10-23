@@ -158,7 +158,15 @@ jobs:
         with:
           path: artifacts
           merge-multiple: true
+      # Releases go to the public Drivakos/git-octa-releases (build.publish in
+      # package.json), so installed apps can read them while this repository
+      # is private. RELEASES_TOKEN: a fine-grained token with Contents: write
+      # on that repository only. The notes are generated here, from this
+      # repository's history.
       - name: Create a draft release
-        run: gh release create "$GITHUB_REF_NAME" artifacts/* --repo "$GITHUB_REPOSITORY" --draft --generate-notes
+        run: |
+          gh api "repos/$GITHUB_REPOSITORY/releases/generate-notes" -f tag_name="$GITHUB_REF_NAME" --jq .body > notes.md
+          GH_TOKEN="$RELEASES_TOKEN" gh release create "$GITHUB_REF_NAME" artifacts/* --repo Drivakos/git-octa-releases --draft --notes-file notes.md
         env:
           GH_TOKEN: ${{ github.token }}
+          RELEASES_TOKEN: ${{ secrets.RELEASES_TOKEN }}

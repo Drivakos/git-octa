@@ -7,6 +7,7 @@ function updateLabel(u) {
   if (u.status === 'downloading') return [`Downloading ${u.version}… ${u.percent ?? 0}%`, 'Downloading the update'];
   if (u.status === 'available' && u.installable) return [`Update to ${u.version}`, 'Download the update'];
   if (u.status === 'available') return [`Git Octa ${u.version} is available`, 'Open the release page'];
+  if (u.status === 'error') return ["Couldn't check for updates", `${u.error}. Click to try again`];
   return null;
 }
 
@@ -48,13 +49,13 @@ export default function StatusBar({
         {updateText && (
           <>
             <button
-              className="sb-btn sb-update"
+              className={`sb-btn sb-update${update.status === 'error' ? ' sb-update-error' : ''}`}
               title={updateText[1]}
               disabled={update.status === 'downloading'}
               onClick={onUpdate}
               data-test="update"
             >
-              <Icon name="down" size={13} /> {updateText[0]}
+              <Icon name={update.status === 'error' ? 'warning' : 'down'} size={13} /> {updateText[0]}
             </button>
             <span className="sb-sep" />
           </>
