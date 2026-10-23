@@ -778,6 +778,26 @@ await waitFor(
 await waitFor(`$all('.graph-scroll .graph-row').length >= 8`, 'cloned graph');
 ok('private repo cloned through in-app login and opened in a second tab');
 
+// --- the Clone dialog remembers the "Clone into" folder ---
+{
+  const parentField = `$t('.modal .field', 'Clone into').querySelector('input')`;
+  await run(`$all('.tb-picker')[0].click()`);
+  await run(`$click('.context-menu button', 'Clone repository')`);
+  await waitFor(`${parentField}.value === ${JSON.stringify(fixture)}`, 'last clone folder filled in');
+  await run(`$type(${parentField}, '/somewhere/else')`);
+  await run(`$click('[data-test=clone-recent-parents]')`);
+  await waitFor(`$t('.context-menu .menu-item', ${JSON.stringify(fixture)})`, 'recent folders listed');
+  await shot('10b-clone-recent-folders');
+  await run(`$click('.context-menu .menu-item', ${JSON.stringify(fixture)})`);
+  await waitFor(
+    `${parentField}.value === ${JSON.stringify(fixture)} && !document.querySelector('.context-menu')`,
+    'recent folder picked',
+  );
+  await run(`$click('.modal button', 'Cancel')`);
+  await waitFor(`!document.querySelector('.modal')`, 'clone dialog closed');
+  ok('Clone dialog: the last "Clone into" folder is filled in, and recent folders can be picked from a dropdown');
+}
+
 const clone = path.join(fixture, 'private-clone');
 fs.writeFileSync(path.join(clone, 'pushed.txt'), 'hello\n');
 await waitFor(`$t('.group-head', 'Unstaged (1)')`, 'new file detected', 10000);

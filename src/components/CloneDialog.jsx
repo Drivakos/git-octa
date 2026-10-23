@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react';
 import * as api from '../api.js';
 import Icon from '../icons.jsx';
+import ContextMenu from './ContextMenu.jsx';
+import { load, save } from '../storage.js';
 
 // Why a "since" date can't be used, or ''.
 function dateError(text) {
@@ -79,9 +81,17 @@ const repoName = (url) =>
     .split(/[/:]/)
     .pop() || '';
 
+// "Clone into" folders used before, most recent first.
+const RECENT_PARENTS = 'cloneParents';
+const MAX_PARENTS = 10;
+const loadParents = () => load(RECENT_PARENTS, []).filter((d) => typeof d === 'string' && d);
+const dirOf = (parent) => parent.trim().replace(/(.)\/+$/, '$1');
+
 export default function CloneDialog({ close }) {
   const [url, setUrl] = useState('');
-  const [parent, setParent] = useState('');
+  const [recentParents, setRecentParents] = useState(loadParents);
+  const [parent, setParent] = useState(() => recentParents[0] ?? '');
+  const [parentMenu, setParentMenu] = useState(null);
   const [name, setName] = useState('');
   const [nameEdited, setNameEdited] = useState(false);
   const [shallow, setShallow] = useState(false);
@@ -144,10 +154,12 @@ export default function CloneDialog({ close }) {
   const sinceError = shallow && limitBy === 'since' ? dateError(since) : '';
   const submit = (e) => {
     e.preventDefault();
-    if (!url.trim() || !parent || !name.trim() || sinceError) return;
+    const dir = dirOf(parent);
+    if (!url.trim() || !dir || !name.trim() || sinceError) return;
+    save(RECENT_PARENTS, [dir, ...recentParents.filter((d) => d !== dir)].slice(0, MAX_PARENTS));
     close({
       url: url.trim(),
-      dest: `${parent.replace(/\/+$/, '')}/${name.trim()}`,
+      dest: `${dir.replace(/\/+$/, '')}/${name.trim()}`,
       opts: {
         depth: shallow && limitBy === 'depth' ? Math.max(1, Number(depth) || 1) : undefined,
         since: shallow && limitBy === 'since' ? since.trim() : undefined,
@@ -218,6 +230,19 @@ export default function CloneDialog({ close }) {
         <span>Clone into</span>
         <div className="input-row">
           <input spellCheck={false} value={parent} onChange={(e) => setParent(e.target.value)} />
+          <button
+            type="button"
+            title="Recent folders"
+            aria-label="Recent folders"
+            disabled={!recentParents.length}
+            onClick={(e) => {
+              const r = e.currentTarget.parentElement.getBoundingClientRect();
+              setParentMenu({ x: r.left, y: r.bottom + 4 });
+            }}
+            data-test="clone-recent-parents"
+          >
+            <Icon name="caret" size={13} />
+          </button>
           <button type="button" onClick={browse}>
             Browse…
           </button>
@@ -368,6 +393,23 @@ export default function CloneDialog({ close }) {
           Clone
         </button>
       </div>
+      {parentMenu && (
+        <ContextMenu
+          {...parentMenu}
+          items={[
+            ...recentParents.map((d) => ({ label: d, onClick: () => setParent(d) })),
+            '-',
+            {
+              label: 'Clear recent folders',
+              onClick: () => {
+                save(RECENT_PARENTS, []);
+                setRecentParents([]);
+              },
+            },
+          ]}
+          onClose={() => setParentMenu(null)}
+        />
+      )}
     </form>
   );
 }
