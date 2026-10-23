@@ -792,12 +792,17 @@ function make({ id, label, enterprise }) {
     pending?.cancel();
   }
 
+  // The server's git origin. GITOCTA_GITHUB_GIT is github.com's in tests.
+  const gitWeb = () => (enterprise ? web() : process.env.GITOCTA_GITHUB_GIT || WEB);
+  // While a token is saved here, git skips its own credential helpers for the
+  // server (git/run.js), so the connected account is the one git uses.
+  const gitOrigin = () => (saved() ? gitWeb() : null);
+
   // git asks GIT_ASKPASS for HTTPS credentials to the server: answer with the
   // token connected here. Tokens from
   // the environment or the GitHub CLI are left to git's own credential setup.
-  // GITOCTA_GITHUB_GIT is github.com's git origin in tests.
   async function credential(prompt) {
-    const origin = enterprise ? web() : process.env.GITOCTA_GITHUB_GIT || WEB;
+    const origin = gitWeb();
     // GitHub takes the token as the password whatever the username.
     const which = origin && asks(prompt, origin);
     if (!which) return null;
@@ -852,6 +857,7 @@ function make({ id, label, enterprise }) {
     resetToken,
     token,
     credential,
+    gitOrigin,
     useStore,
     // github.com only: its public templates for the Init form, and browser sign-in.
     ...(enterprise ? {} : { initTemplates, templateTexts, connectStart, connectWait, connectCancel }),

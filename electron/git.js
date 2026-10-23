@@ -3,7 +3,16 @@
 // reachable from the renderer. The operations are split by domain under
 // electron/git/; this file puts them together and is what main.js loads.
 const ops = require('./git/ops');
-const { cancel, cancelAll, onNetworkChange, setEnv, setSsh, setIdentity, setGitPath } = require('./git/run');
+const {
+  cancel,
+  cancelAll,
+  onNetworkChange,
+  setEnv,
+  setSsh,
+  setIdentity,
+  setConnectedOrigins,
+  setGitPath,
+} = require('./git/run');
 const {
   bundledGit,
   BUNDLED,
@@ -48,6 +57,7 @@ module.exports = {
   setEncoding,
   setSsh,
   setIdentity,
+  setConnectedOrigins,
   setOptions,
   availableTools: repo.availableTools,
   keepSubmodulesUpdated,

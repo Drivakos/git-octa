@@ -21,19 +21,34 @@ let sshPrefs = {};
 const shellQuote = (s) => `'${String(s).replace(/'/g, `'\\''`)}'`;
 // Preferences > Profiles with ".gitconfig updated" off: the active profile's
 // author applies to the app's commands only (git's command-line config scope).
-let identityEnv = {};
+let identity = null;
 const setIdentity = (who) => {
-  identityEnv =
-    who?.name && who?.email
-      ? {
-          GIT_CONFIG_COUNT: '2',
-          GIT_CONFIG_KEY_0: 'user.name',
-          GIT_CONFIG_VALUE_0: who.name,
-          GIT_CONFIG_KEY_1: 'user.email',
-          GIT_CONFIG_VALUE_1: who.email,
-        }
-      : {};
+  identity = who?.name && who?.email ? who : null;
 };
+// Origins whose account is connected in Git Octa (a saved token). An empty
+// helper clears git's helper list for that host, so git asks GIT_ASKPASS,
+// which answers with the connected account ahead of the user's own logins.
+let connectedOrigins = () => [];
+const setConnectedOrigins = (fn) => {
+  connectedOrigins = fn;
+};
+// Both go in through git's command-line config scope, which is read last.
+function configEnv() {
+  const pairs = identity
+    ? [
+        ['user.name', identity.name],
+        ['user.email', identity.email],
+      ]
+    : [];
+  for (const origin of connectedOrigins()) pairs.push([`credential.${origin}.helper`, '']);
+  if (!pairs.length) return {};
+  const env = { GIT_CONFIG_COUNT: String(pairs.length) };
+  pairs.forEach(([key, value], i) => {
+    env[`GIT_CONFIG_KEY_${i}`] = key;
+    env[`GIT_CONFIG_VALUE_${i}`] = value;
+  });
+  return env;
+}
 const setSsh = (prefs = {}) => {
   sshPrefs = prefs;
 };
@@ -219,7 +234,7 @@ function run(cmd, cwd, args, { input, okCodes = [0], env, raw, decode, timeout }
         ...process.env,
         ...extraEnv,
         ...sshEnv(),
-        ...identityEnv,
+        ...configEnv(),
         GIT_TERMINAL_PROMPT: '0',
         GIT_OPTIONAL_LOCKS: '0',
         LC_ALL: 'C.UTF-8',
@@ -473,6 +488,7 @@ async function sshVersion() {
 module.exports = {
   setEnv,
   setIdentity,
+  setConnectedOrigins,
   setSsh,
   onNetworkChange,
   cancel,

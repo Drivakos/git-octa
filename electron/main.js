@@ -466,6 +466,7 @@ app.whenReady().then(async () => {
   if (!primary) return;
   security.guardPermissions(session.defaultSession);
   git.setEnv(await askpass.start(() => win, hosting.credential));
+  git.setConnectedOrigins(hosting.connectedOrigins);
   applyGeneral();
   // Up to 0.4 a picked binary was saved as git.path ('' meant PATH, which
   // was the default): keep that pick, everyone else gets the bundled git.

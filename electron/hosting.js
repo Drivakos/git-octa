@@ -103,6 +103,10 @@ async function credential(prompt) {
   return null;
 }
 
+// Origins whose connected account git uses ahead of the user's own
+// credential helpers (git/run.js).
+const connectedOrigins = () => PROVIDERS.map((p) => p.gitOrigin?.()).filter(Boolean);
+
 // Preferences > Integrations, per provider.
 const status = (id) => provider(id).status();
 const setToken = (id, value) => provider(id).setToken(value);
@@ -140,6 +144,7 @@ module.exports = {
   list,
   call,
   credential,
+  connectedOrigins,
   status,
   setToken,
   connectStart,

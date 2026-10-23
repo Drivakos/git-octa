@@ -2794,13 +2794,32 @@ const keyAdded = async (host, name) => {
   gitc(demo, 'branch', '-q', '-D', '4-login-fails');
   gitc(demo, 'remote', 'remove', 'origin');
   await waitFor(`!${section('Pull Requests')}`, 'sections gone without a GitHub remote');
-  // The connected account answers git's HTTPS login for the GitHub host, with no prompt.
-  gitc(demo, 'remote', 'add', 'gh', `http://127.0.0.1:${gitPort}/private.git`);
+  // The connected account answers git's HTTPS login for the GitHub host, with no prompt,
+  // ahead of the user's own credential helper (here one with another account's login).
+  const ghOrigin = `http://127.0.0.1:${gitPort}`;
+  gitc(
+    fixture,
+    'config',
+    '--global',
+    `credential.${ghOrigin}.helper`,
+    '!f(){ echo username=other; echo password=wrong; }; f',
+  );
+  gitc(demo, 'remote', 'add', 'gh', `${ghOrigin}/private.git`);
   const fetched = await run(`return await Promise.race([window.octa.git('fetchRemote', ${JSON.stringify(demo)}, 'gh'),
     new Promise((r) => setTimeout(() => r({ ok: false, prompt: document.querySelector('.modal')?.textContent ?? 'timed out' }), 10000))])`);
   assert(fetched.ok, 'fetch with the connected token ' + JSON.stringify(fetched));
   assert(gitc(demo, 'rev-parse', '--verify', 'gh/main'), 'fetched from the token-protected host');
   gitc(demo, 'remote', 'remove', 'gh');
+  const ghClone = path.join(fixture, 'gh-clone');
+  const cloned =
+    await run(`return await Promise.race([window.octa.cloneRepo('${ghOrigin}/private.git', ${JSON.stringify(ghClone)}, {}),
+    new Promise((r) => setTimeout(() => r({ ok: false, prompt: document.querySelector('.modal')?.textContent ?? 'timed out' }), 10000))])`);
+  assert(cloned.ok, 'clone with the connected token ' + JSON.stringify(cloned));
+  gitc(fixture, 'config', '--global', '--unset', `credential.${ghOrigin}.helper`);
+  // Opening the clone moved the watcher and the recent list to it: back to demo.
+  await run(
+    `await window.octa.openRepo(${JSON.stringify(demo)}); await window.octa.recentRemove(${JSON.stringify(ghClone)}); return true`,
+  );
 
   // Clone dialog: the connected account's repositories, newest first, with a search.
   await cloneFromHost('github', 2);
