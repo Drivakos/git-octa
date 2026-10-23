@@ -16,6 +16,7 @@ const ai = require('./ai');
 const avatars = require('./avatars');
 const hosting = require('./hosting');
 const menu = require('./menu');
+const launch = require('./launch');
 
 // Lets tests (or a second profile) keep app data apart from the default.
 if (process.env.GITOCTA_USER_DATA) app.setPath('userData', process.env.GITOCTA_USER_DATA);
@@ -26,6 +27,13 @@ if (process.platform === 'darwin') {
   const dirs = (process.env.PATH ?? '').split(':').filter(Boolean);
   process.env.PATH = [...new Set([...dirs, '/opt/homebrew/bin', '/usr/local/bin', '/opt/local/bin'])].join(':');
 }
+
+// One Git Octa per profile: starting it again (`git-octa <path>`, a
+// git-octa:// link on Windows and Linux) hands the command line to the
+// running one and quits.
+const primary = app.requestSingleInstanceLock();
+if (!primary) app.quit();
+if (primary && app.isPackaged) app.setAsDefaultProtocolClient(launch.PROTOCOL);
 
 let win = null;
 // Repositories open in tabs. The renderer may only run git in one of these.
@@ -100,6 +108,39 @@ function emit(channel, ...args) {
 function listen(channel, fn) {
   ipcMain.on(channel, (event, ...args) => fn(event, .../** @type {import('./ipc').Send[K]} */ (args)));
 }
+
+function showWindow() {
+  if (!win || win.isDestroyed()) return;
+  if (win.isMinimized()) win.restore();
+  win.show();
+  win.focus();
+}
+
+// Repositories asked for on the command line or by a link, until the page
+// takes them (app:takeOpens). The page may not be listening yet at startup,
+// so 'app:open' only tells it to come and take them.
+/** @type {import('./launch').OpenTarget[]} */
+const pendingOpens = [];
+// Words before the arguments: the executable, plus the app's folder when
+// started as `electron <folder>`.
+const argvSkip = process.defaultApp ? 2 : 1;
+function queueOpens(targets) {
+  if (!targets.length) return;
+  pendingOpens.push(...targets);
+  emit('app:open');
+  showWindow();
+}
+queueOpens(launch.fromArgv(process.argv, process.cwd(), argvSkip));
+app.on('second-instance', (_e, argv, cwd) => {
+  showWindow();
+  queueOpens(launch.fromArgv(argv, cwd, argvSkip));
+});
+// macOS delivers links as an event, possibly before the app is ready.
+app.on('open-url', (e, url) => {
+  e.preventDefault();
+  const t = launch.fromUrl(url);
+  if (t) queueOpens([t]);
+});
 
 function closeWatcher() {
   unwatch();
@@ -394,6 +435,7 @@ async function openRepo(dir) {
 }
 
 app.whenReady().then(async () => {
+  if (!primary) return;
   git.setEnv(await askpass.start(() => win, hosting.credential));
   applyGeneral();
   // Up to 0.4 a picked binary was saved as git.path ('' meant PATH, which
@@ -436,6 +478,12 @@ app.whenReady().then(async () => {
     return r.canceled ? null : r.filePaths[0];
   });
   handle('repo:open', (dir) => openRepo(dir));
+  // Folders opened before (or open now) are known; the page asks before
+  // opening any other folder a link names.
+  handle('app:takeOpens', () => {
+    const known = new Set([...openRepos, ...recent.list(), ...settings.get().favorites]);
+    return pendingOpens.splice(0).map((t) => ({ ...t, known: known.has(t.path) }));
+  });
   // The Init form. With `hosted`, the repository is created on that host
   // (GitHub, Bitbucket Cloud or Data Center) first, then (with `hosted.clone`)
   // cloned here, given its first commit and pushed.

@@ -14,10 +14,13 @@ async function unwrap(promise) {
 
 /** @param {keyof import('../electron/git/ops').Ops} op @param {unknown[]} args */
 export const git = (op, ...args) => unwrap(window.octa.git(op, repoPath, ...args));
+/** In another open repository than the current one. @param {string} repo @param {keyof import('../electron/git/ops').Ops} op @param {unknown[]} args */
+export const gitIn = (repo, op, ...args) => unwrap(window.octa.git(op, repo, ...args));
 export const cancelGit = () => unwrap(window.octa.cancelGit());
 export const activityList = () => unwrap(window.octa.activityList());
 export const pickDir = (title) => unwrap(window.octa.pickDir(title));
 export const openRepo = (dir) => unwrap(window.octa.openRepo(dir));
+export const takeOpens = () => unwrap(window.octa.takeOpens());
 export const createRepo = (opts) => unwrap(window.octa.createRepo(opts));
 export const initTemplates = () => unwrap(window.octa.initTemplates());
 export const initAccounts = (provider) => unwrap(window.octa.initAccounts(provider));

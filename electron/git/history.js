@@ -4,7 +4,7 @@ const { textOf } = require('./encoding');
 const ops = require('./ops');
 const { git } = require('./run');
 const { VERIFICATION, emptyTree, parentsOf, parseNameStatus, unifiedArg, wsArgs } = require('./shared');
-const { files, literal, rev, sha } = require('./validate');
+const { files, literal, name, rev, sha } = require('./validate');
 
 // Base branch rules, as set in Preferences: `origin/main`,
 // `origin/**`, `origin/feature/**`, and `!origin/abc` to leave one out. Short
@@ -534,6 +534,16 @@ module.exports = {
       else if (line.startsWith('summary ')) current.summary = line.slice(8);
     }
     return { lines, commits: Object.fromEntries(commits) };
+  },
+
+  // The commit a git-octa:// link names (a sha or a branch).
+  async resolveCommit(repo, revision) {
+    name(revision);
+    try {
+      return (await git(repo, ['rev-parse', '--verify', `${revision}^{commit}`])).trim();
+    } catch {
+      throw new Error(`${revision} is not a commit in ${repo}`);
+    }
   },
 
   // Commit search over the whole history the graph walks, not only the

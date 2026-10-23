@@ -30,6 +30,7 @@ Icon=$APP/assets/icon.png
 Terminal=false
 Categories=Development;RevisionControl;
 Keywords=git;version control;graph;
+MimeType=x-scheme-handler/git-octa;
 StartupNotify=true
 StartupWMClass=git-octa
 EOF

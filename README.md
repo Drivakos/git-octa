@@ -30,6 +30,18 @@ bin/install-desktop.sh --uninstall  # removes it
 The menu entry runs `bin/git-octa`, which rebuilds the interface first if
 anything in `src/` changed since the last build.
 
+### Open from the command line and links
+
+```bash
+bin/git-octa .            # the repository this folder (or file) is in
+bin/git-octa ~/src/app    # any path; a running Git Octa opens it in a tab
+```
+
+Links of the form `git-octa://open?path=<folder>` open a repository, and
+`&commit=<sha>` or `&branch=<name>` select that commit or branch tip in the
+graph. Installed builds register the `git-octa://` scheme. A link to a folder
+Git Octa hasn't opened before asks first.
+
 ## Build installers
 
 [electron-builder](https://www.electron.build) packages the app for Linux,

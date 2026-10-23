@@ -45,6 +45,8 @@ export interface Invoke {
   'activity:list': [];
   'repo:pickDir': [title: string];
   'repo:open': [dir: Dir];
+  /** Repositories asked for on the command line or by a git-octa:// link. */
+  'app:takeOpens': [];
   'repo:create': [opts?: CreateOptions];
   'init:templates': [];
   'init:accounts': [provider?: HostingProvider];
@@ -133,6 +135,8 @@ export interface Events {
   'git:network': [count: number];
   'activity:changed': [];
   'updates:state': [state: UpdateState];
+  /** Repositories are waiting in app:takeOpens. */
+  'app:open': [];
 }
 
 /** electron/updates.js: an update offered in the status bar. */

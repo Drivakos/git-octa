@@ -120,31 +120,30 @@ const rowOf = (subject) =>
 // A second repository in Recent, for the search below (the list is reloaded
 // once a repository is opened).
 const demo2 = path.join(fixture, 'demo-two');
+// By its path: "demo" is also part of "demo-two".
+const demoRow = `document.querySelector(${JSON.stringify(`.dash-repo[data-path="${demo}"]`)})`;
 execFileSync('git', ['init', '-q', '-b', 'main', demo2]);
 await run(`await window.octa.openRepo(${JSON.stringify(demo2)})`);
-await waitFor(`$t('.dash-repo', 'demo')?.querySelector('.dash-chip.wip')`, 'dashboard with WIP summary');
-await run(`$ctx($t('.dash-repo', 'demo'))`);
+await waitFor(`${demoRow}?.querySelector('.dash-chip.wip')`, 'dashboard with WIP summary');
+await run(`$ctx(${demoRow})`);
 await waitFor(
   `${menuItem('Open in a new tab')} && ${menuItem('Fetch repository')} && ${menuItem('Open in terminal')} && ${menuItem('Remove repository')}`,
   'repository row menu',
 );
 await closeMenu();
-await run(`$t('.dash-repo', 'demo').querySelector('.dash-check').click()`);
+await run(`${demoRow}.querySelector('.dash-check').click()`);
 await waitFor(
   `$t('.dash-actions button', 'Fetch 1 repository') && $t('.dash-actions button', 'Open 1 repository')`,
   'bulk actions for the checked repository',
 );
-await run(`$t('.dash-repo', 'demo').querySelector('.dash-check').click()`);
+await run(`${demoRow}.querySelector('.dash-check').click()`);
 await run(`$t('.dash-options label', 'Change counts').querySelector('input').click()`);
-await waitFor(`!$t('.dash-repo', 'demo').querySelector('.dash-chip.wip')`, 'WIP summary off');
+await waitFor(`!${demoRow}.querySelector('.dash-chip.wip')`, 'WIP summary off');
 await run(`$t('.dash-options label', 'Change counts').querySelector('input').click()`);
-await run(`$t('.dash-repo', 'demo').querySelector('.star').click()`);
-await waitFor(
-  `$t('.dash-repo', 'demo')?.querySelector('.dash-fav-key')?.textContent === 'Ctrl+Alt+1'`,
-  'favorite shortcut shown',
-);
+await run(`${demoRow}.querySelector('.star').click()`);
+await waitFor(`${demoRow}?.querySelector('.dash-fav-key')?.textContent === 'Ctrl+Alt+1'`, 'favorite shortcut shown');
 await run(`$t('.dash-group h3', 'Favorite').click()`);
-await waitFor(`!$t('.dash-repo', 'demo')`, 'group collapsed');
+await waitFor(`!${demoRow}`, 'group collapsed');
 await run(`$t('.dash-group h3', 'Favorite').click()`);
 await shot('b01-dashboard');
 await keyX('1', { ctrl: true, alt: true, code: 'Digit1' });
@@ -1211,6 +1210,37 @@ await waitFor(`$t('.modal h3', 'Keyboard shortcuts')`, 'shortcuts from the statu
 await run(`$click('.modal .dialog-actions button', 'Close')`);
 ok(
   'status bar: Activity Log (repository commands with errors, reads on request, Application tab) and Keyboard Shortcuts',
+);
+
+// --- opening from the command line and links -----------------------------------
+// A second Git Octa hands its arguments to the running one and quits.
+const launch = (...args) => {
+  const [bin, ...pre] = process.env.OCTA_LAUNCH.split(' ');
+  execFileSync(bin, [...pre, ...args], {
+    cwd: fixture,
+    env: { ...process.env, GITOCTA_USER_DATA: process.env.OCTA_USER_DATA },
+    timeout: 20000,
+    stdio: 'ignore',
+  });
+};
+const activeTab = `(document.querySelector('.tab.active')?.textContent ?? '')`;
+launch('demo-two');
+await waitFor(`${activeTab}.includes('demo-two')`, 'git-octa demo-two opens a tab');
+const first = gitc(demo, 'log', '--format=%H', '--grep=Commit number 1');
+launch(`git-octa://open?path=${encodeURIComponent(demo)}&commit=${first.slice(0, 7)}`);
+await waitFor(
+  `${activeTab}.includes('demo') && !${activeTab}.includes('demo-two') && document.querySelector('.graph-row.selected .msg-text')?.textContent.startsWith('Commit number 1')`,
+  'a link selects its commit',
+);
+// A folder Git Octa hasn't opened asks first.
+const demo3 = path.join(fixture, 'demo-three');
+execFileSync('git', ['init', '-q', '-b', 'main', demo3]);
+launch(`git-octa://open?path=${encodeURIComponent(demo3)}`);
+await waitFor(`$t('.modal h3', 'Open a repository from a link')`, 'confirmation for an unknown folder');
+await run(`$click('.modal .dialog-actions button', 'Open')`);
+await waitFor(`${activeTab}.includes('demo-three')`, 'confirmed link opens the repository');
+ok(
+  'git-octa <path> and git-octa:// links open (or switch to) a tab; a link selects its commit, an unknown folder asks first',
 );
 
 const real = errors.filter((e) => !/Electron Security Warning|DevTools/.test(e));

@@ -508,6 +508,60 @@ export default function App() {
     setDiff(null);
   };
 
+  // Repositories from the command line (`git-octa <path>`) and git-octa://
+  // links. A link may also name a commit or branch, selected once the graph
+  // has loaded (`reveal`).
+  const [reveal, setReveal] = useState(null);
+  const openTarget = async (t) => {
+    if (t.link && !t.known) {
+      const ok = await dialogs.confirm({
+        title: 'Open a repository from a link',
+        message: `A git-octa:// link asks to open ${t.path}, which Git Octa hasn't opened before. Open it?`,
+        confirmLabel: 'Open',
+      });
+      if (!ok) return;
+    }
+    const r = await withBusy('Opening…', async () => {
+      const opened = await api.openRepo(t.path);
+      showRepo(opened);
+      return opened;
+    });
+    if (!r || !(t.commit || t.branch)) return;
+    const candidates = t.commit ? [t.commit] : [`refs/heads/${t.branch}`, t.branch];
+    for (const rev of candidates) {
+      const sha = await api.gitIn(r.path, 'resolveCommit', rev).catch(() => null);
+      if (sha) return setReveal({ path: r.path, sha });
+    }
+    toast(`${t.commit ?? t.branch} is not in ${r.name}`, 'error');
+  };
+  const openTargetRef = useRef(openTarget);
+  openTargetRef.current = openTarget;
+  useEffect(() => {
+    const take = async () => {
+      for (const t of await api.takeOpens().catch(() => [])) await openTargetRef.current(t);
+    };
+    take();
+    return window.octa.onOpenRequest(take);
+  }, []);
+  useEffect(() => {
+    if (!reveal || !data || repoRef.current !== reveal.path) return;
+    setReveal(null);
+    (async () => {
+      // Past the loaded commits: load the graph down to it first.
+      if (!data.graphLog.some((c) => c.sha === reveal.sha) && !commitLoadingRef.current.showAll) {
+        const hits = await api.git('searchCommits', reveal.sha, refViewRef.current).catch(() => []);
+        const hit = hits.find((m) => m.sha === reveal.sha);
+        if (!hit) {
+          toast(`${short(reveal.sha)} is hidden from the graph`, 'info');
+          return;
+        }
+        logLimitRef.current = Math.max(logLimitRef.current, hit.index + 50);
+        await refresh();
+      }
+      selectSha(reveal.sha);
+    })();
+  }, [reveal, data]); // eslint-disable-line react-hooks/exhaustive-deps
+
   const cur = status?.branch ?? 'HEAD';
 
   // Every git action, built from the modules in src/actions on each render, so
