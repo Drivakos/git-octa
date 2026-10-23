@@ -2329,7 +2329,13 @@ function Commit({ repo, ui, toast }) {
       >
         {box(ui.pushAfterCommit, ui.setPushAfterCommit, 'push-after-commit')}
       </Row>
-      <Row label="Commit without running hooks (--no-verify)">
+      <Row
+        label={
+          <>
+            Commit without running hooks <span className="nowrap">(--no-verify)</span>
+          </>
+        }
+      >
         {box(s.skipHooks, (v) => save({ skipHooks: v }), 'skip-hooks')}
       </Row>
       <h3 className="pref-sub">Merge Behavior</h3>
@@ -2434,7 +2440,13 @@ function Hooks({ repo, toast }) {
           )}
         </div>
       </Row>
-      <Row label="Commit without running hooks (--no-verify)">
+      <Row
+        label={
+          <>
+            Commit without running hooks <span className="nowrap">(--no-verify)</span>
+          </>
+        }
+      >
         {box(s.skipHooks, (v) => save({ skipHooks: v }), 'hooks-skip')}
       </Row>
     </>

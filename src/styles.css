@@ -4082,8 +4082,11 @@ td.del .word {
   font-family: var(--mono);
   font-size: 12px;
 }
-/* Right-aligned label in a quarter-width column, control beside it. */
+/* Right-aligned label in a quarter-width column, control beside it. The
+   label's first line and the control's first line share one centre: the
+   middle of a 34px text box (--pref-line / 2). */
 .pref-row {
+  --pref-line: 34px;
   display: grid;
   grid-template-columns: 25% minmax(0, 1fr);
   gap: 0 30px;
@@ -4095,10 +4098,13 @@ td.del .word {
   max-width: 640px;
 }
 .pref-label {
-  padding-top: 7px;
+  padding-top: 8px;
   color: var(--text);
   font-weight: 400;
   text-align: right;
+}
+.pref-label .nowrap {
+  white-space: nowrap;
 }
 .pref-control {
   display: flex;
@@ -4108,7 +4114,7 @@ td.del .word {
   padding-top: 0;
 }
 .pref-control > span:first-child {
-  padding-top: 7px;
+  padding-top: 8px;
 }
 .pref-control > input:not([type='checkbox']),
 .pref-control > select,
@@ -4144,7 +4150,16 @@ td.del .word {
   min-width: 0;
 }
 .pref-control > .check {
-  padding-top: 7px;
+  padding-top: 8px;
+}
+/* Checkboxes start at the control column's edge, like the inputs and help. */
+.pref-control .check > input[type='checkbox'] {
+  margin: 0;
+}
+/* Text looks centred 1px below its line box's centre; checkboxes follow it. */
+.pref-control input[type='checkbox'] {
+  position: relative;
+  top: 1px;
 }
 .pref-control > .check.small {
   padding-top: 6px;
@@ -4155,6 +4170,11 @@ td.del .word {
   display: inline-flex;
   align-items: center;
   gap: 6px;
+}
+/* Small buttons with no text box beside them are centred on the label's line. */
+.pref-label + .pref-control > .input-row:first-child:not(:has(input, select)) {
+  min-height: var(--pref-line);
+  align-items: center;
 }
 .pref-control textarea {
   font-family: var(--mono);
@@ -4620,12 +4640,12 @@ select option {
 .prefs input[type='checkbox'] {
   accent-color: var(--link);
 }
-/* A checkbox on its own sits at the start of the label's line. */
+/* A checkbox on its own is centred on the label's line. */
 .pref-control > input[type='checkbox'] {
   align-self: flex-start;
-  width: auto;
-  height: auto;
-  margin: 9px 0 0;
+  width: 13px;
+  height: 13px;
+  margin: calc((var(--pref-line) - 13px) / 2) 0 0;
 }
 
 /* Preferences > UI Customization */
@@ -4788,7 +4808,7 @@ select option {
   border-top: 1px solid var(--border-soft);
 }
 .pref-value {
-  padding-top: 7px;
+  padding-top: 8px;
 }
 .count-input {
   position: relative;
