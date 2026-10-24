@@ -922,7 +922,8 @@ code,
 .sidebar .count span {
   font-weight: 400;
 }
-.side-item.folder .item-check {
+.side-item.folder .item-check,
+.side-item.folder .fold-chevron {
   color: var(--muted);
 }
 .side-item.folder.has-current .item-name {

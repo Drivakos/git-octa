@@ -10,6 +10,11 @@ An Electron + React Git client. The main process is in `electron/`, the interfac
 - `npm run test:git` / `npm run test:git:bundled`: the git layer against the system git / the bundled git
 - `npm run lint`, `npm run typecheck`, `npm run format:check`
 
+## Interface conventions
+
+- **Every loading state gets its own skeleton.** Any section or component that waits for data shows a skeleton of itself, never a bare spinner or "Loading…". Build it from the component's own classes, with `Bar` placeholders where the content goes and real text for fixed labels, wrapped in `Shape` ([src/components/Loading.jsx](src/components/Loading.jsx)). Keep it next to its component. If the component is lazy-loaded, put the skeleton in a file the app already loads (e.g. [src/components/PanelSkeletons.jsx](src/components/PanelSkeletons.jsx)). `Spinner` and `Loader` are only for actions in progress.
+- **Reuse icons.** Use an existing icon from [src/icons.jsx](src/icons.jsx) wherever one fits, and the same icon for the same meaning everywhere (e.g. `chevron` for anything that folds). Add a new path only when nothing there fits.
+
 ## Before committing
 
 - Run the UI end-to-end tests before each commit. Before a release, also run both git suites.

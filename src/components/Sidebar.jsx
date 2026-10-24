@@ -202,6 +202,7 @@ function TreeRows({ nodes, path, depth, indent, collapsed, toggle, open, row, on
           onClick={() => toggle(key)}
           onContextMenu={onFolderMenu ? (e) => onFolderMenu(e, folderName, n.items) : undefined}
         >
+          <Icon name="chevron" size={11} className={folded ? 'fold-chevron' : 'fold-chevron rot90'} />
           <span className="item-check">
             <Icon name="folder" size={12} />
           </span>
