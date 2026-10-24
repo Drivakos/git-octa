@@ -16,6 +16,10 @@ Each version uses up to four headings: New, Improved, Fixed and Security.
 
 ## Unreleased
 
+### Improved
+
+- The light logo now has the same shading as the dark one, lit from the top, so the two look alike apart from their colours.
+
 ## 0.8.6 - 2026-10-24
 
 ### New
