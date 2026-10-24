@@ -19,6 +19,7 @@ const hosting = require('./hosting');
 const menu = require('./menu');
 const launch = require('./launch');
 const security = require('./security');
+const engine = require('./engine');
 
 // Lets tests (or a second profile) keep app data apart from the default.
 if (process.env.GITOCTA_USER_DATA) app.setPath('userData', process.env.GITOCTA_USER_DATA);
@@ -335,17 +336,7 @@ async function openTerminal(dir) {
 }
 
 // Preferences > General options that change how git runs.
-function applyGeneral() {
-  const { general: g, tools: t } = settings.get();
-  git.setOptions({
-    prune: g.autoPrune !== false,
-    submodules: !!g.updateSubmodules,
-    deleteOrig: g.deleteOrig !== false,
-    mergeTool: t.mergeTool || '',
-    diffTool: t.diffTool ?? 'merge',
-  });
-  git.setSsh(settings.get().ssh);
-}
+const applyGeneral = () => engine.applyGeneral(settings.get());
 
 // Preferences > Profiles: author identities to switch between. The first
 // one is made from the global git config. With syncGitconfig the active
@@ -475,10 +466,7 @@ app.whenReady().then(async () => {
   // Up to 0.4 the regroup instructions were saved as instructions.recompose.
   const legacyRegroup = settings.get().ai.instructions.recompose;
   if (legacyRegroup) settings.update({ ai: { instructions: { regroup: legacyRegroup, recompose: '' } } });
-  await git.linkSystemConfig(app.getPath('userData')).catch(() => {});
-  // A git chosen in Preferences that has since gone away falls back to PATH.
-  const chosenGit = settings.get().git.executable;
-  if (chosenGit === git.BUNDLED || (chosenGit && (await git.gitVersion(chosenGit)))) git.setGitPath(chosenGit);
+  await engine.applyGit(settings.get(), app.getPath('userData'));
   await applyProfile(false).catch(() => {});
 
   handle('git', async (op, repo, ...args) => {

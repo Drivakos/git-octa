@@ -31,6 +31,7 @@ const REPO_SECTIONS = [
   ['conflicts', 'Conflict Warnings', 'warning'],
   ['lfs', 'LFS', 'file'],
   ['sparse', 'Sparse Checkout', 'layers'],
+  ['agents', 'Coding Agents', 'terminal'],
 ];
 
 // What Preferences search matches, besides each section's title: the
@@ -60,6 +61,7 @@ const KEYWORDS = {
   conflicts: 'conflict warnings warn about conflicts target branches current target',
   lfs: 'git lfs large files set up lfs initialize tracked patterns track untrack lfs pull fetch',
   sparse: 'sparse checkout paths to include cone disable sparse checkout reapply',
+  agents: 'coding agents mcp model context protocol server claude code codex ai let agents read allow access',
 };
 
 // Every word of the query appears in the text.
@@ -2805,6 +2807,44 @@ function Encoding({ repo, act }) {
   );
 }
 
+// The Coding Agents page: whether agents may read this repository through
+// the MCP server (`git-octa mcp`, electron/mcp.js).
+const MCP_SETUP = 'claude mcp add git-octa -- git-octa mcp';
+function Agents({ repo, toast }) {
+  const [s, save] = useRepoSettings(repo, toast);
+  if (!s) return null;
+  const copy = () =>
+    api
+      .copy(MCP_SETUP)
+      .then(() => toast('Command copied to clipboard', 'success'))
+      .catch((e) => toast(e.message, 'error'));
+  return (
+    <>
+      <p className="pref-intro">
+        Coding agents such as Claude Code or Codex can read repositories through Git Octa: status, history, diffs, blame
+        and conflicts. They can&apos;t change anything, and they only see the repositories you allow here.
+      </p>
+      <Row
+        label="Let coding agents read this repository"
+        help="Also covers its linked worktrees. Works while Git Octa is closed."
+      >
+        {box(s.agents, (v) => save({ agents: v }), 'agents-allow')}
+      </Row>
+      <Row
+        label="Set up an agent"
+        help="Agents start Git Octa's MCP server with the git-octa command: install it with Install Command Line Tool… in the Git Octa menu (File on Windows and Linux), again if you installed it before this version. Then add the server to the agent; for Claude Code, run this in a terminal."
+      >
+        <div className="input-row">
+          <input readOnly value={MCP_SETUP} spellCheck={false} data-test="agents-setup" />
+          <button className="btn-outline" onClick={copy}>
+            Copy
+          </button>
+        </div>
+      </Row>
+    </>
+  );
+}
+
 // The LFS page.
 function Lfs({ lfs, act, repo }) {
   const [pattern, setPattern] = useState('');
@@ -3091,6 +3131,7 @@ export default function Preferences({ section, setSection, onClose, repo, ui, ac
             {id === 'lfs' && repo && <Lfs lfs={lfs} act={act} repo={repo} />}
             {id === 'encoding' && repo && <Encoding repo={repo} act={act} />}
             {id === 'sparse' && repo && <Sparse sparse={sparse} act={act} />}
+            {id === 'agents' && repo && <Agents repo={repo} toast={toast} />}
           </div>
         )}
       </main>

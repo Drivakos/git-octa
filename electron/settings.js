@@ -2,7 +2,9 @@
 // commit preferences), kept in userData/settings.json. API keys live apart in
 // secrets.json, encrypted with the OS keychain through safeStorage, and are
 // never sent back to the renderer.
-const { app, safeStorage } = require('electron');
+//
+// The MCP server (mcp.js) reads these settings in plain node mode, where
+// Electron isn't there: it calls useDir() and never writes or reads keys.
 const path = require('node:path');
 const store = require('./store');
 
@@ -33,11 +35,13 @@ const DEFAULTS = {
   // Starred repositories, shown first on the dashboard.
   favorites: [],
   // Keyed by repository path: { template: { summary, body, apply },
-  // skipHooks, squashMerge, stripComments, conflict }.
+  // skipHooks, squashMerge, stripComments, conflict, agents }. `agents`: coding
+  // agents may read it through the MCP server (mcp.js).
   repos: {},
 };
 
-const file = (name) => path.join(app.getPath('userData'), name);
+let dir = null;
+const file = (name) => path.join(dir ?? require('electron').app.getPath('userData'), name);
 
 const readJson = (name, fallback) => store.readJson(file(name), fallback);
 const writeJson = (name, value) => store.writeJson(file(name), value);
@@ -56,6 +60,15 @@ function merge(base, patch) {
 // its own copy, so changing one never changes the cache.
 let cached = null;
 const get = () => structuredClone((cached ??= merge(DEFAULTS, readJson('settings.json', {}))));
+// Drops the cache, for a reader whose file the app may have changed since.
+const reload = () => {
+  cached = null;
+};
+/** @param {string} folder */
+const useDir = (folder) => {
+  dir = folder;
+  reload();
+};
 
 function update(patch) {
   const next = merge(get(), patch);
@@ -69,6 +82,7 @@ function update(patch) {
 // On Linux without a keyring (no gnome-keyring / kwallet) Electron falls back
 // to a fixed password, which only obfuscates; the settings page says so.
 function keyStorage() {
+  const { safeStorage } = require('electron');
   const encrypted = safeStorage.isEncryptionAvailable();
   const backend =
     process.platform === 'linux' && safeStorage.getSelectedStorageBackend
@@ -78,6 +92,7 @@ function keyStorage() {
 }
 
 function getKey(provider) {
+  const { safeStorage } = require('electron');
   const stored = readJson('secrets.json', {})[provider];
   if (!stored) return '';
   try {
@@ -88,6 +103,7 @@ function getKey(provider) {
 }
 
 function setKey(provider, key) {
+  const { safeStorage } = require('electron');
   const all = readJson('secrets.json', {});
   const value = String(key ?? '').trim();
   if (!value) delete all[provider];
@@ -100,4 +116,4 @@ function setKey(provider, key) {
 // Which providers have a key saved (never the keys themselves).
 const keyStatus = () => Object.fromEntries(Object.keys(readJson('secrets.json', {})).map((p) => [p, true]));
 
-module.exports = { get, update, getKey, setKey, keyStatus, keyStorage };
+module.exports = { get, update, reload, useDir, getKey, setKey, keyStatus, keyStorage };

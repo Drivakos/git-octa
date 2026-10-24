@@ -1,7 +1,8 @@
 // @ts-check
 // The `git-octa` terminal command for installed builds: `git-octa .` opens the
 // repository the terminal is in, `git-octa <path>` any other, in the running
-// Git Octa if there is one (launch.js reads the arguments).
+// Git Octa if there is one (launch.js reads the arguments). `git-octa mcp`
+// runs the MCP server for coding agents (mcp.js) in the foreground instead.
 //
 // "Install Command Line Tool…" writes a small launcher with this app's path in
 // it, so it keeps working for an AppImage and for a development checkout:
@@ -28,27 +29,55 @@ function appCommand(proc, appPath) {
   return [proc.env.APPIMAGE || proc.execPath, ...(proc.defaultApp ? [appPath] : [])];
 }
 
+// A packaged build's MCP server, found from the running binary: an AppImage
+// mounts somewhere new on every run, so the launcher can't name the file.
+const MCP_ENTRY = 'require(process.resourcesPath+`/app.asar/electron/mcp.js`).start()';
+
+/**
+ * The command that runs the MCP server, with ELECTRON_RUN_AS_NODE set: the
+ * app's binary and the server's script (in development, the file itself).
+ * @param {{ execPath: string, env: NodeJS.ProcessEnv, defaultApp?: boolean }} proc @param {string} appPath
+ * @returns {string[]}
+ */
+function mcpCommand(proc, appPath) {
+  const exe = proc.env.APPIMAGE || proc.execPath;
+  return proc.defaultApp ? [exe, path.join(appPath, 'electron', 'mcp.js')] : [exe, '-e', MCP_ENTRY];
+}
+
 /**
  * The launcher's text. It starts the app in the background, detached from the
  * terminal; a running Git Octa takes the arguments and the second one quits.
- * @param {NodeJS.Platform} platform @param {string[]} command @returns {string}
+ * `git-octa mcp` runs `mcp` (see mcpCommand) in the foreground, on the
+ * caller's stdin and stdout.
+ * @param {NodeJS.Platform} platform @param {string[]} command @param {string[]} mcp @returns {string}
  */
-function launcher(platform, command) {
+function launcher(platform, command, mcp) {
   if (platform === 'win32') {
     // `start` returns at once. Windows paths can't hold quotes; % is doubled.
-    const cmd = command.map((s) => `"${s.replace(/%/g, '%%')}"`).join(' ');
+    const quote = (/** @type {string[]} */ words) => words.map((s) => `"${s.replace(/%/g, '%%')}"`).join(' ');
     return [
       '@echo off',
       'rem Opens repositories in Git Octa: git-octa . or git-octa C:\\path\\to\\repo',
+      'rem Coding agents run git-octa mcp, the MCP server, which talks over stdin and stdout.',
       'rem Written by Git Octa (Install Command Line Tool); run that again if the app moves.',
-      `start "" ${cmd} %*`,
+      'if /i "%~1"=="mcp" goto mcp',
+      `start "" ${quote(command)} %*`,
+      'exit /b',
+      ':mcp',
+      'setlocal',
+      'set ELECTRON_RUN_AS_NODE=1',
+      quote(mcp),
       '',
     ].join('\r\n');
   }
   return [
     '#!/bin/sh',
     '# Opens repositories in Git Octa: git-octa . or git-octa <path>',
+    '# Coding agents run `git-octa mcp`, the MCP server, which talks over stdin and stdout.',
     '# Written by Git Octa (Install Command Line Tool); run that again if the app moves.',
+    'if [ "$1" = mcp ]; then',
+    `  ELECTRON_RUN_AS_NODE=1 exec ${mcp.map(shellQuote).join(' ')}`,
+    'fi',
     `nohup ${command.map(shellQuote).join(' ')} "$@" </dev/null >/dev/null 2>&1 &`,
     '',
   ].join('\n');
@@ -109,11 +138,11 @@ async function writeAsAdmin(text, file) {
 /**
  * Installs the command. Returns where, and whether its folder is on PATH, or
  * null when the user cancelled the password prompt.
- * @param {string[]} command @returns {Promise<{ file: string, onPath: boolean } | null>}
+ * @param {string[]} command @param {string[]} mcp @returns {Promise<{ file: string, onPath: boolean } | null>}
  */
-async function install(command) {
+async function install(command, mcp) {
   const file = target(process.platform, process.env);
-  const text = launcher(process.platform, command);
+  const text = launcher(process.platform, command, mcp);
   const dir = path.dirname(file);
   try {
     await fs.promises.mkdir(dir, { recursive: true });
@@ -140,4 +169,4 @@ async function install(command) {
   return { file, onPath };
 }
 
-module.exports = { appCommand, launcher, target, install };
+module.exports = { appCommand, mcpCommand, launcher, target, install };

@@ -45,7 +45,10 @@ function about() {
 async function installCommand() {
   const where = { darwin: 'Terminal', win32: 'a new terminal' }[process.platform] ?? 'a terminal';
   try {
-    const done = await cli.install(cli.appCommand(process, app.getAppPath()));
+    const done = await cli.install(
+      cli.appCommand(process, app.getAppPath()),
+      cli.mcpCommand(process, app.getAppPath()),
+    );
     if (!done) return;
     const dir = path.dirname(done.file);
     dialog.showMessageBox(win, {

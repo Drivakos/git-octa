@@ -2287,6 +2287,44 @@ ok(
   );
 }
 
+// Coding Agents: allowing the repository in Preferences opens it to the MCP server.
+{
+  const userData = path.join(path.dirname(shotsDir), 'userdata');
+  const mcp = () =>
+    JSON.parse(
+      execFileSync(process.execPath, [path.join(import.meta.dirname, '..', 'electron', 'mcp.js')], {
+        cwd: demo,
+        env: { ...process.env, GITOCTA_USER_DATA: userData },
+        input: `${JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'status', arguments: {} } })}\n`,
+        encoding: 'utf8',
+      }),
+    ).result;
+  if (!mcp().isError) throw new Error('the MCP server read a repository nobody allowed');
+  await openPrefs('Coding Agents');
+  const allow = `document.querySelector('[data-test=agents-allow]')`;
+  await waitFor(`${allow} && !${allow}.checked`, 'coding agents page');
+  await waitFor(
+    `document.querySelector('[data-test=agents-setup]').value === 'claude mcp add git-octa -- git-octa mcp'`,
+    'setup command',
+  );
+  await run(`$click('[data-test=agents-allow]')`);
+  const saved = () =>
+    Object.values(JSON.parse(fs.readFileSync(path.join(userData, 'settings.json'), 'utf8')).repos).some(
+      (r) => r.agents,
+    );
+  for (let i = 0; !saved(); i++) {
+    if (i > 100) throw new Error('Coding Agents setting not saved');
+    await sleep(50);
+  }
+  const status = mcp();
+  if (status.isError) throw new Error(`the MCP server refused the allowed repository: ${status.content[0].text}`);
+  if (!JSON.parse(status.content[0].text).branch) throw new Error('the MCP server returned no status');
+  await shot('37b-coding-agents');
+  await run(`$click('[data-test=agents-allow]')`);
+  await run(`$click('.pref-exit')`);
+  ok('Coding Agents: Preferences allows the repository, and only then does the MCP server read it');
+}
+
 // The Clone dialog's list of the connected account's repositories on `host`.
 const cloneFromHost = async (host, count) => {
   await run(`$all('.tb-picker')[0].click()`);
