@@ -22,7 +22,13 @@ Each version uses up to four headings: New, Improved, Fixed and Security.
 - Coding agents that show icons for their connectors now show Git Octa's logo next to it, in the version that suits their light or dark look.
 - While something loads, such as a repository, a diff, a pull request or your hosted repositories, Git Octa now shows placeholders laid out exactly like what's coming, such as the graph's columns, a pull request's fields or your connected account's card, instead of the word "Loading", and every running action uses the same spinner. With reduced motion turned on in your system, the placeholders stay still.
 - Branch folders in the left panel now show an arrow, so it's clear they fold and unfold with a click.
+- In Preferences ▸ AI, a saved API key now shows as dots in its field instead of the word "Saved".
+- Every dropdown's arrow now sits a little in from its right edge instead of touching the border.
 - In Preferences, a checkbox's description now sits on the same line as the checkbox, beside it, instead of on the line below.
+
+### Fixed
+
+- In Preferences ▸ AI, an API key saved right after changing the URL could look as if it hadn't been saved.
 
 ## 0.8.6 - 2026-10-24
 

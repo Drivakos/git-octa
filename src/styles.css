@@ -34,6 +34,8 @@
   --text: #d3dcdb;
   --text-dim: #b0bcbb;
   --muted: #98a6a5;
+  /* The chevron icon turned down, for dropdowns (a data URI can't read --muted). */
+  --select-arrow: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2398a6a5' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M9 6l6 6-6 6' transform='rotate(90 12 12)'/%3E%3C/svg%3E");
   --text-accent: #c3b5fa;
   --link: #86b8f4;
   --accent: #a48df7;
@@ -145,6 +147,8 @@
   --text: #1f2a2c;
   --text-dim: #3d4a4d;
   --muted: #56646a;
+  /* The chevron icon turned down, for dropdowns (a data URI can't read --muted). */
+  --select-arrow: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2356646a' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M9 6l6 6-6 6' transform='rotate(90 12 12)'/%3E%3C/svg%3E");
   --text-accent: #5a3fa8;
   --link: #1f5fae;
   --accent: #6740c4;
@@ -3051,10 +3055,12 @@ kbd {
   font-family: var(--mono);
 }
 select.encoding {
-  background: transparent;
+  background-color: transparent;
+  background-position: right 4px center;
+  background-size: 10px;
   border: 1px solid transparent;
   border-radius: 3px;
-  padding: 1px 2px;
+  padding: 1px 18px 1px 4px;
   cursor: pointer;
   max-width: 160px;
 }
@@ -3448,11 +3454,13 @@ td.del .word {
   border-bottom: none;
 }
 .rebase-row select {
-  background: var(--bg-bar);
+  background-color: var(--bg-bar);
+  background-position: right 6px center;
+  background-size: 10px;
   color: var(--text);
   border: 1px solid var(--border);
   border-radius: var(--radius);
-  padding: 2px 4px;
+  padding: 2px 22px 2px 6px;
   font: inherit;
 }
 .rebase-move {
@@ -4163,7 +4171,7 @@ td.del .word {
   height: 34px;
 }
 .pref-control > select {
-  padding: 6px 10px;
+  padding: 6px 32px 6px 10px;
 }
 .pref-control .input-row {
   max-width: 460px;
@@ -4245,13 +4253,16 @@ td.del .word {
 input.num {
   width: 90px;
 }
+/* Every dropdown draws its own arrow, inset from the right edge, so it never
+   touches the border. */
 select {
+  appearance: none;
   font: inherit;
   color: var(--text);
-  background: var(--bg-input);
+  background: var(--bg-input) var(--select-arrow) no-repeat right 10px center / 12px;
   border: 1px solid var(--border);
   border-radius: var(--radius);
-  padding: 5px 8px;
+  padding: 5px 30px 5px 8px;
   outline: none;
 }
 select:focus {

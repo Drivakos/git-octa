@@ -1442,7 +1442,10 @@ function AiSettings({ toast }) {
   const saved = ai.providers[id] ?? {};
   const save = async (patch) => {
     try {
-      setInfo(await api.settingsUpdate({ ai: patch }));
+      const next = await api.settingsUpdate({ ai: patch });
+      // Only saving or removing a key changes which keys exist; a reply that
+      // arrives after a key was saved must not undo it.
+      setInfo((i) => ({ ...next, keys: i.keys }));
     } catch (e) {
       toast(e.message, 'error');
     }
@@ -1541,7 +1544,11 @@ function AiSettings({ toast }) {
           <input
             type="password"
             value={keyInput}
-            placeholder={hasKey ? 'Saved. Enter a new key to replace it' : 'Paste your API key'}
+            // The saved key never reaches this page, so a saved one shows as dots.
+            placeholder={hasKey ? '••••••••••••••••••••' : 'Paste your API key'}
+            title={hasKey ? 'Saved. Enter a new key to replace it' : undefined}
+            aria-label={hasKey ? 'API key (saved)' : 'API key'}
+            data-test="ai-key"
             spellCheck={false}
             disabled={!ai.enabled}
             onChange={(e) => setKeyInput(e.target.value)}

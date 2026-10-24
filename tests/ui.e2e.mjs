@@ -1373,6 +1373,10 @@ await run(
 );
 await run(`$type($t('.pref-row', 'API Key').querySelector('input'), 'test-key'); $click('.pref-row button', 'Save')`);
 await waitFor(`$t('.toast, .sb-note', 'API key saved')`, 'key saved');
+await waitFor(
+  `(() => { const i = document.querySelector('[data-test=ai-key]'); return /^•+$/.test(i.placeholder) && i.value === ''; })()`,
+  'a saved key shows as dots, never its value',
+);
 await run(`const i = $t('.pref-row', 'Model').querySelector('input'); $type(i, 'mock-model'); $enter(i)`);
 await run(`$click('.pref-row button', 'Test Connection')`);
 await waitFor(`$t('.pref-result', 'Connected: 1 model available')`, 'test connection');
