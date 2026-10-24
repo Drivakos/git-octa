@@ -73,6 +73,8 @@
       "dist/**",
       "assets/icon.png",
       "assets/icon-light.png",
+      "assets/icon-64.png",
+      "assets/icon-light-64.png",
       "package.json"
     ],
     "asarUnpack": [

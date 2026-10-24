@@ -51,6 +51,31 @@ function userData(env = process.env, platform = process.platform, home = os.home
   return path.join(base, productName);
 }
 
+/** @type {{ src: string, mimeType: string, sizes: string[], theme: string }[] | undefined} */
+let iconList;
+/**
+ * The app icon for clients that show one, inline so it needs no network: the
+ * dark tile for light backgrounds, the light tile for dark ones. A missing file
+ * leaves it out rather than failing initialize.
+ */
+function icons() {
+  if (iconList) return iconList;
+  try {
+    iconList = [
+      ['icon-64.png', 'light'],
+      ['icon-light-64.png', 'dark'],
+    ].map(([file, theme]) => ({
+      src: `data:image/png;base64,${fs.readFileSync(path.join(__dirname, '..', 'assets', file)).toString('base64')}`,
+      mimeType: 'image/png',
+      sizes: ['64x64'],
+      theme,
+    }));
+  } catch {
+    iconList = [];
+  }
+  return iconList;
+}
+
 /** An error the client gets as a JSON-RPC error, not as a failed tool call. */
 class RpcError extends Error {
   /** @param {number} code @param {string} message */
@@ -616,7 +641,7 @@ async function handle(msg) {
         return reply({
           protocolVersion: PROTOCOLS.includes(asked) ? asked : PROTOCOLS[0],
           capabilities: { tools: {} },
-          serverInfo: { name: 'git-octa', title: productName, version },
+          serverInfo: { name: 'git-octa', title: productName, version, icons: icons() },
           instructions: INSTRUCTIONS,
         });
       }

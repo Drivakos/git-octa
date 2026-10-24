@@ -19,6 +19,7 @@ Each version uses up to four headings: New, Improved, Fixed and Security.
 ### Improved
 
 - The light logo now has the same shading as the dark one, lit from the top, so the two look alike apart from their colours.
+- Coding agents that show icons for their connectors now show Git Octa's logo next to it, in the version that suits their light or dark look.
 
 ## 0.8.6 - 2026-10-24
 

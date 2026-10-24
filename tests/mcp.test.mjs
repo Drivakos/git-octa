@@ -125,6 +125,26 @@ describe('protocol', () => {
     assert.equal(other.result.protocolVersion, '2025-11-25');
   });
 
+  test('serverInfo carries the app icon, small and inline, for light and dark backgrounds', async () => {
+    const { result } = await c.send('initialize', { protocolVersion: '2025-11-25' });
+    const { icons } = result.serverInfo;
+    assert.deepEqual(
+      icons.map((i) => [i.mimeType, i.sizes, i.theme]),
+      [
+        ['image/png', ['64x64'], 'light'],
+        ['image/png', ['64x64'], 'dark'],
+      ],
+    );
+    for (const i of icons) {
+      const png = Buffer.from(i.src.replace(/^data:image\/png;base64,/, ''), 'base64');
+      assert.equal(png.subarray(1, 4).toString(), 'PNG');
+      assert.deepEqual([png.readUInt32BE(16), png.readUInt32BE(20)], [64, 64]);
+    }
+    const { files } = JSON.parse(fs.readFileSync(path.join(APP, 'package.json'), 'utf8')).build;
+    for (const f of ['assets/icon-64.png', 'assets/icon-light-64.png'])
+      assert.ok(files.includes(f), `${f} is packaged`);
+  });
+
   test('tools are listed with their schemas; only the write tools change anything, and none destroys', async () => {
     const { result } = await c.send('tools/list');
     const names = result.tools.map((t) => t.name);
