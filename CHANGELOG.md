@@ -16,6 +16,8 @@ Each version uses up to four headings: New, Improved, Fixed and Security.
 
 ## Unreleased
 
+## 0.8.6 - 2026-10-24
+
 ### New
 
 - Coding agents such as Claude Code and Codex can read your repositories through Git Octa: status, history, diffs, blame and conflicts, even while the app is closed. Turn it on for each repository in Preferences ▸ Coding Agents, then add `git-octa mcp` to your agent. If you installed the command line tool before, install it again to get this.
