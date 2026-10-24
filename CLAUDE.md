@@ -1,0 +1,48 @@
+# Git Octa
+
+An Electron + React Git client. The main process is in `electron/`, the interface in `src/` (built with Vite into `dist/`), tests in `tests/`. The website (downloads, `/docs`, `/changelog`) is a separate repository, `git-octa-website`, expected next to this one.
+
+## Commands
+
+- `npm start`: build the interface and open the app
+- `npm test`: every suite, including the UI end-to-end tests
+- `npm run test:ui`: the UI end-to-end tests only
+- `npm run test:git` / `npm run test:git:bundled`: the git layer against the system git / the bundled git
+- `npm run lint`, `npm run typecheck`, `npm run format:check`
+
+## Before committing
+
+- Run the UI end-to-end tests before each commit. Before a release, also run both git suites.
+- This repository is public, so commit no secrets, tokens or personal data, and don't name other Git clients.
+- Never hard-wrap commit message bodies: one line per paragraph.
+
+## Changelog
+
+Every user-visible change adds an entry under `## Unreleased` in [CHANGELOG.md](CHANGELOG.md), in the same commit.
+
+- Use the headings New, Improved, Fixed and Security.
+- Write for users: describe what they see, never the code. No file names, function names or commit hashes.
+- A security fix says exactly "Security improvements." and nothing more.
+- `node scripts/changelog.mjs check` enforces these rules, and `npm test` runs it.
+
+What happens at release time ([scripts/changelog.mjs](scripts/changelog.mjs)):
+
+- `npm version <x>` refuses to bump while Unreleased is empty.
+- Otherwise it moves the Unreleased entries under the new version and writes the website's `src/data/changelog.json`. The website's path is `GITOCTA_WEBSITE`, or `../git-octa-website` by default. Commit that JSON in the website repository.
+- The GitHub release notes are `node scripts/changelog.mjs notes <x>`, which both `/release` and CI use.
+
+## Help and user docs
+
+- **Support email:** users write to `help@gitocta.com`.
+  - Help ▸ Contact Support and Request a Feature open an email draft with the version and OS filled in ([electron/menu.js](electron/menu.js)).
+  - The app's window may only open `https:` and `mailto:` links ([electron/main.js](electron/main.js)).
+- **No private repository links:** while the source repository is private, no link users see may point at it. Releases are public in `Drivakos/git-octa-releases`.
+- **The user docs** are at `https://gitocta.com/docs` (`src/app/docs/page.tsx` in the website repository). When a change alters what users see (labels, menus, shortcuts, settings), update that page too.
+- **Re-capturing the screenshots:** run `npm run build` here, then `npm run screenshots` in the website repository (`scripts/screenshots/docs.mjs` and `capture.mjs`).
+  - The scripts use a demo repository and must never show the data of whoever runs them.
+  - They don't shoot Preferences ▸ Integrations ▸ GitHub, because the app reads the GitHub CLI's login from the system keychain.
+- **The invite gate:** the website is invite-only while `INVITE_CODE` is set, which includes `/docs` and `/changelog`.
+
+## Releases
+
+Run `/release` on each OS ([.claude/commands/release.md](.claude/commands/release.md)).

@@ -1,0 +1,167 @@
+# Changelog
+
+What's new in each Git Octa release, written for the people who use it.
+
+Add your change under **Unreleased** in the same pull request, in plain words
+about what the user sees. `npm version` turns Unreleased into the new
+version's section and copies the changelog to the website
+(`scripts/changelog.mjs`). The same text becomes the release notes.
+
+The changelog is public, so describe the outcome, never the code: no file
+names, function names or commit hashes. Write security fixes as "Security
+improvements." with no details. `scripts/changelog.mjs` refuses entries that
+look like code or describe a vulnerability.
+
+Each version uses up to four headings: New, Improved, Fixed and Security.
+
+## Unreleased
+
+## 0.8.5 - 2026-10-23
+
+### New
+
+- Open a repository from your terminal: Install Command Line Tool in the Git Octa menu (File on Windows and Linux) adds a `git-octa` command, so `git-octa .` opens the folder you're in.
+- The clone dialog remembers the folders you recently cloned into.
+
+### Fixed
+
+- Pushing and pulling use the GitHub account you connected in Git Octa before any other saved sign-in.
+- Starting Git Octa from the command line works on macOS, Windows and Linux.
+
+## 0.8.4 - 2026-10-23
+
+### Improved
+
+- Git Octa starts faster and stays responsive while git works in the background.
+
+### Security
+
+- Security improvements.
+
+## 0.8.3 - 2026-10-23
+
+### New
+
+- Resize the side panels and the graph's columns by dragging their edges.
+- Open repositories from the command line and from git-octa:// links.
+
+### Improved
+
+- Git Octa checks for a new version every minute instead of only at launch.
+
+## 0.8.2 - 2026-10-23
+
+### Improved
+
+- Updates now come from a public download location, so every installed copy can find them. Versions 0.8.1 and earlier need one manual install of this version.
+
+## 0.8.1 - 2026-10-23
+
+### Fixed
+
+- Your GitHub sign-in renews itself instead of expiring.
+- The arrow keys step into a search result's changed files.
+
+## 0.8.0 - 2026-10-19
+
+### New
+
+- Install new versions from inside the app: the status bar offers the update, and nothing downloads until you click it.
+- Tab groups: name and color a set of tabs, and collapse the group when you don't need it.
+- Use the arrow keys to step from a commit into its changed files and through their diffs.
+- The status bar has buttons for the Activity Log and the keyboard shortcuts.
+
+### Fixed
+
+- Git Octa explains when a GitHub organization blocks it from your repositories.
+- Git Octa tells you when installing an update fails.
+
+## 0.7.0 - 2026-10-18
+
+### New
+
+- Connect GitLab, GitLab Self-Managed, Azure DevOps and GitHub Enterprise Server, each with its own page in Preferences ▸ Integrations.
+- Search Preferences.
+- Undo brings discarded changes back.
+- Step through commit search results with the Up and Down arrows.
+- Pick your signing key from a list in the Commit Signing dialog.
+- Cancel a commit, merge or rebase that a git hook is holding up.
+
+### Improved
+
+- Faster status and settings, especially in large repositories.
+- Routine successes show in the status bar instead of in pop-ups.
+
+### Fixed
+
+- Repositories that use SHA-256 work with blame and merges.
+- Force pushes only overwrite the commit you saw.
+- Popping a stash only ever pops the one Git Octa made.
+
+### Security
+
+- Security improvements.
+
+## 0.6.0 - 2026-10-18
+
+### New
+
+- Bitbucket Cloud and Bitbucket Data Center: clone, create repositories and add SSH keys.
+- Clone from, add SSH keys to and create repositories on GitHub.
+- Help ▸ Check for Updates.
+- Cancel network commands, and slow background fetches time out.
+
+### Improved
+
+- Faster refreshes when only staged files change.
+
+## 0.5.0 - 2026-10-17
+
+### New
+
+- Git Octa comes with its own git, so you don't need to install one.
+- Connect to GitHub with one click.
+- Resize the sidebar's sections by dragging them.
+
+## 0.4.0 - 2026-10-14
+
+### New
+
+- Git LFS: fetch, push, check out and prune, and edit .gitattributes.
+- Worktrees: lock, unlock, prune, open in a new tab, and remove along with their branch.
+- A submodule panel with status, URL and commit, and ways to discard or delete.
+- Clone a single branch, or only history since a date.
+- Create a repository from a template, and on GitHub at the same time.
+- Smart branch visibility in the graph.
+
+## 0.3.0 - 2026-10-14
+
+### New
+
+- A menu bar with File, Edit, View and Help.
+- Syntax highlighting in diffs, and revert a single hunk.
+- A changes column and a compact layout in the graph.
+- A new logo with a light variant.
+
+## 0.2.0 - 2026-10-14
+
+### New
+
+- Drag a branch or tag label onto another to merge or rebase.
+- Merge into other branches, and rebase selected commits.
+- Tags, file history, search, submodules and pinned repositories.
+- Sign in to GitHub in your browser.
+- The commit panel shows co-authors and the committer.
+- A new app icon.
+
+## 0.1.0 - 2026-10-13
+
+### New
+
+- The first release: a commit graph, staging by file, hunk or line, branches, remotes, stashes, tags and a three-way merge editor.
+- Interactive rebase, cherry-pick, revert, squash and reorder commits.
+- Git flow, Git LFS, sparse checkout, submodules, worktrees and shallow clones.
+- Signed commits and tags with GPG or SSH keys.
+- AI commit and stash messages with your own API key.
+- GitHub pull requests and issues in the sidebar.
+- A command palette, keyboard shortcuts, and dark and light themes.

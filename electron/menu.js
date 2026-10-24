@@ -9,7 +9,16 @@ const cli = require('./cli');
 // only shows it (`shown`), so the key isn't handled twice and text boxes
 // keep their own undo; the rest are real menu accelerators.
 
-const HOME = 'https://github.com/Drivakos/git-octa';
+const SITE = 'https://gitocta.com';
+const RELEASES = 'https://github.com/Drivakos/git-octa-releases/releases';
+const HELP = 'help@gitocta.com';
+
+// An email to HELP in the user's mail app, with the version and OS filled in
+// so a reply doesn't have to ask. Nothing is sent until they send it.
+function email(subject) {
+  const body = `\n\n---\nGit Octa ${app.getVersion()} (${process.arch}), ${process.platform} ${process.getSystemVersion()}`;
+  shell.openExternal(`mailto:${HELP}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`);
+}
 
 // What the page last reported: whether a repository is open, the panels'
 // visibility, whether a tab can be reopened and the favorite repositories.
@@ -28,7 +37,7 @@ function about() {
     type: 'info',
     title: `About ${app.name}`,
     message: `${app.name} ${app.getVersion()}`,
-    detail: `A small local Git GUI with the basics: commit graph, staging, branches, remotes, stashes.\n\nElectron ${process.versions.electron} · Chromium ${process.versions.chrome} · Node ${process.versions.node}\n\n${HOME}`,
+    detail: `A small local Git GUI with the basics: commit graph, staging, branches, remotes, stashes.\n\nElectron ${process.versions.electron} · Chromium ${process.versions.chrome} · Node ${process.versions.node}\n\n${SITE} · ${HELP}`,
     buttons: ['OK'],
   });
 }
@@ -198,10 +207,11 @@ function template() {
         ...(mac ? [] : [{ label: `About ${app.name}`, click: about }]),
         { label: `Version ${app.getVersion()} (${process.arch})`, enabled: false },
         item('Check for Updates…', 'checkUpdates'),
-        { label: 'View Release Notes', click: () => shell.openExternal(`${HOME}/releases`) },
-        { label: 'View Support Documentation', click: () => shell.openExternal(`${HOME}#readme`) },
+        { label: 'View Release Notes', click: () => shell.openExternal(RELEASES) },
+        { label: 'View Support Documentation', click: () => shell.openExternal(`${SITE}/docs`) },
         sep,
-        { label: 'Browse or Submit Feature Requests', click: () => shell.openExternal(`${HOME}/issues`) },
+        { label: `Contact Support (${HELP})…`, click: () => email('Git Octa: help') },
+        { label: 'Request a Feature…', click: () => email('Git Octa: feature request') },
       ],
     },
   ];

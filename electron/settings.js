@@ -22,7 +22,7 @@ const DEFAULTS = {
   // 'merge' means the same tool as for merges.
   tools: { editor: '', editorRepo: '', editorId: '', terminal: '', terminalId: '', mergeTool: '', diffTool: 'merge' },
   // Preferences > General settings the main process needs. checkUpdates:
-  // look for a new Git Octa release at launch and once a day.
+  // look for a new Git Octa release at launch and then every minute.
   general: { autoPrune: true, updateSubmodules: false, deleteOrig: true, checkUpdates: true },
   ssh: { useAgent: true, privateKey: '', publicKey: '' },
   profiles: { list: [], active: '', syncGitconfig: true },

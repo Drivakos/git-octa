@@ -2,9 +2,15 @@
 
 # Git Octa
 
-A small local Git GUI (Electron + React) built on top of your system `git`.
-It works with public and private repositories alike; credentials come from
+A small local Git GUI (Electron + React) built on top of the `git` command
+line. It works with public and private repositories alike; credentials come from
 your SSH keys/agent, your git credential helper, or an in-app prompt.
+
+## Help
+
+Questions, bugs and feature requests: <help@gitocta.com>, or Help ▸ Contact
+Support in the app, which fills in your version and OS. The user guide is at
+<https://gitocta.com/docs>.
 
 ## Run
 
@@ -98,12 +104,21 @@ instead, run `/release` in Claude Code on each OS
 OS's installers and adds them to the draft release without replacing files
 already there.
 
+Release notes come from [CHANGELOG.md](CHANGELOG.md), written for users: add
+an entry under **Unreleased** with each user-visible change. `npm version`
+refuses to bump while Unreleased is empty, then moves its entries under the
+new version and writes the website's `src/data/changelog.json`
+([`scripts/changelog.mjs`](scripts/changelog.mjs)).
+
 Installed apps only see the release once you publish the draft. Each release
 must carry the `latest.yml`, `latest-mac.yml` and `latest-linux.yml` files
 and the `.blockmap` files the build makes, since in-app updates read them.
 
-The installed app runs your system `git` like the development build does, so
-git must be installed.
+Installers come with their own git (GitHub's dugite-native build, downloaded
+by [`scripts/fetch-git.mjs`](scripts/fetch-git.mjs)), so git doesn't need to
+be installed. Preferences ▸ Experimental switches to the git on your PATH or
+any other git. A development build uses `vendor/git` when `npm run fetch-git`
+has downloaded it, and the git on your PATH otherwise.
 
 ### Updates
 

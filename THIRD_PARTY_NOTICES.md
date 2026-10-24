@@ -26,8 +26,8 @@ and `git/usr/share/licenses/`). Source:
 <https://github.com/git-for-windows/git>.
 
 The scripts that build these binaries are in dugite-native at the tag above.
-To get the exact source of the bundled git, open an issue on
-<https://github.com/Drivakos/git-octa/issues>.
+To get the exact source of the bundled git, email
+<help@gitocta.com>.
 
 ## Bundled in the app's interface
 

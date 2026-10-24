@@ -115,8 +115,14 @@ why an OS's files are uploaded together or not at all.
      and `npm run test:ui`. On macOS, run the git suites with
      `TMPDIR=$(cd "$TMPDIR" && pwd -P)`.
   3. If `package.json` isn't at `$V` yet:
-     `npm version $V --no-git-tag-version`, then commit `package.json` and
-     `package-lock.json` as `chore(release): $V`.
+     `npm version $V --no-git-tag-version`, then commit `package.json`,
+     `package-lock.json` and `CHANGELOG.md` as `chore(release): $V`.
+     `npm version` stops before bumping when `CHANGELOG.md` has nothing
+     under **Unreleased**: stop and ask the user what's new for users in
+     this release. Otherwise it moves the Unreleased entries under `$V` and
+     writes the website's `src/data/changelog.json`
+     (`scripts/changelog.mjs`). Tell the user to review and commit that file
+     in `../git-octa-website`; never commit or push it yourself.
   4. `git tag $TAG` and `git push origin main $TAG`.
 - **`$TAG` exists** (another machine made it): `git checkout $TAG`. Build
   from the tag, never from a later commit.
@@ -181,12 +187,11 @@ stop.
 
 1. **Find or create the release.** If
    `gh release view $TAG -R Drivakos/git-octa-releases` fails, create the
-   draft. Its notes list the changes since the previous tag, without links
-   into the private source repository:
+   draft. Its notes are `$V`'s section of `CHANGELOG.md`, written for
+   users:
 
    ```bash
-   PREV=$(git describe --tags --abbrev=0 "$TAG^")
-   git log --no-merges --format='- %s' "$PREV..$TAG" | grep -v '^- chore(release)' > "$TMPDIR/notes.md"
+   node scripts/changelog.mjs notes $V > "$TMPDIR/notes.md"
    gh release create $TAG -R Drivakos/git-octa-releases --draft --title "Git Octa $V" --notes-file "$TMPDIR/notes.md"
    ```
 

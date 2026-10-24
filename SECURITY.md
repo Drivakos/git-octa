@@ -4,8 +4,8 @@
 
 Please report security problems privately, not in a public issue: use
 **Report a vulnerability** on the repository's
-[Security tab](https://github.com/Drivakos/git-octa/security/advisories/new).
-Include what you found, how to reproduce it and which version and OS you
+[Security tab](https://github.com/Drivakos/git-octa/security/advisories/new),
+or email <help@gitocta.com> with "Security" in the subject. Include what you found, how to reproduce it and which version and OS you
 used. You'll get an answer within a week; once a fix is out, the advisory is
 published with credit to you unless you'd rather stay anonymous.
 

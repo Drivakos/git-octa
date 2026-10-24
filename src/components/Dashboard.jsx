@@ -567,7 +567,7 @@ export default function Dashboard({
           </div>
           <div className="dash-resources">
             <span>Resources</span>
-            <a href="https://github.com/Drivakos/git-octa#readme" target="_blank" rel="noreferrer">
+            <a href="https://gitocta.com/docs" target="_blank" rel="noreferrer">
               <Icon name="book" size={13} /> Git Octa documentation
             </a>
             <a href="https://github.com/Drivakos/git-octa-releases/releases" target="_blank" rel="noreferrer">
@@ -575,6 +575,9 @@ export default function Dashboard({
             </a>
             <a href="https://git-scm.com/doc" target="_blank" rel="noreferrer">
               <Icon name="book" size={13} /> Git documentation
+            </a>
+            <a href="mailto:help@gitocta.com" target="_blank" rel="noreferrer">
+              <Icon name="mail" size={13} /> help@gitocta.com
             </a>
             <button className="link" onClick={() => onOpenPrefs('general')}>
               <Icon name="gear" size={13} /> Preferences
