@@ -4717,6 +4717,20 @@ select option {
   height: 13px;
   margin: calc((var(--pref-line) - 13px) / 2) 0 0;
 }
+/* Its help and warnings sit beside it, the first line on the label's line. */
+.pref-control:has(> input[type='checkbox']:first-child) {
+  display: grid;
+  grid-template-columns: 13px minmax(0, 1fr);
+  gap: 6px 10px;
+  align-items: start;
+}
+.pref-control:has(> input[type='checkbox']:first-child) > :not(:first-child) {
+  grid-column: 2;
+}
+.pref-control:has(> input[type='checkbox']:first-child) > :nth-child(2) {
+  grid-row: 1;
+  margin-top: calc((var(--pref-line) - 1lh) / 2);
+}
 
 /* Preferences > UI Customization */
 .key-choices {
