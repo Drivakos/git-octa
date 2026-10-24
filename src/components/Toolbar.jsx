@@ -7,7 +7,13 @@ function Tool({ icon, label, onClick, disabled, badge, caret, onCaret, title, ca
     <div className={`tool ${disabled ? 'disabled' : ''}`}>
       <span className="tool-label">{label}</span>
       <span className="tool-row">
-        <button className="tool-btn" onClick={onClick} disabled={disabled} title={title ?? label}>
+        <button
+          className="tool-btn"
+          onClick={onClick}
+          disabled={disabled}
+          title={title ?? label}
+          aria-label={badge > 0 ? `${label} (${badge})` : label}
+        >
           <Icon name={icon} size={19} />
           {badge > 0 && <span className="badge">{badge}</span>}
         </button>
@@ -108,7 +114,13 @@ export default function Toolbar({
         <div className={`tool ${searchOpen ? 'on' : ''}`}>
           <span className="tool-label">Search</span>
           <span className="tool-row">
-            <button className="tool-btn" onClick={onSearch} title={keyLabel('Search commits (Ctrl+F)')}>
+            <button
+              className="tool-btn"
+              onClick={onSearch}
+              title={keyLabel('Search commits (Ctrl+F)')}
+              aria-label="Search"
+              aria-pressed={!!searchOpen}
+            >
               <Icon name="search" size={19} />
             </button>
           </span>

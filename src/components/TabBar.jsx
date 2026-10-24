@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import Icon from '../icons.jsx';
 import { keyLabel } from '../keys.js';
+import { rowKeys } from '../a11y.js';
 import { GROUP_COLORS } from '../tabgroups.js';
 
 const DRAG_TYPE = 'application/x-git-octa-tab';
@@ -140,6 +141,17 @@ export default function TabBar({
         className={`tab ${t.id === activeId ? 'active' : ''} ${g ? 'grouped' : ''} ${lastInGroup ? 'group-end' : ''} ${drag?.tab === t.id ? 'dragging' : ''} ${overClass(t.id)}`}
         style={g ? colorVar(g) : undefined}
         data-tab={t.id}
+        role="tab"
+        aria-selected={t.id === activeId}
+        tabIndex={t.id === activeId ? 0 : -1}
+        onKeyDown={(e) => {
+          if (e.target !== e.currentTarget) return;
+          if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+            e.preventDefault();
+            const all = [...e.currentTarget.parentElement.querySelectorAll('[role=tab]')];
+            all[all.indexOf(e.currentTarget) + (e.key === 'ArrowRight' ? 1 : -1)]?.focus();
+          } else rowKeys(() => onActivate(t.id))(e);
+        }}
         onClick={() => onActivate(t.id)}
         onMouseDown={(e) => e.button === 1 && onClose(t.id)}
         onContextMenu={onContext ? (e) => onContext(e, t) : undefined}
@@ -190,6 +202,8 @@ export default function TabBar({
       </button>
       <div
         className="tabs"
+        role="tablist"
+        aria-label="Open repositories"
         onDragOver={(e) => accept(e, { key: 'end' })}
         onDragLeave={(e) => !e.currentTarget.contains(e.relatedTarget) && setOver(null)}
         onDrop={(e) => drop(e, (d) => (d.tab ? onDropTab(d.tab, null) : onDropGroup(d.group, null)))}

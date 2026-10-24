@@ -7,6 +7,9 @@ import Avatar, { SvgAvatar } from './Avatar.jsx';
 import { dragSource, dropTarget } from '../dnd.js';
 import { usePersistedState } from '../storage.js';
 import Splitter from './Splitter.jsx';
+
+// Rows' ids, for the list's active descendant (screen readers).
+const rowId = (sha) => `graph-row-${sha}`;
 import { Bar, Shape } from './Loading.jsx';
 
 const ROW = 30;
@@ -790,6 +793,26 @@ export default function Graph({
       <div
         className="graph-scroll"
         ref={scrollRef}
+        role="listbox"
+        aria-label="Commits"
+        tabIndex={0}
+        aria-activedescendant={selSha ? rowId(selSha) : undefined}
+        // The menu key or Shift+F10 opens the selected commit's menu.
+        onKeyDown={(e) => {
+          if (e.key !== 'ContextMenu' && !(e.shiftKey && e.key === 'F10')) return;
+          const row = selSha && document.getElementById(rowId(selSha));
+          if (!row) return;
+          e.preventDefault();
+          const r = row.getBoundingClientRect();
+          row.dispatchEvent(
+            new MouseEvent('contextmenu', {
+              bubbles: true,
+              cancelable: true,
+              clientX: r.left + 200,
+              clientY: r.bottom,
+            }),
+          );
+        }}
         onScroll={(e) => {
           const el = e.currentTarget;
           setScroll(el.scrollTop);
@@ -824,6 +847,11 @@ export default function Graph({
               <div
                 key={c.sha}
                 {...drop}
+                id={rowId(c.sha)}
+                role="option"
+                aria-selected={selected}
+                aria-setsize={commits.length}
+                aria-posinset={idx + 1}
                 className={`graph-row ${selected ? 'selected' : ''} ${dim ? 'dim' : ''} ${refDim ? 'ref-dim' : ''} ${selected && !picked ? 'show-ghost' : ''} ${c.parents.length > 1 ? 'merge' : ''} ${isWip ? 'wip' : ''} ${stash ? 'stash' : ''}`}
                 style={{ top: idx * ROW, '--lane': color, ...(selected ? { background: `${color}30` } : null) }}
                 onClick={(e) =>

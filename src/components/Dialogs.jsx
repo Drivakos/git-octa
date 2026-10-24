@@ -1,4 +1,5 @@
-import { Suspense, useCallback, useEffect, useMemo, useState } from 'react';
+import { Suspense, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import useFocusTrap from '../hooks/useFocusTrap.js';
 import Icon from '../icons.jsx';
 import { Spinner } from './Loading.jsx';
 
@@ -34,7 +35,18 @@ export function useDialogs() {
   return { ...api, element };
 }
 
+// A dialog for screen readers too: named by its first heading, keyboard
+// focus kept inside while it's open.
 export function Modal({ children, onClose, wide, full }) {
+  const ref = useRef(null);
+  const titleId = useId();
+  const [labelled, setLabelled] = useState(false);
+  useLayoutEffect(() => {
+    const h = ref.current?.querySelector('h1, h2, h3');
+    if (h && !h.id) h.id = titleId;
+    setLabelled(!!h);
+  }, [titleId]);
+  useFocusTrap(ref);
   useEffect(() => {
     const onKey = (e) => e.key === 'Escape' && onClose();
     window.addEventListener('keydown', onKey);
@@ -42,7 +54,16 @@ export function Modal({ children, onClose, wide, full }) {
   }, [onClose]);
   return (
     <div className="modal-backdrop" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-      <div className={`modal ${wide ? 'wide' : ''} ${full ? 'full' : ''}`}>{children}</div>
+      <div
+        ref={ref}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby={labelled ? (ref.current?.querySelector('h1, h2, h3')?.id ?? titleId) : undefined}
+        tabIndex={-1}
+        className={`modal ${wide ? 'wide' : ''} ${full ? 'full' : ''}`}
+      >
+        {children}
+      </div>
     </div>
   );
 }

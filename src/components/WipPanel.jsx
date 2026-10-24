@@ -25,7 +25,7 @@ function Group({ title, open, setOpen, action, children, tone, height, onResize 
     >
       {open && onResize && <ResizeTop onResize={onResize} />}
       <div className={`group-head ${tone ?? ''}`}>
-        <button className="group-toggle" onClick={() => setOpen(!open)}>
+        <button className="group-toggle" aria-expanded={!!open} onClick={() => setOpen(!open)}>
           <Icon name="caret" size={12} className={open ? '' : 'rot-90'} />
           {title}
         </button>
@@ -464,6 +464,7 @@ export default function WipPanel({
               ref={summaryRef}
               className="summary"
               placeholder="Summary"
+              aria-label="Commit summary"
               value={summary}
               onChange={(e) => setSummary(e.target.value)}
               onKeyDown={(e) => e.key === 'Enter' && (e.ctrlKey || e.metaKey) && commit(e.shiftKey)}
@@ -482,19 +483,27 @@ export default function WipPanel({
             >
               {generating ? <Spinner /> : <Icon name="sparkles" size={15} />}
             </button>
-            <span className={`summary-count ${summary.length > SUMMARY_LIMIT ? 'over' : ''}`}>
+            <span
+              className={`summary-count ${summary.length > SUMMARY_LIMIT ? 'over' : ''}`}
+              title="Characters left for a summary that fits on one line"
+            >
               {SUMMARY_LIMIT - summary.length}
             </span>
           </div>
           <textarea
             placeholder="Description"
+            aria-label="Commit description"
             value={body}
             onChange={(e) => setBody(e.target.value)}
             onKeyDown={(e) => e.key === 'Enter' && (e.ctrlKey || e.metaKey) && commit(e.shiftKey)}
           />
         </div>
         <div className="commit-options">
-          <button className="group-toggle" onClick={() => setOpen((o) => ({ ...o, options: !o.options }))}>
+          <button
+            className="group-toggle"
+            aria-expanded={!!open.options}
+            onClick={() => setOpen((o) => ({ ...o, options: !o.options }))}
+          >
             <Icon name="caret" size={12} className={open.options ? '' : 'rot-90'} /> Commit options
           </button>
           {open.options && (

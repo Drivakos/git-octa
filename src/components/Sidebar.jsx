@@ -39,7 +39,14 @@ function Section({ id, icon, warning, title, count, collapsed, toggle, action, o
       style={height ? { flexBasis: height } : undefined}
     >
       {!collapsed && <ResizeTop min={72} onResize={(h) => setSize(id, h)} />}
-      <div className="side-head" onClick={() => toggle(id)} onContextMenu={onContext}>
+      <div
+        className="side-head"
+        role="button"
+        tabIndex={0}
+        aria-expanded={!collapsed}
+        onClick={() => toggle(id)}
+        onContextMenu={onContext}
+      >
         <Icon name="chevron" size={12} className={collapsed ? '' : 'rot90'} />
         {warning ? (
           <span className="side-warning" title={warning} data-test={`${id}-warning`}>
@@ -397,6 +404,40 @@ export default function Sidebar({
     return () => window.removeEventListener('keydown', onKey);
   }, []);
 
+  // Keyboard and screen readers: every row is a list item that Tab reaches;
+  // the rows are many and varied, so they're set up here rather than one by one.
+  const asideRef = useRef(null);
+  useEffect(() => {
+    const el = asideRef.current;
+    if (!el) return;
+    for (const list of el.querySelectorAll('.side-items')) list.setAttribute('role', 'list');
+    for (const item of el.querySelectorAll('.side-item')) {
+      item.setAttribute('role', 'listitem');
+      if (!item.hasAttribute('tabindex')) item.tabIndex = 0;
+    }
+  });
+  // Enter / Space click a row, the menu key or Shift+F10 opens its menu,
+  // ↑ ↓ move between the rows and section titles.
+  const onRowKey = (e) => {
+    const t = e.target;
+    if (!t.matches?.('.side-item, .side-head') || e.ctrlKey || e.metaKey || e.altKey) return;
+    if (e.key === 'Enter' || e.key === ' ') {
+      e.preventDefault();
+      t.click();
+    } else if (e.key === 'ContextMenu' || (e.shiftKey && e.key === 'F10')) {
+      e.preventDefault();
+      const r = t.getBoundingClientRect();
+      t.dispatchEvent(
+        new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: r.left + 40, clientY: r.bottom }),
+      );
+    } else if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && !e.shiftKey) {
+      e.preventDefault();
+      e.stopPropagation();
+      const rows = [...asideRef.current.querySelectorAll('.side-head, .side-item')];
+      rows[rows.indexOf(t) + (e.key === 'ArrowDown' ? 1 : -1)]?.focus();
+    }
+  };
+
   if (!refs) return <aside className={`sidebar ${compact ? 'rail' : ''}`} />;
   if (compact)
     return <Rail refs={refs} stashes={stashes} hosting={hosting} fetchFailed={fetchFailed} onExpand={onExpand} />;
@@ -570,7 +611,7 @@ export default function Sidebar({
   );
 
   return (
-    <aside className="sidebar">
+    <aside className="sidebar" ref={asideRef} onKeyDown={onRowKey} aria-label="Branches, remotes, tags and more">
       <div className="side-top">
         <div className="viewing">
           <button className="icon-btn tiny collapse-btn" title="Collapse the left panel" onClick={onCollapse}>

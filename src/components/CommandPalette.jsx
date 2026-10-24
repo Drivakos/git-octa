@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { keyLabel } from '../keys.js';
 import { Spinner } from './Loading.jsx';
 
@@ -34,6 +34,7 @@ export default function CommandPalette({ root, onClose }) {
   const [loading, setLoading] = useState(false);
   const inputRef = useRef(null);
   const listRef = useRef(null);
+  const listId = useId();
   const level = stack[stack.length - 1];
 
   useEffect(() => {
@@ -113,16 +114,25 @@ export default function CommandPalette({ root, onClose }) {
             ref={inputRef}
             value={query}
             placeholder={level.placeholder}
+            aria-label={level.placeholder}
+            role="combobox"
+            aria-expanded="true"
+            aria-controls={listId}
+            aria-activedescendant={items[index] ? `${listId}-${index}` : undefined}
             spellCheck={false}
             onChange={(e) => setQuery(e.target.value)}
             onKeyDown={onKeyDown}
           />
           {loading && <Spinner />}
         </div>
-        <div className="palette-list" ref={listRef}>
+        <div className="palette-list" ref={listRef} role="listbox" id={listId} aria-label={level.prefix ?? 'Commands'}>
           {items.map((it, i) => (
             <button
               key={it.id ?? it.label}
+              id={`${listId}-${i}`}
+              role="option"
+              aria-selected={i === index}
+              tabIndex={-1}
               className={`palette-item ${i === index ? 'on' : ''}`}
               onMouseMove={() => setIndex(i)}
               onClick={() => choose(it)}

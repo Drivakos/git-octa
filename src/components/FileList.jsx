@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import Icon from '../icons.jsx';
 import { splitPath } from '../util.js';
+import { rowKeys } from '../a11y.js';
 
 const STATUS = {
   M: { cls: 'mod', icon: 'edit', label: 'Modified' },
@@ -41,6 +42,11 @@ function FileRow({ file, label, depth = 0, active, picked, cursor, onClick, acti
   return (
     <div
       ref={row}
+      role="listitem"
+      tabIndex={0}
+      aria-label={`${(STATUS[file.status] ?? STATUS.M).label}: ${file.orig ? `${file.orig} → ${file.path}` : file.path}`}
+      aria-current={active ? 'true' : undefined}
+      onKeyDown={rowKeys(onClick)}
       className={`file-row ${active ? 'active' : ''} ${picked ? 'picked' : ''} ${cursor ? 'cursor' : ''} ${pinnedActions ? 'pinned-actions' : ''}`}
       style={{ paddingLeft: 14 + depth * 14 }}
       onClick={onClick}
@@ -139,6 +145,10 @@ export default function FileList({
         rows.push(
           <div
             key={`d:${key}`}
+            role="listitem"
+            tabIndex={0}
+            aria-expanded={!closed[key]}
+            onKeyDown={rowKeys(() => setClosed((c) => ({ ...c, [key]: !c[key] })))}
             className="file-row dir"
             style={{ paddingLeft: 14 + depth * 14 }}
             title={key}
@@ -192,7 +202,7 @@ export default function FileList({
       }
     };
     collect(tree, '');
-    if (!dirs.length) return rows;
+    if (!dirs.length) return <ListBox>{rows}</ListBox>;
     const expanded = dirs.every((d) => !closed[d]);
     return [
       <div key="tree-header" className="file-list-header">
@@ -204,33 +214,44 @@ export default function FileList({
           {expanded ? 'Collapse All' : 'Expand All'}
         </button>
       </div>,
-      ...rows,
+      <ListBox key="rows">{rows}</ListBox>,
     ];
   }
-  return files.map((f) => {
-    const [dir, base] = splitPath(f.path);
-    order.push(f.path);
-    return (
-      <FileRow
-        key={f.path}
-        file={f}
-        active={isActive?.(f)}
-        picked={picked(f)}
-        cursor={cursor === f.path}
-        onClick={click(f)}
-        actions={actionsFor?.(f)}
-        onContext={onContext}
-        pinnedActions={pinnedActions}
-        label={
-          <>
-            <span className="file-dir">{dir}</span>
-            {base}
-          </>
-        }
-      />
-    );
-  });
+  return (
+    <ListBox>
+      {files.map((f) => {
+        const [dir, base] = splitPath(f.path);
+        order.push(f.path);
+        return (
+          <FileRow
+            key={f.path}
+            file={f}
+            active={isActive?.(f)}
+            picked={picked(f)}
+            cursor={cursor === f.path}
+            onClick={click(f)}
+            actions={actionsFor?.(f)}
+            onContext={onContext}
+            pinnedActions={pinnedActions}
+            label={
+              <>
+                <span className="file-dir">{dir}</span>
+                {base}
+              </>
+            }
+          />
+        );
+      })}
+    </ListBox>
+  );
 }
+
+// The rows' list for screen readers; it doesn't change the layout.
+const ListBox = ({ children }) => (
+  <div role="list" className="file-list-rows">
+    {children}
+  </div>
+);
 
 export function ViewToggle({ mode, setMode }) {
   return (

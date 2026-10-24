@@ -3990,6 +3990,71 @@ const keyAdded = async (host, name) => {
   ok('web permissions: notifications granted; geolocation, camera and microphone denied');
 }
 
+// Keyboard and screen readers: roles, names, a dialog keeps the focus,
+// menus and rows work from the keyboard.
+{
+  const realKey = async (key, code, vk, modifiers = 0) => {
+    for (const type of ['rawKeyDown', 'keyUp'])
+      await send('Input.dispatchKeyEvent', { type, key, code, windowsVirtualKeyCode: vk, modifiers });
+  };
+  await run(`$click('.graph-row.wip')`).catch(() => {});
+  const roles = await run(`return {
+    graph: document.querySelector('.graph-scroll').getAttribute('role'),
+    selected: document.querySelector('.graph-row.wip').getAttribute('aria-selected'),
+    tabs: document.querySelector('.tabs').getAttribute('role') + '/' + document.querySelector('.tab.active').getAttribute('role'),
+    fileRow: document.querySelector('.file-row:not(.dir)')?.getAttribute('role') + '/' + document.querySelector('.file-row:not(.dir)')?.tabIndex,
+    sideItem: document.querySelector('.side-item')?.getAttribute('role') + '/' + document.querySelector('.side-item')?.tabIndex,
+    sideHead: document.querySelector('.side-head').getAttribute('role'),
+    summary: document.querySelector('.summary').getAttribute('aria-label'),
+    toasts: document.querySelector('.toasts').getAttribute('aria-live'),
+  }`);
+  const want = {
+    graph: 'listbox',
+    selected: 'true',
+    tabs: 'tablist/tab',
+    fileRow: 'listitem/0',
+    sideItem: 'listitem/0',
+    sideHead: 'button',
+    summary: 'Commit summary',
+    toasts: 'polite',
+  };
+  if (JSON.stringify(roles) !== JSON.stringify(want)) throw new Error('roles ' + JSON.stringify(roles));
+  // A dialog is named by its heading and Tab stays inside it.
+  await key('/', { ctrl: true });
+  await waitFor(`document.querySelector('.modal[role=dialog][aria-modal=true]')`, 'shortcuts dialog');
+  const named = await run(
+    `const m = document.querySelector('.modal'); return document.getElementById(m.getAttribute('aria-labelledby'))?.textContent`,
+  );
+  if (named !== 'Keyboard shortcuts') throw new Error('dialog name ' + named);
+  await run(`document.querySelector('.modal .dialog-actions button').focus()`);
+  await realKey('Tab', 'Tab', 9);
+  if (!(await run(`return document.querySelector('.modal').contains(document.activeElement)`)))
+    throw new Error('Tab left the dialog');
+  await key('Escape');
+  await waitFor(`!document.querySelector('.modal')`, 'shortcuts dialog closed');
+  // A context menu takes the focus; ↓ moves through its items.
+  await run(`$ctx($t('.graph-scroll .graph-row', 'Commit number 2'))`);
+  await waitFor(`document.activeElement?.getAttribute('role') === 'menuitem'`, 'menu focused');
+  const first = await run(`return document.activeElement.textContent`);
+  await realKey('ArrowDown', 'ArrowDown', 40);
+  const second = await run(`return document.activeElement.textContent`);
+  if (
+    first === second ||
+    !(await run(`return document.querySelector('.context-menu[role=menu]').contains(document.activeElement)`))
+  )
+    throw new Error(`menu keys: ${first} → ${second}`);
+  await key('Escape');
+  await waitFor(`!document.querySelector('.context-menu')`, 'menu closed');
+  // Enter on a file row opens its diff.
+  await run(`document.querySelector('.file-row:not(.dir)').focus()`);
+  await realKey('Enter', 'Enter', 13);
+  await waitFor(`document.querySelector('.file-row.active')`, 'Enter opened the file');
+  await key('Escape');
+  ok(
+    'accessibility: list, tab and dialog roles with names, Tab kept in dialogs, keyboard context menus, Enter opens a file row',
+  );
+}
+
 // The smallest window (1000 × 600): the side panels give way so commit
 // messages keep room, and the commit button stays above the status bar.
 {

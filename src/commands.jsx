@@ -37,6 +37,7 @@ const SHORTCUTS = [
   ['P R S F D', 'Pick, reword, squash, fixup, drop (interactive rebase)'],
   ['Ctrl+= / Ctrl+- / Ctrl+0', 'Zoom in / out / reset'],
   ['Ctrl+/', 'This list'],
+  ['Shift+F10', 'Open the menu of the focused row (or the menu key)'],
   ['Esc', 'Close the open view'],
 ];
 

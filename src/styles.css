@@ -676,6 +676,23 @@ code,
   outline-offset: 2px;
 }
 
+/* A file list's rows sit in their container as if the list weren't there. */
+.file-list-rows {
+  display: contents;
+}
+
+/* Keyboard focus is always visible (mouse clicks don't show it). */
+button:focus-visible,
+a:focus-visible,
+[tabindex]:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+.modal:focus,
+[role='listbox']:focus-visible {
+  outline: none;
+}
+
 /* ---------- toolbar ---------- */
 
 .toolbar {

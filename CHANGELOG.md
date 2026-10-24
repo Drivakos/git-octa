@@ -39,6 +39,7 @@ Each version uses up to four headings: New, Improved, Fixed and Security.
 - The start page's AI card now lists every service you can use.
 - In small windows the side panels make room for the graph, so commit messages stay readable, and the commit button stays above the status bar.
 - In the merge editor, the result now has line numbers, conflict marker lines stand out, and a note counts the ones left.
+- Git Octa works better from the keyboard and with screen readers. Tab reaches the rows of the left panel, the file lists and the repository tabs; Enter opens them and Shift+F10 or the menu key opens their menu. Menus move with the arrow keys, dialogs keep the focus until they close and then give it back, and keyboard focus is always visible. Lists, tabs, dialogs, menus and notifications are announced as such.
 
 ### Fixed
 

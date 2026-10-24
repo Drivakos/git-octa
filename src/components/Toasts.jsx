@@ -11,6 +11,7 @@ function Toast({ t, onDismiss, onHold }) {
   }, [t.text, open]);
   return (
     <div
+      role={t.kind === 'error' ? 'alert' : 'status'}
       className={`toast ${t.kind}`}
       onClick={() => onDismiss(t.id)}
       onMouseEnter={() => onHold(t.id, true)}
@@ -55,7 +56,7 @@ function Toast({ t, onDismiss, onHold }) {
 // `position`: Preferences > UI Customization > Where notifications appear.
 export default function Toasts({ toasts, onDismiss, onHold, position = 'bottom-right' }) {
   return (
-    <div className={`toasts ${position}`}>
+    <div className={`toasts ${position}`} aria-live="polite">
       {toasts.map((t) => (
         <Toast key={t.id} t={t} onDismiss={onDismiss} onHold={onHold} />
       ))}
