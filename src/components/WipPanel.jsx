@@ -3,6 +3,7 @@ import * as api from '../api.js';
 import Icon from '../icons.jsx';
 import FileList, { ViewToggle } from './FileList.jsx';
 import ResizeTop, { useSizes } from './ResizeTop.jsx';
+import { Spinner } from './Loading.jsx';
 
 const OP_LABEL = { merge: 'Merge', 'cherry-pick': 'Cherry-pick', revert: 'Revert', rebase: 'Rebase' };
 // "Merging <from> into <into>".
@@ -464,7 +465,7 @@ export default function WipPanel({
                     : 'No staged changes to describe'
               }
             >
-              {generating ? <span className="spinner" /> : <Icon name="sparkles" size={15} />}
+              {generating ? <Spinner /> : <Icon name="sparkles" size={15} />}
             </button>
             <span className={`summary-count ${summary.length > SUMMARY_LIMIT ? 'over' : ''}`}>
               {SUMMARY_LIMIT - summary.length}

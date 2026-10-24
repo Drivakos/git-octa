@@ -4,6 +4,7 @@ import { trackCounts } from '../util.js';
 import { defaultIssueFilters, defaultPullRequestFilters, hostLink, issuesTitle, matches } from '../hosting.js';
 import { dragSource, dropTarget } from '../dnd.js';
 import ResizeTop, { useSizes } from './ResizeTop.jsx';
+import { Skeleton } from './Loading.jsx';
 
 // Heights the user dragged open sections to.
 const Sizes = createContext({ sizes: {}, setSize: () => {} });
@@ -272,7 +273,7 @@ function HostingSection({ kind, hosting, loading, collapsed, toggle, act, menus,
           <Icon name="filter" size={12} />
         </button>
       </div>
-      {loading && <div className="side-empty">Loading…</div>}
+      {loading && <Skeleton variant="list" rows={3} />}
       {errors.map((r) => (
         <Fragment key={r.remote}>
           <div className="side-empty warn-text" title={r.error}>

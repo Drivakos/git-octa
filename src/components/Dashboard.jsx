@@ -4,6 +4,7 @@ import Icon from '../icons.jsx';
 import { relTime } from '../util.js';
 import logoDark from '../logo.png';
 import logoLight from '../logo-light.png';
+import { Loader, Spinner } from './Loading.jsx';
 
 // The new-tab page: a "Repositories" column with Open /
 // Clone / Create, a search box (Ctrl+Alt+F; ↑/↓ pick a result, Enter opens
@@ -44,7 +45,7 @@ function Status({ s, summary }) {
   if (!s)
     return (
       <span className="dash-status muted">
-        <span className="spinner small-spin" />
+        <Spinner small label="Checking the repository" />
       </span>
     );
   if (s.error) {
@@ -449,11 +450,7 @@ export default function Dashboard({
               </>
             )}
           </div>
-          {(busy || bulk) && (
-            <p className="busy-line">
-              <span className="spinner" /> {bulk ?? busy}
-            </p>
-          )}
+          {(busy || bulk) && <Loader className="busy-line">{bulk ?? busy}</Loader>}
           {all.length > 0 && (
             <div className="dash-options">
               <div className="dash-search">

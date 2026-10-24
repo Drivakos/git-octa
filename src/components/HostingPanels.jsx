@@ -5,6 +5,7 @@ import Icon from '../icons.jsx';
 import { formatDate } from '../datefmt.js';
 import { hostLink, issueBranchName } from '../hosting.js';
 import FileList, { ViewToggle } from './FileList.jsx';
+import { Skeleton, Spinner } from './Loading.jsx';
 
 // The pull request and issue views (the right panel, in place of
 // the commit details) and its Create Pull Request panel, for a hosted remote
@@ -497,7 +498,7 @@ export function PullRequestPanel({
     return (
       <div className="panel">
         {head}
-        <p className="muted pad">Loading…</p>
+        <Skeleton variant="panel" />
       </div>
     );
 
@@ -665,7 +666,7 @@ export function IssuePanel({ repo, number, act, refs, status, onSelectSha, onClo
     return (
       <div className="panel">
         {head}
-        <p className="muted pad">Loading…</p>
+        <Skeleton variant="panel" />
       </div>
     );
 
@@ -1060,7 +1061,7 @@ export function CreatePullRequest({ hosting, refs, log, branch, from: presetFrom
           Cancel
         </button>
         <button className="btn-outline green" disabled={busy || !ready} onClick={create}>
-          {busy ? <span className="spinner" /> : null} Create Pull Request
+          {busy ? <Spinner /> : null} Create Pull Request
         </button>
       </div>
     </div>

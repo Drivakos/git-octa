@@ -4,6 +4,7 @@ import Icon from '../icons.jsx';
 import { DEFAULT_COLUMNS } from './Graph.jsx';
 import { formatDate, LOCALES, localeName } from '../datefmt.js';
 import { ENCODINGS } from '../encodings.js';
+import { Loader, Skeleton, Spinner } from './Loading.jsx';
 
 // Full-window preferences: "Exit Preferences",
 // app-wide sections, then a "This Repository" group for the open
@@ -586,7 +587,7 @@ function useIntegration(id, toast) {
 // `detail` says how it's connected; `onDisconnect` is left out where there's
 // nothing to forget here (a token from the environment).
 function AccountCard({ id, status, at = '', detail, busy, onDisconnect }) {
-  if (!status) return <div className="muted">Checking…</div>;
+  if (!status) return <Loader>Checking…</Loader>;
   if (!status.source && !status.login) return null;
   const ok = Boolean(status.login);
   return (
@@ -1385,7 +1386,7 @@ function AiSettings({ toast }) {
     };
   }, [canList, current, url, keyed, reload]);
 
-  if (!info) return <p className="muted">Loading…</p>;
+  if (!info) return <Skeleton rows={6} />;
   const { ai, providers, keys, keyStorage } = info;
   const id = ai.provider;
   const p = providers[id];
@@ -1525,7 +1526,7 @@ function AiSettings({ toast }) {
             onSave={(v) => saveProvider({ model: v.trim() })}
           />
           {modelsState === 'loading' ? (
-            <span className="spinner" />
+            <Spinner />
           ) : (
             <button
               className="btn-outline"
@@ -1545,7 +1546,7 @@ function AiSettings({ toast }) {
       </Row>
       <Row label="">
         <button className="btn-outline green" disabled={!ai.enabled || testing} onClick={test}>
-          {testing ? <span className="spinner" /> : null} Test Connection
+          {testing ? <Spinner /> : null} Test Connection
         </button>
         {result && <div className={result.ok ? 'ok-text pref-result' : 'error-text pref-result'}>{result.text}</div>}
       </Row>
@@ -1735,7 +1736,7 @@ function Tools({ toast }) {
       .then(setFound)
       .catch(() => setFound({ mergeTools: [], diffTools: [], editors: [], terminals: [] }));
   }, []);
-  if (!tools || !found) return <p className="muted">Looking for installed tools…</p>;
+  if (!tools || !found) return <Loader>Looking for installed tools…</Loader>;
   const save = (patch) =>
     api
       .settingsUpdate({ tools: patch })
@@ -2585,7 +2586,7 @@ function Conflicts({ repo, ui, toast, setSection }) {
       </Row>
       <Row label="Current target">
         {found === undefined ? (
-          <span className="spinner" />
+          <Spinner />
         ) : found.error ? (
           <span className="error-text">{found.error}</span>
         ) : !found.branch ? (
@@ -2659,7 +2660,7 @@ function Experimental({ toast }) {
         pick the first <code>git</code> on your PATH or another install here, e.g. one with extra tools for your hooks.
       </p>
       {!info ? (
-        <p className="muted">Looking for git…</p>
+        <Loader>Looking for git…</Loader>
       ) : (
         <>
           <Row

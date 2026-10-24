@@ -1,4 +1,5 @@
 import Icon from '../icons.jsx';
+import { Spinner } from './Loading.jsx';
 
 // The status bar's update button: what it says for each state of the update.
 function updateLabel(u) {
@@ -30,7 +31,7 @@ export default function StatusBar({
       <span className="sb-left">
         {busy ? (
           <>
-            <span className="spinner" /> {busy}
+            <Spinner /> {busy}
             {onCancel && (
               <button className="sb-btn sb-cancel" title="Stop the running git command" onClick={onCancel}>
                 Cancel

@@ -5,6 +5,7 @@ import { short } from '../util.js';
 import Avatar from './Avatar.jsx';
 import Icon from '../icons.jsx';
 import FileList, { ViewToggle } from './FileList.jsx';
+import { Spinner } from './Loading.jsx';
 
 // "{0} commits selected" panel: the commits, what can be done
 // with them, and their combined diff when they form one change.
@@ -126,7 +127,9 @@ export default function MultiCommitPanel({
       {range ? (
         <>
           <div className="change-counts">
-            <span className="cc-list muted">{files ? `${files.length} files changed, ${label}` : 'Loading…'}</span>
+            <span className="cc-list muted">
+              {files ? `${files.length} files changed, ${label}` : <Spinner small label="Loading the changed files" />}
+            </span>
             <ViewToggle mode={fileView} setMode={setFileView} />
           </div>
           {error && <p className="error-text pad">{error}</p>}

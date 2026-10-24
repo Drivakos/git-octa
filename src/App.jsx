@@ -60,6 +60,7 @@ import historyRules from './history-rules.js';
 import useCommitSearch from './hooks/useCommitSearch.js';
 import useRepoData from './hooks/useRepoData.js';
 import actionRunner from './actions/runner.js';
+import { Skeleton } from './components/Loading.jsx';
 
 // Opened on demand, so they load in chunks of their own rather than at start-up.
 const CloneDialog = lazy(() => import('./components/CloneDialog.jsx'));
@@ -1145,7 +1146,7 @@ export default function App() {
                   />
                 )}
                 {creatingPr && hosting?.remotes.length > 0 && (
-                  <Suspense fallback={null}>
+                  <Suspense fallback={<Skeleton variant="panel" />}>
                     <CreatePullRequest
                       hosting={hosting}
                       refs={refs}
@@ -1278,9 +1279,7 @@ export default function App() {
                     }
                   />
                 ) : (
-                  <div className="loading muted">
-                    <span className="spinner" /> Loading repository…
-                  </div>
+                  <Skeleton variant="graph" label="Loading repository" />
                 )}
               </main>
               <aside className="right">
@@ -1370,7 +1369,7 @@ export default function App() {
                   />
                 )}
                 {selection.type === 'pr' && hostingRepo && (
-                  <Suspense fallback={null}>
+                  <Suspense fallback={<Skeleton variant="panel" />}>
                     <PullRequestPanel
                       key={`${selection.remote}#${selection.number}`}
                       repo={hostingRepo}
@@ -1387,7 +1386,7 @@ export default function App() {
                   </Suspense>
                 )}
                 {selection.type === 'issue' && hostingRepo && (
-                  <Suspense fallback={null}>
+                  <Suspense fallback={<Skeleton variant="panel" />}>
                     <IssuePanel
                       key={`${selection.remote}#${selection.number}`}
                       repo={hostingRepo}

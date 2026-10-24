@@ -3,6 +3,7 @@ import * as api from '../api.js';
 import Icon from '../icons.jsx';
 import ContextMenu from './ContextMenu.jsx';
 import { load, save } from '../storage.js';
+import { Skeleton } from './Loading.jsx';
 
 // Why a "since" date can't be used, or ''.
 function dateError(text) {
@@ -27,7 +28,7 @@ const HOSTS = [
 // One host's repositories, with a search box; picking one fills in the URL.
 function HostedRepos({ host, list, protocol, setProtocol, picked, pick }) {
   const [query, setQuery] = useState('');
-  if (!list) return <p className="muted small">Loading your {host.name} repositories…</p>;
+  if (!list) return <Skeleton variant="list" rows={5} label={`Loading your ${host.name} repositories`} />;
   if (list.error) return <p className="dialog-msg warn-text">{list.error}</p>;
   const q = query.trim().toLowerCase();
   const shown = q

@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import * as api from '../api.js';
 import Icon from '../icons.jsx';
 import { formatDate } from '../datefmt.js';
+import { Skeleton } from './Loading.jsx';
 
 // What state a submodule is in, as a coloured line: [kind, icon, text].
 export function submoduleStatus(m, repoName) {
@@ -88,7 +89,7 @@ export default function SubmodulePanel({ path, repoName, refreshKey, act, onClos
     return (
       <div className="panel">
         {head}
-        <p className="muted pad">Loading…</p>
+        <Skeleton variant="panel" />
       </div>
     );
 

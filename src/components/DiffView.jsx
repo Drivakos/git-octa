@@ -6,6 +6,7 @@ import Icon from '../icons.jsx';
 import { hue, relTime, short, splitPath } from '../util.js';
 import Avatar from './Avatar.jsx';
 import { StatusIcon } from './FileList.jsx';
+import { Skeleton } from './Loading.jsx';
 
 const MODE_LABEL = { unstaged: 'Unstaged', staged: 'Staged', untracked: 'Untracked' };
 const IMAGE_TYPES = {
@@ -238,7 +239,7 @@ function BinaryContent({ spec, refreshKey }) {
     };
   }, [spec, refreshKey]);
   const type = IMAGE_TYPES[/\.([^./]+)$/.exec(spec.path)?.[1].toLowerCase()];
-  if (!blobs) return <p className="muted pad">Loading…</p>;
+  if (!blobs) return <Skeleton variant="code" />;
   if (type) return <ImageDiff old={blobs.old} next={blobs.next} type={type} />;
   const { old, next } = blobs;
   return (
@@ -376,7 +377,7 @@ function FileContent({ spec, refreshKey, act, lang }) {
     return () => act.trackEditor?.(null, entry);
   }, [draft != null, path]); // eslint-disable-line react-hooks/exhaustive-deps
   if (error) return <p className="error-text pad">{error}</p>;
-  if (file === undefined) return <p className="muted pad">Loading…</p>;
+  if (file === undefined) return <Skeleton variant="code" />;
   if (file === null) return <p className="muted pad">This version of the file doesn't exist.</p>;
   if (file.binary) return <BinaryContent spec={spec} refreshKey={refreshKey} />;
   if (file.tooLarge) return <p className="muted pad">This file is too large to show ({bytes(file.size)}).</p>;
@@ -547,7 +548,7 @@ function DiffContent({ spec, view, refreshKey, act, hunkRefs, ignoreWs, lang }) 
   return (
     <>
       {error && <p className="error-text pad">{error}</p>}
-      {text == null && !error && <p className="muted pad">Loading…</p>}
+      {text == null && !error && <Skeleton variant="code" />}
       {text != null && text.length > LARGE && !showLarge && (
         <p className="muted pad">
           This diff is large ({Math.round(text.length / 1024)} KB).{' '}
@@ -645,7 +646,7 @@ function BlameContent({ spec, refreshKey, onSelectSha, lang }) {
         {/no such path|no such ref|does not exist/i.test(error) ? 'This file has no history to blame yet.' : error}
       </p>
     );
-  if (!data) return <p className="muted pad">Loading…</p>;
+  if (!data) return <Skeleton variant="code" />;
   return (
     <table className="diff-table blame">
       <tbody>
@@ -708,7 +709,7 @@ function HistoryContent({ spec, view, act, ignoreWs, lang }) {
     [picked],
   );
   if (error) return <p className="error-text pad">{error}</p>;
-  if (!list) return <p className="muted pad">Loading…</p>;
+  if (!list) return <Skeleton variant="list" rows={8} />;
   if (!list.length) return <p className="muted pad">This file has no commits yet.</p>;
   return (
     <div className="history">

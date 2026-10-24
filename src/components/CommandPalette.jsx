@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { Spinner } from './Loading.jsx';
 
 // The fuzzy finder (Ctrl+Shift+P): type to filter commands, Enter to
 // run one. A command with `list` opens a second list in the same box (pick a
@@ -115,7 +116,7 @@ export default function CommandPalette({ root, onClose }) {
             onChange={(e) => setQuery(e.target.value)}
             onKeyDown={onKeyDown}
           />
-          {loading && <span className="spinner" />}
+          {loading && <Spinner />}
         </div>
         <div className="palette-list" ref={listRef}>
           {items.map((it, i) => (

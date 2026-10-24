@@ -1,5 +1,6 @@
 import { Suspense, useCallback, useEffect, useMemo, useState } from 'react';
 import Icon from '../icons.jsx';
+import { Spinner } from './Loading.jsx';
 
 // Promise-based dialogs: `await dialogs.prompt({...})` resolves with the
 // field values (or null), `await dialogs.confirm({...})` with true/false,
@@ -157,7 +158,7 @@ function PromptForm({ d, close }) {
                     disabled={!!generating}
                     onClick={() => generate(f)}
                   >
-                    {generating === f.name ? <span className="spinner" /> : <Icon name="sparkles" size={15} />}
+                    {generating === f.name ? <Spinner /> : <Icon name="sparkles" size={15} />}
                   </button>
                 )}
               </span>

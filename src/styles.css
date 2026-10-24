@@ -16,6 +16,8 @@
   --bg-sel: rgba(164, 141, 247, 0.18);
   --bg-sel-strong: rgba(164, 141, 247, 0.3);
   --bg-pill: #283135;
+  --skeleton: #252e32;
+  --skeleton-shine: #323d42;
   --bg-menu: #1e2629;
   --bg-modal: #222a2e;
   --bg-modal-head: #2b3539;
@@ -125,6 +127,8 @@
   --bg-sel: rgba(103, 64, 196, 0.15);
   --bg-sel-strong: rgba(103, 64, 196, 0.26);
   --bg-pill: #e1e8e8;
+  --skeleton: #d8e0e0;
+  --skeleton-shine: #e8eeee;
   --bg-menu: #f9fbfb;
   --bg-modal: #f9fbfb;
   --bg-modal-head: #edf1f1;
@@ -411,12 +415,89 @@ code,
     transform: rotate(360deg);
   }
 }
-.busy-line {
-  display: inline-flex;
-  gap: 8px;
+
+/* Loader: a spinner with a line of text. Skeleton: placeholder shapes for
+   content on its way (see components/Loading.jsx). */
+.loader {
+  display: flex;
+  gap: 10px;
   align-items: center;
   color: var(--muted);
   font-size: 12px;
+}
+.skeleton {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px 16px;
+  overflow: hidden;
+}
+.skeleton-list {
+  gap: 9px;
+  padding: 6px 18px;
+}
+.skeleton-code {
+  gap: 7px;
+  padding: 10px 12px;
+}
+.skeleton-graph {
+  gap: 14px;
+  padding: 14px 20px;
+}
+.sk-row {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+}
+.sk {
+  flex: none;
+  border-radius: 4px;
+  background: linear-gradient(90deg, var(--skeleton) 0%, var(--skeleton-shine) 50%, var(--skeleton) 100%) 0 0 / 200%
+    100%;
+  animation: sk-shine 1.4s ease-in-out infinite;
+}
+.sk-line {
+  height: 10px;
+  max-width: 100%;
+}
+.sk-title {
+  width: 60%;
+  height: 16px;
+}
+.sk-icon {
+  width: 12px;
+  height: 12px;
+  border-radius: 3px;
+}
+.sk-dot {
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+}
+.sk-avatar {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+}
+.sk-gutter {
+  width: 28px;
+  height: 10px;
+}
+@keyframes sk-shine {
+  from {
+    background-position: 100% 0;
+  }
+  to {
+    background-position: -100% 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .sk {
+    animation: none;
+  }
+  .spinner {
+    animation-duration: 1.6s;
+  }
 }
 
 /* ---------- app shell ---------- */
@@ -446,12 +527,6 @@ code,
   flex-direction: column;
   background: var(--bg-panel);
   border-left: 1px solid var(--border);
-}
-.loading {
-  padding: 24px;
-  display: flex;
-  gap: 10px;
-  align-items: center;
 }
 
 /* ---------- tab bar ---------- */

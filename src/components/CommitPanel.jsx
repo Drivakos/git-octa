@@ -5,6 +5,7 @@ import { coauthors, short } from '../util.js';
 import { formatDate } from '../datefmt.js';
 import Avatar from './Avatar.jsx';
 import FileList, { ViewToggle, countByKind } from './FileList.jsx';
+import { Skeleton, Spinner } from './Loading.jsx';
 
 // Preferences > UI Customization > Date/Time Format.
 const when = (sec) => formatDate(sec, 'dateTime');
@@ -112,7 +113,7 @@ function MessageBox({
                 onClick={generate}
                 title={generating ? 'Generating message…' : 'Write the message with AI'}
               >
-                {generating ? <span className="spinner" /> : <Icon name="sparkles" size={15} />}
+                {generating ? <Spinner /> : <Icon name="sparkles" size={15} />}
               </button>
             )}
           </div>
@@ -264,7 +265,7 @@ export default function CommitPanel({
   if (!info)
     return (
       <div className="panel">
-        <p className="muted pad">Loading…</p>
+        <Skeleton variant="panel" />
       </div>
     );
 
