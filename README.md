@@ -124,7 +124,7 @@ has downloaded it, and the git on your PATH otherwise.
 
 A packaged Git Octa looks for a new release in
 [Drivakos/git-octa-releases](https://github.com/Drivakos/git-octa-releases)
-at launch and then every minute (Preferences ▸ General ▸ Check for updates
+at launch and then every 4 hours (Preferences ▸ General ▸ Check for updates
 automatically turns that off). The requests are anonymous and show in the
 Activity Log. When there is one, the status bar offers **Update**, which
 downloads it in the background, then **Restart to update**. Help ▸ Check for

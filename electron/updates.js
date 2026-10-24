@@ -6,9 +6,10 @@
 // it on restart. The Windows zip, the Linux tar.gz and development builds only
 // get a link to the release page. Every request is anonymous: no token.
 //
-// A packaged app checks shortly after launch and then every minute, unless
-// Preferences > General turns that off. Nothing downloads until the user
-// clicks Update. A failed check shows in the status bar until one succeeds.
+// A packaged app checks shortly after launch and then every 4 hours (10
+// minutes after a failed check), unless Preferences > General turns that off.
+// Nothing downloads until the user clicks Update. A failed check shows in the
+// status bar until one succeeds.
 // GITOCTA_GITHUB_API points the release-page check, and GITOCTA_UPDATE_FEED
 // the installer's (a folder of latest*.yml files and installers), at another
 // server (tests).
@@ -21,7 +22,8 @@ const API = (process.env.GITOCTA_GITHUB_API || 'https://api.github.com').replace
 const REPO = 'Drivakos/git-octa-releases';
 const RELEASES = `https://github.com/${REPO}/releases`;
 const FIRST_CHECK = 10_000;
-const INTERVAL = 60_000;
+const INTERVAL = 4 * 60 * 60_000;
+const RETRY = 10 * 60_000;
 
 // "v1.10.0" > "1.9.2"; a pre-release ("1.0.0-beta.1") counts as its release.
 function newer(latest, current) {
@@ -40,7 +42,7 @@ function newer(latest, current) {
 
 // The last answer and its ETag. Asking again with If-None-Match gets a 304
 // while nothing changed, which GitHub doesn't count against the 60 anonymous
-// requests an hour, so checking every minute stays inside the limit.
+// requests an hour.
 let cached = null;
 
 // Resolves { current, latest, url, available }. Drafts and pre-releases are
@@ -215,12 +217,12 @@ async function install() {
 function start({ onState: fn, enabled }) {
   onState = fn;
   if (!app.isPackaged) return;
-  const tick = () => {
+  const tick = async () => {
     // check() has already put a failure in the status bar.
-    if (enabled() && ['idle', 'available', 'error'].includes(state.status)) check().catch(() => {});
+    if (enabled() && ['idle', 'available', 'error'].includes(state.status)) await check().catch(() => {});
+    setTimeout(tick, state.status === 'error' ? RETRY : INTERVAL).unref?.();
   };
   setTimeout(tick, FIRST_CHECK);
-  setInterval(tick, INTERVAL);
 }
 
 module.exports = { checkForUpdates, newer, installable, check, download, install, start, getState: () => state };

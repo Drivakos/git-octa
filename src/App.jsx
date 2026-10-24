@@ -60,6 +60,7 @@ import historyRules from './history-rules.js';
 import useCommitSearch from './hooks/useCommitSearch.js';
 import useRepoData from './hooks/useRepoData.js';
 import actionRunner from './actions/runner.js';
+import { explainGitError } from './git-errors.js';
 import { CreatePullRequestSkeleton, HostingPanelSkeleton } from './components/PanelSkeletons.jsx';
 
 // Opened on demand, so they load in chunks of their own rather than at start-up.
@@ -171,7 +172,9 @@ export default function App() {
   });
   // Dates are formatted while rendering, so the settings apply before children render.
   setDateConfig(dateFormats);
-  const [autoFetch, setAutoFetch] = usePersistedState('autoFetch', 0);
+  // Background fetch every 10 minutes unless Preferences > General changes it,
+  // so ahead / behind counts and conflict warnings stay current.
+  const [autoFetch, setAutoFetch] = usePersistedState('autoFetch', 10);
   // Conflict Warnings for all repositories (each can also turn it off).
   const [conflictDetection, setConflictDetection] = usePersistedState('conflictDetection', true);
   // Preferences > General: how many commits the graph loads, and whether it
@@ -454,12 +457,42 @@ export default function App() {
     });
   };
 
+  // A failed action's toast: common git errors in plain words with a button
+  // that fixes them (git-errors.js), git's own text under Show details.
+  const errorToast = (e) => {
+    const x = explainGitError(e.message);
+    if (!x) return toast(e.message, e.message === 'Cancelled' ? 'info' : 'error');
+    const fixes = {
+      removeLock: () =>
+        withBusy('Removing the lock…', async () => {
+          await api.git('removeIndexLock');
+          toast('Removed the lock file. Try again.', 'success', { pop: true });
+          refresh();
+        }),
+      trustFolder: (dir) =>
+        withBusy('Trusting the folder…', async () => {
+          await api.trustFolder(dir);
+          toast(`Git now trusts ${dir}.`, 'success', { pop: true });
+          if (!repoPath) openPath(dir);
+          else refresh();
+        }),
+      prefs: (section) => setPrefs(section),
+      pullMerge: () => act.pull('ff'),
+      stash: () => act.stash(),
+    };
+    const fix = x.action && fixes[x.action.id];
+    return toast(x.text, 'error', {
+      details: e.message,
+      action: fix && { label: x.action.label, run: () => fix(x.action.arg) },
+    });
+  };
+
   const withBusy = async (label, fn) => {
     setBusy(label);
     try {
       return await fn();
     } catch (e) {
-      toast(e.message, e.message === 'Cancelled' ? 'info' : 'error');
+      errorToast(e);
       return null;
     } finally {
       setBusy(null);
@@ -497,6 +530,7 @@ export default function App() {
 
   const { history, bumpHistory, headNow, run, undoable, moveInverse, smartCheckout, goTo } = actionRunner({
     dialogs,
+    errorToast,
     histories,
     openPath,
     refresh,
@@ -625,6 +659,7 @@ export default function App() {
     smartCheckout,
     status,
     toast,
+    errorToast,
     undoable,
     moveInverse,
     wipBody,

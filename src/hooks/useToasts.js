@@ -47,7 +47,9 @@ export default function useToasts(desktopNotifications) {
   );
 
   const toast = useCallback(
-    (text, kind = 'info', { pop = false } = {}) => {
+    // `details`: the raw text behind a plain-words message (Show details);
+    // `action`: { label, run }, a button that fixes the problem.
+    (text, kind = 'info', { pop = false, details, action } = {}) => {
       if (notifyRef.current && kind !== 'info' && !document.hasFocus() && typeof Notification === 'function') {
         const n = new Notification(kind === 'error' ? 'Git Octa: something went wrong' : 'Git Octa', { body: text });
         n.onclick = () => window.octa.focusWindow();
@@ -67,7 +69,7 @@ export default function useToasts(desktopNotifications) {
         return;
       }
       const id = Math.random();
-      const next = [...listRef.current, { id, text, kind, count: 1 }];
+      const next = [...listRef.current, { id, text, kind, count: 1, details, action }];
       for (const old of next.slice(0, -SHOWN)) {
         clearTimeout(timers.current.get(old.id));
         timers.current.delete(old.id);

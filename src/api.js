@@ -77,6 +77,7 @@ export const signingGenerate = (passphrase) => unwrap(window.octa.signingGenerat
 export const signingPublicKey = () => unwrap(window.octa.signingPublicKey());
 export const signingBrowse = (kind) => unwrap(window.octa.signingBrowse(kind));
 export const gitConfigSet = (key, value) => unwrap(window.octa.gitConfigSet(key, value));
+export const trustFolder = (dir) => unwrap(window.octa.trustFolder(dir));
 export const aiSetKey = (provider, key) => unwrap(window.octa.aiSetKey(provider, key));
 export const aiTest = (provider) => unwrap(window.octa.aiTest(provider));
 export const aiModels = (provider) => unwrap(window.octa.aiModels(provider));

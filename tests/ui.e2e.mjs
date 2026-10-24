@@ -261,6 +261,29 @@ if (!appTxt().includes('line 27 EDITED')) throw new Error('undo did not bring th
 await waitFor(`$t('.file-row', 'app.txt')`, 'app.txt unstaged again');
 ok('Discard a file, then Undo brings the change back');
 
+// A stale lock file: the error says so in plain words and Remove lock fixes it
+const lockFile = path.join(demo, '.git', 'index.lock');
+fs.writeFileSync(lockFile, '');
+await waitFor(`!document.querySelector('.toast')`, 'toasts gone before the lock', 15000);
+await run(`$click('.btn-outline', 'Stage All Changes')`);
+await waitFor(
+  `$t('.toast.error', 'left its lock file behind') && $t('.toast.error .toast-more', 'Show details')`,
+  'lock error explained',
+);
+// Errors show over the graph, clear of the right panel's commit box.
+if (
+  !(await run(
+    `return document.querySelector('.toasts').getBoundingClientRect().right <= document.querySelector('aside.right').getBoundingClientRect().left`,
+  ))
+)
+  throw new Error('toasts cover the right panel');
+await run(`$click('.toast.error .toast-more', 'Show details')`);
+await waitFor(`$t('.toast.error .toast-details', 'index.lock')`, "git's own message under Show details");
+await run(`$click('.toast.error .toast-action', 'Remove lock')`);
+await waitFor(`$t('.toast, .sb-note', 'Removed the lock file')`, 'lock removed');
+if (fs.existsSync(lockFile)) throw new Error('index.lock still there');
+ok("a stale index.lock shows a plain-words error with Remove lock, which removes it; git's text is under Show details");
+
 await run(`$all('.tb-picker')[1].click()`);
 await waitFor(`$t('.picker-list button', 'feature/login')`, 'branch picker');
 await shot('05-branch-picker');
@@ -684,6 +707,8 @@ gitc(
 await run(`$click('.tb-right .icon-btn, .icon-btn[title="Refresh"]')`).catch(() => {});
 await waitFor(`$t('.ref-label', 'clash')`, 'clash branch visible', 15000);
 await run(`$ctx($t('.ref-label', 'clash'))`);
+const dirtyBeforeMerge = gitc(demo, 'diff', '--name-only', 'HEAD').split('\n').filter(Boolean).length;
+if (!dirtyBeforeMerge) throw new Error('fixture: expected uncommitted changes before the merge');
 await run(`$click('.context-menu .menu-item', 'Merge clash into ${main}')`);
 await waitFor(
   `document.querySelector('.conflict-banner')?.textContent.includes('merge clash into ${main}')`,
@@ -695,16 +720,15 @@ await waitFor(
   `$t('.wip-title', 'Merge conflicts detected') && document.querySelector('.op-line').textContent.replace(/\\s+/g, ' ').includes('Merging clash into ${main}') && $t('.btn-outline', 'Mark all resolved')`,
   'conflict panel',
 );
-await waitFor(`$t('.toast.error', 'CONFLICT') && !$t('.toast, .sb-note', 'ld.so')`, 'real conflict message in toast');
-// Long git output shows its first lines with Show details, over the graph
-// rather than the right panel's commit box.
-await waitFor(`$t('.toast.error .toast-more', 'Show details')`, 'long error clamped');
-if (
-  !(await run(
-    `return document.querySelector('.toasts').getBoundingClientRect().right <= document.querySelector('aside.right').getBoundingClientRect().left`,
-  ))
-)
-  throw new Error('toasts cover the right panel');
+// --autostash set the uncommitted changes aside; the header says so.
+await waitFor(
+  `document.querySelector('[data-test=set-aside]')?.textContent.startsWith('${dirtyBeforeMerge} file')`,
+  'set-aside note',
+);
+// The banner and panel tell the user; no error toast repeats it.
+await sleep(1500);
+if (await run(`return !!document.querySelector('.toast.error')`))
+  throw new Error('conflict also shown as an error toast');
 await shot('07d-conflict');
 // three-way merge tool: take a line from each side, the output follows
 await run(`$click('.file-row', 'README.md')`);
@@ -736,7 +760,7 @@ await run(`$click('.commit-btn')`);
 await waitFor(`$t('.toast, .sb-note', 'Committed') && !document.querySelector('.op-line')`, 'merge committed');
 if (gitc(demo, 'log', '-1', '--format=%P').split(' ').length !== 2) throw new Error('not a merge commit');
 ok(
-  `merge conflict: orange WIP banner, clamped error toast clear of the right panel, "Merge conflicts detected", "Merging clash into ${main}", Take incoming, merge commit`,
+  `merge conflict: orange WIP banner (no duplicate error toast), files set aside, "Merge conflicts detected", "Merging clash into ${main}", Take incoming, merge commit`,
 );
 
 // Undo of the commit that finished the merge undoes the whole merge (not a

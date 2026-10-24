@@ -3,10 +3,11 @@ import { short } from '../util.js';
 
 // electron/git/run.js IDENTITY_UNKNOWN: a commit was refused because git has no name and email.
 const IDENTITY_UNKNOWN = "Git doesn't know your name and email yet";
+const CONFLICT = /^CONFLICT \(|Automatic merge failed|could not apply|after resolving the conflicts/m;
 
 // How actions run: the busy indicator, toasts, a refresh afterwards, and the undo / redo history.
 export default function actionRunner(ctx) {
-  const { dialogs, histories, openPath, refresh, repoPath, setBusy, setHistoryTick, toast } = ctx;
+  const { dialogs, errorToast, histories, openPath, refresh, repoPath, setBusy, setHistoryTick, toast } = ctx;
 
   const history = () => {
     if (!histories.current.has(repoPath)) histories.current.set(repoPath, { undo: [], redo: [] });
@@ -39,7 +40,10 @@ export default function actionRunner(ctx) {
         if (await askIdentity()) return run(label, fn, success);
         return false;
       }
-      if (!e.silent) toast(e.message, e.message === 'Cancelled' ? 'info' : 'error');
+      // A merge, rebase, cherry-pick or revert stopped on conflicts: the
+      // conflict banner and panel say so, an error toast would only repeat it.
+      const stopped = CONFLICT.test(e.message) && (await api.git('status').catch(() => null))?.conflicted.length;
+      if (!e.silent && !stopped) errorToast(e);
       return false;
     } finally {
       setBusy(null);

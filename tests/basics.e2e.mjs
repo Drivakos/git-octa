@@ -1185,16 +1185,19 @@ const setAutoFetch = async (n) => {
   await waitFor(`$all('.pref-nav').find((b) => b.textContent.trim() === 'General')`, 'preferences');
   await run(`$all('.pref-nav').find((b) => b.textContent.trim() === 'General').click()`);
   await waitFor(`$t('.pref-row', 'Background fetch (minutes)')`, 'general preferences');
+  const was = await run(`return $t('.pref-row', 'Background fetch (minutes)').querySelector('input').value`);
   await run(`$type($t('.pref-row', 'Background fetch (minutes)').querySelector('input'), '${n}')`);
   await run(`$click('.pref-exit')`);
   await waitFor(`!document.querySelector('.prefs')`, 'preferences closed');
+  return was;
 };
 const warning = `document.querySelector('[data-test=remote-warning]')`;
 gitc(demo, 'remote', 'add', 'broken', path.join(fixture, 'missing.git'));
 await refreshNow();
 await waitFor(`$t('.side-item.group', 'broken')`, 'broken remote listed');
 if (await run(`return !!${warning}`)) throw new Error('no warning before an auto-fetch');
-await setAutoFetch(1);
+// On by default: every 10 minutes.
+if ((await setAutoFetch(1)) !== '10') throw new Error('background fetch should default to 10 minutes');
 await waitFor(warning, 'warning after a failed auto-fetch');
 if ((await run(`return ${warning}.title`)) !== 'Background fetch failed. Run Fetch to see the error.')
   throw new Error('warning tooltip');

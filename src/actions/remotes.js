@@ -14,6 +14,7 @@ export default function remoteActions(ctx) {
     act,
     defaultRemote,
     dialogs,
+    errorToast,
     hostedRemotes,
     loadHosting,
     noteFetch,
@@ -83,7 +84,7 @@ export default function remoteActions(ctx) {
         setBusy(null);
         // Nothing missing from the branch: the rejection is about something else (a hook, a protected branch).
         if (!info?.sha || info.count === 0) {
-          toast(e.message, e.message === 'Cancelled' ? 'info' : 'error');
+          errorToast(e);
           return;
         }
         const n = info.count === 1 ? '1 commit' : `${info.count} commits`;

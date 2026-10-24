@@ -28,6 +28,11 @@ Each version uses up to four headings: New, Improved, Fixed and Security.
 - Undo now also works after a merge, a pull, a cherry-pick, a revert or a rebase, and after deleting a stash or a tag. Undo puts the branch back where it was and keeps your uncommitted changes.
 - Cherry pick and Rebase onto are no longer offered on commits the branch already has. Cherry-picking changes the branch already has now says so, instead of leaving a cherry-pick in progress with nothing to commit.
 - In dialogs with several choices, Enter now picks the safe one, never a destructive one.
+- Common git errors are now explained in plain words, with a button that fixes them: a leftover lock file (Remove lock), a folder git doesn't trust (Trust this folder), a rejected SSH key or login (opens the right settings), a pull that can't fast-forward (Pull with merge) and files that would be overwritten (Stash changes). Git's own message is under Show details.
+- During a merge or rebase that stopped on conflicts, the panel now says how many files with your uncommitted changes were set aside, and that they come back when you finish or abort.
+- A merge, rebase, cherry-pick or revert that stops on conflicts no longer also shows a red error: the conflict banner and panel already say what happened.
+- Background fetch is now on by default for new installs, every 10 minutes, so ahead and behind counts and conflict warnings stay current. You can change it in Preferences ▸ General.
+- Git Octa now checks for updates at launch and then every 4 hours, instead of every minute.
 
 ### Fixed
 

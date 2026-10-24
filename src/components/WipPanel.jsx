@@ -295,6 +295,12 @@ export default function WipPanel({
               Rebasing commit {status.rebaseStep} out of {status.rebaseTotal}
             </div>
           )}
+          {status.setAside > 0 && (
+            <div className="op-step" data-test="set-aside">
+              {status.setAside === 1 ? '1 file' : `${status.setAside} files`} with your uncommitted changes set aside.
+              They come back when you {op === 'rebase' ? 'finish or abort the rebase' : 'commit or abort'}.
+            </div>
+          )}
         </div>
       )}
       <div className="wip-tools">

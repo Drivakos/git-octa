@@ -10,7 +10,7 @@ const { files, insideReal, literal, rev, rulesFile, sha } = require('./validate'
 // names shown for it: "Merging <from> into <into>". Also whether the
 // repository is shallow. Status runs this on every poll, so the lookups share
 // two git processes.
-const STATE_PATHS = ['rebase-merge', 'rebase-apply', 'MERGE_MSG'];
+const STATE_PATHS = ['rebase-merge', 'rebase-apply', 'MERGE_MSG', 'MERGE_AUTOSTASH'];
 const OPERATION_HEADS = [
   ['MERGE_HEAD', 'merge'],
   ['CHERRY_PICK_HEAD', 'cherry-pick'],
@@ -39,6 +39,17 @@ async function operationState(repo, st) {
     ).trim();
     return n && !/\^|~/.test(n) ? n.replace(/^remotes\//, '') : (await git(repo, ['rev-parse', '--short', rev])).trim();
   };
+  // Uncommitted changes `--autostash` set aside: how many files come back
+  // once the operation is committed or aborted.
+  const setAside = async (file) => {
+    const stash = await read(file);
+    if (!/^[0-9a-f]{40,64}$/.test(stash)) return 0;
+    const [changed, untracked] = await Promise.all([
+      git(repo, ['diff', '--name-only', '--no-renames', `${stash}^1`, stash], { okCodes: [0, 128] }),
+      git(repo, ['ls-tree', '-r', '--name-only', `${stash}^3`], { okCodes: [0, 128] }),
+    ]);
+    return new Set(`${changed}\n${untracked}`.split('\n').filter(Boolean)).size;
+  };
   const into = st.branch ?? (st.oid ? st.oid.slice(0, 7) : 'HEAD');
   for (const dir of ['rebase-merge', 'rebase-apply']) {
     const d = pathOf[dir];
@@ -55,6 +66,7 @@ async function operationState(repo, st) {
       operationInto: await nameOf(onto),
       rebaseStep: step,
       rebaseTotal: total,
+      setAside: await setAside(path.join(d, 'autostash')),
     };
   }
   for (const [i, [ref, kind]] of OPERATION_HEADS.entries()) {
@@ -64,7 +76,13 @@ async function operationState(repo, st) {
       const msg = await read(pathOf.MERGE_MSG);
       from = /^Merge (?:remote-tracking )?branch '([^']+)'/.exec(msg)?.[1];
     }
-    return { shallow, operation: kind, operationFrom: from ?? (await nameOf(ref)), operationInto: into };
+    return {
+      shallow,
+      operation: kind,
+      operationFrom: from ?? (await nameOf(ref)),
+      operationInto: into,
+      setAside: kind === 'merge' ? await setAside(pathOf.MERGE_AUTOSTASH) : 0,
+    };
   }
   return { shallow, operation: null };
 }
@@ -143,6 +161,13 @@ async function hashFiles(repo, list, write) {
 // working tree or the index.
 
 module.exports = {
+  // "Remove lock": a stale index.lock left by a git that stopped part-way.
+  async removeIndexLock(repo) {
+    const lock = path.resolve(repo, (await git(repo, ['rev-parse', '--git-path', 'index.lock'])).trim());
+    if (path.basename(lock) !== 'index.lock') throw new Error('Unexpected lock path');
+    await fs.rm(lock, { force: true });
+  },
+
   async status(repo) {
     const out = await git(repo, ['status', '--porcelain=v2', '-z', '--branch', '--untracked-files=all']);
     const parts = out.split('\0');

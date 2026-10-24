@@ -93,6 +93,7 @@ const octa = {
   signingPublicKey: () => invoke('signing:publicKey'),
   signingBrowse: (kind) => invoke('signing:browse', kind),
   gitConfigSet: (key, value) => invoke('gitconfig:set', key, value),
+  trustFolder: (dir) => invoke('gitconfig:trust', dir),
   aiSetKey: (provider, key) => invoke('ai:setKey', provider, key),
   aiTest: (provider) => invoke('ai:test', provider),
   aiModels: (provider) => invoke('ai:models', provider),

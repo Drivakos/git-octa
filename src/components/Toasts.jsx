@@ -19,10 +19,23 @@ function Toast({ t, onDismiss, onHold }) {
       <pre ref={textRef} className={open ? '' : 'clamped'}>
         {t.text}
       </pre>
-      {(long || open || t.count > 1) && (
+      {open && t.details && <pre className="toast-details">{t.details}</pre>}
+      {(long || open || t.count > 1 || t.details || t.action) && (
         <div className="toast-foot">
           {t.count > 1 && <span className="toast-count">×{t.count}</span>}
-          {(long || open) && (
+          {t.action && (
+            <button
+              className="toast-action"
+              onClick={(e) => {
+                e.stopPropagation();
+                onDismiss(t.id);
+                t.action.run();
+              }}
+            >
+              {t.action.label}
+            </button>
+          )}
+          {(long || open || t.details) && (
             <button
               className="toast-more"
               onClick={(e) => {

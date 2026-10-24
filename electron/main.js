@@ -797,6 +797,7 @@ app.whenReady().then(async () => {
   handle('dash:pull', (dir) => git.pullQuiet(known(dir)));
   handle('gitconfig:get', () => git.globalConfig());
   handle('gitconfig:set', (key, value) => git.setGlobalConfig(key, value));
+  handle('gitconfig:trust', (dir) => git.trustFolder(dir));
 
   // AI (bring your own key).
   handle('ai:setKey', (provider, key) => {

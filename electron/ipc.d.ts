@@ -96,6 +96,7 @@ export interface Invoke {
   'fonts:list': [];
   'gitconfig:get': [];
   'gitconfig:set': [key: string, value: string];
+  'gitconfig:trust': [dir: string];
   'ssh:generate': [];
   'ssh:browse': [kind: string];
   'ssh:publicKey': [];

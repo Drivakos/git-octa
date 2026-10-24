@@ -83,6 +83,7 @@ module.exports = {
   splitFlags: repo.splitFlags,
   globalConfig: repo.globalConfig,
   setGlobalConfig: repo.setGlobalConfig,
+  trustFolder: repo.trustFolder,
   repoSummary: repo.repoSummary,
   fetchQuiet: repo.fetchQuiet,
   pullQuiet: repo.pullQuiet,

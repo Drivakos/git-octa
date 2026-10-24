@@ -11,9 +11,19 @@ const { name } = require('./validate');
 async function toplevel(dir) {
   try {
     return (await git(dir, ['rev-parse', '--show-toplevel'])).trim();
-  } catch {
-    throw new Error(`Not a Git repository: ${dir}`);
+  } catch (e) {
+    // The app offers "Trust this folder" for this one.
+    if (/dubious ownership/.test(e.message)) throw e;
+    throw new Error(`Not a Git repository: ${dir}`, { cause: e });
   }
+}
+
+// "Trust this folder": a repository owned by another user, which git refuses
+// to work in until it is listed in safe.directory.
+async function trustFolder(dir) {
+  if (typeof dir !== 'string' || !path.isAbsolute(dir) || /[\0\n\r]/.test(dir)) throw new Error('Invalid folder');
+  if (!(await fs.stat(dir)).isDirectory()) throw new Error(`${dir} is not a folder`);
+  await git(os.homedir(), ['config', '--global', '--add', 'safe.directory', dir]);
 }
 
 async function gitDir(repo) {
@@ -263,6 +273,7 @@ module.exports = {
   clone,
   globalConfig,
   setGlobalConfig,
+  trustFolder,
   repoSummary,
   fetchQuiet,
   availableTools,
