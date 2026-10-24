@@ -4,7 +4,7 @@ import Icon from '../icons.jsx';
 import { DEFAULT_COLUMNS } from './Graph.jsx';
 import { formatDate, LOCALES, localeName } from '../datefmt.js';
 import { ENCODINGS } from '../encodings.js';
-import { Loader, Skeleton, Spinner } from './Loading.jsx';
+import { Bar, Loader, Shape, Spinner } from './Loading.jsx';
 
 // Full-window preferences: "Exit Preferences",
 // app-wide sections, then a "This Repository" group for the open
@@ -587,7 +587,7 @@ function useIntegration(id, toast) {
 // `detail` says how it's connected; `onDisconnect` is left out where there's
 // nothing to forget here (a token from the environment).
 function AccountCard({ id, status, at = '', detail, busy, onDisconnect }) {
-  if (!status) return <Loader>Checking…</Loader>;
+  if (!status) return <AccountCardSkeleton />;
   if (!status.source && !status.login) return null;
   const ok = Boolean(status.login);
   return (
@@ -624,6 +624,22 @@ function AccountCard({ id, status, at = '', detail, busy, onDisconnect }) {
     </div>
   );
 }
+
+// The account card while the account is checked.
+const AccountCardSkeleton = () => (
+  <Shape className="account-card" label="Checking the account">
+    <Bar w={40} h={40} style={{ borderRadius: 6 }} />
+    <div className="account-who">
+      <div className="account-name sk-flow">
+        <Bar w={110} h={12} />
+      </div>
+      <div className="account-detail sk-flow">
+        <Bar w={170} h={10} />
+      </div>
+    </div>
+    <Bar w={92} h={12} />
+  </Shape>
+);
 
 // "Not connected." and what still works without an account.
 const NotConnected = ({ id, children }) => (
@@ -1346,6 +1362,39 @@ function AzureIntegration({ toast, setSection }) {
   );
 }
 
+// The AI page while the settings load: the same rows, with the values to come.
+const field = <Bar w={300} h={34} style={{ borderRadius: 'var(--radius)' }} />;
+const AiSettingsSkeleton = () => (
+  <Shape label="Loading the AI settings">
+    <div className="pref-intro">
+      <div className="sk-flow">
+        <Bar w="92%" h={10} />
+      </div>
+      <div className="sk-flow">
+        <Bar w="40%" h={10} />
+      </div>
+    </div>
+    <Row label="AI features">
+      <div className="check sk-flow" style={{ minHeight: 34 }}>
+        <Bar w={13} h={13} style={{ borderRadius: 3 }} />
+        <Bar w={70} h={10} />
+      </div>
+      <div className="pref-help sk-flow">
+        <Bar w={320} h={9} />
+      </div>
+    </Row>
+    <Row label="Provider">{field}</Row>
+    <Row label="URL">{field}</Row>
+    <Row label="API Key">
+      <div className="input-row">
+        {field}
+        <Bar w={48} h={34} />
+      </div>
+    </Row>
+    <Row label="Model">{field}</Row>
+  </Shape>
+);
+
 function AiSettings({ toast }) {
   const [info, setInfo] = useState(null);
   const [keyInput, setKeyInput] = useState('');
@@ -1386,7 +1435,7 @@ function AiSettings({ toast }) {
     };
   }, [canList, current, url, keyed, reload]);
 
-  if (!info) return <Skeleton rows={6} />;
+  if (!info) return <AiSettingsSkeleton />;
   const { ai, providers, keys, keyStorage } = info;
   const id = ai.provider;
   const p = providers[id];

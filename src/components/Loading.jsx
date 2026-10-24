@@ -1,7 +1,8 @@
 // The app's loading states, shared by every screen:
 // - Spinner: an action in progress (a button, the status bar, a row).
 // - Loader: a spinner with a line of text ("Cloning…").
-// - Skeleton: content on its way, shaped like what will appear.
+// - Shape and Bar: a skeleton, the component's own layout while its content
+//   is on its way. Each component keeps its skeleton next to itself.
 
 export function Spinner({ small, label }) {
   return (
@@ -22,45 +23,18 @@ export function Loader({ children, className = '' }) {
   );
 }
 
-// Varied line widths so a skeleton reads as text, not as a grid of bars.
-const WIDTHS = [72, 54, 88, 63, 46, 80, 58, 92, 67, 50];
-const width = (i, offset = 0) => `${WIDTHS[(i + offset) % WIDTHS.length]}%`;
+// A shimmering placeholder for one piece of a component: a line of text, a
+// picture, a button. `w` and `h` take any CSS size.
+export const Bar = ({ w, h, round, style }) => (
+  <div className={round ? 'sk sk-round' : 'sk'} style={{ width: w, height: h, ...style }} />
+);
 
-// `variant` picks the shape:
-// - lines: a paragraph (settings, dialogs)
-// - list: rows with an icon (sidebar sections, file history)
-// - code: a diff, blame or file view, with a line-number gutter
-// - panel: a details panel (a title, a few facts, a body)
-// - graph: commit rows with a dot and a message (opening a repository)
-export function Skeleton({ variant = 'lines', rows, label = 'Loading', className = '' }) {
-  const n = rows ?? { lines: 3, list: 4, code: 14, panel: 6, graph: 18 }[variant] ?? 3;
-  const range = Array.from({ length: n }, (_, i) => i);
+// A skeleton is the component itself, built with its own classes, with Bars
+// where the content will go; Shape announces it as loading.
+export function Shape({ className = '', label = 'Loading', style, children }) {
   return (
-    <div className={`skeleton skeleton-${variant} ${className}`} role="status" aria-busy="true" aria-label={label}>
-      {variant === 'panel' && (
-        <>
-          <div className="sk sk-title" />
-          <div className="sk-row">
-            <div className="sk sk-avatar" />
-            <div className="sk sk-line" style={{ width: '40%' }} />
-          </div>
-        </>
-      )}
-      {range.map((i) =>
-        variant === 'list' || variant === 'graph' ? (
-          <div className="sk-row" key={i} style={variant === 'graph' ? { paddingLeft: `${(i % 3) * 14}px` } : null}>
-            <div className={variant === 'graph' ? 'sk sk-dot' : 'sk sk-icon'} />
-            <div className="sk sk-line" style={{ width: width(i) }} />
-          </div>
-        ) : variant === 'code' ? (
-          <div className="sk-row" key={i}>
-            <div className="sk sk-gutter" />
-            <div className="sk sk-line" style={{ width: width(i, 3) }} />
-          </div>
-        ) : (
-          <div className="sk sk-line" key={i} style={{ width: width(i, variant === 'panel' ? 5 : 0) }} />
-        ),
-      )}
+    <div className={className} style={style} role="status" aria-busy="true" aria-label={label}>
+      {children}
     </div>
   );
 }

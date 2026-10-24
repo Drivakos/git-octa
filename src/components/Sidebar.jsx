@@ -4,7 +4,7 @@ import { trackCounts } from '../util.js';
 import { defaultIssueFilters, defaultPullRequestFilters, hostLink, issuesTitle, matches } from '../hosting.js';
 import { dragSource, dropTarget } from '../dnd.js';
 import ResizeTop, { useSizes } from './ResizeTop.jsx';
-import { Skeleton } from './Loading.jsx';
+import { Bar, Shape } from './Loading.jsx';
 
 // Heights the user dragged open sections to.
 const Sizes = createContext({ sizes: {}, setSize: () => {} });
@@ -227,6 +227,19 @@ function TreeRows({ nodes, path, depth, indent, collapsed, toggle, open, row, on
   });
 }
 
+// The filter rows (name and count) while pull requests or issues load.
+const FilterRowsSkeleton = () => (
+  <Shape label="Loading">
+    {[96, 64, 80].map((w) => (
+      <div className="side-item group" key={w}>
+        <Icon name="chevron" size={11} className="rot90" />
+        <Bar w={w} h={10} />
+        <Bar w={14} h={10} style={{ marginLeft: 'auto' }} />
+      </div>
+    ))}
+  </Shape>
+);
+
 // The Pull Requests and Issues sections. Each filter is a row
 // with its count, then each repository (by remote) with its matching items.
 // The panel's filter box doesn't apply here; the section has its own search.
@@ -273,7 +286,7 @@ function HostingSection({ kind, hosting, loading, collapsed, toggle, act, menus,
           <Icon name="filter" size={12} />
         </button>
       </div>
-      {loading && <Skeleton variant="list" rows={3} />}
+      {loading && <FilterRowsSkeleton />}
       {errors.map((r) => (
         <Fragment key={r.remote}>
           <div className="side-empty warn-text" title={r.error}>

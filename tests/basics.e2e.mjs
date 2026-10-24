@@ -73,6 +73,12 @@ const ok = (m) => console.log(`ok ${++step} - ${m}`);
 await send('Runtime.enable');
 await send('Page.enable');
 await run(`
+  // A loading skeleton is built from the classes of what it stands in for;
+  // a test waiting for content must not find the placeholder.
+  const realAll = Document.prototype.querySelectorAll;
+  const loaded = (e) => !e.closest('[aria-busy="true"]');
+  document.querySelectorAll = (sel) => [...realAll.call(document, sel)].filter(loaded);
+  document.querySelector = (sel) => document.querySelectorAll(sel)[0] ?? null;
   window.$all = (sel) => [...document.querySelectorAll(sel)];
   window.$t = (sel, text) => $all(sel).find((e) => e.textContent.includes(text));
   window.$click = (sel, text) => { const e = text ? $t(sel, text) : document.querySelector(sel); if (!e) throw new Error('not found: ' + sel + ' ' + (text ?? '')); e.click(); return true; };

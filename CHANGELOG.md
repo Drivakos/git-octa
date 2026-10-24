@@ -20,7 +20,7 @@ Each version uses up to four headings: New, Improved, Fixed and Security.
 
 - The light logo now has the same shading as the dark one, lit from the top, so the two look alike apart from their colours.
 - Coding agents that show icons for their connectors now show Git Octa's logo next to it, in the version that suits their light or dark look.
-- While something loads, such as a repository, a diff, a pull request or your hosted repositories, Git Octa now shows placeholder shapes of what's coming instead of the word "Loading", and every running action uses the same spinner. With reduced motion turned on in your system, the placeholders stay still.
+- While something loads, such as a repository, a diff, a pull request or your hosted repositories, Git Octa now shows placeholders laid out exactly like what's coming, such as the graph's columns, a pull request's fields or your connected account's card, instead of the word "Loading", and every running action uses the same spinner. With reduced motion turned on in your system, the placeholders stay still.
 - In Preferences, a checkbox's description now sits on the same line as the checkbox, beside it, instead of on the line below.
 
 ## 0.8.6 - 2026-10-24

@@ -7,6 +7,7 @@ import Avatar, { SvgAvatar } from './Avatar.jsx';
 import { dragSource, dropTarget } from '../dnd.js';
 import { usePersistedState } from '../storage.js';
 import Splitter from './Splitter.jsx';
+import { Bar, Shape } from './Loading.jsx';
 
 const ROW = 30;
 const MAX_LANES = 20;
@@ -456,6 +457,89 @@ export const COMPACT_COLUMNS = {
   compactRefs: true,
   compactAuthor: true,
 };
+
+// The graph while a repository opens: the same columns, at the widths they
+// were dragged to, with rows of commits to come.
+const SKELETON_ROWS = 18;
+const MSG_WIDTHS = [62, 45, 78, 54, 38, 70, 49, 83, 58, 42];
+export function GraphSkeleton({ columns }) {
+  const cols = { ...DEFAULT_COLUMNS, ...columns };
+  const geo = cols.compactGraph ? GEOMETRY.compact : GEOMETRY.normal;
+  const [widths] = usePersistedState('columnWidths', {});
+  const vars = {
+    '--w-refs': `${cols.compactRefs ? ICON_W : (widths.refs ?? REFS_W)}px`,
+    '--w-graph': `${widths.graph ?? (cols.compactGraph ? 60 : 70)}px`,
+    '--w-author': `${widths.author ?? AUTHOR_W}px`,
+    '--w-changes': `${widths.changes ?? CHANGES_W}px`,
+    '--w-date': `${widths.date ?? DATE_W}px`,
+    '--w-sha': `${widths.sha ?? SHA_W}px`,
+  };
+  const node = geo.nodeR * 2;
+  return (
+    <Shape className={`graph desc-${cols.desc}`} style={vars} label="Loading repository">
+      <div className="graph-header">
+        {cols.refs && <span className="c-refs">{cols.compactRefs ? <Icon name="branch" size={12} /> : 'Refs'}</span>}
+        {cols.graph && <span className="c-graph">Graph</span>}
+        <span className="c-msg">{cols.message ? 'Commit message' : ''}</span>
+        {cols.author && (
+          <span className={`c-author ${cols.compactAuthor ? 'compact' : ''}`}>
+            {cols.compactAuthor ? <Icon name="user" size={12} /> : 'Author'}
+          </span>
+        )}
+        {cols.changes && <span className="c-changes">Changes</span>}
+        {cols.date && <span className="c-date">Date / Time</span>}
+        {cols.sha && <span className="c-sha">SHA</span>}
+      </div>
+      <div className="graph-scroll">
+        {Array.from({ length: SKELETON_ROWS }, (_, i) => {
+          const lane = i % 7 === 3 || i % 7 === 4 ? 1 : 0;
+          return (
+            <div className="graph-row" key={i} style={{ position: 'relative' }}>
+              {cols.refs && (
+                <span className="c-refs">
+                  {i % 6 === 0 && (
+                    <Bar w={cols.compactRefs ? 20 : 70 + (i % 4) * 14} h={20} style={{ borderRadius: 3 }} />
+                  )}
+                </span>
+              )}
+              {cols.graph && (
+                <span className="c-graph" style={{ display: 'flex', alignItems: 'center' }}>
+                  <Bar w={node} h={node} round style={{ marginLeft: laneX(geo, lane) - geo.nodeR }} />
+                </span>
+              )}
+              <span className="c-msg">
+                <span className="msg-text" style={{ flex: 1 }}>
+                  <Bar w={`${MSG_WIDTHS[i % MSG_WIDTHS.length]}%`} h={10} />
+                </span>
+              </span>
+              {cols.author && (
+                <span className={`c-author ${cols.compactAuthor ? 'compact' : ''}`}>
+                  <Bar w={18} h={18} round />
+                  {!cols.compactAuthor && <Bar w={70 + (i % 3) * 12} h={10} style={{ marginLeft: 6 }} />}
+                </span>
+              )}
+              {cols.changes && (
+                <span className="c-changes">
+                  <Bar w="60%" h={8} />
+                </span>
+              )}
+              {cols.date && (
+                <span className="c-date">
+                  <Bar w="70%" h={10} />
+                </span>
+              )}
+              {cols.sha && (
+                <span className="c-sha">
+                  <Bar w={52} h={10} />
+                </span>
+              )}
+            </div>
+          );
+        })}
+      </div>
+    </Shape>
+  );
+}
 
 export default function Graph({
   log,

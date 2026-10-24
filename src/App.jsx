@@ -8,7 +8,7 @@ import Dashboard from './components/Dashboard.jsx';
 import TabBar from './components/TabBar.jsx';
 import Toolbar from './components/Toolbar.jsx';
 import Sidebar from './components/Sidebar.jsx';
-import Graph, { DEFAULT_COLUMNS } from './components/Graph.jsx';
+import Graph, { DEFAULT_COLUMNS, GraphSkeleton } from './components/Graph.jsx';
 import WipPanel from './components/WipPanel.jsx';
 import CommitPanel from './components/CommitPanel.jsx';
 import DiffView from './components/DiffView.jsx';
@@ -60,7 +60,7 @@ import historyRules from './history-rules.js';
 import useCommitSearch from './hooks/useCommitSearch.js';
 import useRepoData from './hooks/useRepoData.js';
 import actionRunner from './actions/runner.js';
-import { Skeleton } from './components/Loading.jsx';
+import { CreatePullRequestSkeleton, HostingPanelSkeleton } from './components/PanelSkeletons.jsx';
 
 // Opened on demand, so they load in chunks of their own rather than at start-up.
 const CloneDialog = lazy(() => import('./components/CloneDialog.jsx'));
@@ -1146,7 +1146,7 @@ export default function App() {
                   />
                 )}
                 {creatingPr && hosting?.remotes.length > 0 && (
-                  <Suspense fallback={<Skeleton variant="panel" />}>
+                  <Suspense fallback={<CreatePullRequestSkeleton />}>
                     <CreatePullRequest
                       hosting={hosting}
                       refs={refs}
@@ -1279,7 +1279,7 @@ export default function App() {
                     }
                   />
                 ) : (
-                  <Skeleton variant="graph" label="Loading repository" />
+                  <GraphSkeleton columns={columns} />
                 )}
               </main>
               <aside className="right">
@@ -1369,7 +1369,7 @@ export default function App() {
                   />
                 )}
                 {selection.type === 'pr' && hostingRepo && (
-                  <Suspense fallback={<Skeleton variant="panel" />}>
+                  <Suspense fallback={<HostingPanelSkeleton kind="pr" number={selection.number} />}>
                     <PullRequestPanel
                       key={`${selection.remote}#${selection.number}`}
                       repo={hostingRepo}
@@ -1386,7 +1386,7 @@ export default function App() {
                   </Suspense>
                 )}
                 {selection.type === 'issue' && hostingRepo && (
-                  <Suspense fallback={<Skeleton variant="panel" />}>
+                  <Suspense fallback={<HostingPanelSkeleton kind="issue" number={selection.number} />}>
                     <IssuePanel
                       key={`${selection.remote}#${selection.number}`}
                       repo={hostingRepo}

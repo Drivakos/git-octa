@@ -6,7 +6,7 @@ import Icon from '../icons.jsx';
 import { hue, relTime, short, splitPath } from '../util.js';
 import Avatar from './Avatar.jsx';
 import { StatusIcon } from './FileList.jsx';
-import { Skeleton } from './Loading.jsx';
+import { Bar, Shape } from './Loading.jsx';
 
 const MODE_LABEL = { unstaged: 'Unstaged', staged: 'Staged', untracked: 'Untracked' };
 const IMAGE_TYPES = {
@@ -155,6 +155,179 @@ function SplitLines({ lines }) {
   );
 }
 
+// Skeletons of the views below, built from their own tables, line by line.
+const CODE_WIDTHS = [64, 38, 82, 55, 0, 71, 46, 90, 33, 60, 77, 0, 52, 68, 41, 86];
+const code = (i) => CODE_WIDTHS[i % CODE_WIDTHS.length] && `${CODE_WIDTHS[i % CODE_WIDTHS.length]}%`;
+const cell = (w, end) => (
+  <div className="sk-flow" style={end ? { justifyContent: 'flex-end' } : null}>
+    {w ? <Bar w={w} h={8} /> : null}
+  </div>
+);
+const lineNo = <td className="ln">{cell(14, true)}</td>;
+const range = (n, from = 0) => Array.from({ length: n }, (_, i) => from + i);
+
+function SkeletonLines({ rows, view }) {
+  if (view === 'split')
+    return (
+      <table className="diff-table split">
+        <tbody>
+          {rows.map((i) => (
+            <tr key={i}>
+              {lineNo}
+              <td className="code">{cell(code(i))}</td>
+              {lineNo}
+              <td className="code">{cell(code(i + 5))}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    );
+  return (
+    <table className="diff-table">
+      <tbody>
+        {rows.map((i) => (
+          <tr key={i}>
+            {lineNo}
+            {lineNo}
+            <td className="sign" />
+            <td className="code">{cell(code(i))}</td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  );
+}
+
+// Hunks (or, inline, the whole file) while the diff loads.
+function DiffSkeleton({ view }) {
+  if (view === 'inline')
+    return (
+      <Shape className="hunk inline" label="Loading the diff">
+        <SkeletonLines rows={range(18)} />
+      </Shape>
+    );
+  return (
+    <Shape label="Loading the diff">
+      {[9, 6].map((n, h) => (
+        <div className="hunk" key={h}>
+          <div className="hunk-header">
+            <span className="sk-flow">
+              <Bar w={150} h={9} />
+            </span>
+            <span className="hunk-actions sk-flow">
+              <Bar w={84} h={18} style={{ borderRadius: 3 }} />
+            </span>
+          </div>
+          <SkeletonLines rows={range(n, h * 9)} view={view} />
+        </div>
+      ))}
+    </Shape>
+  );
+}
+
+// The file view: its bar, then numbered lines.
+const FileSkeleton = () => (
+  <Shape className="file-view" label="Loading the file">
+    <div className="file-view-bar">
+      <span className="small sk-flow">
+        <Bar w={60} h={9} />
+      </span>
+    </div>
+    <table className="diff-table file-lines">
+      <tbody>
+        {range(24).map((i) => (
+          <tr key={i}>
+            {lineNo}
+            <td className="code">{cell(code(i))}</td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  </Shape>
+);
+
+// Blame: blocks of lines, each opened by its commit's author, sha and age.
+const BLAME_BLOCKS = [4, 2, 6, 3, 5, 4];
+const BlameSkeleton = () => {
+  let n = 0;
+  return (
+    <Shape label="Loading the blame">
+      <table className="diff-table blame">
+        <tbody>
+          {BLAME_BLOCKS.flatMap((size, b) =>
+            range(size).map((j) => {
+              const i = n++;
+              return (
+                <tr key={i} className={j === 0 ? 'block-start' : ''}>
+                  <td className="blame-gutter" style={{ borderLeftColor: 'var(--skeleton)' }}>
+                    {j === 0 ? (
+                      <div className="sk-flow">
+                        <Bar w={18} h={18} round />
+                        <Bar w={70 + (b % 3) * 16} h={9} />
+                        <Bar w={48} h={9} />
+                        <Bar w={40} h={9} />
+                      </div>
+                    ) : (
+                      cell(0)
+                    )}
+                  </td>
+                  {lineNo}
+                  <td className="code">{cell(code(i))}</td>
+                </tr>
+              );
+            }),
+          )}
+        </tbody>
+      </table>
+    </Shape>
+  );
+};
+
+// File history: the list of commits, and the first one's changes.
+const HistorySkeleton = ({ view }) => (
+  <Shape className="history" label="Loading the file history">
+    <div className="history-list">
+      {[72, 55, 84, 48, 66, 78, 52, 60].map((w, i) => (
+        <div className="history-item" key={i}>
+          <Bar w={18} h={18} round />
+          <span className="history-text">
+            <span className="history-subject sk-flow">
+              <Bar w={`${w}%`} h={10} />
+            </span>
+            <span className="small sk-flow">
+              <Bar w="58%" h={8} />
+            </span>
+          </span>
+          <Bar w={14} h={14} style={{ borderRadius: 3 }} />
+        </div>
+      ))}
+    </div>
+    <div className="history-diff">{view === 'file' ? <FileSkeleton /> : <DiffSkeleton view={view} />}</div>
+  </Shape>
+);
+
+// A binary file: the two images side by side, or a line about its size.
+const BinarySkeleton = ({ image }) =>
+  image ? (
+    <Shape className="image-diff" label="Loading the images">
+      <div className="image-panes">
+        {['Old image', 'New image'].map((title) => (
+          <div className="image-pane" key={title}>
+            <div className="image-title">{title}</div>
+            <Bar w="100%" h={120} style={{ borderRadius: 'var(--radius)' }} />
+            <div className="small sk-flow">
+              <Bar w={90} h={8} />
+            </div>
+          </div>
+        ))}
+      </div>
+    </Shape>
+  ) : (
+    <Shape className="pad binary-note sk-flow" label="Loading">
+      <Bar w={180} h={10} />
+    </Shape>
+  );
+
 const bytes = (n) =>
   n < 1024 ? `${n} B` : n < 1024 ** 2 ? `${(n / 1024).toFixed(1)} KB` : `${(n / 1024 ** 2).toFixed(1)} MB`;
 
@@ -239,7 +412,7 @@ function BinaryContent({ spec, refreshKey }) {
     };
   }, [spec, refreshKey]);
   const type = IMAGE_TYPES[/\.([^./]+)$/.exec(spec.path)?.[1].toLowerCase()];
-  if (!blobs) return <Skeleton variant="code" />;
+  if (!blobs) return <BinarySkeleton image={Boolean(type)} />;
   if (type) return <ImageDiff old={blobs.old} next={blobs.next} type={type} />;
   const { old, next } = blobs;
   return (
@@ -377,7 +550,7 @@ function FileContent({ spec, refreshKey, act, lang }) {
     return () => act.trackEditor?.(null, entry);
   }, [draft != null, path]); // eslint-disable-line react-hooks/exhaustive-deps
   if (error) return <p className="error-text pad">{error}</p>;
-  if (file === undefined) return <Skeleton variant="code" />;
+  if (file === undefined) return <FileSkeleton />;
   if (file === null) return <p className="muted pad">This version of the file doesn't exist.</p>;
   if (file.binary) return <BinaryContent spec={spec} refreshKey={refreshKey} />;
   if (file.tooLarge) return <p className="muted pad">This file is too large to show ({bytes(file.size)}).</p>;
@@ -548,7 +721,7 @@ function DiffContent({ spec, view, refreshKey, act, hunkRefs, ignoreWs, lang }) 
   return (
     <>
       {error && <p className="error-text pad">{error}</p>}
-      {text == null && !error && <Skeleton variant="code" />}
+      {text == null && !error && <DiffSkeleton view={view} />}
       {text != null && text.length > LARGE && !showLarge && (
         <p className="muted pad">
           This diff is large ({Math.round(text.length / 1024)} KB).{' '}
@@ -646,7 +819,7 @@ function BlameContent({ spec, refreshKey, onSelectSha, lang }) {
         {/no such path|no such ref|does not exist/i.test(error) ? 'This file has no history to blame yet.' : error}
       </p>
     );
-  if (!data) return <Skeleton variant="code" />;
+  if (!data) return <BlameSkeleton />;
   return (
     <table className="diff-table blame">
       <tbody>
@@ -709,7 +882,7 @@ function HistoryContent({ spec, view, act, ignoreWs, lang }) {
     [picked],
   );
   if (error) return <p className="error-text pad">{error}</p>;
-  if (!list) return <Skeleton variant="list" rows={8} />;
+  if (!list) return <HistorySkeleton view={view} />;
   if (!list.length) return <p className="muted pad">This file has no commits yet.</p>;
   return (
     <div className="history">

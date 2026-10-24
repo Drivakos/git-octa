@@ -5,7 +5,7 @@ import { coauthors, short } from '../util.js';
 import { formatDate } from '../datefmt.js';
 import Avatar from './Avatar.jsx';
 import FileList, { ViewToggle, countByKind } from './FileList.jsx';
-import { Skeleton, Spinner } from './Loading.jsx';
+import { Bar, Shape, Spinner } from './Loading.jsx';
 
 // Preferences > UI Customization > Date/Time Format.
 const when = (sec) => formatDate(sec, 'dateTime');
@@ -191,6 +191,66 @@ function SignatureBadge({ sig }) {
   );
 }
 
+// The panel while the commit loads: its sha, message, author and files.
+const FILE_WIDTHS = [58, 72, 44, 66, 51];
+function CommitPanelSkeleton({ sha, stash }) {
+  return (
+    <Shape className="panel commit-panel" label="Loading the commit">
+      <div className="commit-head">
+        {stash ? (
+          <span>
+            <Icon name="stash" size={13} /> {stash.ref}
+          </span>
+        ) : (
+          <span>
+            commit: <span className="mono sha-chip">{short(sha ?? '')}</span>
+          </span>
+        )}
+      </div>
+      <div className="commit-meta">
+        <div className="message-box view">
+          <div className="commit-subject sk-flow" style={{ fontSize: 15 }}>
+            <Bar w="72%" h={13} />
+          </div>
+          <div className="sk-flow">
+            <Bar w="90%" h={10} />
+          </div>
+          <div className="sk-flow">
+            <Bar w="54%" h={10} />
+          </div>
+        </div>
+        <div className="author-line">
+          <div className="author-people">
+            <div className="person">
+              <Bar w={38} h={38} round />
+              <div className="author-text">
+                <div className="author-name sk-flow">
+                  <Bar w={120} h={11} />
+                </div>
+                <div className="small sk-flow">
+                  <Bar w={150} h={9} />
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div className="change-counts">
+        <span className="cc-list sk-flow">
+          <Bar w={76} h={10} />
+          <Bar w={60} h={10} />
+        </span>
+      </div>
+      {FILE_WIDTHS.map((w, i) => (
+        <div className="file-row" key={i} style={{ paddingLeft: 14 }}>
+          <Bar w={14} h={14} style={{ borderRadius: 3 }} />
+          <Bar w={`${w}%`} h={10} />
+        </div>
+      ))}
+    </Shape>
+  );
+}
+
 export default function CommitPanel({
   sha,
   stash,
@@ -262,12 +322,7 @@ export default function CommitPanel({
         <p className="error-text pad">{error}</p>
       </div>
     );
-  if (!info)
-    return (
-      <div className="panel">
-        <Skeleton variant="panel" />
-      </div>
-    );
+  if (!info) return <CommitPanelSkeleton sha={sha} stash={stash} />;
 
   const counts = countByKind(files);
   const coauthorList = stash ? [] : coauthors(info.message);

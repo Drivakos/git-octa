@@ -3,7 +3,7 @@ import * as api from '../api.js';
 import Icon from '../icons.jsx';
 import ContextMenu from './ContextMenu.jsx';
 import { load, save } from '../storage.js';
-import { Skeleton } from './Loading.jsx';
+import { Bar, Shape } from './Loading.jsx';
 
 // Why a "since" date can't be used, or ''.
 function dateError(text) {
@@ -25,10 +25,30 @@ const HOSTS = [
   { id: 'azure', label: 'Azure', name: 'Azure DevOps', icon: 'azure' },
 ];
 
+// The search box and the list while a host's repositories load.
+const HostedReposSkeleton = ({ host }) => (
+  <Shape className="hosted-repos" label={`Loading your ${host.name} repositories`}>
+    <div className="input-row">
+      <Bar w="100%" h={30} style={{ flex: 1, borderRadius: 'var(--radius)' }} />
+      <Bar w={96} h={22} style={{ alignSelf: 'center', borderRadius: 'var(--radius)' }} />
+    </div>
+    <div className="hosted-repo-list">
+      {[46, 62, 38, 55, 70].map((w, i) => (
+        <div className="hosted-repo" key={i} style={{ alignItems: 'center' }}>
+          <span className="hosted-repo-name sk-flow" style={{ flex: 1 }}>
+            <Bar w={`${w}%`} h={10} />
+          </span>
+          {i % 3 === 1 && <Bar w={40} h={9} />}
+        </div>
+      ))}
+    </div>
+  </Shape>
+);
+
 // One host's repositories, with a search box; picking one fills in the URL.
 function HostedRepos({ host, list, protocol, setProtocol, picked, pick }) {
   const [query, setQuery] = useState('');
-  if (!list) return <Skeleton variant="list" rows={5} label={`Loading your ${host.name} repositories`} />;
+  if (!list) return <HostedReposSkeleton host={host} />;
   if (list.error) return <p className="dialog-msg warn-text">{list.error}</p>;
   const q = query.trim().toLowerCase();
   const shown = q

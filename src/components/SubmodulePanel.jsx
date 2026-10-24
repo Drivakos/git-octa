@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import * as api from '../api.js';
 import Icon from '../icons.jsx';
 import { formatDate } from '../datefmt.js';
-import { Skeleton } from './Loading.jsx';
+import { SubmoduleBodySkeleton } from './PanelSkeletons.jsx';
 
 // What state a submodule is in, as a coloured line: [kind, icon, text].
 export function submoduleStatus(m, repoName) {
@@ -87,9 +87,9 @@ export default function SubmodulePanel({ path, repoName, refreshKey, act, onClos
     );
   if (!info)
     return (
-      <div className="panel">
+      <div className="panel gh-panel">
         {head}
-        <Skeleton variant="panel" />
+        <SubmoduleBodySkeleton />
       </div>
     );
 
