@@ -4156,11 +4156,6 @@ td.del .word {
 .pref-control .check > input[type='checkbox'] {
   margin: 0;
 }
-/* Text looks centred 1px below its line box's centre; checkboxes follow it. */
-.pref-control input[type='checkbox'] {
-  position: relative;
-  top: 1px;
-}
 .pref-control > .check.small {
   padding-top: 6px;
   font-size: 12px;

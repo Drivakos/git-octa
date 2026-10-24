@@ -24,6 +24,10 @@ Each version uses up to four headings: New, Improved, Fixed and Security.
 
 - The model list in Preferences ▸ AI now comes from the provider itself. It loads when you open the page and refreshes whenever you change the provider, its URL or its key, so you always see the models your key can actually use.
 
+### Fixed
+
+- Checkboxes in Preferences now line up with the middle of their labels instead of sitting slightly low.
+
 ## 0.8.5 - 2026-10-23
 
 ### New
