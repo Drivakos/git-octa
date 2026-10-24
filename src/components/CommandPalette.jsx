@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { keyLabel } from '../keys.js';
 import { Spinner } from './Loading.jsx';
 
 // The fuzzy finder (Ctrl+Shift+P): type to filter commands, Enter to
@@ -128,7 +129,7 @@ export default function CommandPalette({ root, onClose }) {
             >
               <span className="palette-label">{it.label}</span>
               {it.detail && <span className="palette-detail">{it.detail}</span>}
-              {it.keys && <kbd>{it.keys}</kbd>}
+              {it.keys && <kbd>{keyLabel(it.keys)}</kbd>}
               {it.list && <span className="palette-more">›</span>}
             </button>
           ))}

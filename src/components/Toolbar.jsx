@@ -1,4 +1,5 @@
 import Icon from '../icons.jsx';
+import { REDO_KEYS, keyLabel } from '../keys.js';
 import { short } from '../util.js';
 
 function Tool({ icon, label, onClick, disabled, badge, caret, onCaret, title, caretDisabled = disabled }) {
@@ -68,14 +69,14 @@ export default function Toolbar({
           label="Undo"
           onClick={act.undo}
           disabled={off || !history.undo}
-          title={history.undo ? `Undo ${history.undo} (Ctrl+Z)` : 'Nothing to undo'}
+          title={history.undo ? `Undo ${history.undo} (${keyLabel('Ctrl+Z')})` : 'Nothing to undo'}
         />
         <Tool
           icon="redo"
           label="Redo"
           onClick={act.redo}
           disabled={off || !history.redo}
-          title={history.redo ? `Redo ${history.redo} (Ctrl+Shift+Z)` : 'Nothing to redo'}
+          title={history.redo ? `Redo ${history.redo} (${keyLabel(REDO_KEYS)})` : 'Nothing to redo'}
         />
         <span className="tool-gap" />
         <Tool
@@ -107,7 +108,7 @@ export default function Toolbar({
         <div className={`tool ${searchOpen ? 'on' : ''}`}>
           <span className="tool-label">Search</span>
           <span className="tool-row">
-            <button className="tool-btn" onClick={onSearch} title="Search commits (Ctrl+F)">
+            <button className="tool-btn" onClick={onSearch} title={keyLabel('Search commits (Ctrl+F)')}>
               <Icon name="search" size={19} />
             </button>
           </span>

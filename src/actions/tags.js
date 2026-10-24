@@ -5,7 +5,7 @@ import { short } from '../util.js';
 export default function tagActions(ctx) {
   const { act, data, defaultRemote, dialogs, goTo, refs, run, smartCheckout, status, toast, undoable } = ctx;
   return {
-    // "Create tag here" (a name) and "Tag here (annotated)"
+    // "Create tag here" (a name) and "Create annotated tag here"
     // (a name and a message, signed when tag.gpgSign says so).
     createTag: async (sha = status?.oid, annotated = false) => {
       if (!sha) return;

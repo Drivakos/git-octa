@@ -38,7 +38,7 @@ export default function menuItems(ctx) {
       { label: 'Create branch here', onClick: () => act.createBranch(c.sha) },
       { label: 'New worktree at this commit', onClick: () => act.createWorktree(undefined, c.sha) },
       { label: 'Create tag here', onClick: () => act.createTag(c.sha) },
-      { label: 'Tag here (annotated)', onClick: () => act.createTag(c.sha, true) },
+      { label: 'Create annotated tag here', onClick: () => act.createTag(c.sha, true) },
       '-',
       // Both do nothing for a commit the branch already has.
       ...(onHead(c.sha) ? [] : [{ label: 'Cherry pick commit', onClick: () => act.cherryPick(c) }]),
@@ -52,7 +52,7 @@ export default function menuItems(ctx) {
       ...(rebaseChildren(c.sha)
         ? [
             {
-              label: `Interactive Rebase ${rebaseChildren(c.sha)} children of ${short(c.sha)}`,
+              label: `Interactive rebase: the ${rebaseChildren(c.sha) === 1 ? 'commit' : `${rebaseChildren(c.sha)} commits`} after this one`,
               onClick: () => act.interactiveRebase(c.sha, short(c.sha)),
             },
           ]
@@ -150,7 +150,7 @@ export default function menuItems(ctx) {
     ...viewItems(refOf(name, !!remote), current),
     '-',
     { label: 'Copy branch name', onClick: () => act.copy(name) },
-    { label: 'Copy commit sha', onClick: () => act.copy(sha) },
+    { label: 'Copy commit SHA', onClick: () => act.copy(sha) },
   ];
 
   // The drop menu: merge the dragged ref

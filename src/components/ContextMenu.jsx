@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { keyLabel } from '../keys.js';
 import Icon from '../icons.jsx';
 
 // items: [{ label, onClick, danger, disabled, keys, submenu: [...] } | '-']
@@ -43,7 +44,7 @@ function MenuList({ items, onClose, style, innerRef, nested, header }) {
         }}
       >
         <span>{item.label}</span>
-        {item.keys && <kbd className="menu-keys">{item.keys}</kbd>}
+        {item.keys && <kbd className="menu-keys">{keyLabel(item.keys)}</kbd>}
         {item.submenu && <Icon name="chevron" size={13} />}
       </button>,
     );

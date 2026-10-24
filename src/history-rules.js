@@ -13,7 +13,7 @@ export default function historyRules({ data, status, selection, commitOf, wipFil
 
   const rewordable = new Set(rewordChain);
 
-  // "Interactive Rebase N children of X": X is on that chain or
+  // "Interactive rebase: the N commits after this one": X is on that chain or
   // the commit just below it (the first merge), and N commits sit above it.
   // Past a merge there is no interactive rebase at all.
   const rebaseChildren = (sha) => {

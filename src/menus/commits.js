@@ -11,7 +11,7 @@ export default function commitMenus(ctx) {
         : openMenu(e, [
             ...commitItems(c),
             '-',
-            { label: 'Copy commit sha', onClick: () => act.copy(c.sha) },
+            { label: 'Copy commit SHA', onClick: () => act.copy(c.sha) },
             { label: 'Save as a patch', onClick: () => act.createPatch(c) },
           ]),
     commits: (e, list) =>
@@ -29,7 +29,7 @@ export default function commitMenus(ctx) {
           : []),
         '-',
         { label: 'Save commits as a patch', onClick: () => act.createPatches(list) },
-        { label: 'Copy commit shas', onClick: () => act.copy(list.map((c) => c.sha).join('\n')) },
+        { label: 'Copy commit SHAs', onClick: () => act.copy(list.map((c) => c.sha).join('\n')) },
       ]),
     commitFile: (e, f, { sha, stash, files = [f], folder }) =>
       openMenu(

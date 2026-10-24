@@ -33,6 +33,12 @@ Each version uses up to four headings: New, Improved, Fixed and Security.
 - A merge, rebase, cherry-pick or revert that stops on conflicts no longer also shows a red error: the conflict banner and panel already say what happened.
 - Background fetch is now on by default for new installs, every 10 minutes, so ahead and behind counts and conflict warnings stay current. You can change it in Preferences ▸ General.
 - Git Octa now checks for updates at launch and then every 4 hours, instead of every minute.
+- On macOS, keyboard shortcuts now show as the Mac writes them (⇧⌘P, ⌥⌘1) everywhere: the start page, the command palette, menus, tooltips and the shortcuts list. The Ctrl+Alt+F filter shortcuts now also work with ⌥⌘F.
+- The command palette can now do much more: pull with each pull mode, rebase onto a branch, rename, delete or set the upstream of a branch, start a pull request, amend the last commit, edit its message, and copy the SHA of, reset to, revert or cherry-pick the selected commit.
+- Clearer labels: "Create annotated tag here", "Interactive rebase: the 2 commits after this one", "Copy commit SHA", "Open Repository", and the commit button says "Commit Merge" for the whole of a merge.
+- The start page's AI card now lists every service you can use.
+- In small windows the side panels make room for the graph, so commit messages stay readable, and the commit button stays above the status bar.
+- In the merge editor, the result now has line numbers, conflict marker lines stand out, and a note counts the ones left.
 
 ### Fixed
 

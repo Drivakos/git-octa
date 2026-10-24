@@ -6,6 +6,7 @@ import Icon from '../icons.jsx';
 import { hue, relTime, short, splitPath } from '../util.js';
 import Avatar from './Avatar.jsx';
 import { StatusIcon } from './FileList.jsx';
+import { keyLabel } from '../keys.js';
 import { Bar, Shape } from './Loading.jsx';
 
 const MODE_LABEL = { unstaged: 'Unstaged', staged: 'Staged', untracked: 'Untracked' };
@@ -575,7 +576,7 @@ function FileContent({ spec, refreshKey, act, lang }) {
               className="btn-outline green"
               disabled={saving || draft === file.text}
               onClick={save}
-              title="Ctrl+S"
+              title={keyLabel('Ctrl+S')}
             >
               Save Changes
             </button>

@@ -4,6 +4,7 @@ import Icon from '../icons.jsx';
 import { DEFAULT_COLUMNS } from './Graph.jsx';
 import { formatDate, LOCALES, localeName } from '../datefmt.js';
 import { ENCODINGS } from '../encodings.js';
+import { keyLabel } from '../keys.js';
 import { Bar, Loader, Shape, Spinner } from './Loading.jsx';
 
 // Full-window preferences: "Exit Preferences",
@@ -1849,7 +1850,7 @@ function Tools({ toast }) {
         </select>
       </Row>
       <h3 className="pref-sub">Diff Tool</h3>
-      <Row label="External Diff Tool" help="Opens a file's changes from its context menu or with Ctrl+D.">
+      <Row label="External Diff Tool" help={keyLabel("Opens a file's changes from its context menu or with Ctrl+D.")}>
         <select
           value={tools.diffTool ?? 'merge'}
           onChange={(e) => save({ diffTool: e.target.value })}

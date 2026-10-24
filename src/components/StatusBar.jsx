@@ -1,4 +1,5 @@
 import Icon from '../icons.jsx';
+import { keyLabel } from '../keys.js';
 import { Spinner } from './Loading.jsx';
 
 // The status bar's update button: what it says for each state of the update.
@@ -66,20 +67,20 @@ export default function StatusBar({
         </button>
         <button
           className="sb-btn"
-          title="Keyboard Shortcuts (Ctrl+/)"
+          title={keyLabel('Keyboard Shortcuts (Ctrl+/)')}
           aria-label="Keyboard Shortcuts"
           onClick={onShortcuts}
         >
           <Icon name="keyboard" size={13} />
         </button>
         <span className="sb-sep" />
-        <button className="sb-btn" title="Zoom out (Ctrl+-)" onClick={() => setZoom(zoom - 0.1)}>
+        <button className="sb-btn" title={keyLabel('Zoom out (Ctrl+-)')} onClick={() => setZoom(zoom - 0.1)}>
           <Icon name="zoomOut" size={13} />
         </button>
-        <button className="sb-btn" title="Reset zoom (Ctrl+0)" onClick={() => setZoom(1)}>
+        <button className="sb-btn" title={keyLabel('Reset zoom (Ctrl+0)')} onClick={() => setZoom(1)}>
           {Math.round(zoom * 100)}%
         </button>
-        <button className="sb-btn" title="Zoom in (Ctrl+=)" onClick={() => setZoom(zoom + 0.1)}>
+        <button className="sb-btn" title={keyLabel('Zoom in (Ctrl+=)')} onClick={() => setZoom(zoom + 0.1)}>
           <Icon name="zoomIn" size={13} />
         </button>
         <span className="sb-version">Git Octa {version}</span>

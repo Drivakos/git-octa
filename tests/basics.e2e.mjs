@@ -147,7 +147,9 @@ await run(`$t('.dash-options label', 'Change counts').querySelector('input').cli
 await waitFor(`!${demoRow}.querySelector('.dash-chip.wip')`, 'WIP summary off');
 await run(`$t('.dash-options label', 'Change counts').querySelector('input').click()`);
 await run(`${demoRow}.querySelector('.star').click()`);
-await waitFor(`${demoRow}?.querySelector('.dash-fav-key')?.textContent === 'Ctrl+Alt+1'`, 'favorite shortcut shown');
+// macOS shows its own symbols (⌥⌘), the others Ctrl+Alt.
+const favKey = process.platform === 'darwin' ? '⌥⌘1' : 'Ctrl+Alt+1';
+await waitFor(`${demoRow}?.querySelector('.dash-fav-key')?.textContent === '${favKey}'`, 'favorite shortcut shown');
 await run(`$t('.dash-group h3', 'Favorite').click()`);
 await waitFor(`!${demoRow}`, 'group collapsed');
 await run(`$t('.dash-group h3', 'Favorite').click()`);
@@ -212,7 +214,7 @@ await waitFor(
 );
 if (gitc(demo, 'cat-file', '-t', 'refs/tags/v0.3') !== 'commit') throw new Error('v0.3 should be lightweight');
 await run(`$ctx(${rowOf('Commit number 2')})`);
-await clickMenu('Tag here (annotated)');
+await clickMenu('Create annotated tag here');
 await prompt(['v0.2', 'Second release']);
 await waitFor(`$t('.toast, .sb-note', 'annotated tag v0.2')`, 'annotated tag created');
 if (gitc(demo, 'tag', '-l', '--format=%(objecttype) %(contents:subject)', 'v0.2') !== 'tag Second release')
@@ -531,7 +533,7 @@ for (const n of ['r1', 'r2']) {
 await refreshNow();
 await waitFor(`$all('.graph-scroll .msg-text')[0]?.textContent === 'r2'`, 'rebase branch');
 await run(`$ctx(${rowOf('Plain subject')})`);
-await clickMenu('Interactive Rebase');
+await clickMenu('Interactive rebase: the');
 await waitFor(`document.querySelector('.rebase-editor')`, 'rebase editor');
 await run(
   `document.querySelector('.rebase-editor').dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }))`,

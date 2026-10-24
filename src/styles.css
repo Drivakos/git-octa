@@ -898,6 +898,11 @@ code,
 }
 .side-title {
   flex: 1;
+  /* A narrow panel shortens the title, never pushes the count out of view. */
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .side-warning {
   display: inline-flex;
@@ -2584,11 +2589,43 @@ kbd {
   margin: 10px 0 4px;
   font-weight: 600;
 }
-.merge-output {
+.merge-output-wrap {
   flex: 1;
   min-height: 120px;
+  display: flex;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  overflow: hidden;
+  --merge-line: 1.5;
+}
+.merge-gutter {
+  flex: none;
+  min-width: 40px;
+  padding: 6px 8px 6px 4px;
+  overflow: hidden;
+  text-align: right;
+  color: var(--muted);
+  background: var(--bg-panel);
+  border-right: 1px solid var(--border);
   font-family: var(--code-font, var(--mono));
   font-size: var(--code-size, 12px);
+  line-height: var(--merge-line);
+  user-select: none;
+}
+.merge-gutter .marker {
+  color: var(--red);
+  font-weight: 700;
+  background: color-mix(in srgb, var(--red) 18%, transparent);
+}
+.merge-output {
+  flex: 1;
+  min-width: 0;
+  padding: 6px 8px;
+  border: none;
+  border-radius: 0;
+  font-family: var(--code-font, var(--mono));
+  font-size: var(--code-size, 12px);
+  line-height: var(--merge-line);
   resize: none;
   white-space: pre;
 }
@@ -5670,6 +5707,16 @@ body.col-resizing {
 }
 .file-group.grow {
   min-height: 88px;
+}
+/* A short window: smaller file lists and description box, so the commit
+   button stays above the status bar. */
+@media (max-height: 720px) {
+  .file-group.grow {
+    min-height: 64px;
+  }
+  .commit-box:not(.sized) textarea {
+    height: 48px;
+  }
 }
 .commit-box.sized .message-box {
   flex: 1;

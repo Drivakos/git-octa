@@ -3,6 +3,7 @@ import * as api from '../api.js';
 import Icon from '../icons.jsx';
 import FileList, { ViewToggle } from './FileList.jsx';
 import ResizeTop, { useSizes } from './ResizeTop.jsx';
+import { keyLabel } from '../keys.js';
 import { Spinner } from './Loading.jsx';
 
 const OP_LABEL = { merge: 'Merge', 'cherry-pick': 'Cherry-pick', revert: 'Revert', rebase: 'Rebase' };
@@ -73,6 +74,7 @@ export default function WipPanel({
   const summaryRef = useRef(null);
   const generateRef = useRef(null);
   const commitRef = useRef(null);
+  const amendRef = useRef(null);
   // The command palette, Ctrl+Shift+M and the graph's WIP row (Ctrl+Enter)
   // reach the message box through events.
   useEffect(() => {
@@ -80,12 +82,18 @@ export default function WipPanel({
     const ai = () => generateRef.current?.();
     const commitNow = () => commitRef.current?.();
     const commitAll = () => commitRef.current?.(true);
+    const amendLast = () => {
+      amendRef.current?.(true);
+      focus();
+    };
     window.addEventListener('octa:focus-commit', focus);
+    window.addEventListener('octa:amend', amendLast);
     window.addEventListener('octa:ai-commit', ai);
     window.addEventListener('octa:commit', commitNow);
     window.addEventListener('octa:commit-all', commitAll);
     return () => {
       window.removeEventListener('octa:focus-commit', focus);
+      window.removeEventListener('octa:amend', amendLast);
       window.removeEventListener('octa:ai-commit', ai);
       window.removeEventListener('octa:commit', commitNow);
       window.removeEventListener('octa:commit-all', commitAll);
@@ -223,6 +231,7 @@ export default function WipPanel({
   };
 
   commitRef.current = commit;
+  amendRef.current = toggleAmend;
 
   // "Generate commit message with AI": staged changes (or, when
   // amending, the commit being amended) go to the configured provider.
@@ -250,7 +259,7 @@ export default function WipPanel({
   const n = staged.length;
   let commitLabel = amend
     ? 'Amend Last Commit'
-    : op && !n
+    : op && (!n || op !== 'rebase')
       ? `Commit ${OP_LABEL[op]}`
       : n
         ? `Commit Changes to ${n} File${n === 1 ? '' : 's'}`
@@ -527,7 +536,7 @@ export default function WipPanel({
             className="commit-btn"
             disabled={!canCommit}
             onClick={() => commit()}
-            title="Ctrl+Enter (Ctrl+Shift+Enter stages all changes first)"
+            title={keyLabel('Ctrl+Enter (Ctrl+Shift+Enter stages all changes first)')}
           >
             <Icon name="commit" size={15} /> {commitLabel}
           </button>

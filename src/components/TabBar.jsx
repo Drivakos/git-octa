@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import Icon from '../icons.jsx';
+import { keyLabel } from '../keys.js';
 import { GROUP_COLORS } from '../tabgroups.js';
 
 const DRAG_TYPE = 'application/x-git-octa-tab';
@@ -196,7 +197,7 @@ export default function TabBar({
         {items}
         <button
           className={`tab-icon-btn ${over?.key === 'end' ? 'drop-before' : ''}`}
-          title="New tab (Ctrl+T)"
+          title={keyLabel('New tab (Ctrl+T)')}
           onClick={onNew}
         >
           <Icon name="plus" size={16} />
@@ -204,7 +205,7 @@ export default function TabBar({
       </div>
       <span className="grow" />
       {onTabsList && (
-        <button className="tab-icon-btn" title="Tabs list (Ctrl + Shift + A)" onClick={onTabsList}>
+        <button className="tab-icon-btn" title={keyLabel('Tabs list (Ctrl+Shift+A)')} onClick={onTabsList}>
           <Icon name="list" size={16} />
         </button>
       )}

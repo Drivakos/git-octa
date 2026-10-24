@@ -4,6 +4,7 @@ import Icon from '../icons.jsx';
 import { relTime } from '../util.js';
 import logoDark from '../logo.png';
 import logoLight from '../logo-light.png';
+import { REDO_KEYS, keyLabel } from '../keys.js';
 import { Loader, Spinner } from './Loading.jsx';
 
 // The new-tab page: a "Repositories" column with Open /
@@ -22,9 +23,20 @@ const SHORTCUTS = [
   ['Ctrl+Shift+A', 'Tabs list'],
   ['Ctrl+F', 'Search commits'],
   ['Ctrl+Enter', 'Commit'],
-  ['Ctrl+Z / Ctrl+Y', 'Undo / Redo'],
+  [`Ctrl+Z / ${REDO_KEYS}`, 'Undo / Redo'],
   ['Ctrl+/', 'All keyboard shortcuts'],
 ];
+
+// "OpenAI, Anthropic, … or an OpenAI-compatible service", from the providers
+// Preferences ▸ AI offers, so the card never falls behind.
+const providerNames = (providers) => {
+  const names = Object.values(providers ?? {})
+    .map((p) => p.label)
+    .filter((l) => !/^Custom/.test(l));
+  return names.length
+    ? `${names.join(', ')} or an OpenAI-compatible service`
+    : 'OpenAI, Anthropic, Google Gemini and other services';
+};
 
 const load = (key, fallback) => {
   try {
@@ -157,8 +169,8 @@ function RepoGroup({
                   <span className="dash-path">{shown}</span>
                 </button>
                 {fav >= 0 && fav < 9 && (
-                  <kbd className="dash-fav-key" title={`Open with Ctrl+Alt+${fav + 1}`}>
-                    Ctrl+Alt+{fav + 1}
+                  <kbd className="dash-fav-key" title={`Open with ${keyLabel(`Ctrl+Alt+${fav + 1}`)}`}>
+                    {keyLabel(`Ctrl+Alt+${fav + 1}`)}
                   </kbd>
                 )}
                 <Status s={summaries[p]} summary={summary} />
@@ -260,7 +272,8 @@ export default function Dashboard({
 
   useEffect(() => {
     const onKey = (e) => {
-      if ((e.ctrlKey || e.metaKey) && e.altKey && e.key.toLowerCase() === 'f') {
+      // e.code: on macOS ⌥ turns e.key into another character.
+      if ((e.ctrlKey || e.metaKey) && e.altKey && e.code === 'KeyF') {
         e.preventDefault();
         searchRef.current?.focus();
         searchRef.current?.select();
@@ -463,10 +476,10 @@ export default function Dashboard({
                 <input
                   ref={searchRef}
                   value={query}
-                  placeholder="Search repositories (Ctrl + Alt + F)"
+                  placeholder={keyLabel('Search repositories (Ctrl+Alt+F)')}
                   spellCheck={false}
                   autoFocus
-                  title="↑ / ↓ pick a repository, Enter opens it, Ctrl+Enter opens it in a new tab"
+                  title={keyLabel('↑ / ↓ pick a repository, Enter opens it, Ctrl+Enter opens it in a new tab')}
                   onChange={(e) => setQuery(e.target.value)}
                   onKeyDown={searchKey}
                   onFocus={() => setSearching(true)}
@@ -557,8 +570,8 @@ export default function Dashboard({
               </p>
             ) : (
               <p>
-                Let AI write commit and stash messages from your changes, with your own OpenAI, Anthropic, Gemini,
-                Azure, Ollama or OpenAI-compatible key.
+                Let AI write commit and stash messages from your changes, with your own key for{' '}
+                {providerNames(ai?.providers)}.
               </p>
             )}
             <button className="btn-outline" onClick={() => onOpenPrefs('ai')}>
@@ -572,7 +585,7 @@ export default function Dashboard({
             <ul className="dash-keys">
               {SHORTCUTS.map(([k, label]) => (
                 <li key={k}>
-                  <kbd>{k}</kbd>
+                  <kbd>{keyLabel(k)}</kbd>
                   <span>{label}</span>
                 </li>
               ))}

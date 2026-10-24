@@ -1,5 +1,8 @@
 import * as api from './api.js';
 import ActivityLog from './components/ActivityLog.jsx';
+import { REDO_KEYS, keyLabel } from './keys.js';
+import { PULL_MODES } from './actions/remotes.js';
+import { short } from './util.js';
 
 // The keyboard shortcuts, as Ctrl+/ lists them.
 const SHORTCUTS = [
@@ -19,8 +22,9 @@ const SHORTCUTS = [
   ['Ctrl+Enter', 'Commit (in the message box)'],
   ['Ctrl+Shift+Enter', 'Stage all changes and commit (in the message box)'],
   ['S / U', 'Stage / unstage the open file'],
-  ['Ctrl+Z / Ctrl+Y', 'Undo / redo'],
+  [`Ctrl+Z / ${REDO_KEYS}`, 'Undo / redo'],
   ['Ctrl+J', 'Toggle the left panel'],
+  ['Ctrl+Alt+F', 'Filter the left panel'],
   ['Ctrl+K', 'Toggle the commit details panel'],
   ['↑ ↓ / K J', 'Previous / next commit in the graph, or file in its changed files'],
   ['→ / ←', "Into the selected commit's changed files / back to the commit in the graph"],
@@ -40,6 +44,10 @@ const SHORTCUTS = [
 export default function appCommands(ctx) {
   const {
     act,
+    commitOf,
+    hosting,
+    onHead,
+    rewordable,
     updates,
     searchOpen,
     setSearch,
@@ -147,7 +155,7 @@ export default function appCommands(ctx) {
               {SHORTCUTS.map(([k, label]) => (
                 <tr key={k}>
                   <td>
-                    <kbd>{k}</kbd>
+                    <kbd>{keyLabel(k)}</kbd>
                   </td>
                   <td>{label}</td>
                 </tr>
@@ -221,7 +229,7 @@ export default function appCommands(ctx) {
   const paletteRoot = (start) => {
     const C = (label, run, extra = {}) => ({ label, run, ...extra });
     const repoOpen = {
-      prefix: 'Open Repo',
+      prefix: 'Open Repository',
       placeholder: 'Which repository?',
       items: [
         ...recent.map((p) => ({ id: p, label: p.split('/').pop(), detail: p, keywords: p, run: () => openPath(p) })),
@@ -238,7 +246,7 @@ export default function appCommands(ctx) {
       ].map(([v, label]) => ({ label: `${theme === v ? '✓ ' : ''}${label}`, keywords: label, run: () => setTheme(v) })),
     };
     const items = [
-      C('Open Repo', null, { list: async () => repoOpen, keys: 'Ctrl+Shift+O' }),
+      C('Open Repository', null, { list: async () => repoOpen, keys: 'Ctrl+Shift+O' }),
       C('Clone Repository', repoActions.clone),
       C('Create Repository', repoActions.init),
       C('New Tab', addTab, { keys: 'Ctrl+T' }),
@@ -274,10 +282,63 @@ export default function appCommands(ctx) {
             .map((b) => ({ id: `r:${b.name}`, label: b.name, detail: 'remote', run: () => run(b.name, b, true) })),
         ],
       });
+      const localBranches = (title, prefix, run) => ({
+        prefix,
+        placeholder: title,
+        items: refs.local
+          .filter((b) => !b.current)
+          .map((b) => ({ id: `l:${b.name}`, label: b.name, run: () => run(b.name) })),
+      });
+      // The commit selected in the graph, else the one checked out.
+      const sel = selection.type === 'commit' ? commitOf(selection.sha) : null;
+      const target = sel ?? (status?.oid ? commitOf(status.oid) : null);
+      const branch = status?.branch;
       items.push(
         C('Fetch', act.fetch, { keys: 'Ctrl+L' }),
         C('Pull', () => act.pull()),
+        ...Object.entries(PULL_MODES).map(([mode, label]) => C(label, () => act.pull(mode), { keywords: 'pull' })),
         C('Push', act.push),
+        ...(branch
+          ? [
+              C('Rebase current branch onto', null, {
+                list: async () => branches('Search for a branch to rebase onto', 'Rebase', (n) => act.rebase(n)),
+              }),
+              C(`Rename ${branch}`, () => act.renameBranch(branch), { keywords: 'rename branch' }),
+              C('Set Upstream', () => act.setUpstream(branch), { keywords: 'track remote branch' }),
+              ...(hosting?.remotes.length
+                ? [C('Start a Pull Request', () => act.createPullRequest(branch), { keywords: 'pr merge request' })]
+                : []),
+            ]
+          : []),
+        C('Delete Branch', null, {
+          list: async () => localBranches('Which branch to delete?', 'Delete Branch', (n) => act.deleteBranch(n)),
+          keywords: 'remove branch',
+        }),
+        C('Amend Last Commit', () => wipEvent('octa:amend'), { keywords: 'edit change previous commit' }),
+        ...(status?.oid && rewordable.has(status.oid)
+          ? [C('Edit Last Commit Message', () => act.editMessage(status.oid), { keywords: 'reword' })]
+          : []),
+        ...(target
+          ? [
+              C(`Copy Commit SHA (${short(target.sha)})`, () => act.copy(target.sha), { keywords: 'hash id' }),
+              C(`Reset ${branch ?? 'HEAD'} to ${short(target.sha)}`, null, {
+                list: async () => ({
+                  prefix: 'Reset',
+                  placeholder: 'Keep the changes?',
+                  items: [
+                    C('Soft: changes stay staged', () => act.reset(target.sha, 'soft')),
+                    C('Mixed: changes stay, unstaged', () => act.reset(target.sha, 'mixed')),
+                    C('Hard: changes are thrown away', () => act.reset(target.sha, 'hard')),
+                  ],
+                }),
+                keywords: 'reset',
+              }),
+              C(`Revert ${short(target.sha)}`, () => act.revert(target), { detail: target.subject }),
+            ]
+          : []),
+        ...(sel && !onHead(sel.sha)
+          ? [C(`Cherry Pick ${short(sel.sha)}`, () => act.cherryPick(sel), { detail: sel.subject })]
+          : []),
         C('Create Branch', () => act.createBranch(), { keys: 'Ctrl+B' }),
         C('Checkout', null, {
           list: async () =>
@@ -308,7 +369,7 @@ export default function appCommands(ctx) {
           { keys: 'Ctrl+F' },
         ),
         C('Undo', act.undo, { keys: 'Ctrl+Z' }),
-        C('Redo', act.redo, { keys: 'Ctrl+Y' }),
+        C('Redo', act.redo, { keys: REDO_KEYS }),
         C('History', null, {
           list: () => fileList('History', 'Whose history? Pick a file', (f) => openFileMode(f, 'history')),
           keys: 'Ctrl+Shift+H',
@@ -487,7 +548,7 @@ export default function appCommands(ctx) {
     diffTool: () => {
       if (diff?.kind === 'wip' && diff.mode !== 'untracked') act.difftool(diff.path, diff.mode);
       else if (diff?.kind === 'commit' && diff.sha) act.difftool(diff.path, diff.sha);
-      else toast('Open a changed file first, then press Ctrl+D to see it in the external diff tool');
+      else toast(keyLabel('Open a changed file first, then press Ctrl+D to see it in the external diff tool'));
     },
   };
 

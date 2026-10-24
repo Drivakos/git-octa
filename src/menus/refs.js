@@ -84,7 +84,7 @@ export default function refMenus(ctx) {
         '-',
         { label: refView.hideTags ? 'Show all tags' : 'Hide all tags', onClick: act.toggleHideTags },
         { label: 'Copy tag name', onClick: () => act.copy(t.name) },
-        { label: 'Copy commit sha', onClick: () => act.copy(t.sha) },
+        { label: 'Copy commit SHA', onClick: () => act.copy(t.sha) },
       ]);
     },
     tagSection: (e) =>

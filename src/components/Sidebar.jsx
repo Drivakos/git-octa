@@ -4,6 +4,7 @@ import { trackCounts } from '../util.js';
 import { defaultIssueFilters, defaultPullRequestFilters, hostLink, issuesTitle, matches } from '../hosting.js';
 import { dragSource, dropTarget } from '../dnd.js';
 import ResizeTop, { useSizes } from './ResizeTop.jsx';
+import { keyLabel } from '../keys.js';
 import { Bar, Shape } from './Loading.jsx';
 
 // Heights the user dragged open sections to.
@@ -386,7 +387,8 @@ export default function Sidebar({
 
   useEffect(() => {
     const onKey = (e) => {
-      if (e.ctrlKey && e.altKey && e.key.toLowerCase() === 'f') {
+      // e.code: on macOS ⌥ turns e.key into another character.
+      if ((e.ctrlKey || e.metaKey) && e.altKey && e.code === 'KeyF') {
         e.preventDefault();
         filterRef.current?.focus();
       }
@@ -584,7 +586,7 @@ export default function Sidebar({
         <div className="side-filter">
           <input
             ref={filterRef}
-            placeholder="Filter (Ctrl + Alt + f)"
+            placeholder={keyLabel('Filter (Ctrl+Alt+F)')}
             value={q}
             onChange={(e) => setQ(e.target.value)}
             spellCheck={false}

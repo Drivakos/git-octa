@@ -341,7 +341,7 @@ export default function CommitPanel({
         ) : (
           <span>
             commit: <span className="mono sha-chip">{short(info.sha)}</span>
-            <button className="icon-btn tiny" title="Copy commit sha" onClick={() => act.copy(info.sha)}>
+            <button className="icon-btn tiny" title="Copy commit SHA" onClick={() => act.copy(info.sha)}>
               <Icon name="copy" size={13} />
             </button>
             {info.signature && <SignatureBadge sig={info.signature} />}

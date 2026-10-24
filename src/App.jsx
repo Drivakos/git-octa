@@ -22,6 +22,30 @@ import Splitter from './components/Splitter.jsx';
 
 // The graph keeps at least this much room when the side panels widen.
 const MIN_CENTER = 420;
+// In a narrow window the side panels give way (right panel first, then the
+// left one, which then shrinks to its icon strip) so the graph keeps room for
+// commit messages. Only what's shown changes; the saved widths stay.
+const FIT_CENTER = 540;
+const RIGHT_MIN = 300;
+const LEFT_MIN = 180;
+const RAIL = 46;
+function fitPanels(windowW, left, right, { leftCompact, rightHidden }) {
+  let l = leftCompact ? RAIL : left;
+  let r = rightHidden ? 0 : right;
+  let over = l + r + FIT_CENTER - windowW;
+  const take = (have, min) => Math.max(0, Math.min(over, have - min));
+  if (over > 0 && !rightHidden) {
+    const d = take(r, RIGHT_MIN);
+    r -= d;
+    over -= d;
+  }
+  if (over > 0 && !leftCompact) {
+    const d = take(l, LEFT_MIN);
+    l -= d;
+    over -= d;
+  }
+  return { left: l, right: r, squeezed: over > 0 && !leftCompact };
+}
 import CommandPalette from './components/CommandPalette.jsx';
 import ConflictDetection from './components/ConflictDetection.jsx';
 import { AvatarContext } from './components/Avatar.jsx';
@@ -279,6 +303,12 @@ export default function App() {
   useEffect(() => {
     if (!diff) setSidebarOpen(false);
   }, [diff]);
+  const [windowW, setWindowW] = useState(window.innerWidth);
+  useEffect(() => {
+    const onResize = () => setWindowW(window.innerWidth);
+    window.addEventListener('resize', onResize);
+    return () => window.removeEventListener('resize', onResize);
+  }, []);
   useEffect(() => {
     window.octa.setZoom(zoom);
   }, [zoom]);
@@ -942,6 +972,10 @@ export default function App() {
   // values derived above; `menus` is filled in place for the same reason as `act`.
   const commandCtx = {
     act,
+    commitOf,
+    hosting,
+    onHead,
+    rewordable,
     updates,
     searchOpen,
     setSearch,
@@ -1063,9 +1097,15 @@ export default function App() {
   for (const build of MENUS) Object.assign(menus, build(menuCtx));
 
   // The left panel shrinks to an icon strip while a file is open.
-  const compactLeft = (!!diff && !sidebarOpen) || sidebarCollapsed;
-  const leftW = panelWidths.left ?? 240;
-  const rightW = panelWidths.right ?? 380;
+  const userCompact = (!!diff && !sidebarOpen) || sidebarCollapsed;
+  const fit = fitPanels(windowW, panelWidths.left ?? 240, panelWidths.right ?? 380, {
+    leftCompact: userCompact,
+    rightHidden: detailsHidden,
+  });
+  // Too narrow even then: the left panel becomes its icon strip until opened.
+  const compactLeft = userCompact || (fit.squeezed && !sidebarOpen);
+  const leftW = fit.left;
+  const rightW = fit.right || (panelWidths.right ?? 380);
 
   return (
     <AvatarContext.Provider value={avatarSources}>

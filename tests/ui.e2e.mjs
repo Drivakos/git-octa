@@ -449,10 +449,10 @@ const expected = [
   'Create branch here',
   'New worktree at this commit',
   'Create tag here',
-  'Tag here (annotated)',
+  'Create annotated tag here',
   `Reset ${main} to this commit`,
   'Revert commit',
-  'Copy commit sha',
+  'Copy commit SHA',
   'Save as a patch',
 ];
 if (JSON.stringify(menuItems) !== JSON.stringify(expected))
@@ -473,8 +473,7 @@ ok(
 
 // interactive rebase panel: commits newest first, squashing the oldest is refused
 await run(`$ctx($all('.graph-scroll .graph-row').find((r) => r.textContent.includes("Merge branch 'feature/login'")))`);
-const mergeShort = gitc(demo, 'rev-parse', 'HEAD^').slice(0, 7);
-await run(`$click('.context-menu .menu-item', 'Interactive Rebase 1 children of ${mergeShort}')`);
+await run(`$click('.context-menu .menu-item', 'Interactive rebase: the commit after this one')`);
 await waitFor(`$all('.rebase-row').length >= 1 && $t('.rebase-editor h3', 'Interactive Rebase')`, 'rebase editor');
 const rebaseRows = await run(`return $all('.rebase-row .rebase-subject').map((e) => e.textContent)`);
 const rebaseLog = gitc(demo, 'log', '--format=%s', 'HEAD^..HEAD').split('\n');
@@ -736,12 +735,19 @@ await waitFor(
   `$t('.merge-side-head.a', '${main}') && $t('.merge-side-head.b', 'clash') && $t('.merge-title', 'README.md')`,
   'merge editor',
 );
+// Before anything is taken the output still has conflict markers: counted,
+// and their line numbers stand out.
+await waitFor(
+  `$t('[data-test=marker-count]', 'conflict marker line') && $all('.merge-gutter .marker').length >= 3`,
+  'markers highlighted in the output',
+);
 await run(`$click('.merge-side:nth-child(1) .merge-line.pick', 'main version')`);
 await run(`$click('.merge-side:nth-child(2) .merge-line.pick', 'clash version')`);
 await waitFor(
   `document.querySelector('.merge-output').value === 'main version\\nclash version\\n' && $t('.merge-nav', '1 of 1 conflict resolved')`,
   'merge output built from taken lines',
 );
+if (await run(`return !!document.querySelector('[data-test=marker-count]')`)) throw new Error('markers still counted');
 await shot('07e-merge-editor');
 await run(`$click('.modal button', 'Cancel')`);
 await run(`$ctx($t('.file-row', 'README.md'))`);
@@ -2021,7 +2027,7 @@ ok(
   await waitFor(`$t('.file-row', 'tool.txt')`, 'tool.txt changed');
   await run(`$ctx($t('.file-row', 'tool.txt'))`);
   await waitFor(
-    `$t('.menu-item', 'Open in external diff tool')?.querySelector('.menu-keys')?.textContent === 'Ctrl+D'`,
+    `$t('.menu-item', 'Open in external diff tool')?.querySelector('.menu-keys')?.textContent === '${process.platform === 'darwin' ? '⌘D' : 'Ctrl+D'}'`,
     'diff tool menu item',
   );
   await run(`$click('.menu-item', 'Open in external diff tool')`);
@@ -3982,6 +3988,28 @@ const keyAdded = async (host, name) => {
   );
   if (media !== 'NotAllowedError') throw new Error('microphone request ' + media);
   ok('web permissions: notifications granted; geolocation, camera and microphone denied');
+}
+
+// The smallest window (1000 × 600): the side panels give way so commit
+// messages keep room, and the commit button stays above the status bar.
+{
+  await run(`$click('.graph-row.wip')`).catch(() => {});
+  await send('Emulation.setDeviceMetricsOverride', { width: 1000, height: 600, deviceScaleFactor: 1, mobile: false });
+  await waitFor(
+    `document.querySelector('.main.compact') && window.innerWidth === 1000`,
+    'left panel folded in a narrow window',
+  );
+  const fits = await run(`
+    const center = document.querySelector('main.center').getBoundingClientRect().width;
+    const btn = document.querySelector('.commit-btn').getBoundingClientRect();
+    const aside = document.querySelector('aside.right').getBoundingClientRect();
+    return { center, btnInside: btn.bottom <= aside.bottom + 0.5 };
+  `);
+  await shot('70-small-window');
+  await send('Emulation.clearDeviceMetricsOverride');
+  if (fits.center < 540 || !fits.btnInside) throw new Error('small window ' + JSON.stringify(fits));
+  await waitFor(`!document.querySelector('.main.compact')`, 'left panel back at full size');
+  ok('in a 1000 × 600 window the left panel folds, the graph keeps 540 px and the commit button stays in view');
 }
 
 const real = errors.filter((e) => !/Electron Security Warning|DevTools/.test(e));

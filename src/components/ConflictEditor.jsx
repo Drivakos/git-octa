@@ -1,9 +1,11 @@
 import { useMemo, useRef, useState } from 'react';
 import * as api from '../api.js';
 import { compose, emptyPicks } from '../merge.js';
+import { keyLabel } from '../keys.js';
 import { withEol } from '../eol.js';
 
 const MARKERS = /^(<{7}|={7}|>{7})( |$)/m;
+const MARKER_LINE = /^(<{7}|={7}|>{7}|\|{7})( |$)/;
 const show = (line) => line.replace(/\r?\n$/, '') || ' ';
 
 // The merge tool: A (current) and B (incoming) side by side,
@@ -17,6 +19,7 @@ export default function ConflictEditor({ path, segments, labels, close, onExtern
   const [askMarkers, setAskMarkers] = useState(false);
   const [error, setError] = useState(null);
   const chunkRefs = useRef({ a: [], b: [] });
+  const gutterRef = useRef(null);
   const total = picks.length;
 
   const update = (next) => {
@@ -56,6 +59,8 @@ export default function ConflictEditor({ path, segments, labels, close, onExtern
       })),
     );
   const resolvedCount = picks.filter((p) => p.a.size || p.b.size).length;
+  const outputLines = output.split('\n');
+  const markerLines = outputLines.filter((l) => MARKER_LINE.test(l)).length;
 
   const goTo = (n) => {
     const next = (n + total) % total;
@@ -114,7 +119,7 @@ export default function ConflictEditor({ path, segments, labels, close, onExtern
                       disabled={!s[key].length}
                       onChange={() => takeAll(k, key)}
                     />
-                    {allTaken(k, key) ? 'Untake all' : 'Take all'}
+                    Take all
                   </label>
                   <span className="muted small">
                     conflict {k + 1} of {total}
@@ -173,20 +178,41 @@ export default function ConflictEditor({ path, segments, labels, close, onExtern
       </div>
       <div className="merge-output-head">
         <span>Output</span>
-        <span className="muted small">
-          {edited ? 'Edited by hand; taking lines rebuilds it' : 'Click lines above to take them, or edit here'}
-        </span>
+        {markerLines ? (
+          <span className="warn-text small" data-test="marker-count">
+            {markerLines} conflict marker line{markerLines === 1 ? '' : 's'} left
+          </span>
+        ) : (
+          <span className="muted small">
+            {edited ? 'Edited by hand; taking lines rebuilds it' : 'Click lines above to take them, or edit here'}
+          </span>
+        )}
       </div>
-      <textarea
-        className="merge-output"
-        spellCheck={false}
-        value={output}
-        onChange={(e) => {
-          setOutput(e.target.value);
-          setEdited(true);
-          setAskMarkers(false);
-        }}
-      />
+      <div className="merge-output-wrap">
+        {/* Line numbers; lines that are still conflict markers stand out. */}
+        <div className="merge-gutter" ref={gutterRef} aria-hidden="true">
+          {outputLines.map((l, i) => (
+            <div key={i} className={MARKER_LINE.test(l) ? 'marker' : undefined}>
+              {i + 1}
+            </div>
+          ))}
+        </div>
+        <textarea
+          className="merge-output"
+          spellCheck={false}
+          wrap="off"
+          aria-label="Output"
+          value={output}
+          onScroll={(e) => {
+            if (gutterRef.current) gutterRef.current.scrollTop = e.target.scrollTop;
+          }}
+          onChange={(e) => {
+            setOutput(e.target.value);
+            setEdited(true);
+            setAskMarkers(false);
+          }}
+        />
+      </div>
       {error && <p className="error-text">{error}</p>}
       {askMarkers ? (
         <div className="dialog-actions">
@@ -213,7 +239,7 @@ export default function ConflictEditor({ path, segments, labels, close, onExtern
           )}
           <span className="merge-spacer" />
           <button onClick={() => close(null)}>Cancel</button>
-          <button className="primary" title="Ctrl+S" onClick={() => save(false)}>
+          <button className="primary" title={keyLabel('Ctrl+S')} onClick={() => save(false)}>
             Save and mark resolved
           </button>
         </div>
