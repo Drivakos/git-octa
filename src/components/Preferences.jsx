@@ -1348,12 +1348,40 @@ function AiSettings({ toast }) {
   const [testing, setTesting] = useState(false);
   const [result, setResult] = useState(null);
   const [models, setModels] = useState([]);
+  const [modelsState, setModelsState] = useState(null);
+  const [reload, setReload] = useState(0);
   useEffect(() => {
     api
       .settingsGet()
       .then(setInfo)
       .catch((e) => toast(e.message, 'error'));
   }, [toast]);
+
+  // The model list comes from the provider itself, so it is fetched on
+  // opening this page and again whenever the provider, its URL or its key
+  // changes. Azure reads the one deployment out of the URL.
+  const current = info?.ai.provider;
+  const def = current ? info.providers[current] : null;
+  const url = current ? info.ai.providers[current]?.baseUrl || def.baseUrl || '' : '';
+  const keyed = current ? !!info.keys[current] : false;
+  const canList = !!info?.ai.enabled && !!url && (keyed || def.optionalKey || current === 'azure');
+  useEffect(() => {
+    if (!canList) {
+      setModels([]);
+      setModelsState(null);
+      return undefined;
+    }
+    let live = true;
+    setModelsState('loading');
+    api
+      .aiModels(current)
+      .then((list) => live && (setModels(list), setModelsState(list.length ? null : 'empty')))
+      .catch((e) => live && (setModels([]), setModelsState(e.message)));
+    return () => {
+      live = false;
+    };
+  }, [canList, current, url, keyed, reload]);
+
   if (!info) return <p className="muted">Loading…</p>;
   const { ai, providers, keys, keyStorage } = info;
   const id = ai.provider;
@@ -1391,16 +1419,16 @@ function AiSettings({ toast }) {
       setTesting(false);
     }
   };
-  const loadModels = async () => {
-    try {
-      const list = await api.aiModels(id);
-      setModels(list);
-      toast(`${list.length} model${list.length === 1 ? '' : 's'} found`, 'success');
-    } catch (e) {
-      toast(e.message, 'error');
-    }
-  };
-  const modelOptions = [...new Set([...(p.models ?? []), ...models])];
+  const modelHelp =
+    modelsState === 'loading'
+      ? `Loading the models ${p.label} offers…`
+      : modelsState === 'empty'
+        ? `${p.label} reported no models. Type the model ID instead.`
+        : modelsState
+          ? `Couldn't load the models: ${modelsState}`
+          : canList
+            ? `${models.length} model${models.length === 1 ? '' : 's'} from ${p.label}. Pick one or type its ID.`
+            : `Add ${p.optionalKey ? 'the URL' : 'an API key'} above to see the models ${p.label} offers, or type the model ID.`;
   const hasKey = !!keys[id];
   return (
     <>
@@ -1483,7 +1511,7 @@ function AiSettings({ toast }) {
           </div>
         )}
       </Row>
-      <Row label="Model" help="The model used to write commit and stash messages. Pick one or type its ID.">
+      <Row label="Model" help={modelHelp}>
         <div className="input-row">
           <SavedInput
             value={saved.model ?? ''}
@@ -1493,12 +1521,21 @@ function AiSettings({ toast }) {
             disabled={!ai.enabled}
             onSave={(v) => saveProvider({ model: v.trim() })}
           />
-          <button className="btn-outline" disabled={!ai.enabled} onClick={loadModels}>
-            Load models
-          </button>
+          {modelsState === 'loading' ? (
+            <span className="spinner" />
+          ) : (
+            <button
+              className="btn-outline"
+              disabled={!canList}
+              title="Fetch the model list from the provider again"
+              onClick={() => setReload((n) => n + 1)}
+            >
+              Refresh
+            </button>
+          )}
         </div>
         <datalist id="octa-ai-models">
-          {modelOptions.map((m) => (
+          {models.map((m) => (
             <option key={m} value={m} />
           ))}
         </datalist>

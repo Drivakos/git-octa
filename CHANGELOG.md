@@ -16,6 +16,14 @@ Each version uses up to four headings: New, Improved, Fixed and Security.
 
 ## Unreleased
 
+### New
+
+- Preferences ▸ AI adds DeepSeek, Mistral, xAI Grok, Groq and OpenRouter as providers, each ready to use with your own key.
+
+### Improved
+
+- The model list in Preferences ▸ AI now comes from the provider itself. It loads when you open the page and refreshes whenever you change the provider, its URL or its key, so you always see the models your key can actually use.
+
 ## 0.8.5 - 2026-10-23
 
 ### New

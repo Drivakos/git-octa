@@ -14,13 +14,14 @@ const ANTHROPIC_FALLBACK_MODELS = new Set([
 const AZURE_API_VERSION = '2025-03-01-preview';
 
 // `limit` is the model's input window in tokens; the diff is cut to fit it.
+// `model` is only the default used until the user picks one; the choices
+// themselves always come from the provider's own /models list.
 const PROVIDERS = {
   openai: {
     label: 'OpenAI',
     baseUrl: 'https://api.openai.com/v1',
     keyUrl: 'https://platform.openai.com/api-keys',
     model: 'gpt-5-mini',
-    models: ['gpt-5', 'gpt-5-mini', 'gpt-5-nano', 'gpt-4.1', 'gpt-4.1-mini', 'gpt-4.1-nano', 'o4-mini', 'o3'],
     limit: 400000,
   },
   anthropic: {
@@ -28,15 +29,6 @@ const PROVIDERS = {
     baseUrl: 'https://api.anthropic.com/v1',
     keyUrl: 'https://console.anthropic.com/settings/keys',
     model: 'claude-opus-5-5',
-    models: [
-      'claude-opus-5-5',
-      'claude-sonnet-5-5',
-      'claude-haiku-5-5',
-      'claude-fable-5-1',
-      'claude-opus-5',
-      'claude-sonnet-5',
-      'claude-haiku-4-5',
-    ],
     limit: 1000000,
   },
   google: {
@@ -45,14 +37,42 @@ const PROVIDERS = {
     baseUrl: 'https://generativelanguage.googleapis.com/v1beta/openai',
     keyUrl: 'https://aistudio.google.com/apikey',
     model: 'gemini-2.5-flash',
-    models: [
-      'gemini-3.1-pro-preview',
-      'gemini-3-flash-preview',
-      'gemini-2.5-pro',
-      'gemini-2.5-flash',
-      'gemini-2.5-flash-lite',
-    ],
     limit: 1048576,
+  },
+  deepseek: {
+    label: 'DeepSeek',
+    baseUrl: 'https://api.deepseek.com/v1',
+    keyUrl: 'https://platform.deepseek.com/api_keys',
+    model: '',
+    limit: 128000,
+  },
+  mistral: {
+    label: 'Mistral',
+    baseUrl: 'https://api.mistral.ai/v1',
+    keyUrl: 'https://console.mistral.ai/api-keys',
+    model: '',
+    limit: 128000,
+  },
+  xai: {
+    label: 'xAI Grok',
+    baseUrl: 'https://api.x.ai/v1',
+    keyUrl: 'https://console.x.ai',
+    model: '',
+    limit: 256000,
+  },
+  groq: {
+    label: 'Groq',
+    baseUrl: 'https://api.groq.com/openai/v1',
+    keyUrl: 'https://console.groq.com/keys',
+    model: '',
+    limit: 131072,
+  },
+  openrouter: {
+    label: 'OpenRouter',
+    baseUrl: 'https://openrouter.ai/api/v1',
+    keyUrl: 'https://openrouter.ai/settings/keys',
+    model: '',
+    limit: 200000,
   },
   azure: {
     label: 'Azure OpenAI',
@@ -60,7 +80,6 @@ const PROVIDERS = {
     baseUrl: '',
     keyUrl: null,
     model: '',
-    models: [],
     limit: 200000,
     urlHelp: 'Your deployment URL, e.g. https://my-resource.openai.azure.com/openai/deployments/my-deployment',
   },
@@ -69,7 +88,6 @@ const PROVIDERS = {
     baseUrl: 'http://localhost:11434/v1',
     keyUrl: null,
     model: '',
-    models: [],
     limit: 200000,
     optionalKey: true,
     urlHelp: "The URL of your Ollama server's OpenAI-compatible API (where /chat/completions is).",
@@ -79,11 +97,10 @@ const PROVIDERS = {
     baseUrl: '',
     keyUrl: null,
     model: '',
-    models: [],
     limit: 200000,
     optionalKey: true,
     urlHelp:
-      'The full URL of an OpenAI-compatible API (where /chat/completions is), e.g. OpenRouter, LM Studio or vLLM.',
+      'The full URL of an OpenAI-compatible API (where /chat/completions is), e.g. LM Studio, vLLM or Together AI.',
   },
 };
 
@@ -434,7 +451,6 @@ function describe() {
           baseUrl: p.baseUrl,
           keyUrl: p.keyUrl,
           model: p.model,
-          models: p.models,
           optionalKey: !!p.optionalKey,
           urlHelp: p.urlHelp ?? null,
         },
