@@ -29,4 +29,16 @@ async function applyGit(s, userData) {
   if (chosen === git.BUNDLED || (chosen && (await git.gitVersion(chosen)))) git.setGitPath(chosen);
 }
 
-module.exports = { applyGeneral, applyGit };
+/**
+ * The author of the app's own commits (Preferences > Profiles): the active
+ * profile while it isn't written to ~/.gitconfig, else null (git's config).
+ * @param {{ list: { id: string, authorName: string, authorEmail: string }[], active: string, syncGitconfig?: boolean }} p
+ * @returns {{ name: string, email: string } | null}
+ */
+function identity(p) {
+  if (p.syncGitconfig !== false || !p.list.length) return null;
+  const active = p.list.find((x) => x.id === p.active) ?? p.list[0];
+  return { name: active.authorName, email: active.authorEmail };
+}
+
+module.exports = { applyGeneral, applyGit, identity };

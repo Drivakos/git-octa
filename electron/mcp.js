@@ -6,10 +6,13 @@
 // needs no window and works while the app is closed.
 //
 // It speaks JSON-RPC over stdin / stdout, one message per line (the MCP stdio
-// transport); anything else it prints goes to stderr. Every tool only reads,
-// and only repositories the user allowed in Preferences > Coding Agents
-// (settings.repos[path].agents), or their linked worktrees. The commands it
-// runs aren't in the app's Activity Log, which lives in the app's process.
+// transport); anything else it prints goes to stderr. Agents only reach
+// repositories the user allowed in Preferences > Coding Agents, and their
+// linked worktrees: reading needs settings.repos[path].agents, the write
+// tools (stage, commit, branch, stash, worktree) agentsWrite too. Nothing
+// here discards changes, rewrites or deletes history, or talks to a remote.
+// The commands it runs aren't in the app's Activity Log, which lives in the
+// app's process.
 
 // git's children (hooks, editors, credential helpers) must not inherit node mode.
 delete process.env.ELECTRON_RUN_AS_NODE;
@@ -21,6 +24,7 @@ const readline = require('node:readline');
 const git = require('./git');
 const engine = require('./engine');
 const settings = require('./settings');
+const { parseDiff, linesPatch } = require('./git/patch');
 const { productName, version } = require('../package.json');
 
 // Newest first; an initialize asking for another version gets the first.
@@ -29,7 +33,7 @@ const PROTOCOLS = ['2025-11-25', '2025-06-18', '2025-03-26', '2024-11-05'];
 const MAX_TEXT = 100_000;
 
 const INSTRUCTIONS =
-  'Read-only access to git repositories through Git Octa. Every tool takes `repo`, a path to the repository or any folder in it (default: the folder the agent runs in). Commits can be a sha, a branch, a tag or an expression such as HEAD~2. Git Octa only lets agents read repositories the user allowed in Preferences ▸ Coding Agents.';
+  'Git repositories through Git Octa. Every tool takes `repo`, a path to the repository or any folder in it (default: the folder the agent runs in). Commits can be a sha, a branch, a tag or an expression such as HEAD~2. Git Octa only lets agents read repositories the user allowed in Preferences ▸ Coding Agents, and only change those the user also allowed changes in. No tool discards changes, rewrites or deletes history, or pushes.';
 
 /**
  * Where the app keeps its settings: GITOCTA_USER_DATA (as in main.js), else
@@ -57,26 +61,36 @@ class RpcError extends Error {
 }
 
 /**
- * The repository `dir` is in, if the user lets agents read it. Settings are
- * read again on every call: the user may have allowed it since.
- * @param {unknown} dir @returns {Promise<string>}
+ * The repository `dir` is in, if the user lets agents read it (or, with
+ * `write`, change it), and its preferences. Settings are read again on every
+ * call: the user may have allowed it since.
+ * @param {unknown} dir @param {boolean} write
+ * @returns {Promise<{ repo: string, prefs: Record<string, any> }>}
  */
-async function access(dir) {
+async function access(dir, write) {
   const top = await git.toplevel(path.resolve(typeof dir === 'string' && dir ? dir : process.cwd()));
   settings.reload();
-  const { repos } = settings.get();
+  const { repos, profiles } = settings.get();
   let allowed = repos[top]?.agents ? top : null;
   if (!allowed) {
     // A linked worktree counts as its main repository.
     const main = (await git.ops.worktrees(top).catch(() => []))[0]?.path;
     if (main && repos[main]?.agents) allowed = main;
   }
+  const where = 'open the repository in Git Octa and turn on Preferences ▸ Coding Agents ▸';
   if (!allowed)
     throw new Error(
-      `Git Octa doesn't let coding agents read ${top}. To allow it, open the repository in Git Octa and turn on Preferences ▸ Coding Agents ▸ Let coding agents read this repository.`,
+      `Git Octa doesn't let coding agents read ${top}. To allow it, ${where} Let coding agents read this repository.`,
     );
-  git.setEncoding(top, repos[top]?.encoding ?? repos[allowed]?.encoding);
-  return top;
+  if (write && !repos[allowed].agentsWrite)
+    throw new Error(
+      `Git Octa lets coding agents read ${top} but not change it. To allow changes, ${where} Let coding agents change this repository.`,
+    );
+  const prefs = { ...repos[allowed], ...repos[top] };
+  git.setEncoding(top, prefs.encoding);
+  // Commits get the author the app would use.
+  if (write) git.setIdentity(engine.identity(profiles));
+  return { repo: top, prefs };
 }
 
 /** @param {string} repo @param {unknown} revision */
@@ -129,6 +143,59 @@ const REPO = {
 };
 const COMMIT = { type: 'string', description: 'A sha, branch, tag or expression such as HEAD~2.' };
 const FILE = { type: 'string', description: 'A path relative to the repository root.' };
+const FILES = { type: 'array', items: { type: 'string' }, description: 'Paths relative to the repository root.' };
+const ALL = (/** @type {string} */ what) => ({ type: 'boolean', description: `Every ${what} file, instead of files.` });
+const LINES = (/** @type {string} */ what) => ({ type: 'array', items: { type: 'integer' }, description: what });
+
+/** The files a stage, unstage or stash call names. @param {Record<string, any>} a */
+function filesOf(a) {
+  if (!Array.isArray(a.files) || !a.files.length) throw new Error('Name the files, or pass all: true');
+  return a.files;
+}
+
+/**
+ * Stages (or, with `unstage`, unstages) some changed lines of a file. Lines
+ * go by number, as in the hunks of the file's diff: added lines by their
+ * number on the new side, removed lines by their number on the old side.
+ * Every line asked for must be a changed line, so a miscount fails instead of
+ * staging the wrong lines.
+ * @param {string} repo @param {string} name @param {number[]} added @param {number[]} removed @param {boolean} unstage
+ */
+async function stageLines(repo, name, added, removed, unstage) {
+  if (!added.length && !removed.length) throw new Error('Name the lines with added and / or removed');
+  const side = unstage ? 'staged' : 'unstaged';
+  const [file] = parseDiff(await git.ops.fileDiff(repo, name, unstage ? 'staged' : ''));
+  if (!file?.hunks.length) {
+    const untracked = !unstage && (await git.ops.status(repo)).untracked.some((f) => f.path === name);
+    throw new Error(untracked ? `${name} is a new file: stage it whole with stage` : `${name} has no ${side} changes`);
+  }
+  if (file.binary) throw new Error(`${name} is a binary file`);
+  const want = new Set([...added.map((n) => `+${n}`), ...removed.map((n) => `-${n}`)]);
+  const found = new Set();
+  const head = `${file.header.join('\n')}\n`;
+  let body = '';
+  for (const hunk of file.hunks) {
+    let oldLine = hunk.oldStart;
+    let newLine = hunk.newStart;
+    const picked = new Set();
+    hunk.lines.forEach((/** @type {string} */ line, /** @type {number} */ i) => {
+      const key = line[0] === '+' ? `+${newLine}` : line[0] === '-' ? `-${oldLine}` : null;
+      if (key && want.has(key)) {
+        picked.add(i);
+        found.add(key);
+      }
+      if (line[0] !== '+' && line[0] !== '\\') oldLine++;
+      if (line[0] !== '-' && line[0] !== '\\') newLine++;
+    });
+    if (picked.size) body += linesPatch(file, hunk, picked, unstage).slice(head.length);
+  }
+  const missing = [...want].filter((k) => !found.has(k));
+  if (missing.length)
+    throw new Error(
+      `Not changed lines in the ${side} diff of ${name}: ${missing.join(', ')} (+ added, - removed). Nothing was ${unstage ? 'unstaged' : 'staged'}.`,
+    );
+  await git.ops.applyPatch(repo, head + body, { cached: true, reverse: unstage });
+}
 const LIMIT = (/** @type {number} */ fallback, /** @type {number} */ max) => ({
   type: 'integer',
   minimum: 1,
@@ -139,8 +206,9 @@ const LIMIT = (/** @type {number} */ fallback, /** @type {number} */ max) => ({
 /**
  * @typedef {{ name: string, title: string, description: string,
  *   inputSchema: { type: 'object', properties: Record<string, any>, required: string[], additionalProperties: false },
- *   annotations: { readOnlyHint: true, openWorldHint: false },
- *   run: (repo: string, args: Record<string, any>) => Promise<unknown> }} Tool
+ *   annotations: { readOnlyHint: boolean, destructiveHint?: boolean, openWorldHint: false },
+ *   write: boolean,
+ *   run: (repo: string, args: Record<string, any>, prefs: Record<string, any>) => Promise<unknown> }} Tool
  */
 
 /**
@@ -154,7 +222,15 @@ const tool = (name, title, description, properties, required, run) => ({
   description,
   inputSchema: { type: 'object', properties: { repo: REPO, ...properties }, required, additionalProperties: false },
   annotations: { readOnlyHint: true, openWorldHint: false },
+  write: false,
   run,
+});
+
+/** A tool that changes the repository, without losing anything. @type {typeof tool} */
+const writeTool = (...args) => ({
+  ...tool(...args),
+  annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },
+  write: true,
 });
 
 /** @type {Tool[]} */
@@ -342,9 +418,140 @@ const TOOLS = [
       return parts.binary ? `${a.file} is a binary file.` : `${a.file} has no conflict.`;
     },
   ),
+  writeTool(
+    'stage',
+    'Stage files',
+    'Stages whole files for the next commit, new and deleted ones too, or everything with all: true. Returns the status after.',
+    { files: FILES, all: ALL('changed') },
+    [],
+    async (repo, a) => {
+      if (a.all) await git.ops.stageAll(repo);
+      else await git.ops.stage(repo, filesOf(a));
+      return git.ops.status(repo);
+    },
+  ),
+  writeTool(
+    'unstage',
+    'Unstage files',
+    'Takes whole files out of what is staged, keeping their changes in the working copy, or everything with all: true. Returns the status after.',
+    { files: FILES, all: ALL('staged') },
+    [],
+    async (repo, a) => {
+      if (a.all) await git.ops.unstageAll(repo);
+      else await git.ops.unstage(repo, filesOf(a));
+      return git.ops.status(repo);
+    },
+  ),
+  writeTool(
+    'stage_lines',
+    'Stage lines',
+    'Stages only some changed lines of a file, as git add -p would. Name the lines as the hunks of the `diff` tool number them: `added` for + lines (their number in the working copy), `removed` for - lines (their number in the staged version). With unstage: true it takes lines back out of what is staged, numbered as in `diff` with staged: true (`added` in the staged version, `removed` in the last commit). Every line named must be a changed line, or nothing is staged. Returns the file’s staged diff after.',
+    {
+      file: FILE,
+      added: LINES('Line numbers of added (+) lines.'),
+      removed: LINES('Line numbers of removed (-) lines.'),
+      unstage: { type: 'boolean', description: 'Take the lines out of what is staged instead.' },
+    },
+    ['file'],
+    async (repo, a) => {
+      await stageLines(repo, a.file, a.added ?? [], a.removed ?? [], !!a.unstage);
+      return (await git.ops.fileDiff(repo, a.file, 'staged')) || `Nothing of ${a.file} is staged.`;
+    },
+  ),
+  writeTool(
+    'commit',
+    'Commit',
+    'Commits what is staged with this message (the first line is the summary). Git hooks run unless the user set this repository to skip them, and signing follows the git config. Returns the new commit.',
+    { message: { type: 'string', description: 'The commit message.' } },
+    ['message'],
+    async (repo, a, prefs) => {
+      await git.ops.commit(repo, a.message, false, !!prefs.skipHooks);
+      const sha = await commitOf(repo, 'HEAD');
+      const [info, files] = await Promise.all([git.ops.commitInfo(repo, sha), git.ops.commitFiles(repo, sha)]);
+      return { ...info, files };
+    },
+  ),
+  writeTool(
+    'create_branch',
+    'Create a branch',
+    'Creates a branch at a commit (default: HEAD), and with checkout: true switches to it, carrying local changes over.',
+    {
+      name: { type: 'string', description: 'The new branch name.' },
+      start: { ...COMMIT, description: `Where it starts. ${COMMIT.description} Default: HEAD.` },
+      checkout: { type: 'boolean', description: 'Switch to the new branch.' },
+    },
+    ['name'],
+    async (repo, a) => {
+      const start = a.start ? await commitOf(repo, a.start) : undefined;
+      await git.ops.createBranch(repo, a.name, start, !!a.checkout);
+      return { branch: a.name, sha: await commitOf(repo, a.name), checkedOut: !!a.checkout };
+    },
+  ),
+  writeTool(
+    'checkout',
+    'Switch branch',
+    'Switches to a local branch, or to a remote one by its name without the remote (a local branch tracking it is made). Local changes are carried over; git refuses when they would be overwritten. Returns the status after.',
+    { branch: { type: 'string', description: 'The branch name.' } },
+    ['branch'],
+    async (repo, a) => {
+      await git.ops.checkout(repo, a.branch);
+      return git.ops.status(repo);
+    },
+  ),
+  writeTool(
+    'stash',
+    'Stash changes',
+    'Saves uncommitted changes, untracked files included, as a stash and clears them from the working copy: every file, or only files. Returns the new stash.',
+    { message: { type: 'string', description: 'What the stash holds.' }, files: FILES },
+    [],
+    async (repo, a) => {
+      const before = (await git.ops.stashes(repo))[0]?.sha;
+      if (a.files) await git.ops.stashFiles(repo, filesOf(a), a.message);
+      else await git.ops.stashPush(repo, a.message);
+      const newest = (await git.ops.stashes(repo))[0];
+      return newest && newest.sha !== before ? newest : 'Nothing to stash.';
+    },
+  ),
+  writeTool(
+    'stash_apply',
+    'Apply a stash',
+    'Brings a stash back into the working copy and keeps it in the list, or with pop: true removes it from the list once it applies cleanly. Returns the status after.',
+    {
+      stash: { type: 'string', description: 'The stash, as stash@{n}. Default: stash@{0}, the newest.' },
+      pop: { type: 'boolean', description: 'Remove the stash from the list once applied.' },
+    },
+    [],
+    async (repo, a) => {
+      const ref = a.stash ?? 'stash@{0}';
+      await (a.pop ? git.ops.stashPop(repo, ref) : git.ops.stashApply(repo, ref));
+      return git.ops.status(repo);
+    },
+  ),
+  writeTool(
+    'add_worktree',
+    'Add a worktree',
+    'Checks a branch out in a new folder, a linked worktree of this repository, so work there leaves this working copy alone. With create: true the branch is made first, at start (default: HEAD). Returns the new worktree.',
+    {
+      path: { type: 'string', description: 'The new folder: absolute, or relative to the folder the agent runs in.' },
+      branch: { type: 'string', description: 'The branch to check out there.' },
+      create: { type: 'boolean', description: 'Create the branch.' },
+      start: { ...COMMIT, description: `Where a new branch starts. ${COMMIT.description} Default: HEAD.` },
+    },
+    ['path', 'branch'],
+    async (repo, a) => {
+      const dir = path.resolve(process.cwd(), a.path);
+      const start = a.create && a.start ? await commitOf(repo, a.start) : undefined;
+      await git.ops.addWorktree(repo, dir, a.branch, !!a.create, start);
+      const top = await git.toplevel(dir);
+      return (await git.ops.worktrees(repo)).find((w) => w.path === top) ?? { path: top };
+    },
+  ),
 ];
 
 const TYPES = { string: 'string', boolean: 'boolean', integer: 'number', array: 'object' };
+
+/** Whether `v` is of schema type `type` (string, boolean, integer). @param {unknown} v @param {string} type */
+const isType = (v, type) => typeof v === TYPES[type] && (type !== 'integer' || Number.isInteger(v));
 
 /** Checks arguments against the tool's schema: required, known and of the right type. @param {Tool} t @param {any} args */
 function check(t, args) {
@@ -354,14 +561,10 @@ function check(t, args) {
   for (const [k, v] of Object.entries(args)) {
     const type = properties[k]?.type;
     if (!type) throw new Error(`Unknown argument: ${k}`);
-    const ok =
-      typeof v === TYPES[type] &&
-      (type !== 'integer' || Number.isInteger(v)) &&
-      (type !== 'array' || (Array.isArray(v) && v.every((x) => typeof x === 'string')));
-    if (!ok)
-      throw new Error(
-        `${k} must be ${type === 'array' ? 'a list of strings' : type === 'integer' ? 'an integer' : `a ${type}`}`,
-      );
+    const items = properties[k].items?.type;
+    const ok = type === 'array' ? Array.isArray(v) && v.every((x) => isType(x, items)) : isType(v, type);
+    const kind = type === 'array' ? `a list of ${items}s` : type === 'integer' ? 'an integer' : `a ${type}`;
+    if (!ok) throw new Error(`${k} must be ${kind}`);
   }
 }
 
@@ -378,8 +581,8 @@ async function call(params) {
   const args = params.arguments ?? {};
   try {
     check(t, args);
-    const repo = await access(args.repo);
-    return { content: [{ type: 'text', text: text(await t.run(repo, args)) }] };
+    const { repo, prefs } = await access(args.repo, t.write);
+    return { content: [{ type: 'text', text: text(await t.run(repo, args, prefs)) }] };
   } catch (e) {
     return { content: [{ type: 'text', text: e instanceof Error ? e.message : String(e) }], isError: true };
   }
@@ -418,7 +621,7 @@ async function handle(msg) {
       case 'ping':
         return reply({});
       case 'tools/list':
-        return reply({ tools: TOOLS.map(({ run, ...t }) => t) }); // eslint-disable-line no-unused-vars
+        return reply({ tools: TOOLS.map(({ run, write, ...t }) => t) }); // eslint-disable-line no-unused-vars
       case 'tools/call':
         return reply(await call(msg.params));
       default:

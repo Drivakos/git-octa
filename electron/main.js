@@ -363,15 +363,11 @@ async function profilesGet() {
 }
 async function applyProfile(write) {
   const p = await profilesGet();
+  git.setIdentity(engine.identity(p));
+  if (p.syncGitconfig === false || !write) return;
   const active = p.list.find((x) => x.id === p.active) ?? p.list[0];
-  if (p.syncGitconfig !== false) {
-    git.setIdentity(null);
-    if (!write) return;
-    if (active.authorName) await git.setGlobalConfig('user.name', active.authorName);
-    if (active.authorEmail) await git.setGlobalConfig('user.email', active.authorEmail);
-  } else {
-    git.setIdentity({ name: active.authorName, email: active.authorEmail });
-  }
+  if (active.authorName) await git.setGlobalConfig('user.name', active.authorName);
+  if (active.authorEmail) await git.setGlobalConfig('user.email', active.authorEmail);
 }
 async function profilesSave(next) {
   if (!next || !Array.isArray(next.list) || !next.list.length) throw new Error('Keep at least one profile');

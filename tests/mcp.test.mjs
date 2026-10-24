@@ -26,10 +26,10 @@ after(() => fs.rmSync(tmp, { recursive: true, force: true }));
 const sh = (cwd, ...args) => execFileSync('git', args, { cwd, env, encoding: 'utf8' }).trim();
 const write = (dir, file, text) => fs.writeFileSync(path.join(dir, file), text);
 const data = path.join(tmp, 'user-data');
-const saveSettings = (repos) => {
+const saveSettings = (repos, more = {}) => {
   fs.mkdirSync(data, { recursive: true });
   // '': the git on PATH, as the setup above uses.
-  fs.writeFileSync(path.join(data, 'settings.json'), JSON.stringify({ git: { executable: '' }, repos }));
+  fs.writeFileSync(path.join(data, 'settings.json'), JSON.stringify({ git: { executable: '' }, repos, ...more }));
 };
 
 function repo(name) {
@@ -40,10 +40,16 @@ function repo(name) {
 }
 
 // A client on one server process: send() returns the reply with its id.
+// The server's author comes from git config, not GIT_AUTHOR_* (which would
+// win over the profile Git Octa sets).
+const serverConfig = path.join(tmp, 'server.gitconfig');
+fs.writeFileSync(serverConfig, '[user]\n\tname = Test User\n\temail = test@example.com\n');
+const serverEnv = Object.fromEntries(Object.entries(env).filter(([k]) => !/^GIT_(AUTHOR|COMMITTER)_/.test(k)));
+
 function connect(cwd) {
   const child = spawn(process.execPath, [path.join(APP, 'electron', 'mcp.js')], {
     cwd,
-    env: { ...env, GITOCTA_USER_DATA: data },
+    env: { ...serverEnv, GIT_CONFIG_GLOBAL: serverConfig, GITOCTA_USER_DATA: data },
   });
   const waiting = new Map();
   const lines = [];
@@ -119,7 +125,7 @@ describe('protocol', () => {
     assert.equal(other.result.protocolVersion, '2025-11-25');
   });
 
-  test('tools are listed read-only, with their schemas', async () => {
+  test('tools are listed with their schemas; only the write tools change anything, and none destroys', async () => {
     const { result } = await c.send('tools/list');
     const names = result.tools.map((t) => t.name);
     assert.deepEqual(names, [
@@ -137,12 +143,23 @@ describe('protocol', () => {
       'worktrees',
       'stashes',
       'conflict',
+      'stage',
+      'unstage',
+      'stage_lines',
+      'commit',
+      'create_branch',
+      'checkout',
+      'stash',
+      'stash_apply',
+      'add_worktree',
     ]);
     for (const t of result.tools) {
-      assert.equal(t.annotations.readOnlyHint, true, t.name);
+      const write = names.indexOf(t.name) >= names.indexOf('stage');
+      assert.equal(t.annotations.readOnlyHint, !write, t.name);
+      if (write) assert.equal(t.annotations.destructiveHint, false, t.name);
       assert.equal(t.inputSchema.type, 'object', t.name);
       assert.ok(t.inputSchema.properties.repo, t.name);
-      assert.equal('run' in t, false);
+      assert.equal('run' in t || 'write' in t, false);
     }
   });
 
@@ -329,5 +346,163 @@ describe('tools', () => {
     assert.equal((await c.call('status')).operation, 'merge');
     sh(r, 'merge', '--abort');
     assert.match(await c.call('conflict', { file: 'b.txt' }), /has no conflict/);
+  });
+});
+
+describe('write tools', () => {
+  let r, c;
+  const lines = (n, edit = {}) => Array.from({ length: n }, (_, i) => edit[i + 1] ?? `line ${i + 1}`).join('\n') + '\n';
+  before(() => {
+    r = repo('writes');
+    write(r, 'a.txt', lines(20));
+    sh(r, 'add', '.');
+    sh(r, 'commit', '-qm', 'base');
+    saveSettings({ [r]: { agents: true } });
+    c = connect(r);
+  });
+  after(() => c.close());
+  const allowWrites = (prefs = {}, more = {}) =>
+    saveSettings({ [r]: { agents: true, agentsWrite: true, ...prefs } }, more);
+
+  test('changing needs its own permission', async () => {
+    write(r, 'a.txt', lines(20, { 2: 'changed' }));
+    await assert.rejects(c.call('stage', { all: true }), /lets coding agents read .* but not change it/);
+    assert.deepEqual((await c.call('status')).staged, []);
+    allowWrites();
+    assert.deepEqual(
+      (await c.call('stage', { all: true })).staged.map((f) => f.path),
+      ['a.txt'],
+    );
+    assert.deepEqual((await c.call('unstage', { all: true })).staged, []);
+    await assert.rejects(c.call('stage', {}), /Name the files, or pass all: true/);
+    sh(r, 'checkout', '--', 'a.txt');
+  });
+
+  test('stage and unstage files', async () => {
+    write(r, 'a.txt', lines(20, { 1: 'one' }));
+    write(r, 'new.txt', 'new\n');
+    const st = await c.call('stage', { files: ['new.txt'] });
+    assert.deepEqual(
+      st.staged.map((f) => f.path),
+      ['new.txt'],
+    );
+    assert.deepEqual(
+      st.unstaged.map((f) => f.path),
+      ['a.txt'],
+    );
+    assert.deepEqual((await c.call('unstage', { files: ['new.txt'] })).staged, []);
+    fs.rmSync(path.join(r, 'new.txt'));
+    sh(r, 'checkout', '--', 'a.txt');
+  });
+
+  test('stage_lines stages only the lines named, across hunks', async () => {
+    // Line 2 changed and line 18 changed: two hunks; plus a line added after 10.
+    const text = lines(20, { 2: 'two', 18: 'eighteen' }).replace('line 10\n', 'line 10\ninserted\n');
+    write(r, 'a.txt', text);
+    // + lines by their number in the working copy, - lines by their number in the index.
+    const staged = await c.call('stage_lines', { file: 'a.txt', added: [11, 19], removed: [18] });
+    assert.match(staged, /^\+inserted$/m);
+    assert.match(staged, /^-line 18$/m);
+    assert.match(staged, /^\+eighteen$/m);
+    assert.doesNotMatch(staged, /two/);
+    const unstaged = await c.call('diff', { file: 'a.txt' });
+    assert.match(unstaged, /^-line 2$/m);
+    assert.match(unstaged, /^\+two$/m);
+    assert.doesNotMatch(unstaged, /inserted|eighteen/);
+  });
+
+  test('stage_lines refuses lines that are not changed, staging nothing', async () => {
+    const before = await c.call('diff', { staged: true });
+    await assert.rejects(
+      c.call('stage_lines', { file: 'a.txt', added: [2, 5], removed: [7] }),
+      /Not changed lines in the unstaged diff of a\.txt: \+5, -7/,
+    );
+    assert.equal(await c.call('diff', { staged: true }), before);
+    await assert.rejects(c.call('stage_lines', { file: 'a.txt' }), /Name the lines/);
+    await assert.rejects(c.call('stage_lines', { file: 'a.txt', added: ['2'] }), /a list of integers/);
+    write(r, 'fresh.txt', 'x\n');
+    await assert.rejects(c.call('stage_lines', { file: 'fresh.txt', added: [1] }), /is a new file/);
+    fs.rmSync(path.join(r, 'fresh.txt'));
+  });
+
+  test('stage_lines with unstage takes lines back out', async () => {
+    // In the staged diff, "+eighteen" is line 19 of the index and "-line 18" line 18 of HEAD.
+    const staged = await c.call('stage_lines', { file: 'a.txt', added: [19], removed: [18], unstage: true });
+    assert.match(staged, /^\+inserted$/m);
+    assert.doesNotMatch(staged, /eighteen|line 18/);
+  });
+
+  test('commit: the profile’s author, the repository’s hooks preference', async () => {
+    const hook = path.join(r, '.git', 'hooks', 'pre-commit');
+    fs.writeFileSync(hook, '#!/bin/sh\necho blocked by hook >&2\nexit 1\n', { mode: 0o755 });
+    const profiles = {
+      profiles: {
+        list: [{ id: 'p', name: 'Work', authorName: 'Agent Author', authorEmail: 'agent@example.com' }],
+        active: 'p',
+        syncGitconfig: false,
+      },
+    };
+    allowWrites({}, profiles);
+    await assert.rejects(c.call('commit', { message: 'stopped' }), /blocked by hook/);
+    allowWrites({ skipHooks: true }, profiles);
+    const made = await c.call('commit', { message: 'Add inserted line\n\nStaged by line.' });
+    assert.equal(made.message, 'Add inserted line\n\nStaged by line.');
+    assert.equal(made.author, 'Agent Author');
+    assert.equal(made.email, 'agent@example.com');
+    assert.deepEqual(
+      made.files.map((f) => f.path),
+      ['a.txt'],
+    );
+    assert.equal(sh(r, 'log', '-1', '--format=%s'), 'Add inserted line');
+    fs.rmSync(hook);
+    allowWrites();
+    await assert.rejects(c.call('commit', { message: 'nothing staged' }));
+    await assert.rejects(c.call('commit', { message: '   ' }), /Enter a commit message/);
+  });
+
+  test('create_branch and checkout carry local changes over', async () => {
+    const made = await c.call('create_branch', { name: 'agent/work', start: 'HEAD~1' });
+    assert.deepEqual(made, { branch: 'agent/work', sha: sh(r, 'rev-parse', 'HEAD~1'), checkedOut: false });
+    const on = await c.call('create_branch', { name: 'agent/here', checkout: true });
+    assert.equal(on.checkedOut, true);
+    assert.equal((await c.call('status')).branch, 'agent/here');
+    assert.equal((await c.call('checkout', { branch: 'main' })).branch, 'main');
+    await assert.rejects(c.call('create_branch', { name: 'bad..name' }), /not a valid branch name/);
+    await assert.rejects(c.call('checkout', { branch: 'nope' }));
+  });
+
+  test('stash, then apply or pop it', async () => {
+    sh(r, 'checkout', '--', 'a.txt');
+    write(r, 'a.txt', lines(20, { 5: 'five' }));
+    write(r, 'b.txt', 'bee\n');
+    const one = await c.call('stash', { files: ['b.txt'], message: 'just b' });
+    assert.match(one.message, /just b/);
+    assert.equal(fs.existsSync(path.join(r, 'b.txt')), false);
+    const all = await c.call('stash', { message: 'the rest' });
+    assert.match(all.message, /the rest/);
+    assert.deepEqual((await c.call('status')).unstaged, []);
+    assert.equal(await c.call('stash'), 'Nothing to stash.');
+    assert.equal((await c.call('stash_apply')).unstaged[0].path, 'a.txt');
+    assert.equal((await c.call('stashes')).length, 2);
+    sh(r, 'checkout', '--', 'a.txt');
+    await c.call('stash_apply', { stash: 'stash@{1}', pop: true });
+    assert.equal(fs.readFileSync(path.join(r, 'b.txt'), 'utf8'), 'bee\n');
+    assert.equal((await c.call('stashes')).length, 1);
+    await assert.rejects(c.call('stash_apply', { stash: 'HEAD' }), /Invalid stash/);
+    fs.rmSync(path.join(r, 'b.txt'));
+  });
+
+  test('add_worktree, which the main repository’s permissions cover', async () => {
+    const made = await c.call('add_worktree', { path: '../writes-wt', branch: 'agent/wt', create: true });
+    const wt = fs.realpathSync(path.join(r, '..', 'writes-wt'));
+    assert.equal(made.path, sh(wt, 'rev-parse', '--show-toplevel'));
+    assert.equal(made.branch, 'agent/wt');
+    write(wt, 'w.txt', 'in the worktree\n');
+    assert.deepEqual(
+      (await c.call('stage', { repo: wt, all: true })).staged.map((f) => f.path),
+      ['w.txt'],
+    );
+    assert.equal((await c.call('commit', { repo: wt, message: 'From the worktree' })).message, 'From the worktree');
+    assert.equal(sh(r, 'log', '-1', '--format=%s', 'agent/wt'), 'From the worktree');
   });
 });

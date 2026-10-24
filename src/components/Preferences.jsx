@@ -61,7 +61,8 @@ const KEYWORDS = {
   conflicts: 'conflict warnings warn about conflicts target branches current target',
   lfs: 'git lfs large files set up lfs initialize tracked patterns track untrack lfs pull fetch',
   sparse: 'sparse checkout paths to include cone disable sparse checkout reapply',
-  agents: 'coding agents mcp model context protocol server claude code codex ai let agents read allow access',
+  agents:
+    'coding agents mcp model context protocol server claude code codex ai let agents read change write stage commit allow access',
 };
 
 // Every word of the query appears in the text.
@@ -2821,14 +2822,27 @@ function Agents({ repo, toast }) {
   return (
     <>
       <p className="pref-intro">
-        Coding agents such as Claude Code or Codex can read repositories through Git Octa: status, history, diffs, blame
-        and conflicts. They can&apos;t change anything, and they only see the repositories you allow here.
+        Coding agents such as Claude Code or Codex can work with repositories through Git Octa: read the status,
+        history, diffs, blame and conflicts, and, if you let them, stage, commit and branch. They only reach the
+        repositories you allow here, and they can never discard changes, rewrite or delete history, or push.
       </p>
       <Row
         label="Let coding agents read this repository"
         help="Also covers its linked worktrees. Works while Git Octa is closed."
       >
-        {box(s.agents, (v) => save({ agents: v }), 'agents-allow')}
+        {box(s.agents, (v) => save(v ? { agents: true } : { agents: false, agentsWrite: false }), 'agents-allow')}
+      </Row>
+      <Row
+        label="Let coding agents change this repository"
+        help="Stage whole files or single lines, commit, create and switch branches, stash and add worktrees."
+      >
+        <input
+          type="checkbox"
+          checked={!!(s.agents && s.agentsWrite)}
+          disabled={!s.agents}
+          onChange={(e) => save({ agentsWrite: e.target.checked })}
+          data-test="agents-write"
+        />
       </Row>
       <Row
         label="Set up an agent"

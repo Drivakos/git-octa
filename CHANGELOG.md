@@ -18,7 +18,8 @@ Each version uses up to four headings: New, Improved, Fixed and Security.
 
 ### New
 
-- Coding agents such as Claude Code and Codex can read your repositories through Git Octa: status, history, diffs, blame and conflicts, even while the app is closed. Turn it on for each repository in Preferences ▸ Coding Agents, then add `git-octa mcp` to your agent. Agents can't change anything. If you installed the command line tool before, install it again to get this.
+- Coding agents such as Claude Code and Codex can read your repositories through Git Octa: status, history, diffs, blame and conflicts, even while the app is closed. Turn it on for each repository in Preferences ▸ Coding Agents, then add `git-octa mcp` to your agent. If you installed the command line tool before, install it again to get this.
+- Coding agents can also stage (whole files or single lines), commit, create and switch branches, stash and add worktrees, in the repositories where you turn on Preferences ▸ Coding Agents ▸ Let coding agents change this repository. They still can't discard changes, rewrite or delete history, or push.
 - Preferences ▸ AI adds DeepSeek, Mistral, xAI Grok, Groq and OpenRouter as providers, each ready to use with your own key.
 
 ### Improved
