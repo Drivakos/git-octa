@@ -96,9 +96,6 @@ async function access(dir, write) {
 /** @param {string} repo @param {unknown} revision */
 const commitOf = (repo, revision) => git.ops.resolveCommit(repo, typeof revision === 'string' ? revision : 'HEAD');
 
-/** @param {unknown} n @param {number} fallback @param {number} max */
-const clamp = (n, fallback, max) => Math.min(Math.max(1, Number.isInteger(n) ? Number(n) : fallback), max);
-
 const day = (/** @type {number} */ time) => new Date(time * 1000).toISOString().slice(0, 10);
 
 /**
@@ -258,8 +255,7 @@ const TOOLS = [
       all: { type: 'boolean', description: 'Every branch, tag and stash, as in the commit graph.' },
     },
     [],
-    async (repo, a) =>
-      git.ops.log(repo, clamp(a.limit, 50, 1000), { solo: a.all ? [] : await branchRefs(repo, a.branches) }),
+    async (repo, a) => git.ops.log(repo, a.limit ?? 50, { solo: a.all ? [] : await branchRefs(repo, a.branches) }),
   ),
   tool(
     'show_commit',
@@ -343,6 +339,9 @@ const TOOLS = [
       const rev = a.commit ? await commitOf(repo, a.commit) : undefined;
       const { lines, commits } = await git.ops.blame(repo, a.file, rev);
       const first = (a.start ?? 1) - 1;
+      if (a.end !== undefined && a.end <= first) throw new Error(`end ${a.end} is before start ${first + 1}`);
+      if (a.start !== undefined && first >= lines.length)
+        throw new Error(`${a.file} has ${lines.length} lines; start ${a.start} is past the end`);
       return lines
         .slice(first, a.end ?? lines.length)
         .map((l, i) => {
@@ -358,7 +357,7 @@ const TOOLS = [
     'The commits that changed a file, newest first, following renames: sha, author, time, subject, change status and the path at that commit.',
     { file: FILE, limit: LIMIT(50, 500) },
     ['file'],
-    async (repo, a) => (await git.ops.fileHistory(repo, a.file)).slice(0, clamp(a.limit, 50, 500)),
+    async (repo, a) => (await git.ops.fileHistory(repo, a.file)).slice(0, a.limit ?? 50),
   ),
   tool(
     'search_commits',
@@ -367,7 +366,7 @@ const TOOLS = [
     { query: { type: 'string', description: 'The text to look for.' }, limit: LIMIT(20, 200) },
     ['query'],
     async (repo, a) => {
-      const hits = (await git.ops.searchCommits(repo, a.query)).slice(0, clamp(a.limit, 20, 200));
+      const hits = (await git.ops.searchCommits(repo, a.query)).slice(0, a.limit ?? 20);
       if (!hits.length) return [];
       // Matches carry their row in the graph's order; the log in that order has their details.
       const rows = await git.ops.log(repo, hits[hits.length - 1].index + 1);
@@ -553,7 +552,7 @@ const TYPES = { string: 'string', boolean: 'boolean', integer: 'number', array: 
 /** Whether `v` is of schema type `type` (string, boolean, integer). @param {unknown} v @param {string} type */
 const isType = (v, type) => typeof v === TYPES[type] && (type !== 'integer' || Number.isInteger(v));
 
-/** Checks arguments against the tool's schema: required, known and of the right type. @param {Tool} t @param {any} args */
+/** Checks arguments against the tool's schema: required, known, of the right type and in range. @param {Tool} t @param {any} args */
 function check(t, args) {
   if (typeof args !== 'object' || args === null || Array.isArray(args)) throw new Error('Arguments must be an object');
   const { properties, required } = t.inputSchema;
@@ -565,6 +564,9 @@ function check(t, args) {
     const ok = type === 'array' ? Array.isArray(v) && v.every((x) => isType(x, items)) : isType(v, type);
     const kind = type === 'array' ? `a list of ${items}s` : type === 'integer' ? 'an integer' : `a ${type}`;
     if (!ok) throw new Error(`${k} must be ${kind}`);
+    const { minimum, maximum } = properties[k];
+    if (minimum !== undefined && v < minimum) throw new Error(`${k} must be at least ${minimum}`);
+    if (maximum !== undefined && v > maximum) throw new Error(`${k} must be at most ${maximum}`);
   }
 }
 

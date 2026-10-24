@@ -221,6 +221,9 @@ describe('allowlist', () => {
     await assert.rejects(c.call('status', { force: true }), /Unknown argument: force/);
     await assert.rejects(c.call('log', { limit: '5' }), /limit must be an integer/);
     await assert.rejects(c.call('log', { branches: [1] }), /a list of strings/);
+    await assert.rejects(c.call('log', { limit: 0 }), /limit must be at least 1/);
+    await assert.rejects(c.call('log', { limit: 1001 }), /limit must be at most 1000/);
+    await assert.rejects(c.call('blame', { file: 'a.txt', start: 0 }), /start must be at least 1/);
     await assert.rejects(c.call('show_commit', { commit: '--output=/tmp/x' }), /Invalid name/);
   });
 });
@@ -304,6 +307,12 @@ describe('tools', () => {
     assert.equal(lines.length, 3);
     assert.match(lines[2], new RegExp(`^${second.slice(0, 8)} \\d{4}-\\d{2}-\\d{2} Test User 3: three$`));
     assert.match(await c.call('blame', { file: 'a.txt', start: 2, end: 2 }), / 2: two$/);
+    assert.match(await c.call('blame', { file: 'a.txt', start: 2, end: 99 }), / 2: two$/);
+  });
+
+  test('blame says when the range is past the end or backwards', async () => {
+    await assert.rejects(c.call('blame', { file: 'a.txt', start: 9 }), /a\.txt has 2 lines; start 9 is past the end/);
+    await assert.rejects(c.call('blame', { file: 'a.txt', start: 2, end: 1 }), /end 1 is before start 2/);
   });
 
   test('file_history and search_commits', async () => {
