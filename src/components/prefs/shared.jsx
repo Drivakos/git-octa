@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import * as api from '../../api.js';
 import Icon from '../../icons.jsx';
+import { Bar } from '../Loading.jsx';
 
 // Preferences: the rows, inputs and helpers every page uses.
 
@@ -57,6 +58,37 @@ export function SavedInput({ value, onSave, multiline, ...rest }) {
     />
   );
 }
+
+// The pieces of a page's skeleton (its rows, with these where the values go),
+// each the size of the control it stands in for.
+// A text box or dropdown; `grow` fills an .input-row like the real one.
+export const SkField = ({ w = 300, h = 34, grow, style }) => (
+  <Bar
+    w={grow ? undefined : w}
+    h={h}
+    style={{ borderRadius: 'var(--radius)', ...(grow ? { flex: 1 } : {}), ...style }}
+  />
+);
+// How tall a textarea of `rows` rows is.
+export const textareaHeight = (rows) => rows * 16.8 + 14;
+// A checkbox, laid out like one (.sk-box shares the checkbox rules).
+export const SkBox = () => <Bar w={13} h={13} className="sk-box" style={{ borderRadius: 3 }} />;
+// A small outlined button; beside a text box it is as tall as the box.
+// `pill` for the rounded ones.
+export const SkButton = ({ w = 64, h = 23, pill }) => <Bar w={w} h={h} style={{ borderRadius: pill ? 12 : 3 }} />;
+// A line of text: help under a control, a value, a path.
+// `end` right-aligns it, for a label that depends on the settings.
+export const SkLine = ({ w = 300, h = 9, end }) => (
+  <span className="sk-flow" style={end ? { justifyContent: 'flex-end' } : undefined}>
+    <Bar w={w} h={h} />
+  </span>
+);
+// A labelled checkbox (.check) whose label is fixed text.
+export const SkCheck = ({ small, children }) => (
+  <div className={small ? 'check small' : 'check'}>
+    <Bar w={13} h={13} className="sk-check-box" style={{ borderRadius: 3 }} /> {children}
+  </div>
+);
 
 export const initials = (name) =>
   name

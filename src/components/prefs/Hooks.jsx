@@ -1,8 +1,48 @@
 import { useEffect, useState } from 'react';
 import * as api from '../../api.js';
-import { Row, SavedInput, box, useRepoSettings } from './shared.jsx';
+import { Shape } from '../Loading.jsx';
+import { Row, SavedInput, SkBox, SkButton, SkField, SkLine, box, useRepoSettings } from './shared.jsx';
 
 // Preferences: the Hooks page.
+
+const Intro = () => (
+  <p className="pref-intro">
+    Git hooks are scripts git runs at points such as committing or pushing (pre-commit, commit-msg, pre-push…).
+  </p>
+);
+const noVerify = (
+  <>
+    Commit without running hooks <span className="nowrap">(--no-verify)</span>
+  </>
+);
+
+const HooksSkeleton = () => (
+  <Shape label="Loading the hooks">
+    <Intro />
+    <Row
+      label="Hooks folder"
+      help={
+        <>
+          <SkLine w={500} />
+          <SkLine w={260} />
+        </>
+      }
+    >
+      <div className="input-row">
+        <SkField grow />
+        <SkButton w={63} h={34} />
+      </div>
+    </Row>
+    <Row label="Hooks that will run">
+      <div className="pref-value">
+        <SkLine w={180} h={10} />
+      </div>
+    </Row>
+    <Row label={noVerify}>
+      <SkBox />
+    </Row>
+  </Shape>
+);
 
 // The Git Hooks page: where this repository's hooks live.
 export function Hooks({ repo, toast }) {
@@ -16,7 +56,7 @@ export function Hooks({ repo, toast }) {
   useEffect(() => {
     load();
   }, [repo.path]); // eslint-disable-line react-hooks/exhaustive-deps
-  if (!s || !info) return null;
+  if (!s || !info) return <HooksSkeleton />;
   const setPath = (dir) =>
     api
       .git('setHooksPath', dir)
@@ -33,9 +73,7 @@ export function Hooks({ repo, toast }) {
   };
   return (
     <>
-      <p className="pref-intro">
-        Git hooks are scripts git runs at points such as committing or pushing (pre-commit, commit-msg, pre-push…).
-      </p>
+      <Intro />
       <Row
         label="Hooks folder"
         help={`The directory that Git hooks will use for this repository and its linked worktrees (core.hooksPath). Empty: ${info.dir}`}
@@ -62,15 +100,7 @@ export function Hooks({ repo, toast }) {
           )}
         </div>
       </Row>
-      <Row
-        label={
-          <>
-            Commit without running hooks <span className="nowrap">(--no-verify)</span>
-          </>
-        }
-      >
-        {box(s.skipHooks, (v) => save({ skipHooks: v }), 'hooks-skip')}
-      </Row>
+      <Row label={noVerify}>{box(s.skipHooks, (v) => save({ skipHooks: v }), 'hooks-skip')}</Row>
     </>
   );
 }

@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import * as api from '../../api.js';
-import { Bar, Shape, Spinner } from '../Loading.jsx';
-import { Check, Row, SavedInput } from './shared.jsx';
+import { Shape, Spinner } from '../Loading.jsx';
+import { Check, Row, SavedInput, SkButton, SkCheck, SkField, SkLine, textareaHeight } from './shared.jsx';
 
 // Preferences: the AI page.
 
@@ -36,6 +36,21 @@ const SNIPPETS = {
   ],
 };
 
+// The Custom instructions rows: feature, label, help.
+const INSTRUCTIONS = [
+  ['global', 'All AI features', 'Apply to every AI feature, before the instructions below.'],
+  ['commitMessage', 'Commit messages', 'Help the AI write commit messages the way you like them.'],
+  ['stashMessage', 'Stash messages'],
+  ['regroup', 'Regroup commits', 'How the AI should split changes into commits.'],
+];
+const SENDING_CODE = 'Allow sending code to the AI provider';
+const Intro = () => (
+  <p className="pref-intro">
+    Git Octa uses your own API key and sends requests straight to the provider you choose; nothing goes through a Git
+    Octa server.
+  </p>
+);
+
 function Instructions({ label, help, feature, ai, save }) {
   const value = ai.instructions[feature] ?? '';
   const add = (text) => save({ instructions: { [feature]: value.trim() ? `${value.trim()}\n${text}` : text } });
@@ -60,36 +75,55 @@ function Instructions({ label, help, feature, ai, save }) {
 }
 
 // The AI page while the settings load: the same rows, with the values to come.
-const field = <Bar w={300} h={34} style={{ borderRadius: 'var(--radius)' }} />;
-
 const AiSettingsSkeleton = () => (
   <Shape label="Loading the AI settings">
-    <div className="pref-intro">
-      <div className="sk-flow">
-        <Bar w="92%" h={10} />
-      </div>
-      <div className="sk-flow">
-        <Bar w="40%" h={10} />
-      </div>
-    </div>
-    <Row label="AI features">
-      <div className="check sk-flow" style={{ minHeight: 34 }}>
-        <Bar w={13} h={13} style={{ borderRadius: 3 }} />
-        <Bar w={70} h={10} />
-      </div>
-      <div className="pref-help sk-flow">
-        <Bar w={320} h={9} />
-      </div>
+    <Intro />
+    <Row label="AI features" help={<SkLine w={330} />}>
+      <SkCheck>Enable AI</SkCheck>
     </Row>
-    <Row label="Provider">{field}</Row>
-    <Row label="URL">{field}</Row>
-    <Row label="API Key">
+    <Row label="Provider">
+      <SkField />
+    </Row>
+    <Row label={<SkLine w={130} h={10} end />} help={<SkLine w={420} />}>
+      <SkField />
+    </Row>
+    <Row label="API Key" help={<SkLine w={220} />}>
       <div className="input-row">
-        {field}
-        <Bar w={48} h={34} />
+        <SkField grow />
+        <SkButton w={49} h={34} />
       </div>
     </Row>
-    <Row label="Model">{field}</Row>
+    <Row label="Model" help={<SkLine w={380} />}>
+      <div className="input-row">
+        <SkField grow />
+        <SkButton w={65} h={34} />
+      </div>
+    </Row>
+    <Row label="">
+      <SkButton w={114} />
+    </Row>
+    <Row
+      label="Sending code"
+      help={
+        <>
+          <SkLine w={500} />
+          <SkLine w={120} />
+        </>
+      }
+    >
+      <SkCheck>{SENDING_CODE}</SkCheck>
+    </Row>
+    <h3 className="pref-sub">Custom instructions</h3>
+    {INSTRUCTIONS.map(([feature, label, help]) => (
+      <Row key={feature} label={label} help={help} wide>
+        <SkField w="100%" h={textareaHeight(3)} style={{ maxWidth: 640 }} />
+        <div className="snippets">
+          {SNIPPETS[feature].map(([name]) => (
+            <SkButton key={name} w={(name.length + 2) * 6.2 + 13} pill />
+          ))}
+        </div>
+      </Row>
+    ))}
   </Shape>
 );
 
@@ -186,10 +220,7 @@ export function AiSettings({ toast }) {
   const hasKey = !!keys[id];
   return (
     <>
-      <p className="pref-intro">
-        Git Octa uses your own API key and sends requests straight to the provider you choose; nothing goes through a
-        Git Octa server.
-      </p>
+      <Intro />
       <Row label="AI features">
         <Check checked={ai.enabled} onChange={(v) => save({ enabled: v })}>
           Enable AI
@@ -309,32 +340,13 @@ export function AiSettings({ toast }) {
         help={`Generating a message sends the diff, the branch name and recent commit messages to ${p.label}.`}
       >
         <Check checked={ai.consent} onChange={(v) => save({ consent: v })}>
-          Allow sending code to the AI provider
+          {SENDING_CODE}
         </Check>
       </Row>
       <h3 className="pref-sub">Custom instructions</h3>
-      <Instructions
-        label="All AI features"
-        help="Apply to every AI feature, before the instructions below."
-        feature="global"
-        ai={ai}
-        save={save}
-      />
-      <Instructions
-        label="Commit messages"
-        help="Help the AI write commit messages the way you like them."
-        feature="commitMessage"
-        ai={ai}
-        save={save}
-      />
-      <Instructions label="Stash messages" feature="stashMessage" ai={ai} save={save} />
-      <Instructions
-        label="Regroup commits"
-        help="How the AI should split changes into commits."
-        feature="regroup"
-        ai={ai}
-        save={save}
-      />
+      {INSTRUCTIONS.map(([feature, label, help]) => (
+        <Instructions key={feature} label={label} help={help} feature={feature} ai={ai} save={save} />
+      ))}
     </>
   );
 }

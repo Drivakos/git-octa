@@ -1,11 +1,39 @@
 import { useState } from 'react';
+import { Bar, Shape } from '../Loading.jsx';
+import { SkButton, SkField, SkLine } from './shared.jsx';
 
 // Preferences: the LFS page.
+
+const PatternsIntro = () => (
+  <p className="pref-intro">
+    Files matching these patterns are stored with LFS (the filter=lfs lines in .gitattributes).
+  </p>
+);
+
+const LfsSkeleton = () => (
+  <Shape label="Loading LFS">
+    <h3 className="pref-sub sk-flow">
+      <Bar w={130} h={16} />
+    </h3>
+    <p className="pref-intro">
+      <SkLine w={260} h={10} />
+    </p>
+    <h3 className="pref-sub">Tracked Patterns</h3>
+    <PatternsIntro />
+    <div className="lfs-patterns">
+      <SkLine w={90} h={10} />
+    </div>
+    <div className="input-row lfs-add">
+      <SkField h={32} grow />
+      <SkButton w={52} h={32} />
+    </div>
+  </Shape>
+);
 
 // The LFS page.
 export function Lfs({ lfs, act, repo }) {
   const [pattern, setPattern] = useState('');
-  if (!lfs) return null;
+  if (!lfs) return <LfsSkeleton />;
   const track = () => {
     if (pattern.trim()) {
       act.lfsTrack(pattern.trim());
@@ -36,9 +64,7 @@ export function Lfs({ lfs, act, repo }) {
         </>
       )}
       <h3 className="pref-sub">Tracked Patterns</h3>
-      <p className="pref-intro">
-        Files matching these patterns are stored with LFS (the filter=lfs lines in .gitattributes).
-      </p>
+      <PatternsIntro />
       <div className="lfs-patterns" data-test="lfs-patterns">
         {lfs.patterns.length ? (
           lfs.patterns.map((p) => (

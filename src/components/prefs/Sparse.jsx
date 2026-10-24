@@ -1,6 +1,29 @@
 import { useEffect, useState } from 'react';
+import { Shape } from '../Loading.jsx';
+import { SkButton, SkCheck, SkField, textareaHeight } from './shared.jsx';
 
 // Preferences: the Sparse page.
+
+const PathsHelp = () => (
+  <div className="pref-help">
+    One path per line. Your working files hold just these paths; leave the list empty to get the top-level files only.
+  </div>
+);
+const PATTERNS_LABEL = 'Use patterns instead of folders (files and globs like /*.md, .gitignore syntax)';
+
+const SparseSkeleton = () => (
+  <Shape className="pref-block" label="Loading the sparse checkout">
+    <div className="pref-block-label">Paths to include</div>
+    <SkField w="100%" h={textareaHeight(10)} />
+    <PathsHelp />
+    <SkCheck small>{PATTERNS_LABEL}</SkCheck>
+    <div className="input-row">
+      <SkButton w={157} />
+      <SkButton w={160} />
+      <SkButton w={164} />
+    </div>
+  </Shape>
+);
 
 // The Sparse checkout page.
 export function Sparse({ sparse, act }) {
@@ -10,7 +33,7 @@ export function Sparse({ sparse, act }) {
     setPaths((sparse?.paths ?? []).join('\n'));
     setPatterns(sparse?.enabled ? !sparse.cone : false);
   }, [sparse?.enabled, sparse?.cone, (sparse?.paths ?? []).join('\n')]); // eslint-disable-line react-hooks/exhaustive-deps
-  if (!sparse) return null;
+  if (!sparse) return <SparseSkeleton />;
   const list = () =>
     paths
       .split('\n')
@@ -28,13 +51,9 @@ export function Sparse({ sparse, act }) {
           onChange={(e) => setPaths(e.target.value)}
           data-test="sparse-paths"
         />
-        <div className="pref-help">
-          One path per line. Your working files hold just these paths; leave the list empty to get the top-level files
-          only.
-        </div>
+        <PathsHelp />
         <label className="check small">
-          <input type="checkbox" checked={patterns} onChange={(e) => setPatterns(e.target.checked)} /> Use patterns
-          instead of folders (files and globs like /*.md, .gitignore syntax)
+          <input type="checkbox" checked={patterns} onChange={(e) => setPatterns(e.target.checked)} /> {PATTERNS_LABEL}
         </label>
         <div className="input-row">
           <button className="btn-outline" onClick={() => act.sparseSet(list(), !patterns)} data-test="sparse-enable">

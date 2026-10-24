@@ -20,37 +20,12 @@ import { Sparse } from './prefs/Sparse.jsx';
 import { Ssh } from './prefs/Ssh.jsx';
 import { Tools } from './prefs/Tools.jsx';
 import { Ui } from './prefs/Ui.jsx';
+import { APP_SECTIONS, REPO_SECTIONS } from './prefs/sections.js';
 import { initials, matchesQuery } from './prefs/shared.jsx';
 
 // Full-window preferences: "Exit Preferences",
 // app-wide sections, then a "This Repository" group for the open
 // repository. Each page is a column of setting rows (label, control, help).
-
-// The app-wide sections, in order.
-const APP_SECTIONS = [
-  ['general', 'General', 'gear'],
-  ['profile', 'Profiles', 'user'],
-  ['ssh', 'SSH', 'shield'],
-  ['integrations', 'Integrations', 'cloud'],
-  ['ai', 'AI', 'sparkles'],
-  ['tools', 'External Tools', 'wrench'],
-  ['notifications', 'Notifications', 'bell'],
-  ['ui', 'UI Customization', 'palette'],
-  ['signing', 'Commit Signing', 'pen'],
-  ['editor', 'Editor', 'code'],
-  ['experimental', 'Experimental', 'flask'],
-];
-
-const REPO_SECTIONS = [
-  ['encoding', 'Encoding', 'type'],
-  ['gitflow', 'Gitflow', 'gitflow'],
-  ['hooks', 'Git Hooks', 'braces'],
-  ['commit', 'Commit', 'commit'],
-  ['conflicts', 'Conflict Warnings', 'warning'],
-  ['lfs', 'LFS', 'file'],
-  ['sparse', 'Sparse Checkout', 'layers'],
-  ['agents', 'Coding Agents', 'terminal'],
-];
 
 // What Preferences search matches, besides each section's title: the
 // settings on its page. Keep in step with the pages below.

@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react';
 import * as api from '../../api.js';
 import Icon from '../../icons.jsx';
-import { Row, SavedInput, box } from './shared.jsx';
+import { Shape } from '../Loading.jsx';
+import { Row, SavedInput, SkBox, SkButton, SkField, SkLine, box } from './shared.jsx';
 
 // Preferences: the Signing page.
 
@@ -12,6 +13,57 @@ const FORMATS = [
   ['ssh', 'SSH'],
   ['x509', 'X509'],
 ];
+
+const GPG_KEY_HELP =
+  'This will create a 4096 bit key with the name and email in your git profile that expires in 2 years. This will also be set as your active signing key.';
+const REPO_HELP = 'This page sets every repository. A repository can have its own signing settings too.';
+
+// The page while the git config is read: the OpenPGP rows, the default.
+const SigningSkeleton = ({ repo }) => (
+  <Shape label="Loading the signing settings">
+    <Row label="GPG Format">
+      <SkField />
+    </Row>
+    <Row
+      label="GPG Program"
+      help={
+        <>
+          <SkLine w={500} />
+          <SkLine w={180} />
+        </>
+      }
+    >
+      <div className="input-row">
+        <SkField grow />
+        <SkButton w={63} h={34} />
+      </div>
+    </Row>
+    <Row label="Signing Key">
+      <div className="input-row">
+        <SkField grow />
+        <SkButton w={36} h={34} />
+      </div>
+    </Row>
+    <Row label="Create a GPG Key" help={GPG_KEY_HELP}>
+      <div className="input-row">
+        <SkField grow />
+        <SkButton w={74} h={34} />
+      </div>
+    </Row>
+    <Row label="Sign every commit">
+      <SkBox />
+    </Row>
+    <Row label="Sign every tag">
+      <SkBox />
+    </Row>
+    <Row label="" help={repo ? REPO_HELP : null}>
+      <div className="input-row">
+        <SkButton w={113} />
+        {repo && <SkButton w={repo.name.length * 6.2 + 95} />}
+      </div>
+    </Row>
+  </Shape>
+);
 
 export function Signing({ repo, act, toast }) {
   const [v, setV] = useState(null);
@@ -42,7 +94,7 @@ export function Signing({ repo, act, toast }) {
       live = false;
     };
   }, [format, reload, ready]);
-  if (!v) return null;
+  if (!v) return <SigningSkeleton repo={repo} />;
   const ssh = format === 'ssh';
   const save = (patch, message = 'Saved') =>
     api
@@ -144,10 +196,7 @@ export function Signing({ repo, act, toast }) {
         </div>
       </Row>
       {format === 'openpgp' && (
-        <Row
-          label="Create a GPG Key"
-          help="This will create a 4096 bit key with the name and email in your git profile that expires in 2 years. This will also be set as your active signing key."
-        >
+        <Row label="Create a GPG Key" help={GPG_KEY_HELP}>
           <div className="input-row">
             <input
               type="password"
@@ -165,10 +214,7 @@ export function Signing({ repo, act, toast }) {
       )}
       <Row label="Sign every commit">{box(v.signCommits, (c) => save({ signCommits: c }), 'sign-commits')}</Row>
       <Row label="Sign every tag">{box(v.signTags, (c) => save({ signTags: c }), 'sign-tags')}</Row>
-      <Row
-        label=""
-        help={repo ? 'This page sets every repository. A repository can have its own signing settings too.' : null}
-      >
+      <Row label="" help={repo ? REPO_HELP : null}>
         <div className="input-row">
           <button className="btn-outline" onClick={copyKey} disabled={!v.key && ssh}>
             Copy Public Key

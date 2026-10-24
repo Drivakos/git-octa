@@ -1,9 +1,13 @@
 import { useEffect, useState } from 'react';
 import * as api from '../../api.js';
-import { Check, Row, SavedInput } from './shared.jsx';
+import { Check, Row, SavedInput, SkBox, SkCheck, SkField, SkLine } from './shared.jsx';
 
 // Preferences: the General page.
 
+const SUBMODULES = 'Run a submodule update after checkout, pull, merge and similar actions';
+
+// The rows that wait for the git config or the settings show placeholders
+// until they arrive.
 export function General({ ui, toast }) {
   const [cfg, setCfg] = useState(null);
   const [prefs, setPrefs] = useState(null);
@@ -15,7 +19,7 @@ export function General({ ui, toast }) {
     api
       .settingsGet()
       .then(setPrefs)
-      .catch(() => {});
+      .catch(() => setPrefs({}));
   }, []);
   const saveConfig = (key, value) =>
     api
@@ -25,7 +29,7 @@ export function General({ ui, toast }) {
         toast('Saved to your global git config', 'success');
       })
       .catch((e) => toast(e.message, 'error'));
-  const g = prefs?.general;
+  const g = prefs && (prefs.general ?? {});
   const saveGeneral = (patch) =>
     api
       .settingsUpdate({ general: patch })
@@ -50,30 +54,40 @@ export function General({ ui, toast }) {
         />
       </Row>
       <Row label="Auto-Prune" help="Remove remote branches that were deleted on the remote whenever you fetch.">
-        <input
-          type="checkbox"
-          checked={g?.autoPrune !== false}
-          disabled={!g}
-          onChange={(e) => saveGeneral({ autoPrune: e.target.checked })}
-          data-test="auto-prune"
-        />
+        {g ? (
+          <input
+            type="checkbox"
+            checked={g.autoPrune !== false}
+            onChange={(e) => saveGeneral({ autoPrune: e.target.checked })}
+            data-test="auto-prune"
+          />
+        ) : (
+          <SkBox />
+        )}
       </Row>
       <Row
         label="Check for updates automatically"
         help="Look for a new Git Octa release on GitHub at launch and then every 4 hours. Nothing downloads until you click Update in the status bar."
       >
-        <input
-          type="checkbox"
-          checked={g?.checkUpdates !== false}
-          disabled={!g}
-          onChange={(e) => saveGeneral({ checkUpdates: e.target.checked })}
-          data-test="check-updates"
-        />
+        {g ? (
+          <input
+            type="checkbox"
+            checked={g.checkUpdates !== false}
+            onChange={(e) => saveGeneral({ checkUpdates: e.target.checked })}
+            data-test="check-updates"
+          />
+        ) : (
+          <SkBox />
+        )}
       </Row>
       <Row label="Update submodules automatically">
-        <Check checked={!!g?.updateSubmodules} onChange={(v) => saveGeneral({ updateSubmodules: v })}>
-          Run a submodule update after checkout, pull, merge and similar actions
-        </Check>
+        {g ? (
+          <Check checked={!!g.updateSubmodules} onChange={(v) => saveGeneral({ updateSubmodules: v })}>
+            {SUBMODULES}
+          </Check>
+        ) : (
+          <SkCheck>{SUBMODULES}</SkCheck>
+        )}
       </Row>
       <Row label="Default Pull" help="What the Pull button does.">
         <select value={ui.pullMode} onChange={(e) => ui.setPullMode(e.target.value)}>
@@ -86,23 +100,30 @@ export function General({ ui, toast }) {
         label="Initial branch for new repositories"
         help="Sets the default branch name when initializing new repositories (init.defaultBranch in your global git config)."
       >
-        <SavedInput
-          value={cfg?.['init.defaultBranch']}
-          placeholder="master"
-          spellCheck={false}
-          onSave={(v) => saveConfig('init.defaultBranch', v)}
-        />
+        {cfg ? (
+          <SavedInput
+            value={cfg['init.defaultBranch']}
+            placeholder="master"
+            spellCheck={false}
+            onSave={(v) => saveConfig('init.defaultBranch', v)}
+          />
+        ) : (
+          <SkField />
+        )}
       </Row>
       <Row
         label={'Delete ".orig" files after merging'}
         help="The external merge tool otherwise leaves a .orig backup of each conflicted file."
       >
-        <input
-          type="checkbox"
-          checked={g?.deleteOrig !== false}
-          disabled={!g}
-          onChange={(e) => saveGeneral({ deleteOrig: e.target.checked })}
-        />
+        {g ? (
+          <input
+            type="checkbox"
+            checked={g.deleteOrig !== false}
+            onChange={(e) => saveGeneral({ deleteOrig: e.target.checked })}
+          />
+        ) : (
+          <SkBox />
+        )}
       </Row>
       <Row label="Load the whole history" warn="Enabling this option may slow the graph down in large repositories.">
         <input
@@ -150,12 +171,20 @@ export function General({ ui, toast }) {
       <Row
         label="Saved credentials"
         help={
-          helpers.length
-            ? `Git Octa never stores credentials. Git's credential helper (${helpers.join(', ')}) keeps them; remove them there, e.g. with your system's keyring app.`
-            : 'Git Octa never stores credentials, and git has no credential helper set, so nothing is saved.'
+          !prefs ? (
+            <SkLine w={460} />
+          ) : helpers.length ? (
+            `Git Octa never stores credentials. Git's credential helper (${helpers.join(', ')}) keeps them; remove them there, e.g. with your system's keyring app.`
+          ) : (
+            'Git Octa never stores credentials, and git has no credential helper set, so nothing is saved.'
+          )
         }
       >
-        <span className="muted">{helpers.length ? helpers.join(', ') : 'Nothing stored'}</span>
+        {!prefs ? (
+          <SkLine w={110} h={10} />
+        ) : (
+          <span className="muted">{helpers.length ? helpers.join(', ') : 'Nothing stored'}</span>
+        )}
       </Row>
       <Row
         label="Warn about conflicts with the target branch"

@@ -1,10 +1,32 @@
 import { useEffect, useState } from 'react';
 import * as api from '../../api.js';
 import { keyLabel } from '../../keys.js';
-import { Loader } from '../Loading.jsx';
-import { Row, SavedInput } from './shared.jsx';
+import { Shape } from '../Loading.jsx';
+import { Row, SavedInput, SkField, SkLine } from './shared.jsx';
 
 // Preferences: the Tools page.
+
+// The page while the installed tools are looked up.
+const ToolsSkeleton = () => (
+  <Shape label="Looking for installed tools">
+    <h3 className="pref-sub">Merge Tool</h3>
+    <Row label="External Merge Tool" help={<SkLine w={290} />}>
+      <SkField />
+    </Row>
+    <h3 className="pref-sub">Diff Tool</h3>
+    <Row label="External Diff Tool" help={keyLabel("Opens a file's changes from its context menu or with Ctrl+D.")}>
+      <SkField />
+    </Row>
+    <h3 className="pref-sub">Editor</h3>
+    <Row label="External Editor" help={<SkLine w={240} />}>
+      <SkField />
+    </Row>
+    <h3 className="pref-sub">Terminal</h3>
+    <Row label="External Terminal" help={<SkLine w={240} />}>
+      <SkField />
+    </Row>
+  </Shape>
+);
 
 // External Tools: a dropdown per tool, built from what is
 // installed (git's own list for merge and diff tools), plus a custom command.
@@ -21,7 +43,7 @@ export function Tools({ toast }) {
       .then(setFound)
       .catch(() => setFound({ mergeTools: [], diffTools: [], editors: [], terminals: [] }));
   }, []);
-  if (!tools || !found) return <Loader>Looking for installed tools…</Loader>;
+  if (!tools || !found) return <ToolsSkeleton />;
   const save = (patch) =>
     api
       .settingsUpdate({ tools: patch })

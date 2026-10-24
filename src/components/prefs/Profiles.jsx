@@ -1,9 +1,60 @@
 import { useEffect, useRef, useState } from 'react';
 import * as api from '../../api.js';
 import Icon from '../../icons.jsx';
-import { Row, SavedInput, initials } from './shared.jsx';
+import { Bar, Shape } from '../Loading.jsx';
+import { Row, SavedInput, SkButton, SkCheck, SkLine, initials } from './shared.jsx';
 
 // Preferences: the Profiles page.
+
+const Intro = () => (
+  <p className="pref-intro">
+    Profiles keep separate author identities, e.g. for work and personal projects. Switch between them here; a
+    repository's own config still overrides the profile.
+  </p>
+);
+const SYNC_LABEL = 'Keep my .gitconfig updated with my Git Octa profile';
+const SyncHelp = () => (
+  <div className="pref-help">
+    When checked, switching profiles updates your global .gitconfig with the profile's author name and email. When
+    unchecked, only Git Octa's commits use them.
+  </div>
+);
+const TableHead = () => (
+  <div className="profile-head">
+    <span>Profile Name</span>
+    <span>Author Name</span>
+    <span>Author Email</span>
+    <span />
+  </div>
+);
+
+const ProfilesSkeleton = () => (
+  <Shape label="Loading the profiles">
+    <Intro />
+    <div className="profiles-box">
+      <h3>My Profiles</h3>
+      <SkCheck>{SYNC_LABEL}</SkCheck>
+      <SyncHelp />
+    </div>
+    <div className="profile-table">
+      <TableHead />
+      <div className="profile-item">
+        <div className="profile-row">
+          <span className="profile-name">
+            <Bar w={28} h={28} round />
+            <Bar w={110} h={11} />
+          </span>
+          <SkLine w={120} h={10} />
+          <SkLine w={160} h={10} />
+          <span className="profile-actions">
+            <SkButton w={44} />
+          </span>
+        </div>
+      </div>
+    </div>
+    <SkButton w={102} />
+  </Shape>
+);
 
 // Profiles: author identities to switch between. The active one
 // is written to the global .gitconfig unless that is turned off, in which
@@ -22,7 +73,7 @@ export function Profiles({ toast, onChange }) {
       })
       .catch((e) => toast(e.message, 'error'));
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
-  if (!p) return null;
+  if (!p) return <ProfilesSkeleton />;
   const save = (next, message = 'Saved') => {
     latest.current = next;
     return api
@@ -51,10 +102,7 @@ export function Profiles({ toast, onChange }) {
   const remove = (x) => save({ ...p, list: p.list.filter((y) => y.id !== x.id) }, `Deleted ${x.name}`);
   return (
     <>
-      <p className="pref-intro">
-        Profiles keep separate author identities, e.g. for work and personal projects. Switch between them here; a
-        repository's own config still overrides the profile.
-      </p>
+      <Intro />
       <div className="profiles-box">
         <h3>My Profiles</h3>
         <label className="check">
@@ -64,20 +112,12 @@ export function Profiles({ toast, onChange }) {
             onChange={(e) => save({ ...p, syncGitconfig: e.target.checked })}
             data-test="sync-gitconfig"
           />
-          Keep my .gitconfig updated with my Git Octa profile
+          {SYNC_LABEL}
         </label>
-        <div className="pref-help">
-          When checked, switching profiles updates your global .gitconfig with the profile's author name and email. When
-          unchecked, only Git Octa's commits use them.
-        </div>
+        <SyncHelp />
       </div>
       <div className="profile-table">
-        <div className="profile-head">
-          <span>Profile Name</span>
-          <span>Author Name</span>
-          <span>Author Email</span>
-          <span />
-        </div>
+        <TableHead />
         {p.list.map((x) => (
           <div key={x.id} className={`profile-item ${x.id === p.active ? 'active' : ''}`} data-test="profile-row">
             <div className="profile-row">

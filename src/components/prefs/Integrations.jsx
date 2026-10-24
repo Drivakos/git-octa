@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import * as api from '../../api.js';
 import Icon from '../../icons.jsx';
 import { Bar, Shape } from '../Loading.jsx';
-import { Row, initials, matchesQuery } from './shared.jsx';
+import { Row, SkButton, SkLine, initials, matchesQuery } from './shared.jsx';
 
 // Preferences: the Integrations page.
 
@@ -245,7 +245,16 @@ function SshKeyRow({ id, name, connected, manual, toast, setSection }) {
       .then((s) => setSsh(s.ssh))
       .catch(() => setSsh({}));
   }, []);
-  if (!ssh) return null;
+  if (!ssh)
+    return (
+      <Shape label="Loading the SSH key">
+        <Row label="SSH key" help={<SkLine w={420} />}>
+          <div className="input-row">
+            <SkButton w={120} />
+          </div>
+        </Row>
+      </Shape>
+    );
   const copy = () =>
     api
       .sshPublicKey()

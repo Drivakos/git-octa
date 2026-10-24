@@ -4268,8 +4268,13 @@ td.del .word {
   padding-top: 8px;
 }
 /* Checkboxes start at the control column's edge, like the inputs and help. */
-.pref-control .check > input[type='checkbox'] {
+.pref-control .check > input[type='checkbox'],
+.pref-control .check > .sk-check-box {
   margin: 0;
+}
+/* A checkbox placeholder in a .check label keeps the checkbox's own margins. */
+.check > .sk-check-box {
+  margin: 3px 3px 3px 4px;
 }
 .pref-control > .check.small {
   padding-top: 6px;
@@ -4754,23 +4759,27 @@ select option {
   accent-color: var(--link);
 }
 /* A checkbox on its own is centred on the label's line. */
-.pref-control > input[type='checkbox'] {
+.pref-control > input[type='checkbox'],
+.pref-control > .sk-box {
   align-self: flex-start;
   width: 13px;
   height: 13px;
   margin: calc((var(--pref-line) - 13px) / 2) 0 0;
 }
 /* Its help and warnings sit beside it, the first line on the label's line. */
-.pref-control:has(> input[type='checkbox']:first-child) {
+.pref-control:has(> input[type='checkbox']:first-child),
+.pref-control:has(> .sk-box:first-child) {
   display: grid;
   grid-template-columns: 13px minmax(0, 1fr);
   gap: 6px 10px;
   align-items: start;
 }
-.pref-control:has(> input[type='checkbox']:first-child) > :not(:first-child) {
+.pref-control:has(> input[type='checkbox']:first-child) > :not(:first-child),
+.pref-control:has(> .sk-box:first-child) > :not(:first-child) {
   grid-column: 2;
 }
-.pref-control:has(> input[type='checkbox']:first-child) > :nth-child(2) {
+.pref-control:has(> input[type='checkbox']:first-child) > :nth-child(2),
+.pref-control:has(> .sk-box:first-child) > :nth-child(2) {
   grid-row: 1;
   margin-top: calc((var(--pref-line) - 1lh) / 2);
 }

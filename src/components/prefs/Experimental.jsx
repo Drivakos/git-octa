@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import * as api from '../../api.js';
-import { Loader } from '../Loading.jsx';
-import { Row } from './shared.jsx';
+import { Shape } from '../Loading.jsx';
+import { Row, SkField, SkLine } from './shared.jsx';
 
 // Preferences: the Experimental page.
 
@@ -53,7 +53,14 @@ export function Experimental({ toast }) {
         pick the first <code>git</code> on your PATH or another install here, e.g. one with extra tools for your hooks.
       </p>
       {!info ? (
-        <Loader>Looking for git…</Loader>
+        <Shape label="Looking for git">
+          <Row label="Git Executable" help="The git executable Git Octa uses to run git commands.">
+            <SkField />
+          </Row>
+          <Row label="OpenSSH" help="Used by git for ssh:// and git@ remotes.">
+            <SkLine w={200} h={10} />
+          </Row>
+        </Shape>
       ) : (
         <>
           <Row

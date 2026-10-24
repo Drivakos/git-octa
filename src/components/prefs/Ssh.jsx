@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import * as api from '../../api.js';
-import { Row } from './shared.jsx';
+import { Shape } from '../Loading.jsx';
+import { Row, SkBox, SkButton, SkLine } from './shared.jsx';
 
 // Preferences: the SSH page.
 
@@ -15,6 +16,28 @@ const SSH_HOSTS = [
   { id: 'bitbucket-dc', label: 'Bitbucket Data Center', name: 'Bitbucket Data Center' },
 ];
 
+const GENERATE_HELP = 'This will create new keys and configure Git Octa to use them.';
+
+const SshSkeleton = () => (
+  <Shape label="Loading the SSH settings">
+    <Row label="Use the system SSH agent" help={<SkLine w={330} />}>
+      <SkBox />
+    </Row>
+    {['SSH Private Key', 'SSH Public Key'].map((label) => (
+      <Row key={label} label={label}>
+        <div className="input-row">
+          <SkButton w={63} />
+        </div>
+      </Row>
+    ))}
+    <Row label="Create an SSH key pair" help={GENERATE_HELP}>
+      <div className="input-row">
+        <SkButton w={74} />
+      </div>
+    </Row>
+  </Shape>
+);
+
 // The SSH page: the local SSH agent (and ssh's usual keys), or one
 // key pair chosen or generated here.
 export function Ssh({ toast }) {
@@ -26,7 +49,7 @@ export function Ssh({ toast }) {
       .then((s) => setSsh(s.ssh))
       .catch(() => setSsh({ useAgent: true }));
   }, []);
-  if (!ssh) return null;
+  if (!ssh) return <SshSkeleton />;
   const done = (next, message) => {
     setSsh(next);
     toast(message, 'success');
@@ -104,7 +127,7 @@ export function Ssh({ toast }) {
       </Row>
       {file('SSH Private Key', 'private', ssh.privateKey)}
       {file('SSH Public Key', 'public', ssh.publicKey)}
-      <Row label="Create an SSH key pair" help="This will create new keys and configure Git Octa to use them.">
+      <Row label="Create an SSH key pair" help={GENERATE_HELP}>
         <div className="input-row">
           <button className="btn-outline green" disabled={busy} onClick={generate} data-test="ssh-generate">
             {busy ? 'Generating…' : 'Generate'}

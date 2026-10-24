@@ -85,7 +85,7 @@ import useCommitSearch from './hooks/useCommitSearch.js';
 import useRepoData from './hooks/useRepoData.js';
 import actionRunner from './actions/runner.js';
 import { explainGitError } from './git-errors.js';
-import { CreatePullRequestSkeleton, HostingPanelSkeleton } from './components/PanelSkeletons.jsx';
+import { CreatePullRequestSkeleton, HostingPanelSkeleton, PreferencesSkeleton } from './components/PanelSkeletons.jsx';
 
 // Opened on demand, so they load in chunks of their own rather than at start-up.
 const CloneDialog = lazy(() => import('./components/CloneDialog.jsx'));
@@ -1513,7 +1513,7 @@ export default function App() {
           onUpdate={() => updates.act()}
         />
         {prefs && (
-          <Suspense fallback={null}>
+          <Suspense fallback={<PreferencesSkeleton section={prefs} repo={repo} />}>
             <Preferences
               section={prefs}
               setSection={setPrefs}

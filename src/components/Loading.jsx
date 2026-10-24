@@ -25,8 +25,8 @@ export function Loader({ children, className = '' }) {
 
 // A shimmering placeholder for one piece of a component: a line of text, a
 // picture, a button. `w` and `h` take any CSS size.
-export const Bar = ({ w, h, round, style }) => (
-  <div className={round ? 'sk sk-round' : 'sk'} style={{ width: w, height: h, ...style }} />
+export const Bar = ({ w, h, round, className = '', style }) => (
+  <div className={`sk ${round ? 'sk-round' : ''} ${className}`} style={{ width: w, height: h, ...style }} />
 );
 
 // A skeleton is the component itself, built with its own classes, with Bars

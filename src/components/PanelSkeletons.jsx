@@ -1,8 +1,9 @@
 // Skeletons of the right-hand panels for pull requests, issues and
-// submodules, and of the Create Pull Request sheet. They live outside
-// HostingPanels.jsx so the app can show them while that file loads.
+// submodules, of the Create Pull Request sheet and of Preferences. They live
+// outside the files they stand in for so the app can show them while those load.
 import Icon from '../icons.jsx';
 import { Bar, Shape } from './Loading.jsx';
+import { APP_SECTIONS, REPO_SECTIONS } from './prefs/sections.js';
 
 const line = (w, h = 10) => (
   <div className="sk-flow">
@@ -135,3 +136,53 @@ export const CreatePullRequestSkeleton = () => {
     </div>
   );
 };
+
+// Preferences before its code loads: the sections and the page's title. The
+// page then shows its own skeleton while its settings load.
+export function PreferencesSkeleton({ section, repo }) {
+  const id = String(section).split(':')[0];
+  const all = [...APP_SECTIONS, ...(repo ? REPO_SECTIONS : [])];
+  const title = (all.find(([key]) => key === id) ?? APP_SECTIONS[0])[1];
+  const nav = ([key, label, icon]) => (
+    <div key={key} className={`pref-nav ${key === id ? 'on' : ''}`}>
+      <Icon name={icon} size={18} /> {label}
+    </div>
+  );
+  return (
+    <Shape className="prefs" label="Loading Preferences">
+      <nav className="prefs-side">
+        <div className="pref-exit">
+          <Icon name="logout" size={18} /> Exit Preferences
+        </div>
+        <div className="side-filter pref-search">
+          <Bar w="100%" h={34} style={{ borderRadius: 'var(--radius)' }} />
+        </div>
+        <div className="pref-group">Current profile</div>
+        <div className="pref-profile">
+          <Bar w={24} h={24} round />
+          <Bar w={110} h={11} />
+        </div>
+        <div className="pref-group">Preferences</div>
+        {APP_SECTIONS.map(nav)}
+        {repo && (
+          <>
+            <div className="pref-group repo">
+              <div>This Repository</div>
+              <div className="pref-repo">
+                <Icon name="folder" size={13} /> Repo: {repo.name}
+              </div>
+            </div>
+            {REPO_SECTIONS.map(nav)}
+          </>
+        )}
+      </nav>
+      <main className={`prefs-main ${id === 'integrations' ? 'split' : ''}`}>
+        {id !== 'integrations' && (
+          <div className="prefs-page">
+            <h2>{title}</h2>
+          </div>
+        )}
+      </main>
+    </Shape>
+  );
+}
