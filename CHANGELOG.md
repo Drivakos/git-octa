@@ -25,9 +25,15 @@ Each version uses up to four headings: New, Improved, Fixed and Security.
 - In Preferences ▸ AI, a saved API key now shows as dots in its field instead of the word "Saved".
 - Every dropdown's arrow now sits a little in from its right edge instead of touching the border.
 - In Preferences, a checkbox's description now sits on the same line as the checkbox, beside it, instead of on the line below.
+- Undo now also works after a merge, a pull, a cherry-pick, a revert or a rebase, and after deleting a stash or a tag. Undo puts the branch back where it was and keeps your uncommitted changes.
+- Cherry pick and Rebase onto are no longer offered on commits the branch already has. Cherry-picking changes the branch already has now says so, instead of leaving a cherry-pick in progress with nothing to commit.
+- In dialogs with several choices, Enter now picks the safe one, never a destructive one.
 
 ### Fixed
 
+- When a push is rejected because the remote branch has commits you don't have, the dialog now offers Pull and push, and Enter picks it. Force push is still there, but is no longer what Enter does.
+- Undo right after finishing a conflicted merge, cherry-pick or revert now undoes the whole operation. Before, it left a half-finished merge whose commit, once made again, no longer counted as a merge.
+- Git Octa no longer commits under a name and email that git made up from your computer's account. When none is set, it asks for them before the first commit and saves them to your profile, and the start page shows a reminder until they're set.
 - In Preferences ▸ AI, an API key saved right after changing the URL could look as if it hadn't been saved.
 
 ## 0.8.6 - 2026-10-24

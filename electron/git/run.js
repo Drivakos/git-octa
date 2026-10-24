@@ -421,8 +421,33 @@ const PARSE_SAFE_KV = new Set([
   'color.ui=false',
 ]);
 const PARSE_SAFE = [...PARSE_SAFE_KV].flatMap((kv) => ['-c', kv]);
-const git = (cwd, args, opts) =>
-  run(gitBin, cwd, [...PARSE_SAFE, ...args], { ...opts, env: { ...gitEnv, ...opts?.env } });
+const git = async (cwd, args, opts) => {
+  if (makesCommits(args)) await requireIdentity(cwd);
+  return run(gitBin, cwd, [...PARSE_SAFE, ...args], { ...opts, env: { ...gitEnv, ...opts?.env } });
+};
+
+// Without user.name and user.email git makes them up from the OS account and
+// host name (`me@Mac.home`) and commits anyway. Commands that write commits
+// first check that git knows who the user is (config, a profile or
+// GIT_AUTHOR_* in the environment all count). Not cached: two quick `git var`s.
+const IDENTITY_UNKNOWN = "Git doesn't know your name and email yet, so it can't record who made this commit.";
+const COMMITS = new Set(['commit', 'merge', 'rebase', 'cherry-pick', 'revert', 'am', 'pull', 'notes']);
+const makesCommits = (args) => {
+  if (args.some((a) => ['--abort', '--quit', '--ff-only'].includes(a))) return false;
+  const [cmd, sub] = words(args);
+  if (COMMITS.has(cmd)) return true;
+  if (cmd === 'stash') return [undefined, 'push', 'save'].includes(sub);
+  if (cmd === 'tag') return args.some((a) => /^(-a|-s|-m|-u|--annotate|--sign|--message|-F|--file)(=|$)/.test(a));
+  return false;
+};
+async function requireIdentity(cwd) {
+  try {
+    for (const v of ['GIT_AUTHOR_IDENT', 'GIT_COMMITTER_IDENT'])
+      await run(gitBin, cwd, ['-c', 'user.useConfigOnly=true', 'var', v], { env: gitEnv });
+  } catch {
+    throw new Error(IDENTITY_UNKNOWN);
+  }
+}
 
 // Below this, features that rely on `git merge-tree --write-tree` (conflict
 // prevention) and `git switch` / `git restore` stop working.
@@ -488,6 +513,8 @@ async function sshVersion() {
 module.exports = {
   setEnv,
   setIdentity,
+  requireIdentity,
+  IDENTITY_UNKNOWN,
   setConnectedOrigins,
   setSsh,
   onNetworkChange,

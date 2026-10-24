@@ -248,6 +248,39 @@ ok(
   'tags: create (lightweight and annotated) from the commit menu, annotate a lightweight tag, hide / show all tags, check out the commit at a tag',
 );
 
+// --- Undo brings back a deleted tag (annotated, as it was) and a deleted stash -------
+const undoBtn = () =>
+  run(
+    `$all('.tool').find((e) => e.querySelector('.tool-label')?.textContent === 'Undo').querySelector('.tool-btn').click()`,
+  );
+const tagObject = gitc(demo, 'rev-parse', 'refs/tags/v0.2');
+await run(`$ctx($all('.side-item').find((e) => e.querySelector('.item-name')?.textContent === 'v0.2'))`);
+await clickMenu('Delete v0.2 locally');
+await run(`$click('.modal button.danger')`);
+await waitFor(`$t('.toast, .sb-note', 'Deleted tag v0.2')`, 'tag deleted');
+await undoBtn();
+await waitFor(`$t('.toast, .sb-note', 'Undid delete tag v0.2')`, 'tag delete undone');
+if (gitc(demo, 'rev-parse', 'refs/tags/v0.2') !== tagObject)
+  throw new Error('v0.2 not restored as the same tag object');
+// A stash made without touching the working copy (it has edits later steps use).
+gitc(demo, 'stash', 'store', '-m', 'On main: Kept for undo', gitc(demo, 'stash', 'create'));
+const stashSha = gitc(demo, 'rev-parse', 'stash@{0}');
+await refreshNow();
+const stashItem = `$all('.side-item').find((e) => e.querySelector('.item-name')?.textContent === 'Kept for undo')`;
+await waitFor(`$t('.graph-row', 'Kept for undo')`, 'stash in the graph');
+if (!(await run(`return !!${stashItem}`))) await run(`$click('.side-head', 'Stashes')`);
+await waitFor(stashItem, 'stash listed');
+await run(`$ctx(${stashItem})`);
+await clickMenu('Delete stash');
+await run(`$click('.modal button.danger')`);
+await waitFor(`$t('.toast, .sb-note', 'Stash deleted') && !${stashItem}`, 'stash deleted');
+await undoBtn();
+await waitFor(`$t('.toast, .sb-note', 'Undid delete stash') && ${stashItem}`, 'stash delete undone');
+if (gitc(demo, 'rev-parse', 'stash@{0}') !== stashSha) throw new Error('stash not restored');
+gitc(demo, 'stash', 'drop', '-q');
+await refreshNow();
+ok('Undo brings back a deleted tag (the same annotated tag) and a deleted stash');
+
 // --- diff: whitespace, File View, editing ---------------------------------------
 await waitFor(`$t('.group-head', 'Unstaged')`, 'WIP panel');
 await run(`$click('.graph-row.wip')`).catch(() => {});

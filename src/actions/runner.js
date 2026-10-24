@@ -1,6 +1,9 @@
 import * as api from '../api.js';
 import { short } from '../util.js';
 
+// electron/git/run.js IDENTITY_UNKNOWN: a commit was refused because git has no name and email.
+const IDENTITY_UNKNOWN = "Git doesn't know your name and email yet";
+
 // How actions run: the busy indicator, toasts, a refresh afterwards, and the undo / redo history.
 export default function actionRunner(ctx) {
   const { dialogs, histories, openPath, refresh, repoPath, setBusy, setHistoryTick, toast } = ctx;
@@ -17,20 +20,67 @@ export default function actionRunner(ctx) {
     return { sha: s.oid, branch: s.branch };
   };
 
+  // `success` is the toast, or a function of fn's result that returns it
+  // (a string, or { text, kind }).
   const run = async (label, fn, success) => {
     setBusy(label);
     const started = Date.now();
     try {
-      await fn();
+      const result = await fn();
+      const done = typeof success === 'function' ? success(result) : success;
+      const { text, kind = 'success' } = typeof done === 'string' ? { text: done } : (done ?? {});
       // A slow action's result pops up: the user may have looked away.
-      if (success) toast(success, 'success', { pop: Date.now() - started > 2000 });
+      if (text) toast(text, kind, { pop: Date.now() - started > 2000 });
       return true;
     } catch (e) {
+      // Nothing ran yet: ask who the user is, then run the action again.
+      if (e.message.startsWith(IDENTITY_UNKNOWN)) {
+        setBusy(null);
+        if (await askIdentity()) return run(label, fn, success);
+        return false;
+      }
       if (!e.silent) toast(e.message, e.message === 'Cancelled' ? 'info' : 'error');
       return false;
     } finally {
       setBusy(null);
       refresh();
+    }
+  };
+
+  // Saved to the active profile (and so to the global git config, unless
+  // Preferences ▸ Profiles keeps profiles to Git Octa).
+  const askIdentity = async () => {
+    const profiles = await api.profilesGet();
+    const active = profiles.list.find((p) => p.id === profiles.active) ?? profiles.list[0];
+    const r = await dialogs.prompt({
+      title: 'Who is making this commit?',
+      message:
+        'Git records a name and email with every commit, and none is set yet. Teammates and Git hosts show them next to your commits.',
+      submitLabel: 'Save and Continue',
+      fields: [
+        { name: 'name', label: 'Name', value: active.authorName, placeholder: 'Ada Lovelace', required: true },
+        {
+          name: 'email',
+          label: 'Email',
+          type: 'email',
+          value: active.authorEmail,
+          placeholder: 'ada@example.com',
+          required: true,
+        },
+      ],
+    });
+    if (!r?.name.trim() || !r.email.trim()) return false;
+    try {
+      await api.profilesSave({
+        ...profiles,
+        list: profiles.list.map((p) =>
+          p.id === active.id ? { ...p, authorName: r.name.trim(), authorEmail: r.email.trim() } : p,
+        ),
+      });
+      return true;
+    } catch (e) {
+      toast(e.message, 'error');
+      return false;
     }
   };
 
@@ -52,6 +102,16 @@ export default function actionRunner(ctx) {
       // history is best-effort
     }
     return true;
+  };
+
+  // Undo for anything that moves the current branch to new commits (merge,
+  // pull, cherry-pick, revert, rebase): back to where it was, keeping
+  // uncommitted changes (`reset --keep` refuses when one is in the way). None
+  // while the operation stopped part-way, e.g. on a conflict: Abort is there.
+  const moveInverse = async (before, after) => {
+    if (!before.sha || !after.sha || before.sha === after.sha || before.branch !== after.branch) return null;
+    if ((await api.git('status')).operation) return null;
+    return { undo: () => api.git('reset', before.sha, 'keep'), redo: () => api.git('reset', after.sha, 'keep') };
   };
 
   // Check out, offering "stash, check out, reapply" when
@@ -112,5 +172,5 @@ export default function actionRunner(ctx) {
       head.branch ? api.git('checkout', head.branch) : api.git('checkoutDetached', head.sha),
     );
 
-  return { history, bumpHistory, headNow, run, undoable, smartCheckout, goTo };
+  return { history, bumpHistory, headNow, run, undoable, moveInverse, smartCheckout, goTo, askIdentity };
 }

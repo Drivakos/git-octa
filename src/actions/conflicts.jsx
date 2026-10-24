@@ -7,7 +7,7 @@ export const isDeleteConflict = (f) => /D/.test(f.kind ?? '');
 
 // Conflicts and operations in progress (merge, rebase, cherry-pick).
 export default function conflictActions(ctx) {
-  const { act, dialogs, refresh, run, status, toast } = ctx;
+  const { act, dialogs, refresh, run, status, toast, undoable } = ctx;
 
   // "<file> has been modified on X, but deleted on Y" prompt.
   const resolveDeleted = async (f) => {
@@ -87,7 +87,25 @@ export default function conflictActions(ctx) {
     resolveDeleted,
     openMergeTool,
     editConflict,
-    rebaseContinue: () => run('Continuing rebase…', () => api.git('rebaseContinue'), 'Rebase complete'),
+    // Once the rebase finishes, Undo puts the branch back where it was before
+    // the rebase started (ORIG_HEAD).
+    rebaseContinue: () =>
+      undoable(
+        'rebase',
+        'Continuing rebase…',
+        () => api.git('rebaseContinue'),
+        'Rebase complete',
+        async (_, after) => {
+          if (!after.branch || (await api.git('status')).operation) return null;
+          const orig = await api.git('resolveCommit', 'ORIG_HEAD').catch(() => null);
+          if (!orig || orig === after.sha) return null;
+          return {
+            before: { sha: orig, branch: after.branch },
+            undo: () => api.git('reset', orig, 'keep'),
+            redo: () => api.git('reset', after.sha, 'keep'),
+          };
+        },
+      ),
     rebaseSkip: async () => {
       const ok = await dialogs.confirm({
         title: 'Skip commit',

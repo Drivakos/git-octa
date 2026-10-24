@@ -70,16 +70,20 @@ function Dialog({ d, close }) {
     );
   }
   if (d.kind === 'choose') {
+    // Enter picks the primary (or last) choice, never a dangerous one: Cancel then.
+    const focused = d.choices.find((c) => c.primary) ?? d.choices.findLast((c) => !c.danger);
     return (
       <Modal onClose={() => close(null)}>
         <h3>{d.title}</h3>
         {d.message && <p className="dialog-msg">{d.message}</p>}
         <div className="dialog-actions">
-          <button onClick={() => close(null)}>Cancel</button>
-          {d.choices.map((c, i) => (
+          <button autoFocus={!focused} onClick={() => close(null)}>
+            Cancel
+          </button>
+          {d.choices.map((c) => (
             <button
               key={c.label}
-              autoFocus={i === d.choices.length - 1}
+              autoFocus={c === focused}
               className={c.danger ? 'danger' : c.primary ? 'primary' : ''}
               onClick={() => close(c.value)}
             >
@@ -145,6 +149,7 @@ function PromptForm({ d, close }) {
                 <input
                   type={f.type || 'text'}
                   autoFocus={i === 0}
+                  required={f.required}
                   value={vals[f.name]}
                   placeholder={f.placeholder}
                   spellCheck={false}

@@ -15,6 +15,7 @@ export default function stashActions(ctx) {
     setWipMessage,
     status,
     toast,
+    undoable,
     wipBody,
     wipMessage,
   } = ctx;
@@ -110,14 +111,29 @@ export default function stashActions(ctx) {
       if (
         !(await dialogs.confirm({
           title: 'Delete stash',
-          message: `Delete "${s.message}"? This cannot be undone.`,
+          message: `Delete "${s.message}"? Undo brings it back while the app is open.`,
           confirmLabel: 'Delete',
           danger: true,
         }))
       )
         return;
-      if (await run('Deleting stash…', () => api.git('stashDrop', s.ref), 'Stash deleted'))
-        setSelection({ type: 'wip' });
+      let dropped;
+      const ok = await undoable(
+        'delete stash',
+        'Deleting stash…',
+        async () => {
+          dropped = await api.git('stashDrop', s.ref);
+        },
+        'Stash deleted',
+        () =>
+          dropped
+            ? {
+                undo: () => api.git('stashRestore', dropped),
+                redo: () => api.git('stashDrop', `stash@{${dropped.index}}`),
+              }
+            : null,
+      );
+      if (ok) setSelection({ type: 'wip' });
     },
   };
 }

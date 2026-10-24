@@ -427,8 +427,6 @@ const expected = [
   'New worktree at this commit',
   'Create tag here',
   'Tag here (annotated)',
-  'Cherry pick commit',
-  `Rebase ${main} onto this commit`,
   `Reset ${main} to this commit`,
   'Revert commit',
   'Copy commit sha',
@@ -440,7 +438,15 @@ await run(`$click('.context-menu .menu-item', 'Reset ${main} to this commit')`);
 await waitFor(`$t('.context-menu.nested .menu-item', 'Mixed: changes stay, unstaged')`, 'reset submenu');
 await shot('07b-reset-submenu');
 await key('Escape');
-ok('commit menu in the expected order, with Reset ▸ Soft / Mixed / Hard submenu');
+// A commit the branch doesn't have yet can be cherry-picked and rebased onto.
+await run(`$ctx($t('.graph-scroll .graph-row', 'Experiment'))`);
+const otherItems = await run(`return $all('.context-menu .menu-item').map((b) => b.textContent)`);
+if (!otherItems.includes('Cherry pick commit') || !otherItems.includes(`Rebase ${main} onto this commit`))
+  throw new Error('menu off the branch: ' + JSON.stringify(otherItems));
+await key('Escape');
+ok(
+  'commit menu in the expected order, with Reset ▸ Soft / Mixed / Hard submenu; no cherry-pick or rebase for commits the branch has',
+);
 
 // interactive rebase panel: commits newest first, squashing the oldest is refused
 await run(`$ctx($all('.graph-scroll .graph-row').find((r) => r.textContent.includes("Merge branch 'feature/login'")))`);
@@ -733,6 +739,22 @@ ok(
   `merge conflict: orange WIP banner, clamped error toast clear of the right panel, "Merge conflicts detected", "Merging clash into ${main}", Take incoming, merge commit`,
 );
 
+// Undo of the commit that finished the merge undoes the whole merge (not a
+// half-done one that would lose its second parent); Redo brings it back.
+const mergeCommit = gitc(demo, 'rev-parse', 'HEAD');
+const preMerge = gitc(demo, 'rev-parse', 'HEAD^1');
+await waitFor(`$tool('Undo').querySelector('.tool-btn').title.startsWith('Undo merge clash')`, 'undo merge offered');
+await run(`$tool('Undo').querySelector('.tool-btn').click()`);
+await waitFor(`$t('.toast, .sb-note', 'Undid merge clash')`, 'merge undone');
+if (gitc(demo, 'rev-parse', 'HEAD') !== preMerge) throw new Error('undo merge: HEAD not back before the merge');
+if (fs.existsSync(path.join(demo, '.git', 'MERGE_HEAD'))) throw new Error('undo merge left a merge in progress');
+if (fs.readFileSync(path.join(demo, 'README.md'), 'utf8') !== 'main version\n')
+  throw new Error('undo merge kept its changes');
+await run(`$tool('Redo').querySelector('.tool-btn').click()`);
+await waitFor(`$t('.toast, .sb-note', 'Redid merge clash')`, 'merge redone');
+if (gitc(demo, 'rev-parse', 'HEAD') !== mergeCommit) throw new Error('redo merge did not restore the merge commit');
+ok('Undo after finishing a conflicted merge undoes the merge; Redo restores the merge commit');
+
 await openPrefs('UI Customization');
 await run(`$t('.pref-control .check', 'Show Gravatar profile pictures').querySelector('input').click()`);
 await waitFor(`$t('.modal .dialog-msg', 'gravatar.com')`, 'gravatar consent dialog');
@@ -849,6 +871,29 @@ await waitFor(`$t('.toast, .sb-note', 'Force push complete')`, 'force push compl
 if (gitc(privateBare, 'log', '-1', '--format=%s', 'main') !== 'Mine, pushed over Bea')
   throw new Error('force push missing on remote');
 ok(`a rejected push names who pushed ("${rejected.split('\n')[0]}"), and force push replaces that commit`);
+
+// Enter on a rejected push must never force: Pull and push has the focus, and keeps Bea's commit
+fs.writeFileSync(path.join(otherPusher, 'theirs2.txt'), 'theirs again\n');
+gitc(otherPusher, 'fetch', '-q');
+gitc(otherPusher, 'reset', '-q', '--hard', 'origin/main');
+gitc(otherPusher, 'add', '.');
+gitc(otherPusher, 'commit', '-q', '--author=Bea <bea@example.com>', '-m', 'From Bea again');
+gitc(otherPusher, 'push', '-q', 'origin', 'HEAD');
+gitc(clone, 'commit', '-q', '--allow-empty', '-m', 'Mine, after Bea again');
+await waitFor(
+  `$all('.graph-scroll .msg-text')[0]?.textContent === 'Mine, after Bea again'`,
+  'second local commit shown',
+);
+await waitFor(`!document.querySelector('.toast')`, 'force push toast gone', 15000);
+await run(`$tool('Push').querySelector('.tool-btn').click()`);
+await waitFor(`$t('.modal h3', 'Push rejected')`, 'second push rejected dialog', 30000);
+const focusedChoice = await run(`return document.activeElement.textContent`);
+if (focusedChoice !== 'Pull and push') throw new Error(`focused: ${focusedChoice}`);
+await run(`$click('.modal button', 'Pull and push')`);
+await waitFor(`$t('.toast, .sb-note', 'Push complete')`, 'pull and push complete', 30000);
+const remoteLog = gitc(privateBare, 'log', '--format=%s', 'main');
+if (!remoteLog.includes('From Bea again') || !remoteLog.includes('Mine, after Bea again')) throw new Error(remoteLog);
+ok('a rejected push focuses "Pull and push", which keeps the other commit and pushes ours');
 
 await run(`$click('.tab', 'demo')`);
 await waitFor(
@@ -989,7 +1034,12 @@ await waitFor(`$commitOptions() && $t('.commit-options label', 'Push after commi
 await run(
   `const push = $t('.commit-options label', 'Push after committing').querySelector('input'); if (push.checked) push.click();`,
 );
-await run(`$type('.summary', 'Signed from Git Octa'); $click('.commit-btn')`);
+await run(`$type('.summary', 'Signed from Git Octa')`);
+await waitFor(
+  `$t('.commit-btn', 'Commit Changes to 1 File') && !document.querySelector('.commit-btn').disabled`,
+  'commit button ready',
+);
+await run(`$click('.commit-btn')`);
 await waitFor(
   `$all('.graph-scroll .msg-text')[0]?.textContent === 'Signed from Git Octa' || document.querySelector('.toast.error')`,
   'signed commit',

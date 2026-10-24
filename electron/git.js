@@ -10,6 +10,7 @@ const {
   setEnv,
   setSsh,
   setIdentity,
+  requireIdentity,
   setConnectedOrigins,
   setGitPath,
 } = require('./git/run');
@@ -24,7 +25,7 @@ const {
   GIT_MINIMUM,
 } = require('./git/run');
 const { setEncoding } = require('./git/encoding');
-const { setOptions, keepSubmodulesUpdated } = require('./git/shared');
+const { setOptions, keepSubmodulesUpdated, identityFor } = require('./git/shared');
 const repo = require('./git/repo');
 
 for (const domain of [
@@ -61,6 +62,8 @@ module.exports = {
   setOptions,
   availableTools: repo.availableTools,
   keepSubmodulesUpdated,
+  identityFor,
+  requireIdentity,
   credentialHelpers: repo.credentialHelpers,
   setGitPath,
   bundledGit,

@@ -253,8 +253,17 @@ module.exports = {
     return git(repo, ['tag', '--no-sign', tag, sha(commit)]);
   },
 
-  deleteTag(repo, tag) {
-    return git(repo, ['tag', '-d', name(tag)]);
+  // Resolves with the tag's object (the tag object of an annotated tag), which
+  // restoreTag puts back as it was, message and signature included.
+  async deleteTag(repo, tag) {
+    const oid = (await git(repo, ['rev-parse', '--verify', `refs/tags/${name(tag)}`])).trim();
+    await git(repo, ['tag', '-d', tag]);
+    return oid;
+  },
+
+  // Fails when a tag of that name exists again.
+  restoreTag(repo, tag, oid) {
+    return git(repo, ['update-ref', `refs/tags/${name(tag)}`, sha(oid), '']);
   },
 
   // "Annotate <tag>": a lightweight tag becomes an annotated one

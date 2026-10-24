@@ -24,6 +24,8 @@ export default function remoteActions(ctx) {
     setBusy,
     status,
     toast,
+    undoable,
+    moveInverse,
   } = ctx;
   return {
     fetch: () =>
@@ -58,7 +60,13 @@ export default function remoteActions(ctx) {
         }
         if (!(await act.setUpstream(status.branch))) return false;
       }
-      const ok = await run(`${PULL_MODES[mode]}…`, () => api.git('pull', mode), 'Pull complete');
+      const ok = await undoable(
+        'pull',
+        `${PULL_MODES[mode]}…`,
+        () => api.git('pull', mode),
+        'Pull complete',
+        moveInverse,
+      );
       // The pull fetched the upstream's remote.
       const remote = refs?.remote.find((b) => b.name === status?.upstream)?.remote;
       if (ok && remote) noteFetch([remote]);
@@ -86,13 +94,16 @@ export default function remoteActions(ctx) {
             : info.rewritten
               ? `${info.branch} was rewritten (amend, rebase or reset). ${info.label} still has ${n} from before the rewrite.\n\nForce push replaces ${info.label} with your branch.`
               : `${info.label} has ${n}${by} that your branch doesn't have.\n\nPull first to keep them. Force push removes them from ${info.label}.`;
-        const force = await dialogs.confirm({
+        const choice = await dialogs.choose({
           title: 'Push rejected',
           message,
-          confirmLabel: 'Force push',
-          danger: true,
+          choices: [
+            { label: 'Force push', value: 'force', danger: true },
+            ...(info.rewritten ? [] : [{ label: 'Pull and push', value: 'pull', primary: true }]),
+          ],
         });
-        if (force) await run('Force pushing…', () => api.git('push', info.sha), 'Force push complete');
+        if (choice === 'force') await run('Force pushing…', () => api.git('push', info.sha), 'Force push complete');
+        if (choice === 'pull' && (await act.pull())) await run('Pushing…', () => api.git('push'), 'Push complete');
       } finally {
         setBusy(null);
         refresh();

@@ -495,7 +495,7 @@ export default function App() {
 
   // --- undo / redo ------------------------------------------------------
 
-  const { history, bumpHistory, headNow, run, undoable, smartCheckout, goTo } = actionRunner({
+  const { history, bumpHistory, headNow, run, undoable, moveInverse, smartCheckout, goTo } = actionRunner({
     dialogs,
     histories,
     openPath,
@@ -626,6 +626,7 @@ export default function App() {
     status,
     toast,
     undoable,
+    moveInverse,
     wipBody,
     wipMessage,
   };
@@ -869,7 +870,7 @@ export default function App() {
   const historyLabels = { undo: h.undo[h.undo.length - 1]?.label, redo: h.redo[h.redo.length - 1]?.label };
 
   const wipFiles = status ? [...status.unstaged, ...status.untracked, ...status.staged, ...status.conflicted] : [];
-  const { rewordable, rebaseChildren, rebaseSelection, rebasable, regroupable, wipCounts } = historyRules({
+  const { rewordable, rebaseChildren, rebaseSelection, rebasable, regroupable, onHead, wipCounts } = historyRules({
     data,
     status,
     selection,
@@ -967,6 +968,7 @@ export default function App() {
     cur,
     data,
     hosting,
+    onHead,
     rebasable,
     rebaseChildren,
     rebaseSelection,

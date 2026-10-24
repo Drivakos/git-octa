@@ -360,15 +360,24 @@ module.exports = {
     return parts.join('');
   },
 
+  // `keep` (Undo of a merge, pull, rebase…) moves HEAD and the files that
+  // differ, keeps uncommitted changes, and refuses when one is in the way.
   reset(repo, commit, mode) {
-    if (!['soft', 'mixed', 'hard'].includes(mode)) throw new Error(`Unknown reset mode: ${mode}`);
+    if (!['soft', 'mixed', 'hard', 'keep'].includes(mode)) throw new Error(`Unknown reset mode: ${mode}`);
     return git(repo, ['reset', `--${mode}`, sha(commit)]);
   },
 
-  // `noCommit` leaves the changes staged instead of committing them.
+  // `noCommit` leaves the changes staged instead of committing them. A commit
+  // whose changes the branch already has is skipped: { empty: true }.
   cherryPick(repo, commit, isMerge, noCommit) {
     return withAutoStash(repo, `Auto stash before cherry pick of ${sha(commit).slice(0, 7)}`, () =>
-      git(repo, ['cherry-pick', ...(isMerge ? ['-m', '1'] : []), ...(noCommit ? ['--no-commit'] : []), commit]),
+      git(repo, ['cherry-pick', ...(isMerge ? ['-m', '1'] : []), ...(noCommit ? ['--no-commit'] : []), commit]).catch(
+        async (e) => {
+          if (!/previous cherry-pick is now empty/.test(e.message)) throw e;
+          await git(repo, ['cherry-pick', '--skip']);
+          return { empty: true };
+        },
+      ),
     );
   },
 

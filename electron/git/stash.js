@@ -1,7 +1,7 @@
 // Stashes.
 const { git } = require('./run');
 const { popStash, stashPushed } = require('./shared');
-const { files, literal, stashRef } = require('./validate');
+const { files, literal, sha, stashRef } = require('./validate');
 
 module.exports = {
   async stashes(repo) {
@@ -66,22 +66,11 @@ module.exports = {
     if (typeof message !== 'string' || !message.trim() || /[\n\r\0]/.test(message))
       throw new Error('Enter a stash message');
     const index = Number(/\d+/.exec(stashRef(ref))[0]);
-    const entries = (await git(repo, ['log', '-g', '--format=%H%x1f%gs', 'refs/stash']))
-      .split('\n')
-      .filter(Boolean)
-      .map((l) => l.split('\x1f'));
+    const entries = await stashEntries(repo);
     if (index >= entries.length) throw new Error(`${ref} no longer exists`);
-    const prefix = /^(?:WIP on|On) [^:]+: /.exec(entries[index][1])?.[0] ?? '';
-    entries[index] = [entries[index][0], prefix.replace(/^WIP on/, 'On') + message.trim()];
-    await git(repo, ['update-ref', '-d', 'refs/stash']);
-    try {
-      for (const [oid, msg] of [...entries].reverse()) await git(repo, ['stash', 'store', '-m', msg, oid]);
-    } catch (e) {
-      throw new Error(
-        `${e.message}\n\nThe stashes are safe as commits ${entries.map(([oid]) => oid.slice(0, 10)).join(', ')}; "git stash store <commit>" brings one back.`,
-        { cause: e },
-      );
-    }
+    const prefix = /^(?:WIP on|On) [^:]+: /.exec(entries[index].message)?.[0] ?? '';
+    entries[index] = { oid: entries[index].oid, message: prefix.replace(/^WIP on/, 'On') + message.trim() };
+    await rebuild(repo, entries);
   },
 
   // Bring one file back from a stash; untracked files live in its third parent.
@@ -104,7 +93,44 @@ module.exports = {
     return git(repo, ['stash', 'pop', stashRef(ref)]);
   },
 
-  stashDrop(repo, ref) {
-    return git(repo, ['stash', 'drop', stashRef(ref)]);
+  // Resolves with what stashRestore needs to bring the stash back.
+  async stashDrop(repo, ref) {
+    const index = Number(/\d+/.exec(stashRef(ref))[0]);
+    const entry = (await stashEntries(repo))[index];
+    await git(repo, ['stash', 'drop', stashRef(ref)]);
+    return entry && { ...entry, index };
+  },
+
+  // A dropped stash back in its place in the list, with its message.
+  async stashRestore(repo, { oid, message, index }) {
+    sha(oid);
+    if (typeof message !== 'string' || /[\n\r\0]/.test(message)) throw new Error('Invalid stash message');
+    const entries = await stashEntries(repo);
+    entries.splice(Math.min(Math.max(0, Number(index) || 0), entries.length), 0, { oid, message });
+    await rebuild(repo, entries);
   },
 };
+
+// The stash list (newest first) as stash commits and reflog messages.
+async function stashEntries(repo) {
+  return (await git(repo, ['log', '-g', '--format=%H%x1f%gs', 'refs/stash'], { okCodes: [0, 128] }))
+    .split('\n')
+    .filter(Boolean)
+    .map((l) => {
+      const [oid, message] = l.split('\x1f');
+      return { oid, message };
+    });
+}
+
+// Writes the stash list again, newest first.
+async function rebuild(repo, entries) {
+  await git(repo, ['update-ref', '-d', 'refs/stash']);
+  try {
+    for (const { oid, message } of [...entries].reverse()) await git(repo, ['stash', 'store', '-m', message, oid]);
+  } catch (e) {
+    throw new Error(
+      `${e.message}\n\nThe stashes are safe as commits ${entries.map(({ oid }) => oid.slice(0, 10)).join(', ')}; "git stash store <commit>" brings one back.`,
+      { cause: e },
+    );
+  }
+}

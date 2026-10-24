@@ -2,7 +2,7 @@
 const fs = require('node:fs/promises');
 const path = require('node:path');
 const ops = require('./ops');
-const { git } = require('./run');
+const { git, requireIdentity } = require('./run');
 const { literal, name, sha } = require('./validate');
 
 // git's empty tree, to diff a root commit against.
@@ -55,6 +55,33 @@ const MOVES_HEAD = new Set([
   'stashPop',
   'stashApply',
 ]);
+// Operations that write commits after other steps (a checkout, a reset):
+// the identity is checked before the first step, so asking for it and running
+// the operation again starts from where the user left off.
+const WRITES_COMMITS = new Set([
+  'commit',
+  'amendMessage',
+  'rewordCommit',
+  'regroupApply',
+  'merge',
+  'mergeInto',
+  'rebase',
+  'rebaseContinue',
+  'rebaseCommits',
+  'rebaseInteractive',
+  'pull',
+  'cherryPick',
+  'cherryPickMany',
+  'revert',
+  'revertMany',
+  'gitflowFinish',
+  'stashPush',
+  'submoduleCommit',
+]);
+async function identityFor(repo, op) {
+  if (WRITES_COMMITS.has(op)) await requireIdentity(repo);
+}
+
 async function keepSubmodulesUpdated(repo, op) {
   if (!options.submodules || !MOVES_HEAD.has(op)) return;
   try {
@@ -111,8 +138,9 @@ async function withAutoStash(repo, message, fn) {
     if (!BLOCKED_BY_CHANGES.test(e.message)) throw e;
   }
   const stash = await stashPushed(repo, message);
+  let result;
   try {
-    await fn();
+    result = await fn();
   } catch (e) {
     if (!stash) throw e;
     if ((await ops.status(repo)).operation) {
@@ -122,7 +150,7 @@ async function withAutoStash(repo, message, fn) {
     }
     throw e;
   }
-  if (!stash) return '';
+  if (!stash) return result;
   try {
     await popStash(repo, stash);
   } catch (e) {
@@ -131,7 +159,7 @@ async function withAutoStash(repo, message, fn) {
       { cause: e },
     );
   }
-  return '';
+  return result;
 }
 
 async function takeSide(repo, file, side) {
@@ -228,6 +256,7 @@ module.exports = {
   quietRun,
   pruneArg,
   keepSubmodulesUpdated,
+  identityFor,
   BLOB_PREVIEW,
   autostashHint,
   withAutoStash,

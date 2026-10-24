@@ -14,6 +14,7 @@ export default function branchActions(ctx) {
     goTo,
     headNow,
     history,
+    moveInverse,
     refresh,
     refs,
     repoPath,
@@ -145,7 +146,13 @@ export default function branchActions(ctx) {
         return;
       }
       if (!squash) {
-        run(`Merging ${name}…`, () => api.git('merge', name, false, true), `Merged ${name}`);
+        undoable(
+          `merge ${name}`,
+          `Merging ${name}…`,
+          () => api.git('merge', name, false, true),
+          `Merged ${name}`,
+          moveInverse,
+        );
         return;
       }
       if (
@@ -195,7 +202,13 @@ export default function branchActions(ctx) {
           confirmLabel: 'Rebase',
         })
       ) {
-        run(`Rebasing ${cur} onto ${label}…`, () => api.git('rebase', onto, other), `Rebased ${cur} onto ${label}`);
+        undoable(
+          `rebase onto ${label}`,
+          `Rebasing ${cur} onto ${label}…`,
+          () => api.git('rebase', onto, other),
+          `Rebased ${cur} onto ${label}`,
+          moveInverse,
+        );
       }
     },
     // With `ontoSha`, the commits after `base` move onto it
@@ -219,7 +232,13 @@ export default function branchActions(ctx) {
         { wide: true },
       );
       if (steps)
-        run(`Rebasing ${name}…`, () => api.git('rebaseInteractive', base, steps, other, ontoSha), `Rebased ${name}`);
+        undoable(
+          'interactive rebase',
+          `Rebasing ${name}…`,
+          () => api.git('rebaseInteractive', base, steps, other, ontoSha),
+          `Rebased ${name}`,
+          moveInverse,
+        );
     },
     // "Rebase onto X > N selected commits": only the commits after
     // `upstream` move onto `onto` (`git rebase --onto`).
@@ -231,10 +250,12 @@ export default function branchActions(ctx) {
         confirmLabel: 'Rebase',
       });
       if (ok)
-        run(
+        undoable(
+          `rebase onto ${onto}`,
           `Rebasing ${count} commits onto ${onto}…`,
           () => api.git('rebase', onto, undefined, upstream),
           `Rebased ${count} commits onto ${onto}`,
+          moveInverse,
         );
     },
     // Fast-forward `branch` to `ref`; a branch that isn't checked out moves

@@ -225,11 +225,16 @@ export default function Dashboard({
   }, []);
   useEffect(() => save('dashCollapsed', collapsed), [collapsed]);
   useEffect(() => save('dashWipSummary', wipSummary), [wipSummary]);
-  // Re-read after Preferences closes, so the AI card is current.
+  // Re-read after Preferences closes, so the AI and identity cards are current.
+  const [identityKnown, setIdentityKnown] = useState(true);
   useEffect(() => {
     api
       .settingsGet()
       .then(setAi)
+      .catch(() => {});
+    api
+      .profilesGet()
+      .then((p) => setIdentityKnown(p.known))
       .catch(() => {});
   }, [prefsEpoch]);
 
@@ -527,6 +532,17 @@ export default function Dashboard({
           )}
         </section>
         <aside className="dash-side">
+          {!identityKnown && (
+            <div className="dash-card" data-test="identity-card">
+              <div className="dash-card-title">
+                <Icon name="user" size={16} /> Your name and email
+              </div>
+              <p>Git records them with every commit, and none are set yet. Git Octa asks before your first commit.</p>
+              <button className="btn-outline" onClick={() => onOpenPrefs('profile')}>
+                Set name and email
+              </button>
+            </div>
+          )}
           <div className="dash-card">
             <div className="dash-card-title">
               <Icon name="sparkles" size={16} /> AI commit messages

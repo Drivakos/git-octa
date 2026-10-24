@@ -71,6 +71,23 @@ export default function historyRules({ data, status, selection, commitOf, wipFil
     return count > 0;
   };
 
+  // Whether a commit is already part of HEAD (HEAD or an ancestor in the
+  // loaded graph): cherry-picking or rebasing onto it does nothing.
+  let headSet;
+  const onHead = (sha) => {
+    if (!headSet) {
+      headSet = new Set();
+      const bySha = new Map((data?.log ?? []).map((c) => [c.sha, c]));
+      for (const stack = status?.oid ? [status.oid] : []; stack.length;) {
+        const s = stack.pop();
+        if (headSet.has(s)) continue;
+        headSet.add(s);
+        stack.push(...(bySha.get(s)?.parents ?? []));
+      }
+    }
+    return headSet.has(sha);
+  };
+
   // Commits (newest first) that can be regrouped with AI: one after another
   // on that chain, and not the root. Matches ops.regroupPlan.
   const regroupable = (list) => {
@@ -104,5 +121,5 @@ export default function historyRules({ data, status, selection, commitOf, wipFil
     return c;
   })();
 
-  return { rewordable, rebaseChildren, rebaseSelection, rebasable, regroupable, wipCounts };
+  return { rewordable, rebaseChildren, rebaseSelection, rebasable, regroupable, onHead, wipCounts };
 }

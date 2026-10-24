@@ -382,6 +382,13 @@ chain('pull, conflicts, rebase and history editing: two clones of one remote', (
     assert.equal((await ops.stashes(a)).length, 0);
   });
 
+  step('cherry-picking changes the branch already has is skipped, not left in progress', async () => {
+    const head = (await ops.log(a))[0].sha;
+    assert.deepEqual(await ops.cherryPick(a, rb3, false), { empty: true });
+    assert.equal((await ops.status(a)).operation, null);
+    assert.equal((await ops.log(a))[0].sha, head);
+  });
+
   step('revert without committing stages the changes; quiet fetch', async () => {
     await ops.discard(a, ['h.txt']);
     const headBefore = (await ops.log(a))[0].sha;
@@ -531,6 +538,20 @@ chain('pull, conflicts, rebase and history editing: two clones of one remote', (
         assert.equal(g('log', '-1', '--format=%an <%ae>'), 'Repo Person <repo@example.com>');
         g('config', '--unset', 'user.name');
         g('config', '--unset', 'user.email');
+        // No identity anywhere: commits are refused instead of made under a
+        // guessed one, before anything runs.
+        const head = g('rev-parse', 'HEAD');
+        write(a, 'profile.txt', 'z');
+        await ops.stage(a, ['profile.txt']);
+        await assert.rejects(ops.commit(a, 'as nobody', false), /doesn't know your name and email/);
+        await assert.rejects(ops.stashPush(a, 'nobody'), /doesn't know your name and email/);
+        await assert.rejects(ops.cherryPick(a, g('rev-parse', 'HEAD~1'), false), /doesn't know your name and email/);
+        assert.equal((await ops.status(a)).operation, null);
+        assert.equal(g('rev-parse', 'HEAD'), head);
+        setIdentity({ name: 'Asked Me', email: 'asked@example.com' });
+        await ops.commit(a, 'after asking', false);
+        assert.equal(g('log', '-1', '--format=%an <%ae>'), 'Asked Me <asked@example.com>');
+        setIdentity(null);
         Object.assign(process.env, saved);
       }
     },

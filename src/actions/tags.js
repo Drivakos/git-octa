@@ -110,7 +110,16 @@ export default function tagActions(ctx) {
           danger: true,
         })
       ) {
-        run('Deleting tag…', () => api.git('deleteTag', name), `Deleted tag ${name}`);
+        let oid;
+        undoable(
+          `delete tag ${name}`,
+          'Deleting tag…',
+          async () => {
+            oid = await api.git('deleteTag', name);
+          },
+          `Deleted tag ${name}`,
+          () => (oid ? { undo: () => api.git('restoreTag', name, oid), redo: () => api.git('deleteTag', name) } : null),
+        );
       }
     },
     pushTag: (name) => {

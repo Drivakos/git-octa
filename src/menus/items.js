@@ -8,6 +8,7 @@ export default function menuItems(ctx) {
     cur,
     data,
     hosting,
+    onHead,
     rebasable,
     rebaseChildren,
     rebaseSelection,
@@ -39,8 +40,9 @@ export default function menuItems(ctx) {
       { label: 'Create tag here', onClick: () => act.createTag(c.sha) },
       { label: 'Tag here (annotated)', onClick: () => act.createTag(c.sha, true) },
       '-',
-      { label: 'Cherry pick commit', onClick: () => act.cherryPick(c), disabled: isHead },
-      ...(status?.branch && !status.operation && !isHead
+      // Both do nothing for a commit the branch already has.
+      ...(onHead(c.sha) ? [] : [{ label: 'Cherry pick commit', onClick: () => act.cherryPick(c) }]),
+      ...(status?.branch && !status.operation && !onHead(c.sha)
         ? [{ label: `Rebase ${cur} onto this commit`, onClick: () => act.rebase(c.sha, status.branch, short(c.sha)) }]
         : []),
       resetItem(c.sha),

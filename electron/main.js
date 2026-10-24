@@ -359,7 +359,12 @@ async function profilesGet() {
     settings.update({ profiles: { list: [first], active: first.id } });
     p = settings.get().profiles;
   }
-  return p;
+  // Whether git knows a name and email for commits (from any config or the environment).
+  const known = await git.requireIdentity(os.homedir()).then(
+    () => true,
+    () => false,
+  );
+  return { ...p, known };
 }
 async function applyProfile(write) {
   const p = await profilesGet();
@@ -469,6 +474,7 @@ app.whenReady().then(async () => {
     if (!Object.hasOwn(git.ops, op)) throw new Error(`Unknown operation: ${op}`);
     if (!openRepos.has(repo)) throw new Error('That repository is not open');
     git.setEncoding(repo, settings.get().repos[repo]?.encoding);
+    await git.identityFor(repo, op);
     const result = await git.ops[op](repo, ...args);
     await git.keepSubmodulesUpdated(repo, op);
     return result;

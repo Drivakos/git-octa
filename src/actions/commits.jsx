@@ -16,6 +16,7 @@ export default function commitActions(ctx) {
     dialogs,
     headNow,
     history,
+    moveInverse,
     run,
     selectSha,
     setBusy,
@@ -150,10 +151,20 @@ export default function commitActions(ctx) {
         ],
       });
       if (how)
-        run(
+        undoable(
+          `cherry-pick ${short(c.sha)}`,
           'Cherry-picking…',
           () => api.git('cherryPick', c.sha, c.parents.length > 1, how === 'stage'),
-          how === 'stage' ? `Staged the changes from ${short(c.sha)}` : `Cherry-picked ${short(c.sha)}`,
+          (r) =>
+            r?.empty
+              ? {
+                  text: `Nothing to cherry-pick: ${status?.branch ?? 'HEAD'} already has the changes from ${short(c.sha)}`,
+                  kind: 'info',
+                }
+              : how === 'stage'
+                ? `Staged the changes from ${short(c.sha)}`
+                : `Cherry-picked ${short(c.sha)}`,
+          moveInverse,
         );
     },
     revert: async (c) => {
@@ -166,10 +177,12 @@ export default function commitActions(ctx) {
         ],
       });
       if (how)
-        run(
+        undoable(
+          `revert ${short(c.sha)}`,
           'Reverting…',
           () => api.git('revert', c.sha, c.parents.length > 1, how === 'stage'),
           how === 'stage' ? `Staged the revert of ${short(c.sha)}` : `Reverted ${short(c.sha)}`,
+          moveInverse,
         );
     },
     // Several selected commits (newest first, as in the graph).
@@ -187,7 +200,8 @@ export default function commitActions(ctx) {
         ],
       });
       if (how)
-        run(
+        undoable(
+          `cherry-pick ${commits.length} commits`,
           'Cherry-picking…',
           () =>
             api.git(
@@ -198,6 +212,7 @@ export default function commitActions(ctx) {
           how === 'stage'
             ? `Staged the changes from ${commits.length} commits`
             : `Cherry-picked ${commits.length} commits`,
+          moveInverse,
         );
     },
     revertMany: async (commits) => {
@@ -214,7 +229,8 @@ export default function commitActions(ctx) {
         ],
       });
       if (how)
-        run(
+        undoable(
+          `revert ${commits.length} commits`,
           'Reverting…',
           () =>
             api.git(
@@ -223,6 +239,7 @@ export default function commitActions(ctx) {
               how === 'stage',
             ),
           how === 'stage' ? `Staged the revert of ${commits.length} commits` : `Reverted ${commits.length} commits`,
+          moveInverse,
         );
     },
     // Squash or drop the selected commits with an interactive rebase.
@@ -329,15 +346,21 @@ export default function commitActions(ctx) {
       }
     },
     commit: async (message, amend, push, noVerify, sign) => {
+      // A commit that finishes a merge, cherry-pick or revert is undone as
+      // that operation: back to before it started, not to a half-done merge
+      // whose second parent is lost.
+      const op = !amend && ['merge', 'cherry-pick', 'revert'].includes(status?.operation) ? status.operation : null;
       const ok = await undoable(
-        amend ? 'amend' : 'commit',
+        op ? `${op}${status.operationFrom ? ` ${status.operationFrom}` : ''}` : amend ? 'amend' : 'commit',
         amend ? 'Amending…' : 'Committing…',
         () => api.git('commit', message, amend, noVerify, sign),
         amend ? 'Commit amended' : 'Committed',
         (before, after) =>
-          before.sha
-            ? { undo: () => api.git('reset', before.sha, 'soft'), redo: () => api.git('reset', after.sha, 'soft') }
-            : null,
+          op
+            ? moveInverse(before, after)
+            : before.sha
+              ? { undo: () => api.git('reset', before.sha, 'soft'), redo: () => api.git('reset', after.sha, 'soft') }
+              : null,
       );
       if (ok && push) await act.push();
       return ok;
