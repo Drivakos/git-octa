@@ -6,9 +6,11 @@
 //   node scripts/fetch-git.mjs --all-arches    every arch Git Octa ships for this platform
 //   node scripts/fetch-git.mjs darwin          every arch Git Octa ships for a platform
 //   node scripts/fetch-git.mjs win32-arm64 ... one or more platform-arch pairs
+//   node scripts/fetch-git.mjs --source <dir> the bundled git's source, for the release
 //
 // A target already at the pinned version is skipped. To move to a new
-// release, update RELEASE and the checksums from its *.tar.gz.sha256 assets.
+// release, update RELEASE and the checksums from its *.tar.gz.sha256 assets,
+// and SOURCES from that tag's dependencies.json and git submodule.
 import { createHash } from 'node:crypto';
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
@@ -23,6 +25,22 @@ const TARGETS = {
   'win32-arm64': { asset: 'windows-arm64', sha256: '1abbeb3a2ce06e9b80e75bb888dce959b6c73bdb11ccc670a01a71d64f4422a5' },
   'linux-x64': { asset: 'ubuntu-x64', sha256: 'cca76aa31ad9e835e771ee7f55b73934777fbd8d16757a10d307ba06de860901' },
 };
+
+// The source of the GPL code in the bundled git, attached to every release
+// (git-source-<tag>.tar) so it sits next to the installers: git itself
+// (macOS and Linux, built unpatched from this tag), Git for Windows (the
+// MinGit in the Windows builds) and dugite-native's build scripts.
+const SOURCES = [
+  { file: 'git-v2.53.0.tar.gz', url: 'https://github.com/git/git/archive/refs/tags/v2.53.0.tar.gz' },
+  {
+    file: 'git-for-windows-v2.53.0.windows.4.tar.gz',
+    url: 'https://github.com/git-for-windows/git/archive/refs/tags/v2.53.0.windows.4.tar.gz',
+  },
+  {
+    file: `dugite-native-${RELEASE.tag}.tar.gz`,
+    url: `https://github.com/desktop/dugite-native/archive/refs/tags/${RELEASE.tag}.tar.gz`,
+  },
+];
 
 // Git's system-level config on macOS and Linux (electron/git/run.js points
 // GIT_CONFIG_SYSTEM here). It keeps the machine's own /etc/gitconfig and
@@ -94,8 +112,42 @@ async function fetchTarget(target) {
   console.log(`${target}: git ${RELEASE.tag} in ${path.relative(root, dest)}`);
 }
 
+async function fetchSource(outDir) {
+  const name = `git-source-${RELEASE.tag}.tar`;
+  const staging = fs.mkdtempSync(path.join(path.resolve(outDir), '.git-source-'));
+  try {
+    for (const { file, url } of SOURCES) {
+      console.log(`source: downloading ${url}`);
+      const res = await fetch(url);
+      if (!res.ok) throw new Error(`source: download failed for ${url} (${res.status} ${res.statusText})`);
+      fs.writeFileSync(path.join(staging, file), Buffer.from(await res.arrayBuffer()));
+    }
+    fs.writeFileSync(
+      path.join(staging, 'README.txt'),
+      `Source code of the git bundled in Git Octa (dugite-native ${RELEASE.tag}).\n\n` +
+        SOURCES.map(({ file, url }) => `${file}\n  from ${url}\n`).join('') +
+        '\nGit and Git for Windows are licensed under GPL-2.0-only. See THIRD_PARTY_NOTICES.md in the app.\n',
+    );
+    const tar = spawnSync('tar', ['-cf', path.join('..', name), ...SOURCES.map((s) => s.file), 'README.txt'], {
+      cwd: staging,
+      stdio: 'inherit',
+    });
+    if (tar.error || tar.status !== 0)
+      throw new Error(`source: tar failed${tar.error ? `: ${tar.error.message}` : ''}`);
+  } finally {
+    fs.rmSync(staging, { recursive: true, force: true });
+  }
+  console.log(`source: ${path.join(outDir, name)}`);
+}
+
 try {
-  for (const t of targetsFrom(process.argv.slice(2))) await fetchTarget(t);
+  const args = process.argv.slice(2);
+  if (args[0] === '--source') {
+    if (!args[1]) throw new Error('Usage: node scripts/fetch-git.mjs --source <dir>');
+    await fetchSource(args[1]);
+  } else {
+    for (const t of targetsFrom(args)) await fetchTarget(t);
+  }
 } catch (e) {
   console.error(e.message);
   process.exit(1);

@@ -181,4 +181,6 @@ jobs:
             exit 1
           fi
           node scripts/changelog.mjs notes "$GITHUB_REF_NAME" > notes.md
+          # The GPL requires the bundled git's source next to the installers.
+          node scripts/fetch-git.mjs --source artifacts
           gh release create "$GITHUB_REF_NAME" artifacts/* --repo Drivakos/git-octa-releases --draft --title "Git Octa ${GITHUB_REF_NAME#v}" --notes-file notes.md

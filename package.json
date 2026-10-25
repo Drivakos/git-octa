@@ -91,6 +91,8 @@
       "THIRD_PARTY_NOTICES.md",
       "licenses/**"
     ],
+    "afterExtract": "./scripts/electron-notices.mjs",
+    "afterPack": "./scripts/electron-notices.mjs",
     "icon": "assets/icon.png",
     "protocols": [
       {
@@ -107,14 +109,6 @@
         {
           "from": "vendor/git/darwin-${arch}",
           "to": "git"
-        },
-        {
-          "from": "node_modules/electron/dist/LICENSE",
-          "to": "LICENSE.electron.txt"
-        },
-        {
-          "from": "node_modules/electron/dist/LICENSES.chromium.html",
-          "to": "LICENSES.chromium.html"
         }
       ],
       "identity": "-",

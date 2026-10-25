@@ -25,8 +25,20 @@ inside the bundle itself (`git/LICENSE.txt`, `git/mingw64/share/licenses/`
 and `git/usr/share/licenses/`). Source:
 <https://github.com/git-for-windows/git>.
 
-The scripts that build these binaries are in dugite-native at the tag above.
-To get the exact source of the bundled git, email
+### Source code
+
+Every Git Octa release at
+<https://github.com/Drivakos/git-octa-releases/releases> has the source of
+this git attached next to the installers, as `git-source-v2.53.0-4.tar`. It
+holds git 2.53.0 (built unpatched for macOS and Linux), Git for Windows
+2.53.0.windows.4 (the MinGit in the Windows builds) and the dugite-native
+scripts that build them.
+
+**Written offer.** For at least three years after we last distribute a
+version of Git Octa, we will give anyone who asks a complete machine-readable
+copy of the corresponding source code of every GPL-licensed program in that
+version's installers, including the other GPL components of MinGit, for no
+more than our cost of physically performing the distribution. Write to
 <help@gitocta.com>.
 
 ## Bundled in the app's interface

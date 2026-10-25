@@ -183,6 +183,18 @@ Files to upload: `git-octa-$V-linux-x86_64.AppImage`,
 Every file in this OS's list must exist in `release/`. If one is missing,
 stop.
 
+### Every OS: the bundled git's source
+
+The GPL requires the bundled git's source next to the installers
+(THIRD_PARTY_NOTICES.md promises it on every release):
+
+```bash
+node scripts/fetch-git.mjs --source release
+```
+
+It writes `release/git-source-<dugite tag>.tar`. It goes up with this
+OS's files only if the release doesn't have it yet (step 4).
+
 ## 4. Add the files to the draft release
 
 1. **Find or create the release.** If
@@ -211,6 +223,9 @@ stop.
      breaks updates. If the existing files are wrong, the user deletes them
      on GitHub and runs `/release` again.
    - Files of the other OSes are never touched.
+   - `git-source-*.tar` is the same on every OS: upload it on its own
+     (`gh release upload`, no `--clobber`) when the release doesn't have
+     it, and skip it when it does.
 
 4. **Verify the upload.** For each uploaded file, the asset's `digest`
    (`gh release view … --json assets`) equals `sha256:` plus the local
@@ -219,7 +234,7 @@ stop.
 ## 5. Publish when every OS is in
 
 The release is complete when it has `latest-mac.yml`, `latest.yml` and
-`latest-linux.yml`, each with all of its installers.
+`latest-linux.yml`, each with all of its installers, and `git-source-*.tar`.
 
 - **Complete:** list the assets and ask the user whether to publish. Only on
   a yes: `gh release edit $TAG -R Drivakos/git-octa-releases --draft=false --latest`.

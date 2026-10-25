@@ -48,6 +48,7 @@ Each version uses up to four headings: New, Improved, Fixed and Security.
 - Undo right after finishing a conflicted merge, cherry-pick or revert now undoes the whole operation. Before, it left a half-finished merge whose commit, once made again, no longer counted as a merge.
 - Git Octa no longer commits under a name and email that git made up from your computer's account. When none is set, it asks for them before the first commit and saves them to your profile, and the start page shows a reminder until they're set.
 - In Preferences ▸ AI, an API key saved right after changing the URL could look as if it hadn't been saved.
+- The macOS app now includes the license notices of Electron and Chromium, like the Windows and Linux apps. Each release now also offers the source code of the bundled git for download, next to the installers.
 
 ## 0.8.6 - 2026-10-24
 
