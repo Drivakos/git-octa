@@ -37,8 +37,8 @@ export default function menuItems(ctx) {
         : []),
       { label: 'Create branch here', onClick: () => act.createBranch(c.sha) },
       { label: 'New worktree at this commit', onClick: () => act.createWorktree(undefined, c.sha) },
-      { label: 'Create tag here', onClick: () => act.createTag(c.sha) },
-      { label: 'Create annotated tag here', onClick: () => act.createTag(c.sha, true) },
+      { label: 'Create tag…', onClick: () => act.createTag(c.sha) },
+      { label: 'Create annotated tag…', onClick: () => act.createTag(c.sha, true) },
       '-',
       // Both do nothing for a commit the branch already has.
       ...(onHead(c.sha) ? [] : [{ label: 'Cherry pick commit', onClick: () => act.cherryPick(c) }]),

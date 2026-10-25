@@ -54,7 +54,7 @@ export default function fileActions(ctx) {
           `Added ${pattern} to .gitignore`,
         );
     },
-    // "Ignore {0} files?"
+    // Ignore several files at once.
     ignoreFiles: async (files) => {
       const tracked = files.filter((f) => f.status !== '?');
       const choice = await dialogs.choose({

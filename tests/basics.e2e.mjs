@@ -206,7 +206,7 @@ ok(
 
 // --- tags ------------------------------------------------------------------------
 await run(`$ctx(${rowOf('Commit number 3')})`);
-await clickMenu('Create tag here');
+await clickMenu('Create tag…');
 await prompt(['v0.3']);
 await waitFor(
   `$t('.toast, .sb-note', 'Created tag v0.3') && $all('.ref-label .ref-name').some((e) => e.textContent === 'v0.3')`,
@@ -214,7 +214,7 @@ await waitFor(
 );
 if (gitc(demo, 'cat-file', '-t', 'refs/tags/v0.3') !== 'commit') throw new Error('v0.3 should be lightweight');
 await run(`$ctx(${rowOf('Commit number 2')})`);
-await clickMenu('Create annotated tag here');
+await clickMenu('Create annotated tag…');
 await prompt(['v0.2', 'Second release']);
 await waitFor(`$t('.toast, .sb-note', 'annotated tag v0.2')`, 'annotated tag created');
 if (gitc(demo, 'tag', '-l', '--format=%(objecttype) %(contents:subject)', 'v0.2') !== 'tag Second release')

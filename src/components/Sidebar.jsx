@@ -382,7 +382,7 @@ export default function Sidebar({
   const [q, setQ] = useState('');
   const [collapsed, setCollapsed] = useState(DEFAULT_COLLAPSED);
   // Local branches picked with Ctrl/Shift+click, for
-  // "Delete {0} local branches" and the like.
+  // Labels such as "Delete 3 local branches".
   const [picked, setPicked] = useState([]);
   const anchor = useRef(null);
   useEffect(() => {

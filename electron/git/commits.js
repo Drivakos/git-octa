@@ -381,7 +381,7 @@ module.exports = {
     );
   },
 
-  // "Cherry pick {0} commits": oldest first, as one sequence.
+  // Cherry pick several commits: oldest first, as one sequence.
   cherryPickMany(repo, commits, noCommit) {
     if (!Array.isArray(commits) || !commits.length) throw new Error('No commits given');
     commits.forEach(sha);

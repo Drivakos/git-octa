@@ -5,7 +5,7 @@ import { short } from '../util.js';
 export default function tagActions(ctx) {
   const { act, data, defaultRemote, dialogs, goTo, refs, run, smartCheckout, status, toast, undoable } = ctx;
   return {
-    // "Create tag here" (a name) and "Create annotated tag here"
+    // "Create tag…" (a name) and "Create annotated tag…"
     // (a name and a message, signed when tag.gpgSign says so).
     createTag: async (sha = status?.oid, annotated = false) => {
       if (!sha) return;
@@ -51,7 +51,7 @@ export default function tagActions(ctx) {
           `${t.name} is now an annotated tag`,
         );
     },
-    // "Checkout the commit at {0}": detached, like any commit.
+    // Check out the tagged commit: detached, like any commit.
     checkoutTag: (t) =>
       undoable(
         `checkout ${t.name}`,

@@ -109,8 +109,8 @@ function template() {
         item('Clo&ne Repo…', 'clone', 'CmdOrCtrl+N'),
         item('&Init Repo…', 'init', 'CmdOrCtrl+I'),
         item('&Open Repo…', 'open', 'CmdOrCtrl+O'),
-        shown('Open Repo Management', 'repoList', 'CmdOrCtrl+Shift+O'),
-        item('Open Repo in External &Editor', 'editor', 'CmdOrCtrl+Shift+E', repo),
+        shown('Recent Repositories…', 'repoList', 'CmdOrCtrl+Shift+O'),
+        item('Open in Code &Editor', 'editor', 'CmdOrCtrl+Shift+E', repo),
         sep,
         item('Open External &Terminal', 'terminal', 'Alt+T', repo),
         item('Open in File Manager', 'fileManager', 'Alt+O', repo),
@@ -191,7 +191,7 @@ function template() {
           checked: state.left,
           enabled: state.repo,
         }),
-        shown('Show Commit Details Panel', 'toggleDetails', 'CmdOrCtrl+K', {
+        shown('Show Commit Details', 'toggleDetails', 'CmdOrCtrl+K', {
           type: 'checkbox',
           checked: state.details,
           enabled: state.repo,
@@ -211,7 +211,7 @@ function template() {
         { label: `Version ${app.getVersion()} (${process.arch})`, enabled: false },
         item('Check for Updates…', 'checkUpdates'),
         { label: 'View Release Notes', click: () => shell.openExternal(RELEASES) },
-        { label: 'View Support Documentation', click: () => shell.openExternal(`${SITE}/docs`) },
+        { label: 'User Guide', click: () => shell.openExternal(`${SITE}/docs`) },
         sep,
         { label: `Contact Support (${HELP})…`, click: () => email('Git Octa: help') },
         { label: 'Request a Feature…', click: () => email('Git Octa: feature request') },

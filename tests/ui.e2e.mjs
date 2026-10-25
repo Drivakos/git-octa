@@ -459,8 +459,8 @@ const expected = [
   'Checkout this commit',
   'Create branch here',
   'New worktree at this commit',
-  'Create tag here',
-  'Create annotated tag here',
+  'Create tag…',
+  'Create annotated tag…',
   `Reset ${main} to this commit`,
   'Revert commit',
   'Copy commit SHA',
@@ -1036,7 +1036,7 @@ await waitFor(
 const dims = await run(`return $all('.image-pane .small').map((e) => e.textContent)`);
 if (!/^4 × 4 px/.test(dims[0]) || !/^6 × 3 px/.test(dims[1])) throw new Error('image sizes: ' + dims);
 await shot('12-image-diff');
-await run(`$t('.image-diff label', 'Diff overlay').querySelector('input').click()`);
+await run(`$t('.image-diff label', 'Show the difference').querySelector('input').click()`);
 await waitFor(`document.querySelector('.image-frame.overlay img.blend')`, 'overlay');
 await key('Escape');
 gitc(demo, 'checkout', '--', 'logo.png');
@@ -2944,7 +2944,7 @@ const keyAdded = async (host, name) => {
   );
   await run(`$type(${section('Pull Requests')}.querySelector('.side-search input'), '')`);
   await run(`${section('Pull Requests')}.querySelector('.side-search button').click()`);
-  await waitFor(`$t('.modal h3', 'Create Pull Request Filter')`, 'filter dialog');
+  await waitFor(`$t('.modal h3', 'New Pull Request Filter')`, 'filter dialog');
   await run(
     `const [n, q] = $all('.modal .field input'); $type(n, 'Bugs'); $type(q, 'label:bug'); $click('.modal button[type=submit]')`,
   );

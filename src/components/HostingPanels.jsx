@@ -323,7 +323,7 @@ function MergeForm({ pr, repo, info, act, onDone }) {
         {sameRepo && (
           <>
             <div className="muted small">
-              The <span className="ref-chip">{pr.head.ref}</span> branch can be safely deleted.
+              Its changes are in, so <span className="ref-chip">{pr.head.ref}</span> is no longer needed.
             </div>
             <button
               className="btn-outline red"

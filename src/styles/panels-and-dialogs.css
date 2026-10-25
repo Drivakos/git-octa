@@ -49,7 +49,7 @@
   display: none;
 }
 
-/* "Jump to pinned branch", next to the columns gear. */
+/* Scroll to the pinned branch, next to the columns gear. */
 .header-pin {
   position: absolute;
   right: 30px;

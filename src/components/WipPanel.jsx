@@ -442,10 +442,11 @@ export default function WipPanel({
         {status.oid && !status.branch && !op && (
           <div className="detached-warning" data-test="detached-warning">
             <strong>
-              <Icon name="warning" size={13} /> You are in a detached HEAD state
+              <Icon name="warning" size={13} /> No branch checked out (detached HEAD)
             </strong>
             <span>
-              If you checkout another branch or commit, you might lose any commits created in a detached HEAD state.
+              Commits you make here belong to no branch. Create a branch first to keep them once you check out something
+              else.
             </span>
           </div>
         )}

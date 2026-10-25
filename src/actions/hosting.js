@@ -67,7 +67,7 @@ export default function hostingActions(ctx) {
     editHostingFilter: async (kind, filters, filter = null) => {
       const what = kind === 'pr' ? 'Pull Request' : 'Issue';
       const r = await dialogs.prompt({
-        title: `${filter ? 'Edit' : 'Create'} ${what} Filter`,
+        title: filter ? `Edit ${what} Filter` : `New ${what} Filter`,
         submitLabel: filter ? 'Save' : 'Create Filter',
         fields: [
           {
@@ -81,9 +81,7 @@ export default function hostingActions(ctx) {
             label: 'Filter',
             value: filter?.query ?? '',
             placeholder:
-              kind === 'pr'
-                ? 'Enter a query to filter pull requests, e.g. author:@me base:main'
-                : 'Enter a query to filter issues, e.g. assignee:@me label:bug',
+              kind === 'pr' ? 'Search query, e.g. author:@me base:main' : 'Search query, e.g. assignee:@me label:bug',
           },
         ],
       });

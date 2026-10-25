@@ -376,8 +376,7 @@ function ImageDiff({ old, next, type }) {
     <div className="image-diff">
       {both && (
         <label className="check">
-          <input type="checkbox" checked={overlay} onChange={(e) => setOverlay(e.target.checked)} /> Diff overlay old
-          image
+          <input type="checkbox" checked={overlay} onChange={(e) => setOverlay(e.target.checked)} /> Show the difference
         </label>
       )}
       {overlay && both ? (

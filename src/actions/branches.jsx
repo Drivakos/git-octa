@@ -335,7 +335,7 @@ export default function branchActions(ctx) {
       }
       refresh();
     },
-    // "Delete {0} and {1}": the local branch and its remote one.
+    // Delete a local branch and its remote one together.
     deleteBranchAndRemote: async (b, rb) => {
       const ok = await dialogs.confirm({
         title: 'Delete branches',
@@ -353,7 +353,7 @@ export default function branchActions(ctx) {
         `Deleted ${b.name} and ${rb.name}`,
       );
     },
-    // "Delete {0} local branches" (also every branch in a folder). Branches
+    // Delete several local branches (also every branch in a folder). Branches
     // with unmerged commits are listed and deleted only after a second yes;
     // Undo brings them all back.
     deleteBranches: async (list, folder) => {

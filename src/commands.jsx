@@ -377,8 +377,7 @@ export default function appCommands(ctx) {
           keywords: 'file log',
         }),
         C('Blame', null, {
-          list: () =>
-            fileList('Blame', 'Search for a file to view who changed each line', (f) => openFileMode(f, 'blame')),
+          list: () => fileList('Blame', 'Pick a file to see who changed each line', (f) => openFileMode(f, 'blame')),
         }),
         C('Open File', null, {
           list: () => fileList('Open File', 'Which file to open?', (f) => act.openFile(f)),

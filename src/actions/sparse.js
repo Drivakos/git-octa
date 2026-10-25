@@ -44,7 +44,7 @@ export default function sparseActions(ctx) {
       if (
         await dialogs.confirm({
           title: 'Disable sparse checkout',
-          message: 'Disable sparse checkout and restore all files to the working directory?',
+          message: 'Turn sparse checkout off? Every folder of the repository is checked out again.',
           confirmLabel: 'Disable',
         })
       ) {

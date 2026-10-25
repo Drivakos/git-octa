@@ -7,7 +7,7 @@ import Icon from '../icons.jsx';
 import FileList, { ViewToggle } from './FileList.jsx';
 import { Spinner } from './Loading.jsx';
 
-// "{0} commits selected" panel: the commits, what can be done
+// The panel for several selected commits: the commits, what can be done
 // with them, and their combined diff when they form one change.
 export default function MultiCommitPanel({
   commits,
@@ -162,8 +162,8 @@ export default function MultiCommitPanel({
         </>
       ) : (
         <p className="muted pad small">
-          A combined diff is not shown for this selection. Select a contiguous range of commits, or one or two items, to
-          see their changes.
+          There's no single diff for these commits. To see one, select commits that follow one another with no merge
+          commits among them, or exactly two commits.
         </p>
       )}
     </div>

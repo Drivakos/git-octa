@@ -298,7 +298,7 @@ export default function Dashboard({
     });
   // Bulk actions work on the checked repositories, or on all of them.
   const targets = checked.size ? all.filter((p) => checked.has(p)) : all;
-  const many = (n, one, other) => (n === 1 ? one : other.replace('{0}', n));
+  const many = (n, one, other) => (n === 1 ? one : other.replace('#', n));
 
   // Fetch or pull repositories, one at a time. Repositories that need a
   // login are skipped rather than prompting for each one.
@@ -431,7 +431,7 @@ export default function Dashboard({
                     onClick={() => onOpenInNewTab(targets)}
                     title="Open the selected repositories in new tabs"
                   >
-                    {many(n, 'Open 1 repository', 'Open {0} repositories')}
+                    {many(n, 'Open 1 repository', 'Open # repositories')}
                   </button>
                 )}
                 <button
@@ -441,7 +441,7 @@ export default function Dashboard({
                   title={n ? 'Fetch the selected repositories' : 'Fetch every repository'}
                 >
                   <Icon name="fetch" size={13} />{' '}
-                  {n ? many(n, 'Fetch 1 repository', 'Fetch {0} repositories') : 'Fetch all'}
+                  {n ? many(n, 'Fetch 1 repository', 'Fetch # repositories') : 'Fetch all'}
                 </button>
                 <button
                   className="btn-outline"
@@ -453,8 +453,7 @@ export default function Dashboard({
                       : 'Pull all repositories (fast-forward only)'
                   }
                 >
-                  <Icon name="pull" size={13} />{' '}
-                  {n ? many(n, 'Pull 1 repository', 'Pull {0} repositories') : 'Pull all'}
+                  <Icon name="pull" size={13} /> {n ? many(n, 'Pull 1 repository', 'Pull # repositories') : 'Pull all'}
                 </button>
                 {n > 0 && (
                   <button
@@ -462,7 +461,7 @@ export default function Dashboard({
                     onClick={() => remove(targets)}
                     title="Remove the selected repositories from the lists (the folders stay)"
                   >
-                    {many(n, 'Remove 1 repository', 'Remove {0} repositories')}
+                    {many(n, 'Remove 1 repository', 'Remove # repositories')}
                   </button>
                 )}
               </>

@@ -113,10 +113,10 @@ module.exports = {
       ],
       { input: `${passphrase}\n` },
     ).catch((e) => {
-      throw new Error(`GPG Key Generation Failed\n\n${e.message}`);
+      throw new Error(`Couldn't create the GPG key\n\n${e.message}`);
     });
     const key = (await ops.signingKeys(repo, 'openpgp')).find((k) => !before.has(k.id));
-    if (!key) throw new Error('GPG Key Generation Failed');
+    if (!key) throw new Error("Couldn't create the GPG key");
     return key;
   },
 
@@ -131,7 +131,7 @@ module.exports = {
     }
     const program = cfg.program || 'gpg';
     const who = cfg.key || (await git(repo, ['config', '--get', 'user.email'], { okCodes: [0, 1] })).trim();
-    if (!who || who.startsWith('-') || program.startsWith('-')) throw new Error('No GPG key configured');
+    if (!who || who.startsWith('-') || program.startsWith('-')) throw new Error('Choose a GPG key for signing first');
     const text = await run(program, repo, ['--armor', '--export', who]);
     if (!text.trim()) throw new Error(`No public GPG key found for ${who}`);
     return text;

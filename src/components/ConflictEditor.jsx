@@ -132,7 +132,7 @@ export default function ConflictEditor({ path, segments, labels, close, onExtern
                     <div
                       key={i}
                       className={`merge-line pick ${taken ? 'taken' : ''}`}
-                      title={taken ? "Don't take this line" : 'Take this line'}
+                      title={taken ? 'Leave this line out' : 'Use this line'}
                       onClick={() => toggleLine(k, key, i)}
                     >
                       <span className="merge-tick">{taken ? '✓' : ''}</span>

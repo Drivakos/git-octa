@@ -144,10 +144,10 @@ export default function commitActions(ctx) {
     cherryPick: async (c) => {
       const how = await dialogs.choose({
         title: 'Cherry pick commit',
-        message: `Apply ${short(c.sha)} "${c.subject}" onto ${status?.branch ?? 'HEAD'}. Do you want to immediately commit the cherry picked changes?`,
+        message: `Apply ${short(c.sha)} "${c.subject}" onto ${status?.branch ?? 'HEAD'}. Commit the result now, or only stage it?`,
         choices: [
-          { label: 'No, stage them', value: 'stage' },
-          { label: 'Yes, commit', value: 'commit', primary: true },
+          { label: 'Stage only', value: 'stage' },
+          { label: 'Commit', value: 'commit', primary: true },
         ],
       });
       if (how)
@@ -170,10 +170,10 @@ export default function commitActions(ctx) {
     revert: async (c) => {
       const how = await dialogs.choose({
         title: 'Revert commit',
-        message: `Undo the changes made by ${short(c.sha)} "${c.subject}". Do you want to immediately commit the reverted changes?`,
+        message: `Undo the changes made by ${short(c.sha)} "${c.subject}". Commit the result now, or only stage it?`,
         choices: [
-          { label: 'No, stage them', value: 'stage' },
-          { label: 'Yes, commit', value: 'commit', primary: true },
+          { label: 'Stage only', value: 'stage' },
+          { label: 'Commit', value: 'commit', primary: true },
         ],
       });
       if (how)
@@ -193,10 +193,10 @@ export default function commitActions(ctx) {
       }
       const how = await dialogs.choose({
         title: `Cherry pick ${commits.length} commits`,
-        message: `Apply ${commits.length} commits onto ${status?.branch ?? 'HEAD'}, oldest first. Do you want to immediately commit the cherry picked changes?`,
+        message: `Apply ${commits.length} commits onto ${status?.branch ?? 'HEAD'}, oldest first. Commit the result now, or only stage it?`,
         choices: [
-          { label: 'No, stage them', value: 'stage' },
-          { label: 'Yes, commit', value: 'commit', primary: true },
+          { label: 'Stage only', value: 'stage' },
+          { label: 'Commit', value: 'commit', primary: true },
         ],
       });
       if (how)
@@ -222,10 +222,10 @@ export default function commitActions(ctx) {
       }
       const how = await dialogs.choose({
         title: `Revert ${commits.length} commits`,
-        message: `Undo the changes made by ${commits.length} commits, newest first. Do you want to immediately commit the reverted changes?`,
+        message: `Undo the changes made by ${commits.length} commits, newest first. Commit the result now, or only stage it?`,
         choices: [
-          { label: 'No, stage them', value: 'stage' },
-          { label: 'Yes, commit', value: 'commit', primary: true },
+          { label: 'Stage only', value: 'stage' },
+          { label: 'Commit', value: 'commit', primary: true },
         ],
       });
       if (how)
@@ -278,7 +278,7 @@ export default function commitActions(ctx) {
         setSelection({ type: 'wip' });
       }
     },
-    // "Move {0} commits up / down" past the neighbouring commit.
+    // Move several commits up / down past the neighbouring commit.
     moveCommits: async (commits, direction) => {
       const oldest = commits[commits.length - 1];
       // Moving down replays from below the commit under the selection.

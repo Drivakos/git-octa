@@ -35,6 +35,7 @@ Each version uses up to four headings: New, Improved, Fixed and Security.
 - Cherry pick and Rebase onto are no longer offered on commits the branch already has. Cherry-picking changes the branch already has now says so, instead of leaving a cherry-pick in progress with nothing to commit.
 - In dialogs with several choices, Enter now picks the safe one, never a destructive one.
 - Clearer wording in a few places: a commit's signature details now say plainly whether the signature is good, bad, expired or can't be checked, and the messages about unsaved edits before staging, an invalid clone date, creating a GPG key without a name and email, and pull request checks that are still running are easier to read.
+- More wording made clearer: cherry picking or reverting now asks whether to commit the result or only stage it, the detached HEAD warning explains how to keep your commits, and some menu items have shorter names, such as File ▸ Recent Repositories, File ▸ Open in Code Editor and Help ▸ User Guide. The conflict editor, image diffs, pull request filters, sparse checkout and GPG key messages read more plainly too.
 - Common git errors are now explained in plain words, with a button that fixes them: a leftover lock file (Remove lock), a folder git doesn't trust (Trust this folder), a rejected SSH key or login (opens the right settings), a pull that can't fast-forward (Pull with merge) and files that would be overwritten (Stash changes). Git's own message is under Show details.
 - During a merge or rebase that stopped on conflicts, the panel now says how many files with your uncommitted changes were set aside, and that they come back when you finish or abort.
 - A merge, rebase, cherry-pick or revert that stops on conflicts no longer also shows a red error: the conflict banner and panel already say what happened.
@@ -42,7 +43,7 @@ Each version uses up to four headings: New, Improved, Fixed and Security.
 - Git Octa now checks for updates at launch and then every 4 hours, instead of every minute.
 - On macOS, keyboard shortcuts now show as the Mac writes them (⇧⌘P, ⌥⌘1) everywhere: the start page, the command palette, menus, tooltips and the shortcuts list. The Ctrl+Alt+F filter shortcuts now also work with ⌥⌘F.
 - The command palette can now do much more: pull with each pull mode, rebase onto a branch, rename, delete or set the upstream of a branch, start a pull request, amend the last commit, edit its message, and copy the SHA of, reset to, revert or cherry-pick the selected commit.
-- Clearer labels: "Create annotated tag here", "Interactive rebase: the 2 commits after this one", "Copy commit SHA", "Open Repository", and the commit button says "Commit Merge" for the whole of a merge.
+- Clearer labels: "Create annotated tag…", "Interactive rebase: the 2 commits after this one", "Copy commit SHA", "Open Repository", and the commit button says "Commit Merge" for the whole of a merge.
 - The start page's AI card now lists every service you can use.
 - In small windows the side panels make room for the graph, so commit messages stay readable, and the commit button stays above the status bar.
 - In the merge editor, the result now has line numbers, conflict marker lines stand out, and a note counts the ones left.

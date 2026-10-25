@@ -39,7 +39,7 @@ export function planRebase(branch, selected, action) {
   }));
 }
 
-// "Move {0} commits up / down": swap the selected (contiguous) commits with
+// Move several commits up / down: swap the selected (contiguous) commits with
 // the commit just after (up, newer) or before (down, older) them. `branch` is
 // what a rebase replays, oldest first, and must include that neighbour.
 export function planMove(branch, selected, direction) {
