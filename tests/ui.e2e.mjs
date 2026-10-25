@@ -149,6 +149,7 @@ ok('starts on the dashboard: recent repos with branch and WIP summary, star to f
 
 await run(`$click('.recent-open', 'demo')`);
 await waitFor(`$all('.graph-scroll .graph-row').length >= 9`, 'graph rows');
+await waitFor(`!document.querySelector('[aria-label="Checking for conflicts"]')`, 'conflict check answered');
 await sleep(300);
 await shot('02-graph');
 const g = await run(`return {
@@ -925,9 +926,18 @@ const remoteLog = gitc(privateBare, 'log', '--format=%s', 'main');
 if (!remoteLog.includes('From Bea again') || !remoteLog.includes('Mine, after Bea again')) throw new Error(remoteLog);
 ok('a rejected push focuses "Pull and push", which keeps the other commit and pushes ours');
 
-// Back on a tab seen before: its graph shows on the next frame, not a skeleton.
+// Back on a tab seen before: its graph shows on the next frame, not a skeleton,
+// and the status bar shows a spinner while it refreshes.
+await run(`
+  // A refresh may already be running (window focus, the file watcher).
+  window.$sawUpdating = !!document.querySelector('[data-test=sb-updating]');
+  window.$updatingObserver = new MutationObserver(() => {
+    if (document.querySelector('[data-test=sb-updating]')) window.$sawUpdating = true;
+  });
+  window.$updatingObserver.observe(document.querySelector('.statusbar'), { childList: true, subtree: true });
+`);
 const backOnDemo = await run(
-  `$click('.tab', 'demo'); await new Promise(requestAnimationFrame); return { name: $all('.tb-big')[0]?.textContent, rows: $all('.graph-scroll .graph-row').length, loading: !!document.querySelector('[aria-label="Loading repository"]') }`,
+  `$click('.tab', 'demo'); await new Promise(requestAnimationFrame); return { name: $all('.tb-big')[0]?.textContent, rows: $all('.graph-scroll .graph-row').length, loading: !!document.querySelector('[aria-label="Loading repository"], [aria-label="Loading the branch"]') }`,
 );
 if (backOnDemo.name !== 'demo' || !backOnDemo.rows || backOnDemo.loading)
   throw new Error(`tab switch: ${JSON.stringify(backOnDemo)}`);
@@ -935,7 +945,9 @@ await waitFor(
   `$all('.tb-big')[0]?.textContent === 'demo' && $all('.graph-scroll .msg-text')[0]?.textContent.startsWith("Merge branch 'clash'")`,
   'switch back to demo tab',
 );
-ok('switching back to a tab shows its repository at once, then refreshes it');
+await waitFor(`$sawUpdating && !document.querySelector('[data-test=sb-updating]')`, 'updating spinner came and went');
+await run(`window.$updatingObserver.disconnect()`);
+ok('switching back to a tab shows its repository at once, then refreshes it with a spinner in the status bar');
 
 // tab groups: group a tab, name and colour it, add another tab, collapse, ungroup
 await run(`$ctx($t('.tab', 'demo')); return true`);

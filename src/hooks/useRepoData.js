@@ -31,10 +31,13 @@ export default function useRepoData({ repoPath, openPaths, commitLoading, toast,
   const commitLoadingRef = useRef(commitLoading);
   const logLimitRef = useRef(commitLoading.initial);
 
+  // Full refreshes running, for the status bar's "Updating" spinner.
+  const [refreshing, setRefreshing] = useState(0);
   const refresh = useCallback(async () => {
     const path = repoRef.current;
     if (!path) return;
     const seq = ++refreshSeq.current;
+    setRefreshing((n) => n + 1);
     try {
       const refs = await api.git('refs');
       // Forget hidden / focused branches that no longer exist.
@@ -75,6 +78,8 @@ export default function useRepoData({ repoPath, openPaths, commitLoading, toast,
       }
     } catch (e) {
       if (repoRef.current === path) toast(e.message, 'error');
+    } finally {
+      setRefreshing((n) => n - 1);
     }
   }, [toast, setData]);
 
@@ -170,5 +175,15 @@ export default function useRepoData({ repoPath, openPaths, commitLoading, toast,
     };
   }, [repoPath, refresh, refreshStatus]);
 
-  return { data, refresh, repoRef, refView, refViewRef, setRefView, commitLoadingRef, logLimitRef };
+  return {
+    data,
+    refresh,
+    refreshing: refreshing > 0,
+    repoRef,
+    refView,
+    refViewRef,
+    setRefView,
+    commitLoadingRef,
+    logLimitRef,
+  };
 }

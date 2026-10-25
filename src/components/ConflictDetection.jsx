@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import * as api from '../api.js';
 import Icon from '../icons.jsx';
+import { Bar, Shape } from './Loading.jsx';
 
 // Conflict Warnings: a toolbar button that warns when the
 // current branch would conflict with the branch it will be merged into.
@@ -11,6 +12,8 @@ import Icon from '../icons.jsx';
 // detection off or excluding remotes lives in Preferences > Conflict Warnings.
 
 const EVERY = 60000;
+// The last settings and result of each repository opened this session.
+const remembered = new Map();
 
 const SOURCE = {
   reflog: 'the branch was created from it',
@@ -18,6 +21,19 @@ const SOURCE = {
   default: "it is the remote's default branch",
   upstream: "it is this branch's upstream, so pulling would merge it",
 };
+
+const ConflictDetectionSkeleton = () => (
+  <Shape className="tool cd" label="Checking for conflicts">
+    <span className="tool-label">
+      <Bar w={64} h={10} />
+    </span>
+    <span className="tool-row">
+      <span className="tool-btn">
+        <Bar w={19} h={19} round />
+      </span>
+    </span>
+  </Shape>
+);
 
 function Option({ icon, children, onClick, disabled, title }) {
   return (
@@ -39,19 +55,28 @@ export default function ConflictDetection({
   onOpenPrefs,
 }) {
   const [settings, setSettings] = useState(null);
-  const [result, setResult] = useState(null);
+  // undefined: the check hasn't answered yet (the skeleton shows); null: nothing to show.
+  const [result, setResult] = useState(undefined);
+  const resultRef = useRef(result);
+  resultRef.current = result;
   const [open, setOpen] = useState(false);
   const [showFiles, setShowFiles] = useState(false);
   const seq = useRef(0);
   const boxRef = useRef(null);
 
+  // Back on a repository seen before, its last settings and result show at once.
   useEffect(() => {
-    setSettings(null);
-    setResult(null);
+    const last = remembered.get(repoPath);
+    seq.current++;
+    setSettings(last?.settings ?? null);
+    setResult(last?.result);
     api
       .repoSettings(repoPath)
-      .then(setSettings)
-      .catch(() => setSettings({}));
+      .catch(() => ({}))
+      .then((s) => {
+        remembered.set(repoPath, { ...remembered.get(repoPath), settings: s });
+        setSettings(s);
+      });
   }, [repoPath, prefsEpoch]);
 
   const conf = settings?.conflict ?? {};
@@ -66,18 +91,23 @@ export default function ConflictDetection({
     const n = ++seq.current;
     try {
       const r = await api.git('conflictCheck', rulesKey ? rulesKey.split('\n') : []);
-      if (n === seq.current) setResult(r);
+      if (n !== seq.current) return;
+      remembered.set(repoPath, { ...remembered.get(repoPath), result: r });
+      setResult(r);
     } catch {
       if (n === seq.current) setResult(null);
     }
-  }, [rulesKey]);
+  }, [rulesKey, repoPath]);
 
   useEffect(() => {
     if (!on || !status?.branch) {
       setResult(null);
       return undefined;
     }
-    const soon = setTimeout(check, 800);
+    // Turned on, or a branch checked out: pending again until the check answers.
+    setResult((r) => (r === null ? undefined : r));
+    // The skeleton's first check runs at once; later ones wait for changes to settle.
+    const soon = setTimeout(check, resultRef.current === undefined || resultRef.current === null ? 0 : 800);
     const timer = setInterval(() => document.hasFocus() && check(), EVERY);
     return () => {
       clearTimeout(soon);
@@ -104,6 +134,15 @@ export default function ConflictDetection({
     };
   }, [open]);
 
+  // A skeleton until the first check for this repository and branch answers.
+  const pending =
+    enabled &&
+    !status?.operation &&
+    (!status ||
+      (status.branch &&
+        (!settings ||
+          (conf.enabled !== false && (result === undefined || (result && result.branch !== status.branch))))));
+  if (pending) return <ConflictDetectionSkeleton />;
   // Nothing to show mid-merge or rebase, when no target branch was found, or
   // while the result still describes the branch checked out before.
   if (!on || !result?.base || result.error || status?.operation || result.branch !== status?.branch) return null;

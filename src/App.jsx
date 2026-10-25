@@ -332,15 +332,16 @@ export default function App() {
     setDiff(null);
   }, []);
   const openPaths = useMemo(() => tabs.map((t) => t.path).filter(Boolean), [tabs]);
-  const { data, refresh, repoRef, refView, refViewRef, setRefView, commitLoadingRef, logLimitRef } = useRepoData({
-    repoPath,
-    openPaths,
-    commitLoading,
-    toast,
-    loadRecent,
-    clearRepo,
-    resetView,
-  });
+  const { data, refresh, refreshing, repoRef, refView, refViewRef, setRefView, commitLoadingRef, logLimitRef } =
+    useRepoData({
+      repoPath,
+      openPaths,
+      commitLoading,
+      toast,
+      loadRecent,
+      clearRepo,
+      resetView,
+    });
 
   // Staging a file (or everything) while File View has unsaved edits to it:
   // save first, stage what is on disk, or cancel (false).
@@ -367,7 +368,7 @@ export default function App() {
     setRefView((v) => ({ ...fn(v), auto: false }));
   };
 
-  const { hosting, setHosting, creatingPr, setCreatingPr, hostedRemotes, loadHosting } = useHosting({
+  const { hosting, hostingLoading, setHosting, creatingPr, setCreatingPr, hostedRemotes, loadHosting } = useHosting({
     data,
     repoPath,
     openPaths,
@@ -1486,6 +1487,7 @@ export default function App() {
           setZoom={setZoom}
           version={version}
           repo={repo}
+          updating={refreshing || hostingLoading}
           onActivityLog={() => keysRef.current.activityLog()}
           onShortcuts={() => keysRef.current.shortcutsSheet()}
           update={updates.update}

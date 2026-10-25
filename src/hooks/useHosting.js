@@ -29,15 +29,18 @@ export default function useHosting({ data, repoPath, openPaths, repoRef, prefsEp
   // The Create Pull Request panel: { branch } while open.
   const [creatingPr, setCreatingPr] = useState(null);
   const hostingSeq = useRef(0);
+  // Loads running, for the status bar's "Updating" spinner.
+  const [loading, setLoading] = useState(0);
   const hostedRemotes = data?.refs.remotes.map((r) => `${r.name} ${r.url}`).join('\n') ?? '';
   const loadHosting = useCallback(async () => {
     const path = repoRef.current;
     if (!path) return;
     const seq = ++hostingSeq.current;
+    setLoading((n) => n + 1);
     const [list, saved] = await Promise.all([
       api.hostingList().catch((e) => ({ remotes: [], error: e.message })),
       api.repoSettings(path).catch(() => ({})),
-    ]);
+    ]).finally(() => setLoading((n) => n - 1));
     if (repoRef.current === path && seq === hostingSeq.current) {
       setHosting({
         ...list,
@@ -59,5 +62,13 @@ export default function useHosting({ data, repoPath, openPaths, repoRef, prefsEp
   useEffect(() => {
     if (prefsEpoch && hostedRemotes) loadHosting();
   }, [prefsEpoch]); // eslint-disable-line react-hooks/exhaustive-deps
-  return { hosting, setHosting, creatingPr, setCreatingPr, hostedRemotes, loadHosting };
+  return {
+    hosting,
+    hostingLoading: loading > 0,
+    setHosting,
+    creatingPr,
+    setCreatingPr,
+    hostedRemotes,
+    loadHosting,
+  };
 }

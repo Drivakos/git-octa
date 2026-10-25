@@ -21,6 +21,7 @@ export default function StatusBar({
   setZoom,
   version,
   repo,
+  updating,
   onActivityLog,
   onShortcuts,
   update,
@@ -46,6 +47,11 @@ export default function StatusBar({
         ) : repo ? (
           <span className="muted">{repo.path}</span>
         ) : null}
+        {!busy && repo && updating && (
+          <span className="sb-updating" title="Updating the repository" data-test="sb-updating">
+            <Spinner small label="Updating the repository" />
+          </span>
+        )}
       </span>
       <span className="sb-right">
         {updateText && (

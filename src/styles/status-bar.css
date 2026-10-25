@@ -41,6 +41,11 @@
     opacity: 0;
   }
 }
+.sb-updating {
+  flex: none;
+  display: inline-flex;
+  animation: sb-note-in 0.15s ease-out;
+}
 .sb-right {
   display: inline-flex;
   align-items: center;

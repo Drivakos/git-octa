@@ -1,6 +1,7 @@
 import Icon from '../icons.jsx';
 import { REDO_KEYS, keyLabel } from '../keys.js';
 import { short } from '../util.js';
+import { Bar, Shape } from './Loading.jsx';
 
 function Tool({ icon, label, onClick, disabled, badge, caret, onCaret, title, caretDisabled = disabled }) {
   return (
@@ -61,10 +62,17 @@ export default function Toolbar({
         <Icon name="chevron" size={14} className="tb-sep-chev" />
         <button className="tb-picker" onClick={onBranchPicker} disabled={!status}>
           <span className="tb-small">branch</span>
-          <span className="tb-big">
-            {head}
-            <Icon name="caret" size={12} />
-          </span>
+          {status ? (
+            <span className="tb-big">
+              {head}
+              <Icon name="caret" size={12} />
+            </span>
+          ) : (
+            <Shape className="tb-big" label="Loading the branch">
+              <Bar w={56} h={14} />
+              <Icon name="caret" size={12} />
+            </Shape>
+          )}
         </button>
         {/* Conflict Warnings sits right after the branch */}
         {children}
