@@ -46,6 +46,35 @@
   display: inline-flex;
   animation: sb-note-in 0.15s ease-out;
 }
+.sb-path {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+.sb-crumbs {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.sb-crumb {
+  background: none;
+  border: none;
+  padding: 0 1px;
+  border-radius: 3px;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+.sb-crumb:hover {
+  color: var(--text);
+  background: var(--bg-hover);
+  text-decoration: underline;
+}
+.sb-copy {
+  flex: none;
+  padding: 1px 3px;
+}
 .sb-right {
   display: inline-flex;
   align-items: center;

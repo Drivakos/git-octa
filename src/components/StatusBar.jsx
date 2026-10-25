@@ -1,6 +1,7 @@
 import Icon from '../icons.jsx';
 import { keyLabel } from '../keys.js';
 import { Spinner } from './Loading.jsx';
+import { pathCrumbs } from '../util.js';
 
 // The status bar's update button: what it says for each state of the update.
 function updateLabel(u) {
@@ -13,6 +14,40 @@ function updateLabel(u) {
   return null;
 }
 
+// The repository's path: each folder opens in the file manager, right-click
+// for its menu, and a button copies the whole path.
+function RepoPath({ path, onOpenFolder, onCopy, onMenu }) {
+  const { lead, sep, crumbs } = pathCrumbs(path);
+  const menu = (e, to) =>
+    onMenu(e, [
+      { label: 'Open folder', onClick: () => onOpenFolder(to) },
+      { label: 'Copy path', onClick: () => onCopy(to) },
+    ]);
+  return (
+    <span className="sb-path" data-test="sb-path">
+      <span className="sb-crumbs">
+        {lead}
+        {crumbs.map((c, i) => (
+          <span key={c.path}>
+            {i > 0 && sep}
+            <button
+              className="sb-crumb"
+              title={`Open ${c.path}`}
+              onClick={() => onOpenFolder(c.path)}
+              onContextMenu={(e) => menu(e, c.path)}
+            >
+              {c.label}
+            </button>
+          </span>
+        ))}
+      </span>
+      <button className="sb-btn sb-copy" title="Copy path" aria-label="Copy path" onClick={() => onCopy(path)}>
+        <Icon name="copy" size={12} />
+      </button>
+    </span>
+  );
+}
+
 export default function StatusBar({
   busy,
   note,
@@ -21,6 +56,9 @@ export default function StatusBar({
   setZoom,
   version,
   repo,
+  onOpenFolder,
+  onCopy,
+  onMenu,
   updating,
   onActivityLog,
   onShortcuts,
@@ -45,7 +83,7 @@ export default function StatusBar({
             <Icon name="check" size={13} /> {note.text}
           </span>
         ) : repo ? (
-          <span className="muted">{repo.path}</span>
+          <RepoPath path={repo.path} onOpenFolder={onOpenFolder} onCopy={onCopy} onMenu={onMenu} />
         ) : null}
         {!busy && repo && updating && (
           <span className="sb-updating" title="Updating the repository" data-test="sb-updating">

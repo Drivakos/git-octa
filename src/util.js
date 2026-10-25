@@ -61,3 +61,18 @@ export function coauthors(message = '') {
     ([, name, email]) => ({ name, email }),
   );
 }
+
+// "/Users/me/code/app" -> the text before the first folder, then each folder
+// with the full path to it. "C:" opens "C:\".
+export function pathCrumbs(p) {
+  const sep = p.includes('\\') && !p.includes('/') ? '\\' : '/';
+  const parts = p.split(sep);
+  const lead = sep.repeat(Math.max(0, parts.findIndex(Boolean)));
+  const crumbs = [];
+  parts.forEach((label, i) => {
+    if (!label) return;
+    const to = parts.slice(0, i + 1).join(sep);
+    crumbs.push({ label, path: /^[A-Za-z]:$/.test(to) ? to + sep : to });
+  });
+  return { lead, sep, crumbs };
+}

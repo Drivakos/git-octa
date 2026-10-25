@@ -16,6 +16,10 @@ Each version uses up to four headings: New, Improved, Fixed and Security.
 
 ## Unreleased
 
+### New
+
+- The repository's path in the status bar now opens in your file manager: click any folder in it, the repository or one above it, to open that folder. Right-click a folder to copy its path, or use the copy button next to the path to copy the whole path.
+
 ### Improved
 
 - The light logo now has the same shading as the dark one, lit from the top, so the two look alike apart from their colours.

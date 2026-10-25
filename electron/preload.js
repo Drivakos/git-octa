@@ -65,6 +65,7 @@ const octa = {
   repoTerminal: (dir) => invoke('dash:terminal', dir),
   repoEditor: (dir) => invoke('dash:editor', dir),
   showInFolder: (repo, file) => invoke('app:showInFolder', repo, file),
+  openAncestor: (repo, dir) => invoke('app:openAncestor', repo, dir),
   settingsGet: () => invoke('settings:get'),
   gitExecutables: () => invoke('gitexe:get'),
   detectTools: () => invoke('tools:detect'),

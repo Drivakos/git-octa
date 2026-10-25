@@ -93,3 +93,4 @@ export const openRepoFolder = (dir) => unwrap(window.octa.openRepoFolder(dir));
 export const repoTerminal = (dir) => unwrap(window.octa.repoTerminal(dir));
 export const repoEditor = (dir) => unwrap(window.octa.repoEditor(dir));
 export const showInFolder = (file) => unwrap(window.octa.showInFolder(repoPath, file));
+export const openAncestor = (dir) => unwrap(window.octa.openAncestor(repoPath, dir));

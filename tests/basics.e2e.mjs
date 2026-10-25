@@ -1260,6 +1260,22 @@ ok(
   'status bar: Activity Log (repository commands with errors, reads on request, Application tab) and Keyboard Shortcuts',
 );
 
+// Status bar path: one button per folder up to the repository, a menu to open
+// or copy each, and only folders that contain the repository open.
+await waitFor(`document.querySelector('[data-test=sb-path] .sb-crumb')`, 'repository path in the status bar');
+const crumbs = await run(`return $all('[data-test=sb-path] .sb-crumb').map((b) => b.title)`);
+if (crumbs.at(-1) !== `Open ${demo}` || crumbs.length !== demo.split(path.sep).filter(Boolean).length)
+  throw new Error(`status bar path: ${JSON.stringify(crumbs)}`);
+await run(`$ctx($all('[data-test=sb-path] .sb-crumb').at(-2))`);
+await waitFor(`${menuItem('Open folder')} && ${menuItem('Copy path')}`, 'folder menu on the path');
+await closeMenu();
+await waitFor(`document.querySelector('[data-test=sb-path] [aria-label="Copy path"]')`, 'copy path button');
+const outside = await run(
+  `return window.octa.openAncestor(${JSON.stringify(demo)}, ${JSON.stringify(path.join(demo, 'src'))})`,
+);
+if (outside.ok) throw new Error('opened a folder inside the repository from the status bar path');
+ok('status bar path: each folder opens or copies from its menu; only the repository or a folder above it opens');
+
 // --- opening from the command line and links -----------------------------------
 // A second Git Octa hands its arguments to the running one and quits.
 const launch = (...args) => {

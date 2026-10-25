@@ -623,6 +623,15 @@ app.whenReady().then(async () => {
     shell.showItemInFolder(full);
     return null;
   });
+  // The status bar's path: open the repository folder or any folder above it.
+  handle('app:openAncestor', async (repo, dir) => {
+    if (!openRepos.has(repo)) throw new Error('That repository is not open');
+    const full = path.resolve(String(dir));
+    const rel = path.relative(full, repo);
+    if (rel.startsWith('..') || path.isAbsolute(rel)) throw new Error('That folder does not contain the repository');
+    const err = await shell.openPath(full);
+    if (err) throw new Error(err);
+  });
   handle('recent:list', () => existing(recent.paths()));
   handle('recent:remove', (p) => recent.remove(p));
   handle('app:home', () => os.homedir());

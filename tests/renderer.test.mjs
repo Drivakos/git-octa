@@ -4,6 +4,7 @@ import { test } from 'node:test';
 import { keyLabel } from '../src/keys.js';
 import { explainGitError } from '../src/git-errors.js';
 import { RAIL, fitPanels } from '../src/layout.js';
+import { pathCrumbs } from '../src/util.js';
 
 test('shortcut labels: Ctrl+… on Windows and Linux, ⌥⇧⌘ symbols on macOS', () => {
   assert.equal(keyLabel('Ctrl+Shift+P', false), 'Ctrl+Shift+P');
@@ -54,4 +55,23 @@ test('panel widths: a narrow window shrinks the right panel first, then the left
     right: 0,
     squeezed: false,
   });
+});
+
+test('status bar path: each folder with the full path to it, on macOS, Linux and Windows', () => {
+  assert.deepEqual(pathCrumbs('/Users/me/app'), {
+    lead: '/',
+    sep: '/',
+    crumbs: [
+      { label: 'Users', path: '/Users' },
+      { label: 'me', path: '/Users/me' },
+      { label: 'app', path: '/Users/me/app' },
+    ],
+  });
+  const win = pathCrumbs('C:\\code\\app');
+  assert.equal(win.sep, '\\');
+  assert.deepEqual(
+    win.crumbs.map((c) => c.path),
+    ['C:\\', 'C:\\code', 'C:\\code\\app'],
+  );
+  assert.equal(pathCrumbs('\\\\srv\\share\\app').lead, '\\\\');
 });

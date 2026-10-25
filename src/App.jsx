@@ -1487,6 +1487,9 @@ export default function App() {
           setZoom={setZoom}
           version={version}
           repo={repo}
+          onOpenFolder={(dir) => act.openAncestor(dir)}
+          onCopy={(text) => act.copy(text)}
+          onMenu={openMenu}
           updating={refreshing || hostingLoading}
           onActivityLog={() => keysRef.current.activityLog()}
           onShortcuts={() => keysRef.current.shortcutsSheet()}
