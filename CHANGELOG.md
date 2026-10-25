@@ -16,6 +16,8 @@ Each version uses up to four headings: New, Improved, Fixed and Security.
 
 ## Unreleased
 
+## 0.8.7 - 2026-10-25
+
 ### New
 
 - The repository's path in the status bar now opens in your file manager: click any folder in it, the repository or one above it, to open that folder. Right-click a folder to copy its path, or use the copy button next to the path to copy the whole path.
