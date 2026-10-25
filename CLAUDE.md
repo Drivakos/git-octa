@@ -33,7 +33,7 @@ Every user-visible change adds an entry under `## Unreleased` in [CHANGELOG.md](
 What happens at release time ([scripts/changelog.mjs](scripts/changelog.mjs)):
 
 - `npm version <x>` refuses to bump while Unreleased is empty.
-- Otherwise it moves the Unreleased entries under the new version and writes the website's `src/data/changelog.json`. The website's path is `GITOCTA_WEBSITE`, or `../git-octa-website` by default. Commit that JSON in the website repository.
+- Otherwise it moves the Unreleased entries under the new version and writes the website's `src/data/changelog.json`. The website's path is `GITOCTA_WEBSITE`, or `../git-octa-website` by default. `/release` writes it again once the release is published and pushes it to the website's `main`.
 - The GitHub release notes are `node scripts/changelog.mjs notes <x>`, which both `/release` and CI use.
 
 ## Help and user docs

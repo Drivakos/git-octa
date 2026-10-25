@@ -36,6 +36,7 @@ Linux ─── /release ┘     (each OS appends its own files)                
    Drafts are invisible to installed apps.
 3. Once all three `latest*.yml` are on the draft, it is published as the
    latest release. From then on, installed apps see it.
+4. The machine that publishes pushes the website's changelog to its `main`.
 
 ### What's in a build
 
@@ -121,8 +122,8 @@ why an OS's files are uploaded together or not at all.
      under **Unreleased**: stop and ask the user what's new for users in
      this release. Otherwise it moves the Unreleased entries under `$V` and
      writes the website's `src/data/changelog.json`
-     (`scripts/changelog.mjs`). Tell the user to review and commit that file
-     in `../git-octa-website`; never commit or push it yourself.
+     (`scripts/changelog.mjs`). Leave that file uncommitted: step 6 writes
+     it again and pushes it once the release is published.
   4. `git tag $TAG` and `git push origin main $TAG`.
 - **`$TAG` exists** (another machine made it): `git checkout $TAG`. Build
   from the tag, never from a later commit.
@@ -238,13 +239,38 @@ The release is complete when it has `latest-mac.yml`, `latest.yml` and
 
 - **Complete:** list the assets and ask the user whether to publish. Only on
   a yes: `gh release edit $TAG -R Drivakos/git-octa-releases --draft=false --latest`.
-  Installed apps see it from then on.
+  Installed apps see it from then on. Then update the website (step 6).
 - **Incomplete:** say which OS is still missing and that `/release $V` on
-  that machine adds it.
+  that machine adds it. Skip step 6: the machine that publishes does it.
 
-## 6. Clean up and report
+## 6. Update the website
+
+Once the release is published, `/changelog` on the website must list it.
+Whichever machine publishes does this, so it can't rely on the file step 2
+wrote on the first machine. `$W` is `GITOCTA_WEBSITE`, or
+`../git-octa-website` when it's unset. If `$W` doesn't exist, stop and say so.
+
+1. **Check the website checkout.** It must be on `main`, and
+   `git -C "$W" status --porcelain` may show nothing but
+   `src/data/changelog.json`. Otherwise stop and ask: never stash, commit or
+   push the user's other work. Drop that file's leftover change
+   (`git -C "$W" checkout -- src/data/changelog.json`), then
+   `git -C "$W" pull --ff-only`. After the pull, `git -C "$W" log origin/main..main`
+   must be empty, so only the changelog goes up.
+2. **Write the changelog** from this repository: `node scripts/changelog.mjs website`.
+   It reads `CHANGELOG.md`, which has `$V`'s section both on `$TAG` and on `main`.
+3. **Commit and push to `main`.** If `src/data/changelog.json` changed,
+   commit only that file as `chore: changelog for Git Octa $V`, then
+   `git -C "$W" push origin main`. If it didn't change, the website already
+   has it: push nothing.
+
+Pushing the website's `main` deploys it. Docs changes (`src/app/docs/page.tsx`)
+go in with the features they describe, not here.
+
+## 7. Clean up and report
 
 - If you checked out the tag, `git checkout main`.
 - `git status` is clean (`package.json` restored on macOS).
 - Report: the version, what was built and uploaded, what was skipped because
-  it already existed, and whether the release is still a draft.
+  it already existed, whether the release is still a draft, and the website
+  commit that was pushed (or why the website wasn't updated).
