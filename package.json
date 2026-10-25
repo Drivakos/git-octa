@@ -89,6 +89,7 @@
     "extraResources": [
       "LICENSE",
       "THIRD_PARTY_NOTICES.md",
+      "TRADEMARKS.md",
       "licenses/**"
     ],
     "afterExtract": "./scripts/electron-notices.mjs",

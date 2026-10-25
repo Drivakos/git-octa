@@ -12,6 +12,14 @@ Questions, bugs and feature requests: <help@gitocta.com>, or Help ▸ Contact
 Support in the app, which fills in your version and OS. The user guide is at
 <https://gitocta.com/docs>.
 
+## License and trademarks
+
+The code is MIT licensed ([LICENSE](LICENSE)). The name Git Octa and the
+octopus logo are trademarks and aren't covered by that license: forks are
+welcome under their own name and icon ([TRADEMARKS.md](TRADEMARKS.md)).
+Bundled third-party software is listed in
+[THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+
 ## Run
 
 ```bash

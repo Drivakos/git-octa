@@ -18,7 +18,7 @@ An Electron + React Git client. The main process is in `electron/`, the interfac
 ## Before committing
 
 - Run the UI end-to-end tests before each commit. Before a release, also run both git suites.
-- This repository is public, so commit no secrets, tokens or personal data, and don't name other Git clients.
+- Treat this repository as public, so commit no secrets, tokens or personal data, and don't name other Git clients.
 - Never hard-wrap commit message bodies: one line per paragraph.
 
 ## Changelog

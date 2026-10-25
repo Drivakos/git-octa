@@ -15,7 +15,9 @@ const WEB = (process.env.GITOCTA_BITBUCKET_WEB || 'https://bitbucket.org').repla
 // Git Octa's Bitbucket OAuth client (GITOCTA_BITBUCKET_CLIENT_ID /
 // GITOCTA_BITBUCKET_CLIENT_SECRET override them). Bitbucket wants the secret
 // for every token request, so "Connect to Bitbucket" stays off without both.
-// The client's only callback URL must be http://127.0.0.1:<CALLBACK_PORT>/callback.
+// The secret is public on purpose: an installed app can't keep one (RFC 8252
+// §8.5), so it only identifies the app. What protects sign-in is that the
+// client's only callback URL is http://127.0.0.1:<CALLBACK_PORT>/callback.
 const CLIENT_ID = 'wV3RdUg6CUn5hzuhRcdVs5MCBq9nwxlE';
 const CLIENT_SECRET = 'ATOASOpK2kjDH9ocTax8nAacepWYXfAITHX1LAgN6aDSZ0xoJ6lPJMZTqNL28kFXmyarECBE9974';
 const CALLBACK_PORT = Number(process.env.GITOCTA_BITBUCKET_CALLBACK_PORT) || 47290;
