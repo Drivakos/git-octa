@@ -51,6 +51,7 @@ Each version uses up to four headings: New, Improved, Fixed and Security.
 
 ### Fixed
 
+- Long branch and repository names in the toolbar now end with "…" instead of being cut off mid-letter, the arrow beside them stays visible, and hovering the branch shows its full name.
 - When a push is rejected because the remote branch has commits you don't have, the dialog now offers Pull and push, and Enter picks it. Force push is still there, but is no longer what Enter does.
 - Undo right after finishing a conflicted merge, cherry-pick or revert now undoes the whole operation. Before, it left a half-finished merge whose commit, once made again, no longer counted as a merge.
 - Git Octa no longer commits under a name and email that git made up from your computer's account. When none is set, it asks for them before the first commit and saves them to your profile, and the start page shows a reminder until they're set.

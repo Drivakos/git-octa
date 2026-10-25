@@ -43,9 +43,15 @@
 .tb-big {
   overflow: hidden;
   white-space: nowrap;
+}
+/* Ellipsis needs a block box: it doesn't apply to a flex container's text */
+.tb-name {
+  min-width: 0;
+  overflow: hidden;
   text-overflow: ellipsis;
 }
 .tb-big .icon {
+  flex: none;
   color: var(--muted);
 }
 .tb-sep-chev {

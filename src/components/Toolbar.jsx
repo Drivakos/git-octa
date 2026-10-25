@@ -55,16 +55,16 @@ export default function Toolbar({
         <button className="tb-picker" onClick={onRepoMenu} title={repo.path}>
           <span className="tb-small">repository</span>
           <span className="tb-big">
-            {repo.name}
+            <span className="tb-name">{repo.name}</span>
             <Icon name="caret" size={12} />
           </span>
         </button>
         <Icon name="chevron" size={14} className="tb-sep-chev" />
-        <button className="tb-picker" onClick={onBranchPicker} disabled={!status}>
+        <button className="tb-picker" onClick={onBranchPicker} disabled={!status} title={status ? head : undefined}>
           <span className="tb-small">branch</span>
           {status ? (
             <span className="tb-big">
-              {head}
+              <span className="tb-name">{head}</span>
               <Icon name="caret" size={12} />
             </span>
           ) : (

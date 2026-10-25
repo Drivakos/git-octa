@@ -351,6 +351,16 @@ ok(
   await shot('05d-ref-popover');
   await run(`$t('.ref-popover .ref-label', '${long}').dispatchEvent(new MouseEvent('dblclick', { bubbles: true }))`);
   await waitFor(`$all('.tb-big')[1]?.textContent === '${long}'`, 'double-click checks out');
+  // The toolbar clips a long branch name with an ellipsis and keeps the caret in view.
+  if (
+    !(await run(
+      `const big = $all('.tb-big')[1], name = big.querySelector('.tb-name'), caret = big.querySelector('.icon');
+       return name.scrollWidth > name.clientWidth && getComputedStyle(name).textOverflow === 'ellipsis'
+         && caret.getBoundingClientRect().right <= big.getBoundingClientRect().right + 0.5
+         && big.parentElement.title === '${long}'`,
+    ))
+  )
+    throw new Error('long branch name not clipped with an ellipsis in the toolbar');
   if (await run(`return !!document.querySelector('.modal')`))
     throw new Error('double-click checkout asked about local changes');
   if (!fs.readFileSync(path.join(demo, 'app.txt'), 'utf8').includes('line 27 EDITED'))
