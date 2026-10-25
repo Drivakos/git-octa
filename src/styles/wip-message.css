@@ -1,0 +1,37 @@
+/* --- the "// WIP" message box on the graph's WIP row --------------------- */
+.wip-input {
+  field-sizing: content;
+  min-width: 150px;
+  max-width: 360px;
+  height: 20px;
+  font: inherit;
+  font-size: 12px;
+  color: var(--text);
+  outline: none;
+}
+.wip-input::placeholder {
+  color: var(--muted);
+  font-style: italic;
+}
+.wip-input:focus {
+  border-color: var(--accent);
+}
+.ref-track {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  margin-left: 2px;
+  padding: 0 3px;
+  border-radius: 3px;
+  background: var(--bg-input);
+  font-size: 10px;
+  font-weight: 700;
+  cursor: default;
+}
+.ref-track > span {
+  display: inline-flex;
+  align-items: center;
+}
+.prefs input[type='checkbox'] {
+  accent-color: var(--link);
+}

@@ -1,0 +1,95 @@
+/* Drag a section's top edge to set its height (ResizeTop) */
+.side-section,
+.file-group,
+.commit-box {
+  position: relative;
+}
+.resize-top {
+  position: absolute;
+  top: -3px;
+  left: 0;
+  right: 0;
+  height: 6px;
+  cursor: row-resize;
+  z-index: 5;
+}
+.resize-top:hover,
+.resize-top:active {
+  background: var(--accent);
+  opacity: 0.5;
+}
+.side-scroll > .side-section:first-child > .resize-top {
+  display: none;
+}
+body.row-resizing {
+  cursor: row-resize;
+  user-select: none;
+}
+
+/* Drag a panel's or column's side edge to set its width (Splitter) */
+.splitter {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 6px;
+  cursor: col-resize;
+  z-index: 6;
+}
+.splitter:hover,
+.splitter:active {
+  background: var(--accent);
+  opacity: 0.5;
+}
+.split-left {
+  left: -3px;
+}
+.split-right {
+  right: -3px;
+}
+.col-split {
+  right: 0;
+}
+/* A divider on each resizable header edge */
+.col-split::after {
+  content: '';
+  position: absolute;
+  top: 6px;
+  bottom: 6px;
+  right: 2px;
+  width: 1px;
+  background: var(--border);
+}
+body.col-resizing {
+  cursor: col-resize;
+  user-select: none;
+}
+/* A dragged section keeps its height while there is room and gives way
+   (down to its minimum) when the panel runs short */
+.side-section.open.sized,
+.file-group.sized,
+.commit-box.sized {
+  flex: 0 1 auto;
+}
+.file-group.grow {
+  min-height: 88px;
+}
+/* A short window: smaller file lists and description box, so the commit
+   button stays above the status bar. */
+@media (max-height: 720px) {
+  .file-group.grow {
+    min-height: 64px;
+  }
+  .commit-box:not(.sized) textarea {
+    height: 48px;
+  }
+}
+.commit-box.sized .message-box {
+  flex: 1;
+  min-height: 0;
+}
+.commit-box.sized .message-box textarea {
+  flex: 1;
+  min-height: 40px;
+  height: auto;
+  resize: none;
+}

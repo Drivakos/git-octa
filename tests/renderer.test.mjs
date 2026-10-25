@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { keyLabel } from '../src/keys.js';
 import { explainGitError } from '../src/git-errors.js';
+import { RAIL, fitPanels } from '../src/layout.js';
 
 test('shortcut labels: Ctrl+… on Windows and Linux, ⌥⇧⌘ symbols on macOS', () => {
   assert.equal(keyLabel('Ctrl+Shift+P', false), 'Ctrl+Shift+P');
@@ -35,4 +36,22 @@ test('git errors: common failures get plain words and a fix; others stay as git 
     'stash',
   );
   assert.equal(explainGitError('CONFLICT (content): Merge conflict in a.txt'), null);
+});
+
+test('panel widths: a narrow window shrinks the right panel first, then the left, then folds the left', () => {
+  const open = { leftCompact: false, rightHidden: false };
+  // Room for everything: the saved widths.
+  assert.deepEqual(fitPanels(1600, 240, 380, open), { left: 240, right: 380, squeezed: false });
+  // 60px short: the right panel gives it up.
+  assert.deepEqual(fitPanels(1100, 240, 380, open), { left: 240, right: 320, squeezed: false });
+  // The right panel stops at 300, then the left gives way (down to 180).
+  assert.deepEqual(fitPanels(1040, 240, 380, open), { left: 200, right: 300, squeezed: false });
+  // Both at their minimums and still short: the left panel should fold.
+  assert.deepEqual(fitPanels(1000, 240, 380, open), { left: 180, right: 300, squeezed: true });
+  // A hidden right panel and a folded left one take nothing / the icon strip.
+  assert.deepEqual(fitPanels(900, 240, 380, { leftCompact: true, rightHidden: true }), {
+    left: RAIL,
+    right: 0,
+    squeezed: false,
+  });
 });

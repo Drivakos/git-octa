@@ -1,0 +1,140 @@
+/* Syntax highlighting (highlight.js classes). */
+.code .hljs-keyword,
+.code .hljs-literal,
+.code .hljs-selector-tag,
+.code .hljs-doctag {
+  color: var(--syn-keyword);
+}
+.code .hljs-meta,
+.code .hljs-meta .hljs-keyword,
+.code .hljs-template-tag,
+.code .hljs-template-variable {
+  color: var(--syn-control);
+}
+.code .hljs-string,
+.code .hljs-meta .hljs-string,
+.code .hljs-char.escape_,
+.code .hljs-addition {
+  color: var(--syn-string);
+}
+.code .hljs-comment,
+.code .hljs-quote {
+  color: var(--syn-comment);
+  font-style: italic;
+}
+.code .hljs-number,
+.code .hljs-symbol,
+.code .hljs-bullet {
+  color: var(--syn-number);
+}
+.code .hljs-title,
+.code .hljs-title.function_,
+.code .hljs-section {
+  color: var(--syn-function);
+}
+.code .hljs-type,
+.code .hljs-built_in,
+.code .hljs-title.class_,
+.code .hljs-title.class_.inherited__ {
+  color: var(--syn-type);
+}
+.code .hljs-variable,
+.code .hljs-params,
+.code .hljs-property,
+.code .hljs-attribute,
+.code .hljs-variable.language_ {
+  color: var(--syn-property);
+}
+.code .hljs-tag,
+.code .hljs-name,
+.code .hljs-selector-id,
+.code .hljs-selector-class {
+  color: var(--syn-tag);
+}
+.code .hljs-attr,
+.code .hljs-selector-attr,
+.code .hljs-selector-pseudo {
+  color: var(--syn-attr);
+}
+.code .hljs-regexp,
+.code .hljs-link,
+.code .hljs-deletion {
+  color: var(--syn-regexp);
+}
+.code .hljs-emphasis {
+  font-style: italic;
+}
+.code .hljs-strong {
+  font-weight: 600;
+}
+
+.diff-table.blame {
+  margin: 0;
+}
+.blame-gutter {
+  width: 300px;
+  max-width: 300px;
+  border-left: 3px solid;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--text-dim);
+  font-family: var(--sans);
+  font-size: 12px;
+  background: var(--bg-subhead);
+}
+.blame-gutter > * {
+  margin-right: 6px;
+  vertical-align: middle;
+}
+.blame .block-start td {
+  border-top: 1px solid var(--border-soft);
+}
+.blame-author {
+  display: inline-block;
+  max-width: 110px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.history {
+  flex: 1;
+  display: grid;
+  grid-template-columns: 320px minmax(0, 1fr);
+  min-height: 0;
+}
+.history-list {
+  overflow-y: auto;
+  border-right: 1px solid var(--border);
+}
+.history-item {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  text-align: left;
+  background: none;
+  border: none;
+  border-bottom: 1px solid var(--border-soft);
+  border-radius: 0;
+  padding: 8px 10px;
+}
+.history-item.on {
+  background: var(--bg-sel);
+}
+.history-text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+.history-subject,
+.history-text .small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.history-diff {
+  overflow: auto;
+  min-width: 0;
+}

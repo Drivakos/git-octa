@@ -1,0 +1,91 @@
+/* ---------- status bar ---------- */
+
+.statusbar {
+  height: 24px;
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 10px;
+  background: var(--bg-tab);
+  border-top: 1px solid var(--border-soft);
+  font-size: 12px;
+  color: var(--muted);
+}
+.sb-left {
+  flex: 1;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  min-width: 0;
+}
+.sb-note {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--text);
+  animation: sb-note-in 0.2s ease-out;
+}
+.sb-note .icon {
+  flex: none;
+  color: var(--green);
+}
+@keyframes sb-note-in {
+  from {
+    opacity: 0;
+  }
+}
+.sb-right {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  flex: none;
+  padding-left: 12px;
+}
+.sb-btn {
+  background: none;
+  border: none;
+  padding: 1px 5px;
+  color: var(--muted);
+  display: inline-flex;
+  align-items: center;
+  font-size: 12px;
+}
+.sb-btn:hover:not(:disabled) {
+  color: var(--text);
+  background: var(--bg-hover);
+}
+.sb-sep {
+  width: 1px;
+  height: 12px;
+  margin: 0 6px;
+  background: var(--border);
+}
+.sb-cancel {
+  border: 1px solid var(--border);
+  border-radius: 3px;
+}
+.sb-update {
+  gap: 4px;
+  color: var(--accent);
+}
+.sb-update:disabled {
+  color: var(--muted);
+}
+.sb-update-error {
+  color: var(--red);
+}
+.sb-version {
+  white-space: nowrap;
+  margin-left: 10px;
+  padding: 0 8px;
+  border-left: 1px solid var(--border);
+  font-family: var(--mono);
+  font-size: 11.5px;
+}

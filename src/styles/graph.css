@@ -1,0 +1,317 @@
+/* ---------- graph ---------- */
+
+.graph {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+.graph-header,
+.graph-row {
+  display: flex;
+  align-items: center;
+}
+.graph-header {
+  height: 26px;
+  flex: none;
+  font-size: 11px;
+  color: var(--muted);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  border-bottom: 1px solid var(--border-soft);
+  background: var(--bg-graph);
+  position: relative;
+}
+.graph-header > span {
+  padding: 0 10px;
+  white-space: nowrap;
+  overflow: hidden;
+  position: relative;
+  /* The full header height, so the resize edge (.col-split) is easy to hit */
+  align-self: stretch;
+  display: flex;
+  align-items: center;
+}
+.header-gear {
+  position: absolute;
+  right: 6px;
+  top: 4px;
+}
+.graph-scroll {
+  flex: 1;
+  overflow-y: auto;
+  overflow-x: hidden;
+}
+.graph-row {
+  height: 30px;
+  cursor: default;
+  white-space: nowrap;
+  position: absolute;
+  left: 0;
+  right: 0;
+}
+.graph-row:hover {
+  background: var(--row-hover);
+}
+.graph-row.dim {
+  opacity: 0.3;
+}
+.c-refs {
+  width: var(--w-refs);
+  flex: none;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  gap: 0;
+  padding-left: 8px;
+  height: 100%;
+}
+.c-graph {
+  width: var(--w-graph);
+  flex: none;
+  overflow: hidden;
+  height: 30px;
+}
+.graph-header .c-graph,
+.graph-header .c-refs {
+  height: auto;
+}
+.graph-cell {
+  display: block;
+}
+.c-msg {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  height: 100%;
+  overflow: hidden;
+}
+.msg-bar {
+  width: 3px;
+  height: 100%;
+  flex: none;
+  opacity: 0.85;
+}
+.msg-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  padding: 0 10px;
+  color: var(--text);
+}
+.graph-row.merge .msg-text {
+  color: var(--muted);
+}
+.c-author {
+  width: var(--w-author, 160px);
+  flex: none;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--text-dim);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 10px;
+}
+.c-date {
+  width: var(--w-date, 120px);
+  flex: none;
+  color: var(--muted);
+  padding: 0 10px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.c-sha {
+  width: var(--w-sha, 80px);
+  flex: none;
+  color: var(--muted);
+  padding: 0 10px;
+}
+.c-author.compact {
+  width: 40px;
+  padding: 0;
+  justify-content: center;
+}
+.c-changes {
+  width: var(--w-changes, 200px);
+  flex: none;
+  display: flex;
+  align-items: center;
+  padding: 0 10px;
+  overflow: hidden;
+  color: var(--muted);
+  font-size: 12px;
+}
+.changes-files {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.changes-bar {
+  display: flex;
+  height: 8px;
+  border-radius: 2px;
+  overflow: hidden;
+}
+.changes-added {
+  background: var(--green);
+}
+.changes-deleted {
+  background: var(--red);
+}
+/* Hovering a label dims the rows that aren't on its branch. */
+.graph-row.ref-dim {
+  opacity: 0.35;
+}
+/* A commit's ghost label: its branch, faded, while hovered or selected. */
+.ghost-refs {
+  display: none;
+  align-items: center;
+  min-width: 0;
+}
+.graph-row:hover .ghost-refs,
+.graph-row.show-ghost .ghost-refs {
+  display: flex;
+}
+.ref-label.ghost,
+.ref-more.ghost {
+  opacity: 0.5;
+  border-style: dashed;
+}
+.ref-label.icon-only {
+  padding: 0 4px;
+}
+.empty-graph {
+  padding: 24px;
+}
+
+.ref-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 150px;
+  height: 20px;
+  padding: 0 6px;
+  border: 1px solid;
+  border-radius: 3px;
+  font-size: 12px;
+  color: var(--ref-text);
+  cursor: default;
+  flex: none;
+}
+.ref-label .icon {
+  opacity: 0.85;
+}
+.ref-label .ref-name {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.ref-label.current {
+  font-weight: 700;
+}
+.ref-more {
+  flex: none;
+  height: 20px;
+  line-height: 18px;
+  padding: 0 5px;
+  margin-left: 3px;
+  border: 1px solid;
+  border-radius: 3px;
+  font-size: 11px;
+  color: var(--ref-text);
+}
+.ref-line {
+  flex: 1;
+  height: 1.5px;
+  min-width: 6px;
+  opacity: 1;
+}
+.ref-popover {
+  position: fixed;
+  z-index: 50;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 3px;
+  border: 1px solid;
+  border-radius: 4px;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.45);
+}
+.ref-popover .ref-label {
+  max-width: none;
+  height: 24px;
+  border-color: transparent;
+  background: transparent;
+}
+.ref-popover .ref-label:hover {
+  background: rgba(255, 255, 255, 0.08);
+}
+
+.wip-msg {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 0 10px;
+}
+.wip-msg em {
+  color: var(--muted);
+  font-style: italic;
+}
+.wip-counts {
+  display: inline-flex;
+  gap: 10px;
+}
+.wc {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  font-size: 12px;
+  font-weight: 600;
+}
+.wc.mod {
+  color: var(--mod);
+}
+.wc.add {
+  color: var(--add);
+}
+.wc.del {
+  color: var(--del);
+}
+
+.search-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 10px;
+  border-bottom: 1px solid var(--border);
+  background: var(--bg-bar);
+}
+.search-bar input {
+  flex: 1;
+  padding: 4px 8px;
+}
+
+.avatar {
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  font-size: 8.5px;
+  font-weight: 700;
+  color: #fff;
+}
+.avatar.big {
+  width: 38px;
+  height: 38px;
+  font-size: 13px;
+}
+.avatar.s20 {
+  width: 20px;
+  height: 20px;
+  font-size: 8.5px;
+}

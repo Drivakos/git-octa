@@ -1,5 +1,16 @@
 // @ts-check
-const { app, BrowserWindow, ipcMain, dialog, clipboard, shell, nativeTheme, session } = require('electron');
+const {
+  app,
+  BrowserWindow,
+  ipcMain,
+  dialog,
+  clipboard,
+  shell,
+  nativeTheme,
+  session,
+  protocol,
+  net,
+} = require('electron');
 const { spawn, execFile } = require('node:child_process');
 const fs = require('node:fs');
 const os = require('node:os');
@@ -20,6 +31,8 @@ const menu = require('./menu');
 const launch = require('./launch');
 const security = require('./security');
 const engine = require('./engine');
+
+security.registerScheme(protocol);
 
 // Lets tests (or a second profile) keep app data apart from the default.
 if (process.env.GITOCTA_USER_DATA) app.setPath('userData', process.env.GITOCTA_USER_DATA);
@@ -68,7 +81,7 @@ function createWindow() {
     win.webContents.on('console-message', (e) => console.log(`[renderer:${e.level}] ${e.message}`));
   }
   menu.init(win);
-  win.loadFile(security.PAGE);
+  win.loadURL(security.PAGE_URL);
   win.on('closed', () => {
     win = null;
   });
@@ -457,6 +470,7 @@ async function openRepo(dir) {
 app.whenReady().then(async () => {
   if (!primary) return;
   security.guardPermissions(session.defaultSession);
+  security.serveApp(session.defaultSession.protocol, net);
   git.setEnv(await askpass.start(() => win, hosting.credential));
   git.setConnectedOrigins(hosting.connectedOrigins);
   applyGeneral();

@@ -1,0 +1,137 @@
+/* ---------- toolbar ---------- */
+
+.toolbar {
+  height: 52px;
+  flex: none;
+  display: flex;
+  align-items: center;
+  padding: 0 10px;
+  background: var(--bg-bar);
+  border-bottom: 1px solid var(--border);
+}
+.tb-left {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  width: 340px;
+  min-width: 0;
+}
+.tb-picker {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  background: none;
+  border-color: transparent;
+  padding: 2px 8px;
+  min-width: 0;
+  max-width: 170px;
+  line-height: 1.25;
+}
+.tb-small {
+  font-size: 11px;
+  color: var(--muted);
+}
+.tb-big {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--text);
+  max-width: 100%;
+}
+.tb-big {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.tb-big .icon {
+  color: var(--muted);
+}
+.tb-sep-chev {
+  color: var(--muted);
+}
+.tb-center {
+  flex: 1;
+  display: flex;
+  justify-content: center;
+  align-items: flex-end;
+  gap: 4px;
+}
+.tb-right {
+  width: 340px;
+  display: flex;
+  justify-content: flex-end;
+  align-items: flex-end;
+}
+.tool {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  min-width: 48px;
+}
+.tool-label {
+  font-size: 11px;
+  color: var(--muted);
+  line-height: 14px;
+}
+.tool.disabled .tool-label {
+  opacity: 0.45;
+}
+.tool:hover:not(.disabled) .tool-label,
+.tool.on .tool-label {
+  color: var(--text);
+}
+.tool-row {
+  display: flex;
+  align-items: center;
+}
+.tool-btn {
+  position: relative;
+  background: none;
+  border: none;
+  padding: 3px 8px;
+  color: var(--text-dim);
+  display: inline-flex;
+}
+.tool-btn:hover:not(:disabled),
+.tool-caret:hover:not(:disabled) {
+  background: var(--bg-hover);
+  color: var(--text-strong);
+}
+.tool.on .tool-btn {
+  color: var(--accent);
+}
+.tool-caret {
+  background: none;
+  border: none;
+  padding: 5px 2px;
+  color: var(--muted);
+  display: inline-flex;
+  margin-left: -4px;
+}
+.badge {
+  position: absolute;
+  top: -3px;
+  right: -2px;
+  min-width: 15px;
+  height: 15px;
+  padding: 0 4px;
+  border-radius: 8px;
+  background: var(--accent);
+  color: var(--on-fill);
+  font-size: 10px;
+  line-height: 15px;
+  text-align: center;
+  font-weight: 700;
+}
+.tool-gap {
+  width: 18px;
+}
+.tool-divider {
+  width: 1px;
+  height: 34px;
+  background: var(--border);
+  margin: 0 10px;
+  align-self: center;
+}

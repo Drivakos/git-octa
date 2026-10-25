@@ -103,8 +103,8 @@ git tag v0.1.0 && git push origin v0.1.0
 
 Releases are published to
 [Drivakos/git-octa-releases](https://github.com/Drivakos/git-octa-releases),
-a public repository that holds only the installers, so installed apps can
-read them anonymously while the source repository is private. The
+a repository that holds only the installers, which installed apps read
+anonymously for updates. The
 workflow's release job needs a `RELEASES_TOKEN` secret: a fine-grained token
 with Contents: write on that repository only. To build and upload by hand
 instead, run `/release` in Claude Code on each OS
@@ -149,7 +149,7 @@ checks again.
 | Windows `.zip`, Linux `.tar.gz` | No, the status bar links to the release page |
 
 Versions up to 0.7.0 have no in-app updates, and versions up to 0.8.1 look
-for releases in the private source repository, which they can't read. Moving
+for releases in the source repository instead of git-octa-releases. Moving
 from them to the first release published to git-octa-releases is a manual
 download.
 

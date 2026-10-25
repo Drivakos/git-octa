@@ -1,0 +1,468 @@
+/* Theme tokens. Git Octa's own "Tidepool" palette: teal-tinted slate
+   surfaces, a violet accent, lime for additions, coral for deletions and
+   gold for warnings. Text colours meet WCAG AA on every surface; --on-fill
+   is the text colour for solid accent, green and red fills. */
+:root {
+  --bg: #13181a;
+  --bg-graph: #13181a;
+  --bg-panel: #1b2124;
+  --bg-bar: #1f2629;
+  --bg-tab: #0e1213;
+  --bg-subhead: #181e21;
+  --bg-input: rgba(0, 0, 0, 0.28);
+  --bg-code: #111618;
+  --bg-code-empty: #0f1315;
+  --bg-hover: rgba(164, 141, 247, 0.08);
+  --bg-sel: rgba(164, 141, 247, 0.18);
+  --bg-sel-strong: rgba(164, 141, 247, 0.3);
+  --bg-pill: #283135;
+  --skeleton: #252e32;
+  --skeleton-shine: #323d42;
+  --bg-menu: #1e2629;
+  --bg-modal: #222a2e;
+  --bg-modal-head: #2b3539;
+  --bg-disabled: #283135;
+  --row-hover: rgba(200, 235, 230, 0.03);
+  --current-row: rgba(140, 199, 90, 0.14);
+  --border: rgba(170, 215, 210, 0.1);
+  --border-soft: rgba(170, 215, 210, 0.05);
+  --border-strong: rgba(170, 215, 210, 0.26);
+  --border-menu: rgba(170, 215, 210, 0.14);
+  --border-modal: rgba(170, 215, 210, 0.14);
+  --scroll-thumb: rgba(170, 215, 210, 0.18);
+  --text-strong: #f2f7f6;
+  --text: #d3dcdb;
+  --text-dim: #b0bcbb;
+  --muted: #98a6a5;
+  /* The chevron icon turned down, for dropdowns (a data URI can't read --muted). */
+  --select-arrow: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2398a6a5' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M9 6l6 6-6 6' transform='rotate(90 12 12)'/%3E%3C/svg%3E");
+  --text-accent: #c3b5fa;
+  --link: #86b8f4;
+  --accent: #a48df7;
+  /* Tab group colours; --on-group is the text on a group label. */
+  --group-grey: #c3c9cc;
+  --group-blue: #8ab4f8;
+  --group-red: #f28b82;
+  --group-yellow: #fdd663;
+  --group-green: #81c995;
+  --group-pink: #ff8bcb;
+  --group-purple: #c58af9;
+  --group-cyan: #78d9ec;
+  --group-orange: #fcad70;
+  --on-group: #13181a;
+  --accent-dark: #6447c9;
+  --accent-dim: rgba(164, 141, 247, 0.45);
+  --accent-line: rgba(164, 141, 247, 0.35);
+  --accent-faint: rgba(164, 141, 247, 0.07);
+  --menu-hover: #6447c9;
+  --on-fill: #0c1112;
+  --green: #8cc75a;
+  --green-dark: #79b548;
+  --red: #f07a80;
+  --red-dark: #e0646c;
+  --add: #8cc75a;
+  --add-bg: rgba(140, 199, 90, 0.12);
+  --add-word: rgba(140, 199, 90, 0.34);
+  --add-line: rgba(140, 199, 90, 0.5);
+  --del: #f07a80;
+  --del-bg: rgba(240, 122, 128, 0.12);
+  --del-word: rgba(240, 122, 128, 0.36);
+  --del-line: rgba(240, 122, 128, 0.5);
+  --mod: #e2b84b;
+  --ren: #b2a0f4;
+  --warn: #e2b84b;
+  --warn-line: rgba(226, 184, 75, 0.5);
+  --warn-faint: rgba(226, 184, 75, 0.09);
+  --success-bg: rgba(140, 199, 90, 0.18);
+  --success-hover: rgba(140, 199, 90, 0.85);
+  --success-border: #8cc75a;
+  --success-text: #e2f3d4;
+  --danger-bg: rgba(240, 122, 128, 0.18);
+  --danger-hover: rgba(240, 122, 128, 0.85);
+  --danger-border: #f07a80;
+  --danger-text: #fbdfe0;
+  --warning-bg: rgba(226, 184, 75, 0.18);
+  --warning-hover: rgba(226, 184, 75, 0.85);
+  --warning-border: #e2b84b;
+  --warning-text: #f7ebc4;
+  --pill-branch-bg: #3b2f6e;
+  --pill-branch-text: #eeeaff;
+  --pill-from-bg: #5a2148;
+  --pill-from-text: #fde8f5;
+  --checker-a: #1e2629;
+  --checker-b: #2b3539;
+  --ref-text: #f2f7f6;
+  /* Syntax colours (VS Code's Dark+). */
+  --syn-keyword: #569cd6;
+  --syn-control: #c586c0;
+  --syn-string: #ce9178;
+  --syn-comment: #6a9955;
+  --syn-number: #b5cea8;
+  --syn-function: #dcdcaa;
+  --syn-type: #4ec9b0;
+  --syn-property: #9cdcfe;
+  --syn-tag: #569cd6;
+  --syn-attr: #9cdcfe;
+  --syn-regexp: #d16969;
+  --radius: 4px;
+  --sans:
+    system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI Variable Text', 'Segoe UI', Ubuntu, Cantarell, 'Noto Sans',
+    sans-serif;
+  --mono: 'Monaco', 'Menlo', 'Ubuntu Mono', 'Consolas', 'DejaVu Sans Mono', monospace;
+  color-scheme: dark;
+}
+
+/* Light theme: the same teal-tinted neutrals, inverted, with deeper
+   accent and status colours so text stays readable and white text fits
+   on the fills. */
+:root[data-theme='light'] {
+  --bg: #f7f9f9;
+  --bg-graph: #f7f9f9;
+  --bg-panel: #eef2f2;
+  --bg-bar: #f4f7f7;
+  --bg-tab: #e3e9e9;
+  --bg-subhead: #e6ecec;
+  --bg-input: #fff;
+  --bg-code: #fff;
+  --bg-code-empty: #eef2f2;
+  --bg-hover: rgba(103, 64, 196, 0.07);
+  --bg-sel: rgba(103, 64, 196, 0.15);
+  --bg-sel-strong: rgba(103, 64, 196, 0.26);
+  --bg-pill: #e1e8e8;
+  --skeleton: #d8e0e0;
+  --skeleton-shine: #e8eeee;
+  --bg-menu: #f9fbfb;
+  --bg-modal: #f9fbfb;
+  --bg-modal-head: #edf1f1;
+  --bg-disabled: #e1e8e8;
+  --row-hover: rgba(10, 40, 40, 0.035);
+  --current-row: rgba(51, 112, 26, 0.12);
+  --border: #cbd5d5;
+  --border-soft: #e1e8e8;
+  --border-strong: #a3b1b1;
+  --border-menu: #c6d0d0;
+  --border-modal: #c6d0d0;
+  --scroll-thumb: rgba(10, 40, 40, 0.2);
+  --text-strong: #0a1214;
+  --text: #1f2a2c;
+  --text-dim: #3d4a4d;
+  --muted: #56646a;
+  /* The chevron icon turned down, for dropdowns (a data URI can't read --muted). */
+  --select-arrow: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2356646a' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M9 6l6 6-6 6' transform='rotate(90 12 12)'/%3E%3C/svg%3E");
+  --text-accent: #5a3fa8;
+  --link: #1f5fae;
+  --accent: #6740c4;
+  --group-grey: #5f6368;
+  --group-blue: #1a73e8;
+  --group-red: #d93025;
+  --group-yellow: #b06000;
+  --group-green: #1e8e3e;
+  --group-pink: #d01884;
+  --group-purple: #9334e6;
+  --group-cyan: #007b83;
+  --group-orange: #c26401;
+  --on-group: #ffffff;
+  --accent-dark: #6740c4;
+  --accent-dim: rgba(103, 64, 196, 0.5);
+  --accent-line: rgba(103, 64, 196, 0.35);
+  --accent-faint: rgba(103, 64, 196, 0.06);
+  --menu-hover: #6740c4;
+  --on-fill: #fff;
+  --green: #33701a;
+  --green-dark: #2a5e15;
+  --red: #b42f3e;
+  --red-dark: #982634;
+  --add: #33701a;
+  --add-bg: rgba(51, 112, 26, 0.1);
+  --add-word: rgba(51, 112, 26, 0.26);
+  --add-line: rgba(51, 112, 26, 0.5);
+  --del: #b42f3e;
+  --del-bg: rgba(180, 47, 62, 0.09);
+  --del-word: rgba(180, 47, 62, 0.24);
+  --del-line: rgba(180, 47, 62, 0.5);
+  --mod: #8a5c00;
+  --ren: #6447bf;
+  --warn: #8a5c00;
+  --warn-line: rgba(138, 92, 0, 0.45);
+  --warn-faint: rgba(138, 92, 0, 0.08);
+  --success-bg: rgba(51, 112, 26, 0.13);
+  --success-hover: rgba(51, 112, 26, 0.92);
+  --success-border: #33701a;
+  --success-text: #1f4a0e;
+  --syn-keyword: #0000ff;
+  --syn-control: #af00db;
+  --syn-string: #a31515;
+  --syn-comment: #008000;
+  --syn-number: #098658;
+  --syn-function: #795e26;
+  --syn-type: #267f99;
+  --syn-property: #001080;
+  --syn-tag: #800000;
+  --syn-attr: #e50000;
+  --syn-regexp: #811f3f;
+  --danger-bg: rgba(180, 47, 62, 0.1);
+  --danger-hover: rgba(180, 47, 62, 0.85);
+  --danger-border: #b42f3e;
+  --danger-text: #6e1622;
+  --warning-bg: rgba(138, 92, 0, 0.13);
+  --warning-hover: rgba(138, 92, 0, 0.85);
+  --warning-border: #a87412;
+  --warning-text: #553800;
+  --pill-branch-bg: #e4ddfb;
+  --pill-branch-text: #3a2a7a;
+  --pill-from-bg: #f6d9ec;
+  --pill-from-text: #6a1550;
+  --checker-a: #fff;
+  --checker-b: #e1e8e8;
+  --ref-text: #0a1214;
+  color-scheme: light;
+}
+
+* {
+  box-sizing: border-box;
+}
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+}
+body {
+  background: var(--bg);
+  color: var(--text);
+  font: 13px/1.4 var(--sans);
+  overflow: hidden;
+  user-select: none;
+}
+
+button {
+  font: inherit;
+  color: inherit;
+  background: var(--bg-bar);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 5px 12px;
+  cursor: pointer;
+}
+button:hover:not(:disabled) {
+  background: var(--bg-hover);
+}
+button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+button.primary {
+  background: var(--green);
+  border-color: var(--green);
+  color: var(--on-fill);
+}
+button.primary:hover:not(:disabled) {
+  background: var(--green-dark);
+}
+button.danger {
+  color: var(--red);
+}
+.dialog-actions button.danger {
+  background: var(--red);
+  border-color: var(--red);
+  color: var(--on-fill);
+}
+button.link {
+  background: none;
+  border: none;
+  padding: 0 3px;
+  color: var(--accent);
+}
+button.link:hover {
+  text-decoration: underline;
+  background: none;
+}
+
+input,
+textarea {
+  font: inherit;
+  color: var(--text);
+  background: var(--bg-input);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 6px 9px;
+  outline: none;
+  user-select: text;
+}
+input:focus,
+textarea:focus {
+  border-color: var(--accent);
+}
+input[type='checkbox'] {
+  accent-color: var(--green);
+}
+::placeholder {
+  color: var(--muted);
+}
+
+code,
+.mono {
+  font-family: var(--mono);
+  font-size: 12px;
+}
+.muted {
+  color: var(--muted);
+}
+.small {
+  font-size: 12px;
+}
+.pad {
+  padding: 16px;
+}
+.grow {
+  flex: 1;
+}
+.error-text {
+  color: var(--red);
+  white-space: pre-wrap;
+}
+.warn-text {
+  color: var(--warn);
+  font-size: 12px;
+  margin-right: auto;
+}
+.rot90 {
+  transform: rotate(90deg);
+}
+.icon {
+  flex: none;
+  transition: transform 0.12s;
+}
+
+.icon-btn {
+  background: none;
+  border: none;
+  padding: 5px;
+  display: inline-flex;
+  color: var(--muted);
+}
+.icon-btn:hover:not(:disabled) {
+  color: var(--text);
+  background: var(--bg-hover);
+}
+.icon-btn.tiny {
+  padding: 3px;
+}
+.icon-btn.danger-hover:hover:not(:disabled) {
+  color: var(--red);
+}
+
+.btn-small {
+  padding: 2px 9px;
+  font-size: 12px;
+  border-radius: 3px;
+  white-space: nowrap;
+}
+.btn-small.green {
+  background: var(--green);
+  border-color: var(--green);
+  color: var(--on-fill);
+}
+.btn-small.green:hover:not(:disabled) {
+  background: var(--green-dark);
+}
+.btn-small.red {
+  background: var(--red);
+  border-color: var(--red);
+  color: var(--on-fill);
+}
+.btn-small.red:hover:not(:disabled) {
+  background: var(--red-dark);
+}
+.btn-small.danger {
+  color: var(--red);
+}
+
+.seg {
+  display: inline-flex;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  overflow: hidden;
+  flex: none;
+}
+.seg button {
+  border: none;
+  border-radius: 0;
+  background: transparent;
+  padding: 2px 9px;
+  font-size: 12px;
+  color: var(--muted);
+  display: inline-flex;
+  gap: 4px;
+  align-items: center;
+}
+.seg button + button {
+  border-left: 1px solid var(--border);
+}
+.seg button.on {
+  background: var(--bg-sel-strong);
+  color: var(--text-strong);
+}
+
+.spinner {
+  display: inline-block;
+  width: 12px;
+  height: 12px;
+  border: 2px solid var(--muted);
+  border-top-color: var(--accent);
+  border-radius: 50%;
+  animation: spin 0.7s linear infinite;
+  vertical-align: -2px;
+}
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* Loader: a spinner with a line of text. .sk: a skeleton's placeholder bar,
+   inside the component's own layout (see components/Loading.jsx). */
+.loader {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  color: var(--muted);
+  font-size: 12px;
+}
+.sk {
+  flex: none;
+  max-width: 100%;
+  border-radius: 4px;
+  background: linear-gradient(90deg, var(--skeleton) 0%, var(--skeleton-shine) 50%, var(--skeleton) 100%) 0 0 / 200%
+    100%;
+  animation: sk-shine 1.4s ease-in-out infinite;
+}
+.sk-round {
+  border-radius: 50%;
+}
+/* A row of bars standing in for a line of text, as tall as that line. */
+.sk-flow {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.sk-flow::before {
+  content: '\200b';
+  margin-right: -6px;
+}
+@keyframes sk-shine {
+  from {
+    background-position: 100% 0;
+  }
+  to {
+    background-position: -100% 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .sk {
+    animation: none;
+  }
+  .spinner {
+    animation-duration: 1.6s;
+  }
+}

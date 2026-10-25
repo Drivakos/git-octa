@@ -1,0 +1,145 @@
+/* ---------- diff ---------- */
+
+.diff-view {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+.diff-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 10px;
+  border-bottom: 1px solid var(--border);
+  background: var(--bg-bar);
+}
+.diff-path {
+  font-family: var(--mono);
+  font-size: 12.5px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+  color: var(--text-strong);
+}
+.pill {
+  font-size: 11px;
+  padding: 1px 8px;
+  border-radius: 10px;
+  background: var(--bg-pill);
+  color: var(--text-dim);
+  flex: none;
+}
+.diff-body {
+  flex: 1;
+  overflow: auto;
+  user-select: text;
+}
+.hunk {
+  margin: 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  overflow: hidden;
+  background: var(--bg-code);
+}
+.hunk-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 8px;
+  background: var(--bg-bar);
+  color: var(--muted);
+  position: sticky;
+  top: 0;
+  z-index: 1;
+}
+.hunk-actions {
+  display: flex;
+  gap: 6px;
+}
+.diff-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-family: var(--code-font, var(--mono));
+  font-size: var(--code-size, 12px);
+  line-height: 1.65;
+  table-layout: auto;
+  tab-size: var(--tab-size, 4);
+}
+.diff-table td {
+  padding: 0 6px;
+  vertical-align: top;
+}
+.diff-table .ln {
+  width: 1%;
+  min-width: 44px;
+  text-align: right;
+  color: var(--muted);
+  user-select: none;
+  white-space: nowrap;
+}
+.diff-table .sign {
+  width: 14px;
+  color: var(--muted);
+  user-select: none;
+}
+.diff-table .code {
+  white-space: pre-wrap;
+  word-break: break-all;
+}
+.diff-table tr.add,
+.diff-table td.add {
+  background: var(--add-bg);
+}
+.diff-table tr.add .sign {
+  color: var(--add);
+}
+.diff-table tr.del,
+.diff-table td.del {
+  background: var(--del-bg);
+}
+.diff-table tr.del .sign {
+  color: var(--del);
+}
+.diff-table tr.meta,
+.diff-table td.meta {
+  color: var(--muted);
+  font-style: italic;
+}
+.diff-table.selectable tr.add td.ln,
+.diff-table.selectable tr.del td.ln,
+.diff-table.selectable tr.add td.sign,
+.diff-table.selectable tr.del td.sign {
+  cursor: pointer;
+}
+.diff-table.selectable tr.add td.ln:hover,
+.diff-table.selectable tr.del td.ln:hover {
+  color: var(--text);
+}
+.diff-table tr.picked td {
+  box-shadow:
+    inset 0 1px 0 var(--accent-line),
+    inset 0 -1px 0 var(--accent-line);
+}
+.diff-table tr.picked td.ln:first-child {
+  box-shadow: inset 3px 0 0 var(--accent);
+  color: var(--text);
+}
+.diff-table.split td.code {
+  width: 49%;
+}
+/* Preferences > Editor > Show Line Numbers off: the sign column still picks lines. */
+.no-line-numbers .diff-table td.ln {
+  display: none;
+}
+.no-line-numbers .diff-table tr.picked td.sign {
+  box-shadow: inset 3px 0 0 var(--accent);
+}
+.diff-table.split td.ln + td.code {
+  border-right: 1px solid var(--border-soft);
+}
+.diff-table td.empty {
+  background: var(--bg-code-empty);
+}

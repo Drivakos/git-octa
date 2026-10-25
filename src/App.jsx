@@ -19,33 +19,7 @@ import SubmodulePanel from './components/SubmodulePanel.jsx';
 import MultiCommitPanel from './components/MultiCommitPanel.jsx';
 import Toasts from './components/Toasts.jsx';
 import Splitter from './components/Splitter.jsx';
-
-// The graph keeps at least this much room when the side panels widen.
-const MIN_CENTER = 420;
-// In a narrow window the side panels give way (right panel first, then the
-// left one, which then shrinks to its icon strip) so the graph keeps room for
-// commit messages. Only what's shown changes; the saved widths stay.
-const FIT_CENTER = 540;
-const RIGHT_MIN = 300;
-const LEFT_MIN = 180;
-const RAIL = 46;
-function fitPanels(windowW, left, right, { leftCompact, rightHidden }) {
-  let l = leftCompact ? RAIL : left;
-  let r = rightHidden ? 0 : right;
-  let over = l + r + FIT_CENTER - windowW;
-  const take = (have, min) => Math.max(0, Math.min(over, have - min));
-  if (over > 0 && !rightHidden) {
-    const d = take(r, RIGHT_MIN);
-    r -= d;
-    over -= d;
-  }
-  if (over > 0 && !leftCompact) {
-    const d = take(l, LEFT_MIN);
-    l -= d;
-    over -= d;
-  }
-  return { left: l, right: r, squeezed: over > 0 && !leftCompact };
-}
+import { MIN_CENTER, RAIL, fitPanels } from './layout.js';
 import CommandPalette from './components/CommandPalette.jsx';
 import ConflictDetection from './components/ConflictDetection.jsx';
 import { AvatarContext } from './components/Avatar.jsx';
@@ -1217,7 +1191,7 @@ export default function App() {
                     name="--right-w"
                     width={rightW}
                     min={300}
-                    max={() => Math.min(960, appRef.current.clientWidth - (compactLeft ? 46 : leftW) - MIN_CENTER)}
+                    max={() => Math.min(960, appRef.current.clientWidth - (compactLeft ? RAIL : leftW) - MIN_CENTER)}
                     dir={-1}
                     onResize={(w) => setPanelWidths((p) => ({ ...p, right: w ?? undefined }))}
                   />

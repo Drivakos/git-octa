@@ -50,6 +50,10 @@ Each version uses up to four headings: New, Improved, Fixed and Security.
 - In Preferences ▸ AI, an API key saved right after changing the URL could look as if it hadn't been saved.
 - The macOS app now includes the license notices of Electron and Chromium, like the Windows and Linux apps. Each release now also offers the source code of the bundled git for download, next to the installers.
 
+### Security
+
+- Security improvements.
+
 ## 0.8.6 - 2026-10-24
 
 ### New

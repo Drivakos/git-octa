@@ -1,0 +1,55 @@
+# Contributing to Git Octa
+
+Thanks for helping. Bug reports, fixes and ideas are all welcome.
+
+## Where things go
+
+| You have | Where |
+|---|---|
+| A bug | A [GitHub issue](https://github.com/Drivakos/git-octa/issues/new/choose), using the bug template |
+| An idea for a feature | A GitHub issue, using the feature template. Please open one before writing a large change, so we can agree on it first. |
+| A security problem | Never in a public issue. See [SECURITY.md](SECURITY.md). |
+| A question | <help@gitocta.com>, or Help ▸ Contact Support in the app |
+
+## Set up
+
+You need Node.js 24 or later and git.
+
+```bash
+npm install
+npm start          # builds the interface and opens the app
+```
+
+If the app says "Electron failed to install correctly", run
+`node node_modules/electron/install.js` once. The [README](README.md) explains
+the layout and every test suite.
+
+## Before you open a pull request
+
+```bash
+npm run lint
+npm run format:check
+npm run typecheck
+npm test           # every suite, including the UI end-to-end tests
+```
+
+- **One change per pull request**, with tests for what it fixes or adds.
+- **Changelog:** a change users can see adds an entry under `## Unreleased` in
+  [CHANGELOG.md](CHANGELOG.md), in plain words about what they see. No file
+  or function names. `npm test` checks the format.
+- **Interface:** anything that waits for data shows a skeleton of itself, not
+  a spinner or "Loading…" (see `src/components/Loading.jsx`). Reuse the icons
+  in `src/icons.jsx` before adding one.
+- **Every OS:** Git Octa runs on macOS, Windows and Linux. Paths, shells,
+  keyboard shortcuts and file permissions must work on all three.
+- **Commit messages:** a short summary line, then the why. Don't hard-wrap the
+  body: one line per paragraph.
+- **Nothing private:** no tokens, keys, personal data or local paths in code,
+  tests or commits. Don't name other Git clients.
+
+## License
+
+Git Octa is MIT licensed. By sending a pull request you agree to license your
+contribution under the [MIT License](LICENSE). The name and logo aren't part
+of that license ([TRADEMARKS.md](TRADEMARKS.md)), so a fork needs its own
+name and icon.

@@ -1,0 +1,467 @@
+/* ---------- preferences (full-window layout) ---------- */
+
+.contents {
+  display: contents;
+}
+.prefs {
+  position: fixed;
+  top: 34px;
+  left: 0;
+  right: 0;
+  /* the status bar stays visible: saved settings report there */
+  bottom: 25px;
+  z-index: 30;
+  display: grid;
+  grid-template-columns: 300px minmax(0, 1fr);
+  background: var(--bg-panel);
+}
+/* 300px nav on a lighter panel, 18px items. */
+.prefs-side {
+  display: flex;
+  flex-direction: column;
+  padding: 0 0 20px;
+  background: var(--bg-modal);
+  border-right: 1px solid var(--border);
+  overflow-y: auto;
+}
+.pref-exit,
+.pref-nav {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  background: none;
+  border: none;
+  border-radius: 0;
+  text-align: left;
+  font-size: 18px;
+  color: var(--text-dim);
+}
+.pref-exit {
+  gap: 8px;
+  padding: 10px 20px;
+  color: var(--text);
+}
+.pref-exit .icon {
+  transform: rotate(180deg);
+}
+.pref-nav {
+  gap: 16px;
+  padding: 10px 0 10px 30px;
+}
+.pref-nav .icon {
+  flex: none;
+  color: inherit;
+}
+.pref-nav:hover:not(:disabled),
+.pref-exit:hover:not(:disabled) {
+  background: var(--bg-hover);
+  color: var(--text-strong);
+}
+.pref-nav.on {
+  background: var(--bg-sel);
+  color: var(--text-strong);
+}
+.pref-group {
+  padding: 12px 10px 5px;
+  font-size: 14px;
+  color: var(--text-dim);
+}
+.pref-search {
+  margin: 4px 14px 6px;
+}
+.pref-search input {
+  padding: 6px 28px 6px 10px;
+  font-size: 14px;
+}
+.pref-search .icon {
+  top: 10px;
+}
+.pref-none {
+  padding: 12px 20px;
+  color: var(--muted);
+  font-size: 14px;
+}
+/* settings matching the Preferences search */
+.prefs-page .pref-hit {
+  border-radius: var(--radius);
+  box-shadow: -10px 0 0 -6px var(--accent);
+}
+.prefs-page .pref-hit > .pref-label,
+.prefs-page .pref-sub.pref-hit,
+.prefs-page .check.pref-hit,
+.prefs-page .pref-block-label.pref-hit {
+  color: var(--accent);
+}
+.pref-group.repo {
+  margin-top: 20px;
+  padding-top: 0;
+}
+.pref-repo {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 4px;
+  font-size: 13px;
+}
+.pref-profile {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0 10px 4px;
+  padding: 5px 10px;
+  background: var(--bg-panel);
+  border: none;
+  border-radius: 0;
+  text-align: left;
+  color: var(--text);
+  font-size: 14px;
+}
+.pref-profile:hover {
+  color: var(--text-strong);
+}
+.pref-avatar {
+  flex: none;
+  width: 24px;
+  height: 24px;
+  border-radius: 4px;
+  display: grid;
+  place-items: center;
+  background: var(--accent);
+  color: var(--on-fill);
+  font-size: 11px;
+  font-weight: 700;
+}
+.pref-profile-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.prefs-main {
+  overflow-y: auto;
+}
+.prefs-page {
+  max-width: 1060px;
+  padding: 26px 40px 60px 55px;
+}
+.prefs-main.split {
+  overflow: hidden;
+}
+.prefs-split-host,
+.prefs-split {
+  height: 100%;
+}
+/* Integrations: a column of hosts between the navigation and the page. */
+.prefs-split {
+  display: grid;
+  grid-template-columns: 270px minmax(0, 1fr);
+}
+.prefs-subnav {
+  overflow-y: auto;
+  padding: 0 0 20px;
+  background: var(--bg-modal);
+  border-right: 1px solid var(--border);
+}
+.pref-subnav {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  padding: 12px 24px;
+  background: none;
+  border: none;
+  border-radius: 0;
+  text-align: left;
+  font-size: 16px;
+  color: var(--text-dim);
+}
+.pref-subnav .icon {
+  flex: none;
+}
+.pref-subnav:hover {
+  background: var(--bg-hover);
+  color: var(--text-strong);
+}
+.pref-subnav.on {
+  background: var(--bg-sel);
+  color: var(--text-strong);
+}
+.prefs-split > .prefs-page {
+  overflow-y: auto;
+}
+/* The connected account, above a host's settings. */
+.account-card {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  max-width: 680px;
+  margin: 4px 0 18px;
+  padding: 12px 16px;
+  background: var(--bg-modal);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+.account-card.bad {
+  border-color: var(--red);
+}
+.account-avatar {
+  flex: none;
+  width: 40px;
+  height: 40px;
+  border-radius: 6px;
+  object-fit: cover;
+  display: grid;
+  place-items: center;
+  background: var(--accent);
+  color: var(--on-fill);
+  font-size: 14px;
+  font-weight: 700;
+}
+.account-who {
+  flex: 1;
+  min-width: 0;
+}
+.account-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text-strong);
+  font-weight: 600;
+}
+.account-detail {
+  margin-top: 2px;
+  color: var(--text-dim);
+  font-size: 13px;
+}
+.account-ok {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--add);
+  white-space: nowrap;
+}
+.account-help {
+  max-width: 680px;
+  margin: -8px 0 18px;
+}
+.prefs-page [data-test$='-status'].muted {
+  margin: 4px 0 18px;
+}
+.prefs-page h2 {
+  margin: 0 0 20px;
+  font-size: 24px;
+  font-weight: 600;
+  color: var(--text);
+}
+/* Sub-headings ("Git Executable", "Date/Time"). */
+.pref-sub {
+  margin: 26px 0 10px;
+  font-size: 18px;
+  font-weight: 600;
+  color: var(--text);
+}
+.pref-intro {
+  color: var(--text);
+  margin: 0 0 14px;
+  line-height: 1.5;
+  max-width: 900px;
+}
+.pref-intro code {
+  font-family: var(--mono);
+  font-size: 12px;
+}
+/* Right-aligned label in a quarter-width column, control beside it. The
+   label's first line and the control's first line share one centre: the
+   middle of a 34px text box (--pref-line / 2). */
+.pref-row {
+  --pref-line: 34px;
+  display: grid;
+  grid-template-columns: 25% minmax(0, 1fr);
+  gap: 0 30px;
+  align-items: start;
+  margin-bottom: 15px;
+}
+.pref-row.wide .pref-control textarea {
+  width: 100%;
+  max-width: 640px;
+}
+.pref-label {
+  padding-top: 8px;
+  color: var(--text);
+  font-weight: 400;
+  text-align: right;
+}
+.pref-label .nowrap {
+  white-space: nowrap;
+}
+.pref-control {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+  padding-top: 0;
+}
+.pref-control > span:first-child {
+  padding-top: 8px;
+}
+.pref-control > input:not([type='checkbox']),
+.pref-control > select,
+.pref-control .input-row input {
+  width: 300px;
+  max-width: 100%;
+  height: 34px;
+}
+.pref-control > select {
+  padding: 6px 32px 6px 10px;
+}
+.pref-control .input-row {
+  max-width: 460px;
+}
+.pref-control .input-row select {
+  flex: 1;
+  min-width: 0;
+  height: 34px;
+}
+.btn-outline.icon-only {
+  padding: 0 10px;
+  display: inline-flex;
+  align-items: center;
+}
+.pref-control .input-row:has(.ssh-file) {
+  max-width: 760px;
+}
+.ssh-file {
+  align-self: center;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+}
+.pref-control > .check {
+  padding-top: 8px;
+}
+/* Checkboxes start at the control column's edge, like the inputs and help. */
+.pref-control .check > input[type='checkbox'],
+.pref-control .check > .sk-check-box {
+  margin: 0;
+}
+/* A checkbox placeholder in a .check label keeps the checkbox's own margins. */
+.check > .sk-check-box {
+  margin: 3px 3px 3px 4px;
+}
+.pref-control > .check.small {
+  padding-top: 6px;
+  font-size: 12px;
+}
+.pref-control > button {
+  align-self: flex-start;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+/* Small buttons with no text box beside them are centred on the label's line. */
+.pref-label + .pref-control > .input-row:first-child:not(:has(input, select)) {
+  min-height: var(--pref-line);
+  align-items: center;
+}
+.pref-control textarea {
+  font-family: var(--mono);
+  font-size: 12px;
+  resize: vertical;
+  max-width: 640px;
+}
+.pref-help {
+  font-size: 12px;
+  color: var(--text-dim);
+  line-height: 1.45;
+  max-width: 525px;
+  white-space: pre-line;
+}
+.pref-help a {
+  color: var(--link);
+}
+.pref-warn {
+  font-size: 12px;
+  color: var(--text-dim);
+  display: flex;
+  gap: 5px;
+  align-items: flex-start;
+  max-width: 525px;
+}
+.pref-warn .icon {
+  color: var(--warn);
+  flex: none;
+  margin-top: 1px;
+}
+.pref-result {
+  font-size: 12px;
+}
+input.num {
+  width: 90px;
+}
+/* Every dropdown draws its own arrow, inset from the right edge, so it never
+   touches the border. */
+select {
+  appearance: none;
+  font: inherit;
+  color: var(--text);
+  background: var(--bg-input) var(--select-arrow) no-repeat right 10px center / 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 5px 30px 5px 8px;
+  outline: none;
+}
+select:focus {
+  border-color: var(--accent);
+}
+select option {
+  background: var(--bg-panel);
+  color: var(--text);
+}
+.snippets {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.snippet {
+  padding: 2px 9px;
+  font-size: 12px;
+  border-radius: 12px;
+  background: transparent;
+  border: 1px solid var(--border-strong);
+  color: var(--text-dim);
+}
+.snippet:hover:not(:disabled) {
+  border-color: var(--accent);
+  color: var(--text-strong);
+  background: var(--bg-hover);
+}
+
+/* AI buttons (sparkles) in the commit message box */
+.ai-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 4px 8px;
+  background: transparent;
+  border: 1px solid var(--border-strong);
+  color: #b98cff;
+}
+.ai-btn:hover:not(:disabled) {
+  background: rgba(185, 140, 255, 0.12);
+  border-color: #b98cff;
+}
+.summary-row .ai-btn {
+  position: absolute;
+  right: 34px;
+  top: 5px;
+  padding: 3px 5px;
+  border: none;
+}
+.message-box .summary {
+  padding-right: 70px;
+}
+.ai-note {
+  font-size: 11.5px;
+  color: var(--muted);
+  padding: 0 10px 6px;
+}

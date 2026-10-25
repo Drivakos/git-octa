@@ -7,23 +7,26 @@ import { describe, test } from 'node:test';
 
 const APP = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
 const require = createRequire(import.meta.url);
-const { PAGE, isAppPage, trustedSender, allowPermission } = require(APP + '/electron/security.js');
+const { PAGE_URL, isAppPage, distFile, trustedSender, allowPermission } = require(APP + '/electron/security.js');
 
-const page = pathToFileURL(PAGE).href;
+const page = PAGE_URL;
+const dist = path.join(APP, 'dist');
 
 describe('isAppPage', () => {
   test("the app's page, with or without a hash or query", () => {
-    assert.equal(PAGE, path.join(APP, 'dist', 'index.html'));
+    assert.equal(PAGE_URL, 'app://git-octa/index.html');
     assert.ok(isAppPage(page));
     assert.ok(isAppPage(page + '#/repo'));
     assert.ok(isAppPage(page + '?x=1'));
   });
 
-  test('other pages, files and schemes', () => {
+  test('other pages, hosts and schemes, including the page as a file', () => {
     for (const url of [
-      pathToFileURL(path.join(APP, 'dist', 'other.html')).href,
-      pathToFileURL(path.join(APP, 'index.html')).href,
-      pathToFileURL(path.join(APP, 'dist', 'index.html', '..', '..', 'evil', 'index.html')).href,
+      'app://git-octa/other.html',
+      'app://evil/index.html',
+      'app://git-octa/assets/index.html',
+      pathToFileURL(path.join(dist, 'index.html')).href,
+      'https://git-octa/index.html',
       'https://example.com/dist/index.html',
       'http://localhost/index.html',
       'data:text/html,<p>hi</p>',
@@ -33,6 +36,29 @@ describe('isAppPage', () => {
       undefined,
     ])
       assert.equal(isAppPage(url), false, url);
+  });
+});
+
+describe('distFile', () => {
+  test('app://git-octa/ paths map into dist/', () => {
+    assert.equal(distFile('app://git-octa/index.html'), path.join(dist, 'index.html'));
+    assert.equal(distFile('app://git-octa/assets/index-x.js?v=1#h'), path.join(dist, 'assets', 'index-x.js'));
+    assert.equal(distFile('app://git-octa/assets/a%20b.png'), path.join(dist, 'assets', 'a b.png'));
+    // The URL parser resolves dot segments before they get here: still in dist/.
+    assert.equal(distFile('app://git-octa/../package.json'), path.join(dist, 'package.json'));
+    assert.equal(distFile('app://git-octa/%2e%2e/package.json'), path.join(dist, 'package.json'));
+  });
+
+  test('nothing outside dist/, from another host or another scheme', () => {
+    for (const url of [
+      'app://git-octa/assets/%2e%2e%2f%2e%2e%2fpackage.json',
+      'app://git-octa/..%5c..%5cpackage.json',
+      'app://git-octa/',
+      'app://evil/index.html',
+      'file:///etc/passwd',
+      'not a url',
+    ])
+      assert.equal(distFile(url), null, url);
   });
 });
 
