@@ -1,12 +1,31 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import * as api from '../api.js';
 
-export default function useHosting({ data, repoPath, repoRef, prefsEpoch }) {
+export default function useHosting({ data, repoPath, openPaths, repoRef, prefsEpoch }) {
   // Pull requests and issues for the left panel, with the repository's
   // saved filters (null: the defaults). Reloaded when the remotes change
   // (the main process decides which are on GitHub or Bitbucket), after
-  // fetches and every five minutes.
-  const [hosting, setHosting] = useState(null);
+  // fetches and every five minutes. The last ones of every repository open
+  // in a tab show at once when switching back, kept with the tab's path.
+  const cache = useRef(new Map());
+  const [snap, setSnap] = useState({ path: null, hosting: null });
+  const keyRef = useRef(null);
+  const setHosting = useCallback((next) => {
+    const key = keyRef.current;
+    setSnap((s) => {
+      const prev = s.path === key ? s.hosting : null;
+      const hosting = typeof next === 'function' ? next(prev) : next;
+      return s.path === key && hosting === prev ? s : { path: key, hosting };
+    });
+  }, []);
+  const hosting = snap.path === repoPath ? snap.hosting : (cache.current.get(repoPath) ?? null);
+  useEffect(() => {
+    if (snap.path && snap.hosting) cache.current.set(snap.path, snap.hosting);
+  }, [snap]);
+  useEffect(() => {
+    const open = new Set(openPaths);
+    for (const p of cache.current.keys()) if (!open.has(p)) cache.current.delete(p);
+  }, [openPaths]);
   // The Create Pull Request panel: { branch } while open.
   const [creatingPr, setCreatingPr] = useState(null);
   const hostingSeq = useRef(0);
@@ -26,15 +45,16 @@ export default function useHosting({ data, repoPath, repoRef, prefsEpoch }) {
         issueFilters: saved.issues?.filters ?? null,
       });
     }
-  }, [repoRef]);
+  }, [repoRef, setHosting]);
   useEffect(() => {
-    setHosting(null);
+    keyRef.current = repoPath;
+    setHosting(hostedRemotes ? (cache.current.get(repoPath) ?? null) : null);
     setCreatingPr(null);
     if (!hostedRemotes) return undefined;
     loadHosting();
     const timer = setInterval(loadHosting, 5 * 60000);
     return () => clearInterval(timer);
-  }, [repoPath, hostedRemotes, loadHosting]);
+  }, [repoPath, hostedRemotes, loadHosting, setHosting]);
   // A token saved in Preferences > Integrations applies on leaving them.
   useEffect(() => {
     if (prefsEpoch && hostedRemotes) loadHosting();

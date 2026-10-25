@@ -331,8 +331,10 @@ export default function App() {
     setSelection({ type: 'wip' });
     setDiff(null);
   }, []);
+  const openPaths = useMemo(() => tabs.map((t) => t.path).filter(Boolean), [tabs]);
   const { data, refresh, repoRef, refView, refViewRef, setRefView, commitLoadingRef, logLimitRef } = useRepoData({
     repoPath,
+    openPaths,
     commitLoading,
     toast,
     loadRecent,
@@ -368,6 +370,7 @@ export default function App() {
   const { hosting, setHosting, creatingPr, setCreatingPr, hostedRemotes, loadHosting } = useHosting({
     data,
     repoPath,
+    openPaths,
     repoRef,
     prefsEpoch,
   });

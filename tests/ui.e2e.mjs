@@ -925,12 +925,17 @@ const remoteLog = gitc(privateBare, 'log', '--format=%s', 'main');
 if (!remoteLog.includes('From Bea again') || !remoteLog.includes('Mine, after Bea again')) throw new Error(remoteLog);
 ok('a rejected push focuses "Pull and push", which keeps the other commit and pushes ours');
 
-await run(`$click('.tab', 'demo')`);
+// Back on a tab seen before: its graph shows on the next frame, not a skeleton.
+const backOnDemo = await run(
+  `$click('.tab', 'demo'); await new Promise(requestAnimationFrame); return { name: $all('.tb-big')[0]?.textContent, rows: $all('.graph-scroll .graph-row').length, loading: !!document.querySelector('[aria-label="Loading repository"]') }`,
+);
+if (backOnDemo.name !== 'demo' || !backOnDemo.rows || backOnDemo.loading)
+  throw new Error(`tab switch: ${JSON.stringify(backOnDemo)}`);
 await waitFor(
   `$all('.tb-big')[0]?.textContent === 'demo' && $all('.graph-scroll .msg-text')[0]?.textContent.startsWith("Merge branch 'clash'")`,
   'switch back to demo tab',
 );
-ok('switching tabs reloads the other repository');
+ok('switching back to a tab shows its repository at once, then refreshes it');
 
 // tab groups: group a tab, name and colour it, add another tab, collapse, ungroup
 await run(`$ctx($t('.tab', 'demo')); return true`);
@@ -2890,6 +2895,24 @@ const keyAdded = async (host, name) => {
     'pull request menu: ' + prMenu,
   );
   await key('Escape');
+
+  // Away to a new tab and back: the pull requests show on the next frame, not a skeleton.
+  await run(`$all('.tab-icon-btn').find((b) => b.title.startsWith('New tab')).click()`);
+  await waitFor(`$t('.tab.active .tab-name', 'New tab')`, 'new tab');
+  const prsBack = await run(
+    `$click('.tab', 'demo'); await new Promise(requestAnimationFrame); return ${section('Pull Requests')}?.querySelector('.side-head .count')?.textContent ?? null`,
+  );
+  assert(prsBack === '3', 'pull requests right after switching back: ' + prsBack);
+  await run(
+    `$all('.tab').find((t) => t.querySelector('.tab-name').textContent === 'New tab').querySelector('.tab-close').click()`,
+  );
+  await waitFor(`!$t('.tab .tab-name', 'New tab') && $t('.tab.active .tab-name', 'demo')`, 'new tab closed');
+  // The new tab had no left panel, so the sections are folded again.
+  for (const title of ['Pull Requests', 'GitHub Issues'])
+    await run(
+      `if (!${section(title)}.classList.contains('open')) ${section(title)}.querySelector('.side-head').click()`,
+    );
+  ok('switching back to a tab shows its pull requests at once');
 
   // The section's own search, then a custom filter saved for the repository, then removed.
   await run(`$type(${section('Pull Requests')}.querySelector('.side-search input'), '#2')`);
