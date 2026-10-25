@@ -288,12 +288,12 @@ function TrackIndicator({ label, onTrack }) {
 // Drag a label onto another one for a merge / rebase / push menu.
 // `iconOnly`: the compact Refs column, one icon per label.
 // `onHoverLabel` highlights the label's rows while the pointer is on it.
-function RefPill({ l, style, onContext, onCheckout, onTrack, onRefDrop, iconOnly, ghost, onHoverLabel }) {
+function RefPill({ l, style, onContext, onCheckout, onTrack, onRefDrop, iconOnly, faded, onHoverLabel }) {
   const dnd = l.head ? {} : { ...dragSource(l), ...dropTarget(l, onRefDrop) };
   return (
     <span
       {...dnd}
-      className={`ref-label ${l.current ? 'current' : ''} ${l.tag ? 'tag' : ''} ${iconOnly ? 'icon-only' : ''} ${ghost ? 'ghost' : ''}`}
+      className={`ref-label ${l.current ? 'current' : ''} ${l.tag ? 'tag' : ''} ${iconOnly ? 'icon-only' : ''} ${faded ? 'faded' : ''}`}
       style={style}
       title={[l.name, ...l.remotes.map((r) => r.name)].join('\n')}
       onDoubleClick={(e) => {
@@ -338,7 +338,7 @@ function RefLabels({
   renaming,
   inline,
   iconOnly,
-  ghost,
+  faded,
   onHoverLabel,
 }) {
   if (!labels?.length) return null;
@@ -357,12 +357,12 @@ function RefLabels({
           onTrack={onTrack}
           onRefDrop={onRefDrop}
           iconOnly={iconOnly}
-          ghost={ghost}
+          faded={faded}
           onHoverLabel={onHoverLabel}
         />
       )}
       {rest.length > 0 && !iconOnly && (
-        <span className={`ref-more ${ghost ? 'ghost' : ''}`} style={style}>
+        <span className={`ref-more ${faded ? 'faded' : ''}`} style={style}>
           +{rest.length}
         </span>
       )}
@@ -572,7 +572,7 @@ export default function Graph({
   stats,
   onNeedStats,
   highlightRows = true,
-  ghostRefs = true,
+  fadedRefs = true,
 }) {
   const cols = { ...DEFAULT_COLUMNS, ...columns };
   const geo = cols.compactGraph ? GEOMETRY.compact : GEOMETRY.normal;
@@ -601,8 +601,8 @@ export default function Graph({
   const labels = useMemo(() => buildLabels(refs, status), [refs, status]);
   // Which labels each row belongs to, for highlighting and faded labels.
   const owners = useMemo(
-    () => (highlightRows || ghostRefs ? refOwners(commits, labels) : null),
-    [commits, labels, highlightRows, ghostRefs],
+    () => (highlightRows || fadedRefs ? refOwners(commits, labels) : null),
+    [commits, labels, highlightRows, fadedRefs],
   );
   // The label under the pointer: rows that aren't its branch's are dimmed.
   const [hoverLabel, setHoverLabel] = useState(null);
@@ -839,7 +839,7 @@ export default function Graph({
             const refDim = hoverIds && !isWip && !ownedBy(owner, hoverIds, !!hoverLabel.tag);
             // The faded label: the branch a commit without labels belongs to,
             // shown while the row is hovered or selected.
-            const ghost = ghostRefs && !rowLabels && !isWip && !stash ? owner?.inherited : null;
+            const faded = fadedRefs && !rowLabels && !isWip && !stash ? owner?.inherited : null;
             const creating = inline?.kind === 'create' && inline.sha === (isWip ? WIP : c.sha);
             // A ref dropped anywhere on a labelled row goes to its first label.
             const drop = rowLabels?.[0] && !rowLabels[0].head ? dropTarget(rowLabels[0], onRefDrop) : null;
@@ -852,7 +852,7 @@ export default function Graph({
                 aria-selected={selected}
                 aria-setsize={commits.length}
                 aria-posinset={idx + 1}
-                className={`graph-row ${selected ? 'selected' : ''} ${dim ? 'dim' : ''} ${refDim ? 'ref-dim' : ''} ${selected && !picked ? 'show-ghost' : ''} ${c.parents.length > 1 ? 'merge' : ''} ${isWip ? 'wip' : ''} ${stash ? 'stash' : ''}`}
+                className={`graph-row ${selected ? 'selected' : ''} ${dim ? 'dim' : ''} ${refDim ? 'ref-dim' : ''} ${selected && !picked ? 'show-faded' : ''} ${c.parents.length > 1 ? 'merge' : ''} ${isWip ? 'wip' : ''} ${stash ? 'stash' : ''}`}
                 style={{ top: idx * ROW, '--lane': color, ...(selected ? { background: `${color}30` } : null) }}
                 onClick={(e) =>
                   onSelect(
@@ -879,17 +879,17 @@ export default function Graph({
                         onSubmit={inline.onSubmit}
                         onCancel={inline.onCancel}
                       />
-                    ) : ghost ? (
-                      <span className="ghost-refs">
+                    ) : faded ? (
+                      <span className="faded-refs">
                         <RefLabels
-                          labels={ghost}
+                          labels={faded}
                           color={color}
                           onContext={onLabelMenu}
                           onCheckout={onLabelCheckout}
                           onTrack={onLabelTrack}
                           onRefDrop={onRefDrop}
                           iconOnly={cols.compactRefs}
-                          ghost
+                          faded
                           onHoverLabel={selected && !picked ? setHoverLabel : undefined}
                         />
                       </span>

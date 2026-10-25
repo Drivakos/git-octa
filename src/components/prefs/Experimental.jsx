@@ -72,7 +72,7 @@ export function Experimental({ toast }) {
                 : !info.version
                   ? 'This git could not be run; Git Octa falls back to the git on your PATH.'
                   : info.outdated
-                    ? `This git is older than Git Octa needs: ${info.version} < ${info.minimum}. Some features (like conflict prevention) may not work.`
+                    ? `This git is older than Git Octa needs: ${info.version} < ${info.minimum}. Some features (like conflict warnings) may not work.`
                     : null
             }
           >

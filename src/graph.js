@@ -38,7 +38,7 @@ const stashRow = (s, time) => ({
 // Put the stashes in the log. Each stash's index commit is walked
 // along with the branches, so a stash sits where its index commit's date
 // puts it; those rows (`stashIndex`) become the stash. A stash whose index
-// commit wasn't walked (a soloed view) goes above its base, roughly where
+// commit wasn't walked (a focused view) goes above its base, roughly where
 // its time puts it. Stashes whose base isn't loaded are left out.
 export function withStashes(log, stashes) {
   const byIndex = new Map((stashes ?? []).filter((s) => s.index).map((s) => [s.index, s]));

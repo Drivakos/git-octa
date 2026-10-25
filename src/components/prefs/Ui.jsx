@@ -106,15 +106,15 @@ export function Ui({ ui }) {
       </Row>
       <Row
         label="Branches shown in the graph"
-        help="Smart shows the checked-out branch, its upstream and the branch it is based on (its pull request's target, the branch it was created from, or the default branch), and follows you as you switch branches."
+        help="Auto-Focus Branches shows the checked-out branch, its upstream and the branch it is based on (its pull request's target, the branch it was created from, or the default branch), and follows you as you switch branches."
       >
         <select
-          value={ui.smartBranches ? 'smart' : 'all'}
-          onChange={(e) => ui.setSmartBranches(e.target.value === 'smart')}
+          value={ui.autoFocusBranches ? 'auto' : 'all'}
+          onChange={(e) => ui.setAutoFocusBranches(e.target.value === 'auto')}
           data-test="branch-visibility"
         >
           <option value="all">All</option>
-          <option value="smart">Auto-Focus Branches</option>
+          <option value="auto">Auto-Focus Branches</option>
         </select>
       </Row>
       <Row label="Refs column">{box(cols.refs, (v) => setCol('refs', v), 'col-refs')}</Row>
@@ -140,7 +140,7 @@ export function Ui({ ui }) {
         {box(ui.graphHover.highlightRows, (v) => ui.setGraphHover({ highlightRows: v }), 'highlight-rows')}
       </Row>
       <Row label="Faded label for the branch of a hovered or selected commit">
-        {box(ui.graphHover.ghostRefs, (v) => ui.setGraphHover({ ghostRefs: v }), 'ghost-refs')}
+        {box(ui.graphHover.fadedRefs, (v) => ui.setGraphHover({ fadedRefs: v }), 'faded-refs')}
       </Row>
       <Row label="Show the left panel">{box(!ui.sidebarCollapsed, (v) => ui.setSidebarCollapsed(!v))}</Row>
       <Row label="Zoom">

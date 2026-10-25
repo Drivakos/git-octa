@@ -108,14 +108,14 @@ export default function App() {
   const [picker, setPicker] = useState(null);
   const [columns, setColumns] = usePersistedState('columns', DEFAULT_COLUMNS);
   // Hovering a label dims the rows of other branches; hovering or selecting
-  // a commit without labels shows its branch's label, faded (ghost).
-  // "Auto-Focus Branches": the graph solos the checked-out branch, its
+  // a commit without labels shows its branch's label, faded.
+  // "Auto-Focus Branches": the graph focuses on the checked-out branch, its
   // upstream and its base, following HEAD. Changing which branches are shown
   // by hand turns it off.
-  const [smartBranches, setSmartBranches] = usePersistedState('smartBranches', false);
+  const [autoFocusBranches, setAutoFocusBranches] = usePersistedState('autoFocusBranches', false);
   const [graphHover, setGraphHover] = usePersistedState('graphHover', {
     highlightRows: true,
-    ghostRefs: true,
+    fadedRefs: true,
   });
   // The Changes column's numbers by sha (null: none to show). A sha names the
   // same commit in any repository, so one cache serves every tab.
@@ -348,7 +348,8 @@ export default function App() {
     if (!e?.dirty() || (paths && !paths.includes(e.path))) return true;
     const choice = await dialogs.choose({
       title: `Unsaved changes in ${e.path}`,
-      message: "Do you want to save your changes before staging, or only stage what's already saved to the disk?",
+      message:
+        'This file has edits that are not saved yet. Save them and stage the file, or stage the version on disk?',
       choices: [
         { label: 'Stage the saved version', value: 'saved' },
         { label: 'Save and stage', value: 'save', primary: true },
@@ -360,8 +361,8 @@ export default function App() {
 
   // Showing or hiding branches by hand: Auto-Focus Branches stops.
   const pickRefs = (fn) => {
-    if (refViewRef.current.smart) setSmartBranches(false);
-    setRefView((v) => ({ ...fn(v), smart: false }));
+    if (refViewRef.current.auto) setAutoFocusBranches(false);
+    setRefView((v) => ({ ...fn(v), auto: false }));
   };
 
   const { hosting, setHosting, creatingPr, setCreatingPr, hostedRemotes, loadHosting } = useHosting({
@@ -371,9 +372,9 @@ export default function App() {
     prefsEpoch,
   });
 
-  // Auto-Focus Branches: solo the branches it picks whenever HEAD, the
+  // Auto-Focus Branches: focus on the branches it picks whenever HEAD, the
   // branches or the current branch's pull request change. Turned off, it
-  // drops the solo it made (in this repository when it is opened).
+  // drops the focus it made (in this repository when it is opened).
   const headBranch = data?.status.branch ?? null;
   const prBase =
     (headBranch &&
@@ -386,25 +387,26 @@ export default function App() {
     : '';
   useEffect(() => {
     if (!repoPath || !branchNames) return undefined;
-    if (!smartBranches) {
-      if (refViewRef.current.smart) setRefView(() => ({ hide: [], solo: [], smart: false }));
+    if (!autoFocusBranches) {
+      if (refViewRef.current.auto) setRefView(() => ({ hide: [], focus: [], auto: false }));
       return undefined;
     }
     if (!headBranch) return undefined;
     let stale = false;
     api
-      .git('smartBranches', prBase)
+      .git('autoFocusBranches', prBase)
       .then((list) => {
         const v = refViewRef.current;
         if (stale || repoRef.current !== repoPath || !list.length) return;
-        if (v.smart && !v.hide.length && v.solo.length === list.length && list.every((r) => v.solo.includes(r))) return;
-        setRefView(() => ({ hide: [], solo: list, smart: true }));
+        if (v.auto && !v.hide.length && v.focus.length === list.length && list.every((r) => v.focus.includes(r)))
+          return;
+        setRefView(() => ({ hide: [], focus: list, auto: true }));
       })
       .catch(() => {});
     return () => {
       stale = true;
     };
-  }, [smartBranches, repoPath, headBranch, prBase, branchNames]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [autoFocusBranches, repoPath, headBranch, prBase, branchNames]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const { noteFetch, remoteFetchFailed } = useAutoFetch({
     autoFetch,
@@ -656,7 +658,7 @@ export default function App() {
     setPrefs,
     setRefView,
     setSelection,
-    setSmartBranches,
+    setAutoFocusBranches,
     setWipBody,
     setWipMessage,
     settleEditor,
@@ -783,8 +785,8 @@ export default function App() {
     setTheme,
     columns,
     setColumns,
-    smartBranches,
-    setSmartBranches,
+    autoFocusBranches,
+    setAutoFocusBranches,
     graphHover,
     setGraphHover: (patch) => setGraphHover((g) => ({ ...g, ...patch })),
     gravatar,
@@ -925,9 +927,9 @@ export default function App() {
     selection.type === 'commits' ? (data?.log ?? []).filter((c) => selection.shas.includes(c.sha)) : [];
   // The graph only labels branches that are shown (the current one always is).
   const shown = (ref, current) =>
-    current || (refView.solo.length ? refView.solo.includes(ref) : !refView.hide.includes(ref));
+    current || (refView.focus.length ? refView.focus.includes(ref) : !refView.hide.includes(ref));
   const graphRefs =
-    refs && (refView.hide.length || refView.solo.length || refView.hideTags)
+    refs && (refView.hide.length || refView.focus.length || refView.hideTags)
       ? {
           ...refs,
           local: refs.local.filter((b) => shown(`refs/heads/${b.name}`, b.current)),
@@ -1063,7 +1065,7 @@ export default function App() {
     setDiff,
     setMenu,
     setPullMode,
-    smartBranches,
+    autoFocusBranches,
     status,
     tabs,
     tabState,
@@ -1299,7 +1301,7 @@ export default function App() {
                     stats={commitStats}
                     onNeedStats={needStats}
                     highlightRows={graphHover.highlightRows}
-                    ghostRefs={graphHover.ghostRefs}
+                    fadedRefs={graphHover.fadedRefs}
                     wipCounts={wipCounts}
                     wipMessage={wipMessage}
                     onWipMessage={setWipMessage}

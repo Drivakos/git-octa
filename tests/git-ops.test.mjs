@@ -739,7 +739,7 @@ chain('pull, conflicts, rebase and history editing: two clones of one remote', (
         { sha: c2.sha, action: 'drop' },
       ]);
       // the branch alone: in date order, other branches' commits made in the same second could come between
-      const after = await ops.log(a, 3000, { solo: [`refs/heads/${main}`] });
+      const after = await ops.log(a, 3000, { focus: [`refs/heads/${main}`] });
       assert.deepEqual(
         after.slice(0, 2).map((c) => c.subject),
         ['add one', "add three (it's reworded)"],
@@ -755,8 +755,8 @@ chain('pull, conflicts, rebase and history editing: two clones of one remote', (
     },
   );
 
-  step('graph log can hide branches or solo some (HEAD always shown); refs validated', async () => {
-    // hide / solo branches in the graph
+  step('graph log can hide branches or focus on some (HEAD always shown); refs validated', async () => {
+    // hide / focus branches in the graph
     await ops.createBranch(a, 'side', ib, false);
     await ops.checkout(a, 'side');
     write(a, 'side.txt', 's\n');
@@ -765,10 +765,10 @@ chain('pull, conflicts, rebase and history editing: two clones of one remote', (
     const subjects = async (view) => (await ops.log(a, 3000, view)).map((c) => c.subject);
     assert.ok((await subjects()).includes('side only'));
     assert.ok(!(await subjects({ hide: ['refs/heads/side'] })).includes('side only'));
-    const solo = await subjects({ solo: ['refs/heads/side'] });
-    assert.ok(solo.includes('side only'));
-    assert.ok(solo.includes('add one'));
-    assert.ok(!(await subjects({ solo: ['refs/remotes/backup/rb'] })).includes('side only'));
+    const focus = await subjects({ focus: ['refs/heads/side'] });
+    assert.ok(focus.includes('side only'));
+    assert.ok(focus.includes('add one'));
+    assert.ok(!(await subjects({ focus: ['refs/remotes/backup/rb'] })).includes('side only'));
     await assert.rejects(ops.log(a, 10, { hide: ['--all'] }), /Invalid ref/);
     // notes and maintenance prefetch refs stay out of the graph and its search
     await sh('git', ['-C', a, 'notes', 'add', '-m', 'a note', 'HEAD']);
@@ -1075,10 +1075,10 @@ test('several commits: combined diff for a contiguous range or two commits, cher
   await ops.createBranch(mc, 'side', bySubject(1).sha, true);
   await ops.cherryPickMany(mc, [bySubject(2).sha, bySubject(4).sha]);
   assert.deepEqual(
-    (await ops.log(mc, 10, { solo: ['refs/heads/side'] })).map((c) => c.subject),
+    (await ops.log(mc, 10, { focus: ['refs/heads/side'] })).map((c) => c.subject),
     ['C4', 'C2', 'C1'],
   );
-  const picked2 = (await ops.log(mc, 2, { solo: ['refs/heads/side'] })).map((c) => c.sha);
+  const picked2 = (await ops.log(mc, 2, { focus: ['refs/heads/side'] })).map((c) => c.sha);
   await ops.revertMany(mc, picked2);
   assert.deepEqual(
     fs
@@ -1089,7 +1089,7 @@ test('several commits: combined diff for a contiguous range or two commits, cher
   );
   const mainName = (await ops.refs(mc)).local.find((b) => b.name !== 'side').name;
   await ops.checkout(mc, mainName);
-  const mainOnly = { solo: [`refs/heads/${mainName}`] };
+  const mainOnly = { focus: [`refs/heads/${mainName}`] };
   // squash C2..C4 into one commit, then drop C5
   let branch = await ops.rebaseCommits(mc, bySubject(1).sha);
   assert.throws(() => planRebase(branch, new Set([bySubject(2).sha, bySubject(4).sha]), 'squash'), /contiguous/);
@@ -1206,7 +1206,7 @@ test('commit signing: generate a GPG key (4096-bit, passphrase via stdin); SSH a
   info = await ops.commitInfo(sig, info.sha);
   assert.deepEqual(
     [info.signature.valid, info.signature.signer, info.signature.message],
-    [true, 'test@example.com', 'Verification completed successfully'],
+    [true, 'test@example.com', 'Good signature'],
   );
   write(sig, 's.txt', 'two\n');
   await ops.stageAll(sig);
@@ -1325,7 +1325,7 @@ test('AI context: staged diff (amend adds the commit being amended), branch, las
   }
 });
 
-test('conflict prevention: base branch from the reflog or %(is-base), rules include/exclude, merge-tree reports conflicting files without touching the working tree, ahead/behind; auto-prune on/off; log limit 0 loads all commits', async () => {
+test('conflict warnings: base branch from the reflog or %(is-base), rules include/exclude, merge-tree reports conflicting files without touching the working tree, ahead/behind; auto-prune on/off; log limit 0 loads all commits', async () => {
   {
     // Conflict warnings: base branch from the reflog, from %(is-base), rules
     const t = path.join(tmp, 'cp');
@@ -2484,7 +2484,7 @@ test('Auto-Focus Branches picks the branch, its upstream and its base (pull requ
     sh(r, 'switch', '-qc', 'feature', 'main');
     sh(r, 'push', '-q', '-u', 'origin', 'feature');
     sh(r, 'branch', 'other', 'main');
-    const sorted = async (...a) => (await ops.smartBranches(r, ...a)).sort();
+    const sorted = async (...a) => (await ops.autoFocusBranches(r, ...a)).sort();
     assert.deepEqual(
       await sorted(),
       ['refs/heads/feature', 'refs/remotes/origin/feature', 'refs/remotes/origin/main'],
@@ -2508,7 +2508,7 @@ test('Auto-Focus Branches picks the branch, its upstream and its base (pull requ
       'no base branch: the default branch',
     );
     sh(r, 'switch', '-q', '--detach');
-    assert.deepEqual(await ops.smartBranches(r), [], 'nothing on a detached HEAD');
+    assert.deepEqual(await ops.autoFocusBranches(r), [], 'nothing on a detached HEAD');
   }
 });
 
@@ -2596,7 +2596,7 @@ test('clone one branch, history since a date and custom flags (quoted values); b
       'only that branch, from the remote named by --origin',
     );
     assert.equal(sh(a, {}, 'config', 'user.name'), 'Cloned Name');
-    await assert.rejects(() => clone(`file://${src}`, path.join(tmp, 'c-bad1'), { since: '2020-13-01' }), /valid date/);
+    await assert.rejects(() => clone(`file://${src}`, path.join(tmp, 'c-bad1'), { since: '2020-13-01' }), /real date/);
     await assert.rejects(() => clone(`file://${src}`, path.join(tmp, 'c-bad2'), { since: '2999-01-01' }), /future/);
     await assert.rejects(
       () => clone(`file://${src}`, path.join(tmp, 'c-bad3'), { branch: 'a..b' }),

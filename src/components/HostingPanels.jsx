@@ -214,7 +214,7 @@ function BuildStatus({ checks, act }) {
       : failed
         ? 'Not every check passed'
         : pending
-          ? "Some checks haven't completed yet"
+          ? 'Some checks are still running'
           : 'Every check passed';
   const parts = [ok && `${ok} successful`, failed && `${failed} failed`, pending && `${pending} pending`]
     .filter(Boolean)

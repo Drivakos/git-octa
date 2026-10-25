@@ -153,7 +153,7 @@ async function hashFiles(repo, list, write) {
   return out.trim().split('\n');
 }
 
-// --- conflict prevention ---------------------------------------------------
+// --- conflict warnings -------------------------------------------------------
 
 // Conflict Warnings: guess which branch the current one will
 // be merged into (its "base" or target), then do the merge in memory with

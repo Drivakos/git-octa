@@ -1,4 +1,4 @@
-/* --- the "// WIP" message box on the graph's WIP row --------------------- */
+/* --- the work-in-progress message box on the graph's WIP row -------------- */
 .wip-input {
   field-sizing: content;
   min-width: 150px;

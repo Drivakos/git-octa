@@ -190,13 +190,13 @@ function signHint(e) {
 
 // What git's %G? letters mean, in words.
 const VERIFICATION = {
-  G: 'Verification completed successfully',
-  B: 'Verification failed because the signature was invalid',
-  U: 'Verification failed because the key was not trusted',
-  X: 'Verification failed because the key or signature was expired',
-  Y: 'Verification failed because the key or signature was expired',
-  R: 'Verification failed because the key was revoked',
-  E: 'Verification failed because the public key used to sign the commit was not found',
+  G: 'Good signature',
+  B: 'Bad signature: the commit does not match it',
+  U: 'Signed, but the key is not trusted',
+  X: 'Signed, but the signature has expired',
+  Y: 'Signed, but the key has expired',
+  R: 'Signed with a key that has been revoked',
+  E: "Can't check the signature: the signing key isn't on this computer",
 };
 
 async function emptyTree(repo) {

@@ -23,9 +23,9 @@ export default function useCommitSearch({
     setHistoryHits(null);
     if (!searchOpen || !text || !repoPath) return undefined;
     const timer = setTimeout(() => {
-      const { hide, solo } = refViewRef.current;
+      const { hide, focus } = refViewRef.current;
       api
-        .git('searchCommits', text, { hide, solo })
+        .git('searchCommits', text, { hide, focus })
         .then((list) => {
           if (repoRef.current === repoPath) setHistoryHits({ q: text, list });
         })

@@ -161,7 +161,7 @@ async function clone(url, dest, { depth, since, branch, flags, submodules, spars
     const day = /^(\d{4})-(\d{2})-(\d{2})$/.exec(since);
     const date = day && new Date(Date.UTC(+day[1], +day[2] - 1, +day[3]));
     if (!date || date.getUTCMonth() !== +day[2] - 1 || date.getUTCDate() !== +day[3])
-      throw new Error("Enter a valid date in 'YYYY-MM-DD' format");
+      throw new Error('Use a real date written as YYYY-MM-DD');
     if (date.getTime() > Date.now()) throw new Error('Pick a date that is not in the future');
   }
   const extra = typeof flags === 'string' ? splitFlags(flags) : [];

@@ -1086,7 +1086,7 @@ await run(`$click('.graph-scroll .graph-row', 'Signed from Git Octa')`);
 await waitFor(`$t('.sig-badge', 'Verified')`, 'verified badge');
 await run(`$click('.sig-badge')`);
 await waitFor(
-  `$t('.sig-details', 'SSH Signature Details') && $t('.sig-details', 'Verification completed successfully')`,
+  `$t('.sig-details', 'SSH Signature Details') && $t('.sig-details', 'Good signature')`,
   'signature details',
 );
 await shot('14-signature');
@@ -1787,7 +1787,7 @@ ok(
   );
   await run(`$click('.cd-files-toggle')`);
   await waitFor(`$t('.cd-files li', 'README.md')`, 'conflicting files');
-  await shot('24-conflict-prevention');
+  await shot('24-conflict-warnings');
   const options = await run(`return $all('.cd-option').map((b) => b.textContent.trim())`);
   if (
     options.join('|') !==
@@ -1835,7 +1835,7 @@ ok(
   if (await run(`return $all('.tb-left .tool.cd').length !== $all('.tool.cd').length`))
     throw new Error('conflict indicator is not next to the branch');
   ok(
-    'conflict prevention: target found from the reflog, warning with the conflicting file once the target moves, Merge from the popover hits that conflict, "Choose target branches in Preferences" opens the rules',
+    'conflict warnings: target found from the reflog, warning with the conflicting file once the target moves, Merge from the popover hits that conflict, "Choose target branches in Preferences" opens the rules',
   );
 }
 
@@ -3615,7 +3615,7 @@ const keyAdded = async (host, name) => {
   );
   await run(`$t('.side-item', '#5 Add login page').click()`);
   await waitFor(
-    `${prPanel}?.textContent.includes("Some checks haven't completed yet") && $t('[data-test=pr-panel] .gh-comment', 'Thanks')`,
+    `${prPanel}?.textContent.includes('Some checks are still running') && $t('[data-test=pr-panel] .gh-comment', 'Thanks')`,
     'data center pull request view',
   );
   assert(

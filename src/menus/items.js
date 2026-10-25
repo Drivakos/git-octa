@@ -64,12 +64,14 @@ export default function menuItems(ctx) {
 
   const viewItems = (ref, current) => {
     const hidden = refView.hide.includes(ref);
-    const soloed = refView.solo.includes(ref);
+    const focused = refView.focus.includes(ref);
     return [
       { label: hidden ? 'Show in graph' : 'Hide', onClick: () => act.toggleHide(ref), disabled: current && !hidden },
-      { label: soloed ? 'Stop focusing' : 'Focus', onClick: () => act.toggleSolo(ref) },
+      { label: focused ? 'Stop focusing' : 'Focus', onClick: () => act.toggleFocus(ref) },
       { label: refView.pinned === ref ? 'Unpin from Left' : 'Pin to Left', onClick: () => act.togglePin(ref) },
-      ...(refView.hide.length || refView.solo.length ? [{ label: 'Show all branches', onClick: act.showAllRefs }] : []),
+      ...(refView.hide.length || refView.focus.length
+        ? [{ label: 'Show all branches', onClick: act.showAllRefs }]
+        : []),
     ];
   };
 

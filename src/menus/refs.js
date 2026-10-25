@@ -113,7 +113,7 @@ export default function refMenus(ctx) {
     locals: (e, list) => {
       const refsOf = list.map((b) => `refs/heads/${b.name}`);
       const allHidden = refsOf.every((r) => refView.hide.includes(r));
-      const allSolo = refsOf.every((r) => refView.solo.includes(r));
+      const allFocused = refsOf.every((r) => refView.focus.includes(r));
       openMenu(e, [
         { label: `${list.length} branches selected`, disabled: true },
         '-',
@@ -126,8 +126,8 @@ export default function refMenus(ctx) {
             ),
         },
         {
-          label: allSolo ? `Stop focusing ${list.length} branches` : `Focus ${list.length} branches`,
-          onClick: () => act.soloRefs(refsOf, !allSolo),
+          label: allFocused ? `Stop focusing ${list.length} branches` : `Focus ${list.length} branches`,
+          onClick: () => act.focusRefs(refsOf, !allFocused),
         },
         '-',
         {
@@ -154,7 +154,7 @@ export default function refMenus(ctx) {
               !allHidden,
             ),
         },
-        { label: `Focus ${list.length} branches`, onClick: () => act.soloRefs(refsOf, true) },
+        { label: `Focus ${list.length} branches`, onClick: () => act.focusRefs(refsOf, true) },
         '-',
         {
           label: n === 1 ? `Delete 1 branch in folder "${folder}"` : `Delete ${n} branches in folder "${folder}"`,

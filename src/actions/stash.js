@@ -95,7 +95,7 @@ export default function stashActions(ctx) {
     // The stash keeps its place (stash@{n}), so the selection stays on it.
     stashRenameTo: (s, message) =>
       run('Updating stash…', () => api.git('stashRename', s.ref, message.trim()), 'Stash message updated'),
-    // From the conflict prevention popover: deal with the conflicts now.
+    // From the conflict warnings popover: deal with the conflicts now.
     resolveTarget: async (method, target) => {
       const cur = status?.branch ?? 'HEAD';
       setSelection({ type: 'wip' });

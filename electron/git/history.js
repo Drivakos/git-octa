@@ -1,5 +1,5 @@
 // The commit graph and history: log, refs for the graph, commit details,
-// search, blame, file history, Auto-Focus Branches and conflict prevention.
+// search, blame, file history, Auto-Focus Branches and conflict warnings.
 const { textOf } = require('./encoding');
 const ops = require('./ops');
 const { git } = require('./run');
@@ -120,19 +120,19 @@ async function detectBase(repo, branch, headSha, rules) {
 
 const shortRef = (ref) => ref.replace(/^refs\/(heads|remotes)\//, '');
 
-// The commits the graph walks. `view.hide` leaves branches out; `view.solo`
+// The commits the graph walks. `view.hide` leaves branches out; `view.focus`
 // shows only those branches (and HEAD). Both take full ref names.
 async function graphRevs(repo, view = {}) {
   const refname = (r) => {
     if (typeof r !== 'string' || !/^refs\/(heads|remotes)\/[^\0\n\r]+$/.test(r)) throw new Error(`Invalid ref: ${r}`);
     return r;
   };
-  const solo = (view.solo ?? []).map(refname);
+  const focus = (view.focus ?? []).map(refname);
   const hide = (view.hide ?? []).map(refname);
   // A stash enters the graph as its index commit (the
   // stash's second parent, whose only parent is the commit the stash was
   // made on), so the walk reaches stash bases no branch points at any more.
-  const stashIndexes = solo.length
+  const stashIndexes = focus.length
     ? []
     : (await git(repo, ['log', '-g', '--format=%P', 'refs/stash'], { okCodes: [0, 128] }))
         .split('\n')
@@ -141,8 +141,8 @@ async function graphRevs(repo, view = {}) {
   // Notes commits and `git maintenance`'s background prefetch refs aren't
   // history: --all would draw them as extra lines (prefetch ones before the
   // user ever fetched them).
-  const which = solo.length
-    ? [...solo, 'HEAD']
+  const which = focus.length
+    ? [...focus, 'HEAD']
     : [
         '--exclude=refs/stash',
         '--exclude=refs/notes/*',
@@ -241,7 +241,7 @@ module.exports = {
   // plus its base: the target of its open pull request (`prBase`), else the
   // branch it was created from, else the default branch with the local
   // branches tracking it. Empty on a detached HEAD.
-  async smartBranches(repo, prBase) {
+  async autoFocusBranches(repo, prBase) {
     const head = (await git(repo, ['symbolic-ref', '--quiet', 'HEAD'], { okCodes: [0, 1] })).trim();
     if (!head.startsWith('refs/heads/')) return [];
     const [out, remotes] = await Promise.all([
@@ -391,7 +391,7 @@ module.exports = {
         VERIFICATION[check] ??
         (type === 'ssh' && !allowed
           ? 'gpg.ssh.allowedSignersFile needs to be configured and exist for ssh signature verification'
-          : 'Verification failed for unknown reason');
+          : "Can't check the signature");
       signature = {
         type,
         status: check,

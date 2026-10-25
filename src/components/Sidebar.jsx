@@ -111,17 +111,17 @@ function Rail({ refs, stashes, hosting, fetchFailed, onExpand }) {
   );
 }
 
-// The eye on a branch row hides it from the graph; soloed branches are the
+// The eye on a branch row hides it from the graph; focused branches are the
 // only ones the graph shows.
 function ViewToggle({ refname, current, refView, act }) {
   const hidden = refView.hide.includes(refname);
-  const soloed = refView.solo.includes(refname);
-  const dimmed = hidden || (refView.solo.length > 0 && !soloed && !current);
+  const focused = refView.focus.includes(refname);
+  const dimmed = hidden || (refView.focus.length > 0 && !focused && !current);
   return (
-    <span className={`ref-view ${hidden || soloed ? 'on' : ''}`} onClick={(e) => e.stopPropagation()}>
-      {soloed ? (
-        <button className="icon-btn tiny" title="Stop focusing" onClick={() => act.toggleSolo(refname)}>
-          <Icon name="solo" size={12} />
+    <span className={`ref-view ${hidden || focused ? 'on' : ''}`} onClick={(e) => e.stopPropagation()}>
+      {focused ? (
+        <button className="icon-btn tiny" title="Stop focusing" onClick={() => act.toggleFocus(refname)}>
+          <Icon name="focus" size={12} />
         </button>
       ) : (
         <button
@@ -358,7 +358,7 @@ const DEFAULT_COLLAPSED = { pullRequests: true, issues: true, tags: true, submod
 
 export default function Sidebar({
   refs,
-  refView = { hide: [], solo: [] },
+  refView = { hide: [], focus: [] },
   submodules = [],
   worktrees = [],
   lfs,
@@ -450,23 +450,23 @@ export default function Sidebar({
   const ratio = (shown, all) => (q ? [shown, all] : all);
   const selSha = selection.type === 'commit' ? selection.sha : null;
   const isDimmed = (ref, current) =>
-    !current && (refView.hide.includes(ref) || (refView.solo.length > 0 && !refView.solo.includes(ref)));
+    !current && (refView.hide.includes(ref) || (refView.focus.length > 0 && !refView.focus.includes(ref)));
 
   // The header: how many refs the graph shows ("Viewing"), the
-  // soloed view, or the filter's matches, with a way back to all of them.
+  // focused view, or the filter's matches, with a way back to all of them.
   const allRefs = [
     ...refs.local.map((b) => [`refs/heads/${b.name}`, b.current]),
     ...refs.remote.map((b) => [`refs/remotes/${b.name}`, false]),
     ...refs.tags.map((t) => [`refs/tags/${t.name}`, false]),
   ];
-  const soloing = refView.solo.length > 0;
+  const focusing = refView.focus.length > 0;
   const shown = q
     ? local.length + remote.length + tags.length + stashList.length
     : allRefs.filter(([r, current]) => !isDimmed(r, current)).length;
   const status =
-    refView.smart && soloing
-      ? ['Auto-Focus', 'Turn Off', act.toggleSmartBranches]
-      : soloing
+    refView.auto && focusing
+      ? ['Auto-Focus', 'Turn Off', act.toggleAutoFocusBranches]
+      : focusing
         ? ['Focused', 'Stop Focusing', act.showAllRefs]
         : q
           ? ['Filtering', 'Clear filter', () => setQ('')]
@@ -618,7 +618,7 @@ export default function Sidebar({
             <Icon name="chevron" size={13} className="rot180" />
           </button>
           {status[0]} <Count value={[shown, allRefs.length]} />
-          {(soloing || q || shown !== allRefs.length) && (
+          {(focusing || q || shown !== allRefs.length) && (
             <button className="link small show-all" onClick={status[2]}>
               {status[1]}
             </button>

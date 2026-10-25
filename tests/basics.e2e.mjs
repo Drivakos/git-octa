@@ -711,25 +711,25 @@ await run(
 await waitFor(`!document.querySelector('.graph-row.ref-dim')`, 'highlight cleared');
 // A commit without labels shows its branch's label, faded, once selected.
 // Not one under the real mouse pointer (a desktop run) or already selected.
-const plain = `$all('.graph-row').find((r) => r.querySelector('.ghost-refs') && !r.matches(':hover, .show-ghost'))`;
+const plain = `$all('.graph-row').find((r) => r.querySelector('.faded-refs') && !r.matches(':hover, .show-faded'))`;
 await waitFor(plain, 'a commit with a faded label');
-if ((await run(`return getComputedStyle(${plain}.querySelector('.ghost-refs')).display`)) !== 'none')
+if ((await run(`return getComputedStyle(${plain}.querySelector('.faded-refs')).display`)) !== 'none')
   throw new Error('faded label shown before hover or select');
 await run(`${plain}.click()`);
 await waitFor(
-  `$all('.graph-row.selected .ghost-refs').some((g) => getComputedStyle(g).display === 'flex' && g.querySelector('.ref-label.ghost .ref-name'))`,
+  `$all('.graph-row.selected .faded-refs').some((g) => getComputedStyle(g).display === 'flex' && g.querySelector('.ref-label.faded .ref-name'))`,
   'faded label on the selected commit',
 );
-await shot('b10-ghost-label');
+await shot('b10-faded-label');
 await run(`$prefs()`);
 await waitFor(`$all('.pref-nav').find((b) => b.textContent.trim() === 'UI Customization')`, 'preferences');
 await run(`$all('.pref-nav').find((b) => b.textContent.trim() === 'UI Customization').click()`);
-await waitFor(`document.querySelector('[data-test=ghost-refs]')`, 'UI preferences');
+await waitFor(`document.querySelector('[data-test=faded-refs]')`, 'UI preferences');
 await run(
-  `document.querySelector('[data-test=ghost-refs]').click(); document.querySelector('[data-test=highlight-rows]').click()`,
+  `document.querySelector('[data-test=faded-refs]').click(); document.querySelector('[data-test=highlight-rows]').click()`,
 );
 await run(`$click('.pref-exit')`);
-await waitFor(`!document.querySelector('.prefs') && !document.querySelector('.ghost-refs')`, 'faded labels off');
+await waitFor(`!document.querySelector('.prefs') && !document.querySelector('.faded-refs')`, 'faded labels off');
 await run(
   `${headRow}.querySelector('.c-refs .ref-label.current').dispatchEvent(new MouseEvent('mouseover', { bubbles: true, relatedTarget: document.body }))`,
 );
@@ -743,10 +743,11 @@ ok(
 );
 
 // --- T50: Auto-Focus Branches ---
-const smartList = () => run(`return (await window.octa.git('smartBranches', ${JSON.stringify(demo)}, null)).data`);
+const autoFocusList = () =>
+  run(`return (await window.octa.git('autoFocusBranches', ${JSON.stringify(demo)}, null)).data`);
 // Every branch label in the graph is one Auto-Focus Branches picked.
 const labelsPicked = async () => {
-  const want = (await smartList()).map((r) => r.replace(/^refs\/(heads|remotes)\//, ''));
+  const want = (await autoFocusList()).map((r) => r.replace(/^refs\/(heads|remotes)\//, ''));
   const names = await run(
     `return $all('.graph-row .c-refs > .ref-label:not(.tag) .ref-name').map((e) => e.textContent)`,
   );
@@ -754,21 +755,24 @@ const labelsPicked = async () => {
     names.length > 0 && names.every((n) => want.includes(n)) && want.every((n) => n.includes('/') || names.includes(n))
   );
 };
-const smartOn = `$t('.viewing', 'Auto-Focus')`;
+const autoFocusOn = `$t('.viewing', 'Auto-Focus')`;
 await columnsMenu('Auto-Focus Branches');
-await waitFor(smartOn, 'smart branches on');
+await waitFor(autoFocusOn, 'Auto-Focus Branches on');
 for (let i = 0; i < 40 && !(await labelsPicked()); i++) await sleep(250);
 if (!(await labelsPicked())) throw new Error('graph labels should be the picked branches');
-await shot('b11-smart-branches');
+await shot('b11-auto-focus-branches');
 gitc(demo, 'checkout', '-q', 'main');
 await refreshNow();
-await waitFor(`${smartOn} && $t('.graph-row .c-refs .ref-label.current', 'main')`, 'smart branches follow HEAD');
+await waitFor(
+  `${autoFocusOn} && $t('.graph-row .c-refs .ref-label.current', 'main')`,
+  'Auto-Focus Branches follow HEAD',
+);
 for (let i = 0; i < 40 && !(await labelsPicked()); i++) await sleep(250);
 if (!(await labelsPicked())) throw new Error('picked branches after switching');
 const eyeOf = (name) =>
   `$all('.side-item').find((e) => e.querySelector('.item-name')?.textContent === ${JSON.stringify(name)} && e.querySelector('.ref-view button:not(:disabled)'))`;
 await run(`${eyeOf('experiment')}.querySelector('.ref-view button').click()`);
-await waitFor(`!${smartOn} && $t('.viewing', 'Focused')`, 'a manual change turns smart branches off');
+await waitFor(`!${autoFocusOn} && $t('.viewing', 'Focused')`, 'a manual change turns Auto-Focus Branches off');
 await run(`$prefs()`);
 await waitFor(`$all('.pref-nav').find((b) => b.textContent.trim() === 'UI Customization')`, 'preferences');
 await run(`$all('.pref-nav').find((b) => b.textContent.trim() === 'UI Customization').click()`);
@@ -776,9 +780,9 @@ await waitFor(
   `document.querySelector('[data-test=branch-visibility]')?.value === 'all'`,
   'branch visibility shows All',
 );
-await run(`$select('[data-test=branch-visibility]', 'smart')`);
+await run(`$select('[data-test=branch-visibility]', 'auto')`);
 await run(`$click('.pref-exit')`);
-await waitFor(smartOn, 'smart branches on from Preferences');
+await waitFor(autoFocusOn, 'Auto-Focus Branches on from Preferences');
 await run(`$click('.viewing .show-all')`);
 await waitFor(`$t('.viewing', 'Viewing') && !$t('.viewing', 'Focused')`, 'Turn Off shows every branch');
 gitc(demo, 'checkout', '-q', 'irb');
@@ -991,7 +995,7 @@ ok('clone: Shallow Clone with Branch to clone, Since date (invalid and future da
   await waitFor(`document.querySelector('[data-test=file-editor]')`, 'editor for staging');
   await run(`$type('[data-test=file-editor]', 'unsaved\\n')`);
   await run(`${row}.querySelector('.file-action.green').click()`);
-  await waitFor(`$t('.modal .dialog-msg', 'save your changes before staging')`, 'save before staging asked');
+  await waitFor(`$t('.modal .dialog-msg', 'edits that are not saved yet')`, 'save before staging asked');
   await choose('Stage the saved version');
   for (let i = 0; i < 40 && gitc(demo, 'show', ':README.md') !== 'mine'; i++) await sleep(150);
   if (gitc(demo, 'show', ':README.md') !== 'mine') throw new Error('stages the saved file only');

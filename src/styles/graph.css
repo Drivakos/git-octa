@@ -164,18 +164,18 @@
 .graph-row.ref-dim {
   opacity: 0.35;
 }
-/* A commit's ghost label: its branch, faded, while hovered or selected. */
-.ghost-refs {
+/* A commit's faded label: its branch's label, shown while hovered or selected. */
+.faded-refs {
   display: none;
   align-items: center;
   min-width: 0;
 }
-.graph-row:hover .ghost-refs,
-.graph-row.show-ghost .ghost-refs {
+.graph-row:hover .faded-refs,
+.graph-row.show-faded .faded-refs {
   display: flex;
 }
-.ref-label.ghost,
-.ref-more.ghost {
+.ref-label.faded,
+.ref-more.faded {
   opacity: 0.5;
   border-style: dashed;
 }

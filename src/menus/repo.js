@@ -26,7 +26,7 @@ export default function repoMenus(ctx) {
     repoPath,
     setColumns,
     setMenu,
-    smartBranches,
+    autoFocusBranches,
     tabState,
     tabs,
   } = ctx;
@@ -231,7 +231,7 @@ export default function repoMenus(ctx) {
           label: `${columns.compactGraph ? '✓ ' : ' '}Slim Graph Column`,
           onClick: () => setColumns((c) => ({ ...c, compactGraph: !c.compactGraph })),
         },
-        { label: `${smartBranches ? '✓ ' : ' '}Auto-Focus Branches`, onClick: act.toggleSmartBranches },
+        { label: `${autoFocusBranches ? '✓ ' : ' '}Auto-Focus Branches`, onClick: act.toggleAutoFocusBranches },
         '-',
         { label: 'Restore default columns', onClick: () => setColumns({ ...DEFAULT_COLUMNS }) },
         { label: 'Switch to compact columns', onClick: () => setColumns({ ...COMPACT_COLUMNS }) },

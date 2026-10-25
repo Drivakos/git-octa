@@ -9,8 +9,7 @@ import { Bar, Shape } from './Loading.jsx';
 function dateError(text) {
   const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(text.trim());
   const d = m && new Date(Date.UTC(+m[1], +m[2] - 1, +m[3]));
-  if (!d || d.getUTCMonth() !== +m[2] - 1 || d.getUTCDate() !== +m[3])
-    return "Enter a valid date in 'YYYY-MM-DD' format";
+  if (!d || d.getUTCMonth() !== +m[2] - 1 || d.getUTCDate() !== +m[3]) return 'Use a real date written as YYYY-MM-DD';
   return d.getTime() > Date.now() ? 'Pick a date that is not in the future' : '';
 }
 

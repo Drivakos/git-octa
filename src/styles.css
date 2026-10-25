@@ -15,7 +15,7 @@
 @import './styles/menus-branching-conflicts.css';
 @import './styles/preferences.css';
 @import './styles/command-palette.css';
-@import './styles/conflict-prevention.css';
+@import './styles/conflict-warnings.css';
 @import './styles/wip-message.css';
 @import './styles/preferences-pages.css';
 @import './styles/pull-requests.css';

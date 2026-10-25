@@ -280,7 +280,7 @@ const TOOLS = [
       all: { type: 'boolean', description: 'Every branch, tag and stash, as in the commit graph.' },
     },
     [],
-    async (repo, a) => git.ops.log(repo, a.limit ?? 50, { solo: a.all ? [] : await branchRefs(repo, a.branches) }),
+    async (repo, a) => git.ops.log(repo, a.limit ?? 50, { focus: a.all ? [] : await branchRefs(repo, a.branches) }),
   ),
   tool(
     'show_commit',

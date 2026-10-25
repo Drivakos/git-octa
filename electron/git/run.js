@@ -450,7 +450,7 @@ async function requireIdentity(cwd) {
 }
 
 // Below this, features that rely on `git merge-tree --write-tree` (conflict
-// prevention) and `git switch` / `git restore` stop working.
+// warnings) and `git switch` / `git restore` stop working.
 const GIT_MINIMUM = '2.38.0';
 const versionAtLeast = (v, min) => {
   const a = String(v)

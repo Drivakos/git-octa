@@ -90,7 +90,7 @@ module.exports = {
   async gpgGenerateKey(repo, passphrase = '') {
     if (typeof passphrase !== 'string' || /[\n\0]/.test(passphrase)) throw new Error('Invalid passphrase');
     const ident = /^(.*) <(.*)> \d+/.exec((await git(repo, ['var', 'GIT_COMMITTER_IDENT']).catch(() => '')).trim());
-    if (!ident?.[1] || !ident[2]) throw new Error('Unable to generate GPG key: Profile name and email required');
+    if (!ident?.[1] || !ident[2]) throw new Error('Set a commit name and email before creating a GPG key');
     const program = (await ops.signingConfig(repo)).program || 'gpg';
     if (program.startsWith('-')) throw new Error(`Invalid GPG program: ${program}`);
     const before = new Set((await ops.signingKeys(repo, 'openpgp')).map((k) => k.id));

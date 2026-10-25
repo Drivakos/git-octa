@@ -7,8 +7,8 @@ import { load, save } from '../storage.js';
 // choice of branches the graph shows.
 export default function useRepoData({ repoPath, commitLoading, toast, loadRecent, clearRepo, resetView }) {
   const [data, setData] = useState(null);
-  // Branches hidden from / soloed in the graph, per repository (full ref names).
-  const [refView, setRefViewState] = useState({ hide: [], solo: [] });
+  // Branches hidden from / focused in the graph, per repository (full ref names).
+  const [refView, setRefViewState] = useState({ hide: [], focus: [] });
   const refViewRef = useRef(refView);
   const repoRef = useRef(null);
   // Refreshes overlap (watcher, focus, actions); only the newest may land,
@@ -23,14 +23,14 @@ export default function useRepoData({ repoPath, commitLoading, toast, loadRecent
     const seq = ++refreshSeq.current;
     try {
       const refs = await api.git('refs');
-      // Forget hidden / soloed branches that no longer exist.
+      // Forget hidden / focused branches that no longer exist.
       const names = new Set([
         ...refs.local.map((b) => `refs/heads/${b.name}`),
         ...refs.remote.map((b) => `refs/remotes/${b.name}`),
       ]);
       const view = {
         hide: refViewRef.current.hide.filter((r) => names.has(r)),
-        solo: refViewRef.current.solo.filter((r) => names.has(r)),
+        focus: refViewRef.current.focus.filter((r) => names.has(r)),
       };
       const [log, status, stashes, submodules, worktrees, lfs, signing, gitflow, sparse] = await Promise.all([
         api.git('log', commitLoadingRef.current.showAll ? 0 : logLimitRef.current, view),
@@ -98,7 +98,7 @@ export default function useRepoData({ repoPath, commitLoading, toast, loadRecent
 
   // Switching tabs (or restoring them at startup) opens that repository.
   useEffect(() => {
-    refViewRef.current = { hide: [], solo: [], ...load(`refView:${repoPath}`, {}) };
+    refViewRef.current = { hide: [], focus: [], ...load(`refView:${repoPath}`, {}) };
     logLimitRef.current = commitLoadingRef.current.initial;
     setRefViewState(refViewRef.current);
     repoRef.current = null;
