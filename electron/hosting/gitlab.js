@@ -8,7 +8,7 @@
 // token as the password, for both kinds.
 // GITOCTA_GITLAB_WEB / _API / _GIT point gitlab.com at another server (tests).
 const activity = require('../activity');
-const { asks, hostAndPath, httpError, loopbackSignIn, pkce, text } = require('./shared');
+const { asks, hostAndPath, httpError, loopbackSignIn, pkce, serverUrl, text } = require('./shared');
 
 const MAX_PAGES = 5;
 // Personal access tokens and OAuth logins both need the api scope: it is the
@@ -711,13 +711,7 @@ function make({ id, label, selfManaged }) {
   function setToken(value) {
     if (!value) save(null);
     else if (selfManaged) {
-      let url;
-      try {
-        url = new URL(text(value.url, 2048).trim());
-      } catch {
-        throw new Error('Enter the server’s address, e.g. https://gitlab.example.com');
-      }
-      if (!/^https?:$/.test(url.protocol)) throw new Error('The server’s address must start with https://');
+      const url = serverUrl(value.url, 'https://gitlab.example.com');
       const token = text(value.token, 4096).trim();
       if (!token) throw new Error('Paste a GitLab personal access token');
       save({ kind: 'token', url: `${url.origin}${url.pathname.replace(/\/+$/, '')}`, token });

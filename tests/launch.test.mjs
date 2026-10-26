@@ -29,6 +29,24 @@ describe('fromUrl', () => {
     });
     assert.equal(fromUrl('git-octa://open?path=/src/demo&branch=a%0Ab').branch, undefined);
   });
+  test('refuses network shares, on Windows and elsewhere', () => {
+    for (const share of [
+      '//server/share/repo',
+      '%5C%5Cserver%5Cshare',
+      '%2F%5Cserver%5Cshare',
+      '%5C%5C%3F%5CUNC%5Cserver%5Cs',
+    ])
+      for (const p of [path.posix, path.win32])
+        assert.equal(
+          fromUrl(`git-octa://open?path=${share}`, p),
+          null,
+          `${share} (${p === path.win32 ? 'win32' : 'posix'})`,
+        );
+    assert.deepEqual(fromUrl('git-octa://open?path=C%3A%5Csrc%5Cdemo', path.win32), {
+      path: 'C:\\src\\demo',
+      link: true,
+    });
+  });
   test('refuses other actions, schemes and relative paths', () => {
     assert.equal(fromUrl('git-octa://delete?path=/src/demo'), null);
     assert.equal(fromUrl('https://open?path=/src/demo'), null);

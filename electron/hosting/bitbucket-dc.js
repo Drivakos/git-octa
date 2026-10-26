@@ -7,7 +7,7 @@
 // Data Center has no issues of its own (they live in Jira), so it only
 // fills the Pull Requests section.
 const activity = require('../activity');
-const { escapeRe, httpError, mergeMethods, names, text } = require('./shared');
+const { escapeRe, httpError, mergeMethods, names, serverUrl, text } = require('./shared');
 
 const MAX_PAGES = 5;
 
@@ -466,13 +466,7 @@ async function status() {
 function setToken(value) {
   if (!value) save(null);
   else {
-    let url;
-    try {
-      url = new URL(text(value.url, 2048).trim());
-    } catch {
-      throw new Error('Enter the server’s address, e.g. https://bitbucket.example.com');
-    }
-    if (!/^https?:$/.test(url.protocol)) throw new Error('The server’s address must start with https://');
+    const url = serverUrl(value.url, 'https://bitbucket.example.com');
     const username = text(value.username, 256).trim();
     const token = text(value.token, 4096).trim();
     if (!username) throw new Error('Enter your Bitbucket username');

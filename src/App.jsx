@@ -577,7 +577,7 @@ export default function App() {
     if (t.link && !t.known) {
       const ok = await dialogs.confirm({
         title: 'Open a repository from a link',
-        message: `A git-octa:// link asks to open ${t.path}, which Git Octa hasn't opened before. Open it?`,
+        message: `A git-octa:// link asks to open ${t.path}, which Git Octa hasn't opened before.\n\nA repository's own settings can run programs as soon as it opens. Open it only if you trust where this folder came from.`,
         confirmLabel: 'Open',
       });
       if (!ok) return;

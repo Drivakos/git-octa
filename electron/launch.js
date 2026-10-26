@@ -13,8 +13,15 @@ const PROTOCOL = 'git-octa';
 
 /** @typedef {{ path: string, link: boolean, commit?: string, branch?: string }} OpenTarget */
 
-/** @param {string} url @returns {OpenTarget | null} */
-function fromUrl(url) {
+// A network share (\\server\share, //server/share): opening one from a link
+// would make Windows sign in to that server with the user's account.
+const SHARE = /^[\\/]{2}/;
+
+/**
+ * @param {string} url @param {typeof path} [p] the path rules (Windows' in tests)
+ * @returns {OpenTarget | null}
+ */
+function fromUrl(url, p = path) {
   let u;
   try {
     u = new URL(url);
@@ -23,11 +30,13 @@ function fromUrl(url) {
   }
   if (u.protocol !== `${PROTOCOL}:` || u.hostname !== 'open') return null;
   const dir = u.searchParams.get('path');
-  if (!dir || dir.includes('\0') || !path.isAbsolute(dir)) return null;
+  if (!dir || dir.includes('\0') || !p.isAbsolute(dir)) return null;
+  const normal = p.normalize(dir);
+  if (SHARE.test(dir) || SHARE.test(normal)) return null;
   const commit = u.searchParams.get('commit');
   const branch = u.searchParams.get('branch');
   return {
-    path: path.normalize(dir),
+    path: normal,
     link: true,
     ...(commit && /^[0-9a-f]{4,64}$/i.test(commit) ? { commit } : {}),
     // Control characters and a leading "-" (an option to git) are refused.

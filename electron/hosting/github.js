@@ -10,7 +10,7 @@
 // GITOCTA_GITHUB_API / GITOCTA_GITHUB_WEB point github.com at another server (tests).
 const { execFile } = require('node:child_process');
 const activity = require('../activity');
-const { PAGE, asks, hostAndPath, httpError, text } = require('./shared');
+const { PAGE, asks, hostAndPath, httpError, serverUrl, text } = require('./shared');
 
 const API = (process.env.GITOCTA_GITHUB_API || 'https://api.github.com').replace(/\/$/, '');
 const WEB = (process.env.GITOCTA_GITHUB_WEB || 'https://github.com').replace(/\/$/, '');
@@ -531,13 +531,7 @@ function make({ id, label, enterprise }) {
   function setToken(value) {
     if (!enterprise || !value) store.set(enterprise ? '' : String(value ?? ''));
     else {
-      let url;
-      try {
-        url = new URL(text(value.url, 2048).trim());
-      } catch {
-        throw new Error('Enter the server’s address, e.g. https://github.example.com');
-      }
-      if (!/^https?:$/.test(url.protocol)) throw new Error('The server’s address must start with https://');
+      const url = serverUrl(value.url, 'https://github.example.com');
       const tok = text(value.token, 4096).trim();
       if (!tok) throw new Error('Paste a GitHub personal access token');
       // The server lives at its host's root; /api/v3 is added for REST.

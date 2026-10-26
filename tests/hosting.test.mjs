@@ -35,6 +35,7 @@ const ghe = github.githubEnterprise;
 const { gitlab, gitlabSelfManaged: glsm } = require(APP + '/electron/hosting/gitlab.js');
 const azure = require(APP + '/electron/hosting/azure.js');
 const hosting = require(APP + '/electron/hosting.js');
+const { serverUrl } = require(APP + '/electron/hosting/shared.js');
 const { defaultPullRequestFilters, hostLink, matches } = await import(APP + '/src/hosting.js');
 
 // Credentials kept in memory instead of the app's secrets store.
@@ -85,9 +86,18 @@ describe("git's HTTPS prompts", () => {
     assert.equal(await dc.credential("Username for 'https://git.example.com': "), null, 'another port');
   });
 
+  test('a self-hosted server must use https, except on this computer', () => {
+    for (const ok of ['https://git.example.com', 'http://localhost:7990', 'http://127.0.0.1/x', 'http://[::1]:80'])
+      assert.equal(serverUrl(ok, 'e').href, new URL(ok).href, ok);
+    for (const bad of ['http://git.example.com', 'http://127.0.0.2', 'http://localhost.example.com', 'ftp://x'])
+      assert.throws(() => serverUrl(bad, 'e'), /must start with https:\/\//, bad);
+    assert.throws(() => serverUrl('not a url', 'https://git.example.com'), /e\.g\. https:\/\/git\.example\.com/);
+  });
+
   test('Data Center checks its settings', () => {
     dc.useStore(memory().store);
     assert.throws(() => dc.setToken({ url: 'ftp://x', username: 'a', token: 't' }), /https/);
+    assert.throws(() => dc.setToken({ url: 'http://x.example', username: 'a', token: 't' }), /https/);
     assert.throws(() => dc.setToken({ url: 'https://x.example', username: '', token: 't' }), /username/);
   });
 });
@@ -614,6 +624,7 @@ describe('GitLab and Azure DevOps remotes and prompts', () => {
   test('settings are checked', () => {
     glsm.useStore(memory().store);
     assert.throws(() => glsm.setToken({ url: 'ftp://x', token: 't' }), /https/);
+    assert.throws(() => glsm.setToken({ url: 'http://gitlab.example.com', token: 't' }), /https/);
     assert.throws(() => glsm.setToken({ url: 'https://x.example', token: ' ' }), /token/);
     azure.useStore(memory().store);
     assert.throws(() => azure.setToken({ org: 'a b', token: 't' }), /organization/);
@@ -1223,6 +1234,7 @@ describe('GitHub Enterprise Server', () => {
     const { box, store } = memory();
     ghe.useStore(store);
     assert.throws(() => ghe.setToken({ url: 'ftp://x', token: 't' }), /https/);
+    assert.throws(() => ghe.setToken({ url: 'http://ghe.example.com', token: 't' }), /https/);
     assert.throws(() => ghe.setToken({ url: 'not a url', token: 't' }), /address/);
     assert.throws(() => ghe.setToken({ url: server, token: ' ' }), /token/);
     ghe.setToken({ url: 'https://ghe.example.com/api/v3/', token: ' t ' }).catch(() => {});

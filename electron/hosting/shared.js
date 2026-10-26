@@ -149,6 +149,21 @@ function hostAndPath(url) {
   }
 }
 
+// A self-hosted server's address (Preferences > Integrations). Its token is
+// sent there, so it must be https://, except on this computer.
+const LOCAL = new Set(['localhost', '127.0.0.1', '[::1]']);
+function serverUrl(value, example) {
+  let url;
+  try {
+    url = new URL(text(value, 2048).trim());
+  } catch {
+    throw new Error(`Enter the server’s address, e.g. ${example}`);
+  }
+  if (url.protocol !== 'https:' && !(url.protocol === 'http:' && LOCAL.has(url.hostname)))
+    throw new Error('The server’s address must start with https://');
+  return url;
+}
+
 // git asks GIT_ASKPASS for HTTPS credentials: is `prompt` the username or the
 // password question for `origin` (a URL whose protocol and host count)?
 function asks(prompt, origin) {
@@ -169,5 +184,6 @@ module.exports = {
   loopbackSignIn,
   pkce,
   hostAndPath,
+  serverUrl,
   asks,
 };
