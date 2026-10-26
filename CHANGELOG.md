@@ -18,6 +18,8 @@ Each version uses up to four headings: New, Improved, Fixed and Security.
 
 ### Improved
 
+- Inline View, File View and Blame now open large files at once. A file of tens of thousands of lines used to hold up the window for a moment; its lines now appear as you scroll to them.
+- A diff too large to show straight away now says how large it is, with a button to show it anyway, and in Inline View one to show only the changes. A file too large to show offers to open it in your editor.
 - Refreshing a repository with a long history does less work when little has changed, so switching back to Git Octa stays smooth with Show All Commits on.
 
 ### Fixed

@@ -8,6 +8,7 @@ import Avatar from './Avatar.jsx';
 import { StatusIcon } from './FileList.jsx';
 import { keyLabel } from '../keys.js';
 import { Bar, Shape } from './Loading.jsx';
+import Notice from './Notice.jsx';
 
 const MODE_LABEL = { unstaged: 'Unstaged', staged: 'Staged', untracked: 'Untracked' };
 const IMAGE_TYPES = {
@@ -91,14 +92,60 @@ function Code({ line }) {
   );
 }
 
+// A long table draws BLOCK rows at a time: the blocks near the screen, which
+// then stay drawn; each other block is one empty row of about its height
+// (rows are 1.65em tall unless a line wraps). A 25,000-line Inline View or
+// File View then opens at once instead of stalling the window.
+const BLOCK = 250;
+const FIRST_BLOCKS = new Set([0, 1]);
+function LazyRows({ rows, cols, render }) {
+  const [drawn, setDrawn] = useState({ rows, blocks: FIRST_BLOCKS });
+  const blocks = drawn.rows === rows ? drawn.blocks : FIRST_BLOCKS;
+  const count = Math.ceil(rows.length / BLOCK);
+  const holders = useRef(new Map());
+  useEffect(() => {
+    if (count <= FIRST_BLOCKS.size) return undefined;
+    const io = new IntersectionObserver(
+      (entries) => {
+        const near = entries.filter((e) => e.isIntersecting).map((e) => Number(e.target.dataset.block));
+        if (near.length)
+          setDrawn((d) => ({ rows, blocks: new Set([...(d.rows === rows ? d.blocks : FIRST_BLOCKS), ...near]) }));
+      },
+      { rootMargin: '1500px 0px' },
+    );
+    for (const el of holders.current.values()) io.observe(el);
+    return () => io.disconnect();
+  }, [rows, count, blocks]);
+  return range(count).map((b) => {
+    const from = b * BLOCK;
+    const n = Math.min(BLOCK, rows.length - from);
+    return blocks.has(b) ? (
+      <tbody key={b}>{range(n, from).map((i) => render(rows[i], i))}</tbody>
+    ) : (
+      <tbody key={b}>
+        <tr
+          className="diff-hold"
+          data-block={b}
+          ref={(el) => (el ? holders.current.set(b, el) : holders.current.delete(b))}
+          style={{ height: `${n * 1.65}em` }}
+        >
+          <td colSpan={cols} />
+        </tr>
+      </tbody>
+    );
+  });
+}
+
 // With `onPick`, clicking the gutter of a changed line selects it for
 // staging / unstaging / discarding lines (Shift extends the selection).
 function UnifiedLines({ lines, selected, onPick }) {
   const pickable = (l) => onPick && (l.t === 'add' || l.t === 'del');
   return (
     <table className={`diff-table ${onPick ? 'selectable' : ''}`}>
-      <tbody>
-        {lines.map((l, i) => {
+      <LazyRows
+        rows={lines}
+        cols={4}
+        render={(l, i) => {
           const gutter = pickable(l)
             ? { onClick: (e) => onPick(i, e.shiftKey), title: 'Select this line (Shift: range)' }
             : {};
@@ -118,8 +165,8 @@ function UnifiedLines({ lines, selected, onPick }) {
               </td>
             </tr>
           );
-        })}
-      </tbody>
+        }}
+      />
     </table>
   );
 }
@@ -142,16 +189,19 @@ function SplitLines({ lines }) {
       </>
     );
   };
+  const rows = useMemo(() => pairs(lines), [lines]);
   return (
     <table className="diff-table split">
-      <tbody>
-        {pairs(lines).map(([a, b], i) => (
+      <LazyRows
+        rows={rows}
+        cols={4}
+        render={([a, b], i) => (
           <tr key={i}>
             {cell(a, 'old')}
             {cell(b, 'new')}
           </tr>
-        ))}
-      </tbody>
+        )}
+      />
     </table>
   );
 }
@@ -553,7 +603,20 @@ function FileContent({ spec, refreshKey, act, lang }) {
   if (file === undefined) return <FileSkeleton />;
   if (file === null) return <p className="muted pad">This version of the file doesn't exist.</p>;
   if (file.binary) return <BinaryContent spec={spec} refreshKey={refreshKey} />;
-  if (file.tooLarge) return <p className="muted pad">This file is too large to show ({bytes(file.size)}).</p>;
+  if (file.tooLarge)
+    return (
+      <Notice
+        icon="file"
+        title="This file is too large to show"
+        detail={`It is ${bytes(file.size)}. Open it in your editor to read or change it.`}
+      >
+        {spec.kind === 'wip' && spec.mode !== 'staged' && (
+          <button className="btn-outline" onClick={() => act.openFile(spec.path)}>
+            <Icon name="external" size={13} /> Open File
+          </button>
+        )}
+      </Notice>
+    );
   return (
     <div className="file-view">
       <div className="file-view-bar">
@@ -600,16 +663,18 @@ function FileContent({ spec, refreshKey, act, lang }) {
         />
       ) : (
         <table className="diff-table file-lines">
-          <tbody>
-            {lines.map((l, i) => (
+          <LazyRows
+            rows={lines}
+            cols={2}
+            render={(l, i) => (
               <tr key={i} className="ctx">
                 <td className="ln">{i + 1}</td>
                 <td className="code">
                   <Code line={{ text: l, html: colored?.[i] }} />
                 </td>
               </tr>
-            ))}
-          </tbody>
+            )}
+          />
         </table>
       )}
     </div>
@@ -623,7 +688,36 @@ function modeChange(file) {
   return old && next ? [old, next] : null;
 }
 
-function DiffContent({ spec, view, refreshKey, act, hunkRefs, ignoreWs, lang }) {
+// A diff too large to draw straight away: what it is, and the ways on. Inline
+// View shows the whole file, so it also offers the changes alone.
+function LargeDiff({ text, view, onView, onShow }) {
+  // The diff's lines, from its first hunk on (not the file headers).
+  const lines = (text.slice(Math.max(0, text.indexOf('\n@@'))).match(/\n[-+ ]/g) ?? []).length;
+  const size = `${lines.toLocaleString()} lines, ${bytes(text.length)}`;
+  const inline = view === 'inline' && onView;
+  return (
+    <Notice
+      icon="file"
+      title={inline ? 'This file is large' : 'This diff is large'}
+      detail={
+        inline
+          ? `Inline View shows the whole file (${size}), which can take a moment. Hunk View shows only what changed.`
+          : `It runs to ${size}, which can take a moment to show.`
+      }
+    >
+      {inline && (
+        <button className="btn-outline" onClick={() => onView('hunk')}>
+          <Icon name="viewHunk" size={13} /> Show Changes Only
+        </button>
+      )}
+      <button className="btn-outline" onClick={onShow}>
+        Show {inline ? 'Whole File' : 'Diff'} Anyway
+      </button>
+    </Notice>
+  );
+}
+
+function DiffContent({ spec, view, refreshKey, act, hunkRefs, ignoreWs, lang, onView }) {
   const [showLarge, setShowLarge] = useState(false);
   const [text, error] = useDiffText(spec, view === 'inline' ? FULL_FILE : 3, refreshKey, ignoreWs);
   useEffect(() => setShowLarge(false), [spec]);
@@ -723,12 +817,7 @@ function DiffContent({ spec, view, refreshKey, act, hunkRefs, ignoreWs, lang }) 
       {error && <p className="error-text pad">{error}</p>}
       {text == null && !error && <DiffSkeleton view={view} />}
       {text != null && text.length > LARGE && !showLarge && (
-        <p className="muted pad">
-          This diff is large ({Math.round(text.length / 1024)} KB).{' '}
-          <button className="link" onClick={() => setShowLarge(true)}>
-            Show anyway
-          </button>
-        </p>
+        <LargeDiff text={text} view={view} onView={onView} onShow={() => setShowLarge(true)} />
       )}
       {text != null && /^[-+ ]?version https:\/\/git-lfs\.github\.com\/spec\/v1$/m.test(text) && (
         <p className="muted pad">
@@ -822,8 +911,10 @@ function BlameContent({ spec, refreshKey, onSelectSha, lang }) {
   if (!data) return <BlameSkeleton />;
   return (
     <table className="diff-table blame">
-      <tbody>
-        {data.lines.map((l, i) => {
+      <LazyRows
+        rows={data.lines}
+        cols={3}
+        render={(l, i) => {
           const c = data.commits[l.sha];
           const first = i === 0 || data.lines[i - 1].sha !== l.sha;
           const uncommitted = /^0+$/.test(l.sha);
@@ -850,8 +941,8 @@ function BlameContent({ spec, refreshKey, onSelectSha, lang }) {
               </td>
             </tr>
           );
-        })}
-      </tbody>
+        }}
+      />
     </table>
   );
 }
@@ -1118,6 +1209,7 @@ export default function DiffView({
             hunkRefs={hunkRefs}
             ignoreWs={ignoreWs}
             lang={lang}
+            onView={pickView}
           />
         )}
         {mode === 'blame' && <BlameContent spec={spec} refreshKey={refreshKey} onSelectSha={onSelectSha} lang={lang} />}

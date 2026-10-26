@@ -1387,6 +1387,36 @@ await toggleColumn('✓ SHA');
 await waitFor(`!document.querySelector('.graph-row .c-sha')`, 'Date and SHA columns off');
 ok('Commit message and the columns after it: an edge resizes the column to its right');
 
+// A long file's Inline View draws its rows a block at a time: the first ones
+// at once, the rest as they scroll near.
+{
+  const long = path.join(demo, 'long.txt');
+  fs.writeFileSync(long, Array.from({ length: 3000 }, (_, i) => `row ${i + 1}\n`).join(''));
+  gitc(demo, 'add', 'long.txt');
+  gitc(demo, 'commit', '-qm', 'Add long.txt');
+  fs.writeFileSync(long, fs.readFileSync(long, 'utf8').replace('row 2990\n', 'row 2990 changed\n'));
+  await refreshNow();
+  await run(`$click('.graph-row.wip')`).catch(() => {});
+  await waitFor(`$t('.file-row', 'long.txt')`, 'long.txt listed');
+  await run(`$click('.file-row', 'long.txt')`);
+  await waitFor(`document.querySelector('.view-btn[title="Hunk View"]')`, 'diff open');
+  await run(`document.querySelector('.view-btn[title="Hunk View"]').click()`);
+  await waitFor(`$t('.diff-table', 'row 2990 changed')`, 'hunk view');
+  await run(`document.querySelector('.view-btn[title="Inline View"]').click()`);
+  await waitFor(
+    `$t('.diff-table', 'row 1') && document.querySelector('.diff-hold') && $all('.diff-table tr').length < 1000`,
+    'first blocks drawn, the rest held',
+  );
+  await run(`$t('.diff-table', 'row 1').closest('.diff-body').scrollTop = 1e7`);
+  await waitFor(`$t('.diff-table tr.add', 'row 2990 changed') && $t('.diff-table', 'row 3000')`, 'end drawn on scroll');
+  await run(`document.querySelector('.view-btn[title="Hunk View"]').click()`);
+  await run(`document.querySelector('.diff-view .icon-btn[title="Close (Esc)"]').click()`);
+  gitc(demo, 'checkout', '--', 'long.txt');
+  gitc(demo, 'reset', '-q', '--hard', 'HEAD~1');
+  await refreshNow();
+  ok('a 3,000-line Inline View draws the first rows at once and the rest as they scroll into view');
+}
+
 // A panel whose code fails to load shows a message with Close in its place,
 // and the rest of the window keeps working. This suite never opens the pull
 // request panels, so their chunk is hidden from dist/ until they're asked
