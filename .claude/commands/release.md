@@ -198,18 +198,29 @@ OS's files only if the release doesn't have it yet (step 4).
 
 ## 4. Add the files to the draft release
 
-1. **Find or create the release.** If
-   `gh release view $TAG -R Drivakos/git-octa-releases` fails, create the
-   draft. Its notes are `$V`'s section of `CHANGELOG.md`, written for
-   users:
+1. **Find or create the release, right before uploading.** Another machine
+   may have created the draft and uploaded its builds while this one was
+   testing or building, so check now. A check earlier in this run doesn't
+   count. List every release for the tag, drafts included:
 
    ```bash
-   node scripts/changelog.mjs notes $V > "$TMPDIR/notes.md"
-   gh release create $TAG -R Drivakos/git-octa-releases --draft --title "Git Octa $V" --notes-file "$TMPDIR/notes.md"
+   gh api repos/Drivakos/git-octa-releases/releases --jq ".[] | select(.tag_name==\"$TAG\") | {id, draft, assets: [.assets[].name]}"
    ```
 
-   If the release exists and is already published (`isDraft` false), stop
-   and ask before adding anything to it.
+   - **One release:** use it. If it is already published (`draft` false),
+     stop and ask before adding anything to it.
+   - **More than one:** stop and ask which to use. `gh release upload $TAG`
+     could pick any of them. Never create another.
+   - **None:** create the draft. Its notes are `$V`'s section of
+     `CHANGELOG.md`, written for users:
+
+     ```bash
+     node scripts/changelog.mjs notes $V > "$TMPDIR/notes.md"
+     gh release create $TAG -R Drivakos/git-octa-releases --draft --title "Git Octa $V" --notes-file "$TMPDIR/notes.md"
+     ```
+
+     Then list the releases again. If there are now two, another machine
+     created one at the same moment: stop and ask.
 
 2. **Check what is there.**
    `gh release view $TAG -R Drivakos/git-octa-releases --json assets --jq '.assets[].name'`.
