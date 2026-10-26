@@ -16,6 +16,10 @@ Each version uses up to four headings: New, Improved, Fixed and Security.
 
 ## Unreleased
 
+### Improved
+
+- Refreshing a repository with a long history does less work when little has changed, so switching back to Git Octa stays smooth with Show All Commits on.
+
 ### Fixed
 
 - If a panel such as a pull request, an issue or Preferences can't be shown, Git Octa now says so in its place, with Try Again, Reload Window and Close, instead of leaving the window empty.

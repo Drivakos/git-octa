@@ -1,10 +1,12 @@
-// Pure renderer helpers: shortcut labels per system and plain-words git errors.
+// Pure renderer helpers: shortcut labels per system, plain-words git errors,
+// and what a refresh keeps of the repository's previous data.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { keyLabel } from '../src/keys.js';
 import { explainGitError } from '../src/git-errors.js';
 import { RAIL, fitPanels } from '../src/layout.js';
 import { pathCrumbs } from '../src/util.js';
+import { keepUnchanged, sameCommits } from '../src/repo-data.js';
 
 test('shortcut labels: Ctrl+… on Windows and Linux, ⌥⇧⌘ symbols on macOS', () => {
   assert.equal(keyLabel('Ctrl+Shift+P', false), 'Ctrl+Shift+P');
@@ -74,4 +76,28 @@ test('status bar path: each folder with the full path to it, on macOS, Linux and
     ['C:\\', 'C:\\code', 'C:\\code\\app'],
   );
   assert.equal(pathCrumbs('\\\\srv\\share\\app').lead, '\\\\');
+});
+
+test('a refresh keeps the objects of whatever did not change', () => {
+  const c = (sha, stashIndex) => ({ sha, parents: [], subject: sha, ...(stashIndex ? { stashIndex } : {}) });
+  const log = [c('b'), c('a')];
+  assert.ok(sameCommits(log, [c('b'), c('a')]));
+  assert.ok(!sameCommits(log, [c('c'), c('b'), c('a')]));
+  assert.ok(!sameCommits(log, [c('a'), c('b')]));
+  assert.ok(!sameCommits(log, [c('b'), c('a', true)]));
+  assert.ok(!sameCommits(undefined, log));
+
+  const prev = { log, graphLog: log, refs: { local: [{ name: 'main' }] }, status: { branch: 'main', files: [] } };
+  const next = keepUnchanged(prev, {
+    log: [...log],
+    graphLog: [...log],
+    refs: { local: [{ name: 'main' }] },
+    status: { branch: 'main', files: [{ path: 'x' }] },
+  });
+  assert.notEqual(next, prev, 'always a new object, so whatever watches the data still hears of the refresh');
+  assert.equal(next.refs, prev.refs);
+  assert.notEqual(next.status, prev.status);
+  assert.notEqual(next.log, prev.log, 'the log is left to sameCommits');
+  const first = { refs: {} };
+  assert.equal(keepUnchanged(null, first), first);
 });

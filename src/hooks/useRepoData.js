@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import * as api from '../api.js';
 import { load, save } from '../storage.js';
+import { keepUnchanged, sameCommits } from '../repo-data.js';
 
 // The open repository's data (log, refs, status, stashes…), kept fresh by the
 // file watcher, window focus and a status poll, and the per-repository
@@ -62,18 +63,21 @@ export default function useRepoData({ repoPath, openPaths, commitLoading, toast,
       ]);
       if (repoRef.current === path && seq === refreshSeq.current) {
         // The graph also gets the stashes' index commits, which stand for the stashes in it.
-        setData({
-          log: log.filter((c) => !c.stashIndex),
-          graphLog: log,
-          refs,
-          status,
-          stashes,
-          submodules,
-          worktrees,
-          lfs,
-          signing,
-          gitflow,
-          sparse,
+        setData((prev) => {
+          const sameLog = sameCommits(prev?.graphLog, log);
+          return keepUnchanged(prev, {
+            log: sameLog ? prev.log : log.filter((c) => !c.stashIndex),
+            graphLog: sameLog ? prev.graphLog : log,
+            refs,
+            status,
+            stashes,
+            submodules,
+            worktrees,
+            lfs,
+            signing,
+            gitflow,
+            sparse,
+          });
         });
       }
     } catch (e) {
