@@ -1387,6 +1387,58 @@ await toggleColumn('✓ SHA');
 await waitFor(`!document.querySelector('.graph-row .c-sha')`, 'Date and SHA columns off');
 ok('Commit message and the columns after it: an edge resizes the column to its right');
 
+// A panel whose code fails to load shows a message with Close in its place,
+// and the rest of the window keeps working. This suite never opens the pull
+// request panels, so their chunk is hidden from dist/ until they're asked
+// for. (A packaged build reads dist/ from its app.asar: skipped there.)
+if (!process.env.GITOCTA_APP_BIN) {
+  const assets = path.join(path.dirname(new URL(import.meta.url).pathname), '..', 'dist', 'assets');
+  const chunk = path.join(
+    assets,
+    fs.readdirSync(assets).find((f) => /^HostingPanels-.*\.js$/.test(f)),
+  );
+  gitc(demo, 'remote', 'add', 'gh', 'https://github.com/ada/demo.git');
+  const branch = gitc(demo, 'branch', '--show-current');
+  fs.renameSync(chunk, `${chunk}.hidden`);
+  const before = errors.length;
+  try {
+    await refreshNow();
+    const item = `$all('.side-item').find((e) => e.title?.split(' ')[0] === ${JSON.stringify(branch)})`;
+    await waitFor(item, 'current branch in the left panel');
+    // The branch menu offers a pull request once the hosted remote is listed.
+    const start = menuItem(`Start a pull request from ${branch}`);
+    for (const end = Date.now() + 15000; ; await sleep(300)) {
+      await run(`$ctx(${item})`);
+      if (await run(`return !!${start}`)) break;
+      await closeMenu();
+      if (Date.now() > end) throw new Error('no "Start a pull request" in the branch menu');
+    }
+    await run(`${start}.click()`);
+    await waitFor(`$t('.error-panel h3', "Git Octa couldn't show the new pull request")`, 'error panel');
+    await shot('b99-error-panel');
+    await run(`$click('.error-panel button', 'Close')`);
+    await waitFor(`!document.querySelector('.error-panel') && $all('.graph-scroll .graph-row').length`, 'panel closed');
+    // Asked again, it fails again until the window reloads, which loads it.
+    await run(`$ctx(${item})`);
+    await run(`${start}.click()`);
+    await waitFor(`$t('.error-panel h3', "Git Octa couldn't show the new pull request")`, 'error panel again');
+  } finally {
+    fs.renameSync(`${chunk}.hidden`, chunk);
+  }
+  const loaded = await run(`return performance.timeOrigin`);
+  await run(`$click('.error-panel button', 'Reload Window')`);
+  // The page's helpers went with the reload: plain DOM from here.
+  await waitFor(
+    `performance.timeOrigin !== ${loaded} && document.querySelector('.graph-scroll .graph-row') && !document.querySelector('.error-panel')`,
+    'window reloaded',
+  );
+  gitc(demo, 'remote', 'remove', 'gh');
+  // The failed load and the boundary's own report are expected here.
+  const expected = /HostingPanels|couldn't show|dynamically imported|Failed to load/i;
+  errors.splice(before, Infinity, ...errors.slice(before).filter((e) => !expected.test(e)));
+  ok('a panel that fails to load shows a message with Close and Reload Window instead of emptying the window');
+}
+
 const real = errors.filter((e) => !/Electron Security Warning|DevTools/.test(e));
 if (real.length) {
   console.log('renderer errors:\n' + real.join('\n'));

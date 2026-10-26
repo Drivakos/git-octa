@@ -124,6 +124,7 @@ export interface Send {
   'menu:state': [state: object];
   'askpass:reply': [id: number, value: string | null];
   'window:focus': [];
+  'window:reload': [];
   'window:theme': [theme: 'dark' | 'light' | 'system'];
   'window:icon': [variant: string];
 }

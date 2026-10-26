@@ -18,6 +18,8 @@ Each version uses up to four headings: New, Improved, Fixed and Security.
 
 ### Fixed
 
+- If a panel such as a pull request, an issue or Preferences can't be shown, Git Octa now says so in its place, with Try Again, Reload Window and Close, instead of leaving the window empty.
+- If Git Octa's window stops working or stops responding, Git Octa now offers to reload it, and your open tabs come back.
 - Switching to another tab while an action is still running, such as Commit and Push held up by a slow commit hook, no longer carries the rest of that action over to the other tab's repository. The push, the reapplied changes after a checkout, and the undo history all stay with the repository the action started in.
 
 ### Security

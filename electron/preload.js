@@ -71,6 +71,7 @@ const octa = {
   detectTools: () => invoke('tools:detect'),
   systemFonts: () => invoke('fonts:list'),
   focusWindow: () => send('window:focus'),
+  reloadWindow: () => send('window:reload'),
   setIcon: (variant) => send('window:icon', variant),
   setTheme: (theme) => send('window:theme', theme),
   openRepoInEditor: (repo) => invoke('app:openRepoInEditor', repo),

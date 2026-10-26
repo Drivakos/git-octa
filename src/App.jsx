@@ -60,6 +60,7 @@ import useRepoData from './hooks/useRepoData.js';
 import actionRunner from './actions/runner.js';
 import { explainGitError } from './git-errors.js';
 import { CreatePullRequestSkeleton, HostingPanelSkeleton, PreferencesSkeleton } from './components/PanelSkeletons.jsx';
+import ErrorBoundary from './components/ErrorBoundary.jsx';
 
 // Opened on demand, so they load in chunks of their own rather than at start-up.
 const CloneDialog = lazy(() => import('./components/CloneDialog.jsx'));
@@ -1208,18 +1209,20 @@ export default function App() {
                   />
                 )}
                 {creatingPr && hosting?.remotes.length > 0 && (
-                  <Suspense fallback={<CreatePullRequestSkeleton />}>
-                    <CreatePullRequest
-                      hosting={hosting}
-                      refs={refs}
-                      log={data?.log}
-                      branch={creatingPr.branch}
-                      from={creatingPr.from}
-                      to={creatingPr.to}
-                      act={act}
-                      onClose={() => setCreatingPr(null)}
-                    />
-                  </Suspense>
+                  <ErrorBoundary label="the new pull request" onClose={() => setCreatingPr(null)}>
+                    <Suspense fallback={<CreatePullRequestSkeleton />}>
+                      <CreatePullRequest
+                        hosting={hosting}
+                        refs={refs}
+                        log={data?.log}
+                        branch={creatingPr.branch}
+                        from={creatingPr.from}
+                        to={creatingPr.to}
+                        act={act}
+                        onClose={() => setCreatingPr(null)}
+                      />
+                    </Suspense>
+                  </ErrorBoundary>
                 )}
                 {searchOpen && !diff && (
                   <div className="search-bar">
@@ -1431,35 +1434,47 @@ export default function App() {
                   />
                 )}
                 {selection.type === 'pr' && hostingRepo && (
-                  <Suspense fallback={<HostingPanelSkeleton kind="pr" number={selection.number} />}>
-                    <PullRequestPanel
-                      key={`${selection.remote}#${selection.number}`}
-                      repo={hostingRepo}
-                      number={selection.number}
-                      act={act}
-                      inGraph={(sha) => !!data?.log.some((c) => c.sha === sha)}
-                      onSelectSha={selectSha}
-                      onClose={() => setSelection({ type: 'wip' })}
-                      activeDiff={diff}
-                      onOpenDiff={setDiff}
-                      fileView={fileView}
-                      setFileView={setFileView}
-                    />
-                  </Suspense>
+                  <ErrorBoundary
+                    key={`pr:${selection.remote}#${selection.number}`}
+                    label="this pull request"
+                    onClose={() => setSelection({ type: 'wip' })}
+                  >
+                    <Suspense fallback={<HostingPanelSkeleton kind="pr" number={selection.number} />}>
+                      <PullRequestPanel
+                        key={`${selection.remote}#${selection.number}`}
+                        repo={hostingRepo}
+                        number={selection.number}
+                        act={act}
+                        inGraph={(sha) => !!data?.log.some((c) => c.sha === sha)}
+                        onSelectSha={selectSha}
+                        onClose={() => setSelection({ type: 'wip' })}
+                        activeDiff={diff}
+                        onOpenDiff={setDiff}
+                        fileView={fileView}
+                        setFileView={setFileView}
+                      />
+                    </Suspense>
+                  </ErrorBoundary>
                 )}
                 {selection.type === 'issue' && hostingRepo && (
-                  <Suspense fallback={<HostingPanelSkeleton kind="issue" number={selection.number} />}>
-                    <IssuePanel
-                      key={`${selection.remote}#${selection.number}`}
-                      repo={hostingRepo}
-                      number={selection.number}
-                      act={act}
-                      refs={refs}
-                      status={status}
-                      onSelectSha={selectSha}
-                      onClose={() => setSelection({ type: 'wip' })}
-                    />
-                  </Suspense>
+                  <ErrorBoundary
+                    key={`issue:${selection.remote}#${selection.number}`}
+                    label="this issue"
+                    onClose={() => setSelection({ type: 'wip' })}
+                  >
+                    <Suspense fallback={<HostingPanelSkeleton kind="issue" number={selection.number} />}>
+                      <IssuePanel
+                        key={`${selection.remote}#${selection.number}`}
+                        repo={hostingRepo}
+                        number={selection.number}
+                        act={act}
+                        refs={refs}
+                        status={status}
+                        onSelectSha={selectSha}
+                        onClose={() => setSelection({ type: 'wip' })}
+                      />
+                    </Suspense>
+                  </ErrorBoundary>
                 )}
               </aside>
             </div>
@@ -1502,23 +1517,25 @@ export default function App() {
           onUpdate={() => updates.act()}
         />
         {prefs && (
-          <Suspense fallback={<PreferencesSkeleton section={prefs} repo={repo} />}>
-            <Preferences
-              section={prefs}
-              setSection={setPrefs}
-              onClose={() => {
-                setPrefs(null);
-                setPrefsEpoch((n) => n + 1);
-              }}
-              repo={repo}
-              ui={ui}
-              act={act}
-              toast={toast}
-              gitflow={data?.gitflow}
-              lfs={data?.lfs}
-              sparse={data?.sparse}
-            />
-          </Suspense>
+          <ErrorBoundary label="Preferences" onClose={() => setPrefs(null)}>
+            <Suspense fallback={<PreferencesSkeleton section={prefs} repo={repo} />}>
+              <Preferences
+                section={prefs}
+                setSection={setPrefs}
+                onClose={() => {
+                  setPrefs(null);
+                  setPrefsEpoch((n) => n + 1);
+                }}
+                repo={repo}
+                ui={ui}
+                act={act}
+                toast={toast}
+                gitflow={data?.gitflow}
+                lfs={data?.lfs}
+                sparse={data?.sparse}
+              />
+            </Suspense>
+          </ErrorBoundary>
         )}
         {palette && <CommandPalette root={palette} onClose={() => setPalette(null)} />}
         {overlays}

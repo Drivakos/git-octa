@@ -1,6 +1,7 @@
 import { Suspense, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import useFocusTrap from '../hooks/useFocusTrap.js';
 import Icon from '../icons.jsx';
+import ErrorBoundary from './ErrorBoundary.jsx';
 import { Spinner } from './Loading.jsx';
 
 // Promise-based dialogs: `await dialogs.prompt({...})` resolves with the
@@ -72,7 +73,9 @@ function Dialog({ d, close }) {
   if (d.kind === 'custom') {
     return (
       <Modal wide={d.wide} full={d.full} onClose={() => close(null)}>
-        <Suspense fallback={null}>{d.render({ close })}</Suspense>
+        <ErrorBoundary label="this dialog" onClose={() => close(null)}>
+          <Suspense fallback={null}>{d.render({ close })}</Suspense>
+        </ErrorBoundary>
       </Modal>
     );
   }

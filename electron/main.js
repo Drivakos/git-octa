@@ -80,6 +80,45 @@ function createWindow() {
   if (process.env.GITOCTA_DEBUG) {
     win.webContents.on('console-message', (e) => console.log(`[renderer:${e.level}] ${e.message}`));
   }
+  // The page crashed or stopped answering: say so and offer a reload, rather
+  // than leave an empty or frozen window. Open tabs come back with the page.
+  let restarting = false;
+  win.webContents.on('render-process-gone', async (_e, { reason }) => {
+    if (restarting || reason === 'clean-exit' || !win || win.isDestroyed()) return;
+    const { response } = await dialog.showMessageBox(win, {
+      type: 'error',
+      message: "Git Octa's window stopped working",
+      detail: `Reload it to carry on where you were (${reason}).`,
+      buttons: ['Reload', 'Quit'],
+      defaultId: 0,
+      cancelId: 1,
+    });
+    if (response === 0 && !win.isDestroyed()) win.reload();
+    else app.quit();
+  });
+  // Closed by itself when the page starts answering again.
+  let hang = null;
+  win.on('unresponsive', async () => {
+    if (hang || !win || win.isDestroyed()) return;
+    hang = new AbortController();
+    const { response } = await dialog.showMessageBox(win, {
+      type: 'warning',
+      message: 'Git Octa is not responding',
+      detail: 'It may be busy with a large repository or diff. Wait for it, or reload the window.',
+      buttons: ['Wait', 'Reload'],
+      defaultId: 0,
+      cancelId: 0,
+      signal: hang.signal,
+    });
+    hang = null;
+    if (response !== 1 || !win || win.isDestroyed()) return;
+    // A hung page can't reload itself: end its process first.
+    restarting = true;
+    win.webContents.forcefullyCrashRenderer();
+    win.reload();
+    win.webContents.once('did-finish-load', () => (restarting = false));
+  });
+  win.on('responsive', () => hang?.abort());
   menu.init(win);
   win.loadURL(security.PAGE_URL);
   win.on('closed', () => {
@@ -679,6 +718,9 @@ app.whenReady().then(async () => {
     w.show();
     w.focus();
   });
+  // A panel couldn't show (the page's error boundary): load the page again.
+  // The page can't reload itself, since will-navigate stops every navigation.
+  listen('window:reload', (e) => e.sender.reload());
   // Preferences > UI: native window chrome follows the app theme.
   listen('window:theme', (_e, theme) => {
     if (['dark', 'light', 'system'].includes(theme)) nativeTheme.themeSource = theme;
