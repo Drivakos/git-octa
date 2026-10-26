@@ -16,6 +16,10 @@ Each version uses up to four headings: New, Improved, Fixed and Security.
 
 ## Unreleased
 
+### New
+
+- After an update, Git Octa says which version it has just updated to, with What's new, which opens that version's entry on the changelog at gitocta.com.
+
 ### Improved
 
 - Inline View, File View and Blame now open large files at once. A file of tens of thousands of lines used to hold up the window for a moment; its lines now appear as you scroll to them.

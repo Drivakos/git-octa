@@ -10,7 +10,7 @@ import { after, describe, test } from 'node:test';
 
 const APP = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
 const require = createRequire(import.meta.url);
-const { newer, installable } = require(APP + '/electron/updates.js');
+const { newer, installable, releaseNote } = require(APP + '/electron/updates.js');
 
 describe('newer', () => {
   test('compares each part as a number', () => {
@@ -23,6 +23,20 @@ describe('newer', () => {
   test('a pre-release counts as its release', () => {
     assert.equal(newer('1.0.0-beta.1', '0.9.0'), true);
     assert.equal(newer('1.0.0-beta.1', '1.0.0'), false);
+  });
+});
+
+describe('releaseNote', () => {
+  test('announces a new version with its entry on the changelog', () => {
+    assert.deepEqual(releaseNote('0.8.1', '0.9.0'), {
+      version: '0.9.0',
+      url: 'https://gitocta.com/changelog#v0.9.0',
+    });
+  });
+  test('says nothing on a first install, the same version or a downgrade', () => {
+    assert.equal(releaseNote('', '0.9.0'), null);
+    assert.equal(releaseNote('0.9.0', '0.9.0'), null);
+    assert.equal(releaseNote('0.9.0', '0.8.1'), null);
   });
 });
 

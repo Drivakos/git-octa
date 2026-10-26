@@ -59,6 +59,8 @@ export interface Invoke {
   'app:updateState': [];
   'app:downloadUpdate': [];
   'app:installUpdate': [];
+  /** Resolves a ReleaseNote the first time after an update, else null. */
+  'app:releaseNote': [];
   'app:openFile': [repo: Repo, file: string];
   'app:savePatch': [text: string, name: string];
   'app:showInFolder': [repo: Repo, file: string];
@@ -154,6 +156,13 @@ export interface UpdateState {
   url?: string;
   /** Why the last check failed (status 'error'). */
   error?: string;
+}
+
+/** electron/updates.js: the version this start is announcing, once after an
+ * update, with its entry on the website's changelog. */
+export interface ReleaseNote {
+  version: string;
+  url: string;
 }
 
 /** What every handle() resolves with, so error messages survive IPC. */

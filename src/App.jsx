@@ -50,6 +50,7 @@ import appCommands from './commands.jsx';
 import useShortcuts from './hooks/useShortcuts.js';
 import useTheme from './hooks/useTheme.js';
 import useToasts from './hooks/useToasts.js';
+import useReleaseNote from './hooks/useReleaseNote.js';
 import useUpdates from './hooks/useUpdates.js';
 import useHosting from './hooks/useHosting.js';
 import useAutoFetch from './hooks/useAutoFetch.js';
@@ -300,6 +301,7 @@ export default function App() {
 
   const { toasts, toast, dismissToast, holdToast, note } = useToasts(desktopNotifications);
   const updates = useUpdates(toast);
+  useReleaseNote(toast, desktopNotifications);
 
   // --- loading ---------------------------------------------------------
 

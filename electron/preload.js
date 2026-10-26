@@ -39,6 +39,7 @@ const octa = {
   downloadUpdate: () => invoke('app:downloadUpdate'),
   installUpdate: () => invoke('app:installUpdate'),
   onUpdateState: (cb) => subscribe('updates:state', cb),
+  releaseNote: () => invoke('app:releaseNote'),
   openFile: (repo, file) => invoke('app:openFile', repo, file),
   savePatch: (text, name) => invoke('app:savePatch', text, name),
   setZoom: (factor) => webFrame.setZoomFactor(factor),

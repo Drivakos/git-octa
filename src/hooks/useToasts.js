@@ -27,9 +27,12 @@ export default function useToasts(desktopNotifications) {
     },
     [update],
   );
+  // `ms` 0 leaves the toast up until it's clicked away.
   const schedule = useCallback(
     (id, ms) => {
       clearTimeout(timers.current.get(id));
+      timers.current.delete(id);
+      if (!ms) return;
       timers.current.set(
         id,
         setTimeout(() => dismissToast(id), ms),
@@ -37,19 +40,22 @@ export default function useToasts(desktopNotifications) {
     },
     [dismissToast],
   );
-  // Hovering a toast keeps it open; leaving gives it a few more seconds.
+  // Hovering a toast keeps it open; leaving gives it a few more seconds, or
+  // leaves one that doesn't time out alone.
   const holdToast = useCallback(
     (id, held) => {
       if (held) clearTimeout(timers.current.get(id));
-      else schedule(id, 4000);
+      else schedule(id, listRef.current.find((x) => x.id === id)?.life === 0 ? 0 : 4000);
     },
     [schedule],
   );
 
   const toast = useCallback(
     // `details`: the raw text behind a plain-words message (Show details);
-    // `action`: { label, run }, a button that fixes the problem.
-    (text, kind = 'info', { pop = false, details, action } = {}) => {
+    // `action`: { label, run }, a button that fixes the problem; `life`: how
+    // long it stays, for the few messages worth more than the usual seconds
+    // (0: until the user clicks it away).
+    (text, kind = 'info', { pop = false, details, action, life } = {}) => {
       if (notifyRef.current && kind !== 'info' && !document.hasFocus() && typeof Notification === 'function') {
         const n = new Notification(kind === 'error' ? 'Git Octa: something went wrong' : 'Git Octa', { body: text });
         n.onclick = () => window.octa.focusWindow();
@@ -65,17 +71,17 @@ export default function useToasts(desktopNotifications) {
       const same = listRef.current.find((x) => x.text === text && x.kind === kind);
       if (same) {
         update(listRef.current.map((x) => (x === same ? { ...x, count: x.count + 1 } : x)));
-        schedule(same.id, LIFE[kind] ?? LIFE.info);
+        schedule(same.id, life ?? LIFE[kind] ?? LIFE.info);
         return;
       }
       const id = Math.random();
-      const next = [...listRef.current, { id, text, kind, count: 1, details, action }];
+      const next = [...listRef.current, { id, text, kind, count: 1, details, action, life }];
       for (const old of next.slice(0, -SHOWN)) {
         clearTimeout(timers.current.get(old.id));
         timers.current.delete(old.id);
       }
       update(next.slice(-SHOWN));
-      schedule(id, LIFE[kind] ?? LIFE.info);
+      schedule(id, life ?? LIFE[kind] ?? LIFE.info);
     },
     [schedule, update],
   );

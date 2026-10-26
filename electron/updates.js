@@ -17,10 +17,15 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { app } = require('electron');
 const activity = require('./activity');
+const settings = require('./settings');
 const API = (process.env.GITOCTA_GITHUB_API || 'https://api.github.com').replace(/\/$/, '');
 // Must match build.publish in package.json, which installers read.
 const REPO = 'Drivakos/git-octa-releases';
 const RELEASES = `https://github.com/${REPO}/releases`;
+// The website's changelog page gives every version an id of "v" + the
+// version (its src/app/changelog/page.tsx), so a release links straight to
+// its own entry.
+const CHANGELOG = 'https://gitocta.com/changelog';
 const FIRST_CHECK = 10_000;
 const INTERVAL = 4 * 60 * 60_000;
 const RETRY = 10 * 60_000;
@@ -38,6 +43,30 @@ function newer(latest, current) {
     if ((a[i] ?? 0) !== (b[i] ?? 0)) return (a[i] ?? 0) > (b[i] ?? 0);
   }
   return false;
+}
+
+/** Where a version's entry sits on the website's changelog. @param {string} version */
+const changelogUrl = (version) => `${CHANGELOG}#v${version}`;
+
+/**
+ * What to announce once after an update: the version now running and its
+ * entry on the changelog. `last` is the version that ran before, so a first
+ * install (nothing before) and a downgrade announce nothing.
+ * @param {string} last @param {string} current
+ */
+function releaseNote(last, current) {
+  if (!last || !current || !newer(current, last)) return null;
+  return { version: current, url: changelogUrl(current) };
+}
+
+// Asked for once when the window opens: the note for this version, if the
+// app has just replaced an older one. Remembering the version here is what
+// keeps it to once per release, so the note is gone after the first ask.
+function takeReleaseNote() {
+  const current = app.getVersion();
+  const last = String(settings.get().general.lastVersion ?? '');
+  if (last !== current) settings.update({ general: { lastVersion: current } });
+  return releaseNote(last, current);
 }
 
 // The last answer and its ETag. Asking again with If-None-Match gets a 304
@@ -225,4 +254,15 @@ function start({ onState: fn, enabled }) {
   setTimeout(tick, FIRST_CHECK);
 }
 
-module.exports = { checkForUpdates, newer, installable, check, download, install, start, getState: () => state };
+module.exports = {
+  checkForUpdates,
+  newer,
+  installable,
+  check,
+  download,
+  install,
+  start,
+  releaseNote,
+  takeReleaseNote,
+  getState: () => state,
+};

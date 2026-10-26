@@ -16,7 +16,7 @@ export function Notifications({ ui, toast }) {
     <>
       <Row
         label="System notifications"
-        help="Allow Git Octa to send desktop notifications: when a push, pull, fetch or other action finishes or fails while the window isn't focused."
+        help="Allow Git Octa to send desktop notifications: when a push, pull, fetch or other action finishes or fails, or when an update has installed, while the window isn't focused."
       >
         <input
           type="checkbox"

@@ -25,7 +25,9 @@ const DEFAULTS = {
   tools: { editor: '', editorRepo: '', editorId: '', terminal: '', terminalId: '', mergeTool: '', diffTool: 'merge' },
   // Preferences > General settings the main process needs. checkUpdates:
   // look for a new Git Octa release at launch and then every 4 hours.
-  general: { autoPrune: true, updateSubmodules: false, deleteOrig: true, checkUpdates: true },
+  // lastVersion: the version that ran last, so the next start can say what's
+  // new in a release (electron/updates.js).
+  general: { autoPrune: true, updateSubmodules: false, deleteOrig: true, checkUpdates: true, lastVersion: '' },
   ssh: { useAgent: true, privateKey: '', publicKey: '' },
   profiles: { list: [], active: '', syncGitconfig: true },
   // Preferences > Experimental: the git binary to run ('bundled' = the git

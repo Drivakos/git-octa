@@ -630,6 +630,7 @@ app.whenReady().then(async () => {
   handle('app:updateState', () => updates.getState());
   handle('app:downloadUpdate', () => updates.download());
   handle('app:installUpdate', () => updates.install());
+  handle('app:releaseNote', () => updates.takeReleaseNote());
   handle('app:savePatch', async (text, suggested) => {
     const r = await dialog.showSaveDialog(win, {
       title: 'Save patch',

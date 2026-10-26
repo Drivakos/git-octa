@@ -78,6 +78,7 @@ export const checkUpdates = () => unwrap(window.octa.checkUpdates());
 export const updateState = () => unwrap(window.octa.updateState());
 export const downloadUpdate = () => unwrap(window.octa.downloadUpdate());
 export const installUpdate = () => unwrap(window.octa.installUpdate());
+export const releaseNote = () => unwrap(window.octa.releaseNote());
 export const savePatch = (text, name) => unwrap(window.octa.savePatch(text, name));
 export const recentList = () => unwrap(window.octa.recentList());
 export const recentRemove = (p) => unwrap(window.octa.recentRemove(p));
