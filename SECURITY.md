@@ -30,6 +30,10 @@ Only the latest release gets security fixes.
 - **The commands it runs.** Git Octa runs git with argument lists (no
   shell) and refuses repository URLs, paths and names that could be read as
   options.
+- **Coding agents.** Agents reach only the repositories you allow in
+  Preferences ▸ Coding Agents, can't discard changes, rewrite history or
+  push, and add worktrees only inside the repository (not in `.git`) or in a
+  new folder next to it named after it.
 - **The bundled git.** It is downloaded from a pinned dugite-native release
   and checked against a SHA-256 checksum before it is packaged.
 
@@ -46,6 +50,8 @@ Only the latest release gets security fixes.
   could use it to run code as Git Octa, for example with macOS permissions
   you granted Git Octa.
 - **Other programs running as you.** A program running under your user
-  account can read what you can, including Git Octa's settings, and can ask
-  Git Octa's credential helper for the connected GitHub or Bitbucket token. Git Octa does
+  account can read what you can, including Git Octa's settings. Git Octa's
+  credential helper only answers git's own requests, which carry a key made
+  at each launch, but such a program could read that key from a git process
+  while it runs and then ask for a connected account's token. Git Octa does
   not defend against malware already running on your computer.

@@ -118,6 +118,57 @@ async function access(dir, write) {
   return { repo: top, prefs };
 }
 
+/**
+ * The folder an agent's new worktree goes in, with symbolic links resolved: a
+ * folder that doesn't exist yet, inside one of `roots` (not in a .git folder)
+ * or next to it with the root's name and `-`, `_` or `.` in front
+ * (`../app-feature`). Anywhere else, committed files could be checked out
+ * into a folder that something runs, such as ~/.config/git (a git config) or
+ * ~/bin. A root that is the home folder, or holds it, only allows the folders
+ * next to it.
+ * @param {string[]} roots the repository and its main worktree
+ * @param {string} dir an absolute path
+ * @param {string} [home]
+ */
+async function worktreeFolder(roots, dir, home = os.homedir()) {
+  // The nearest folder on disk, links resolved, then the part still to make.
+  let base = dir;
+  const rest = [];
+  for (;;) {
+    try {
+      base = await fs.promises.realpath(base);
+      break;
+    } catch (e) {
+      if (e.code !== 'ENOENT' || path.dirname(base) === base) throw e;
+      rest.unshift(path.basename(base));
+      base = path.dirname(base);
+    }
+  }
+  if (!rest.length) throw new Error(`${dir} already exists. Choose a new folder for the worktree.`);
+  const target = path.join(base, ...rest);
+  const realHome = await fs.promises.realpath(home).catch(() => home);
+  for (const root of roots) {
+    const real = await fs.promises.realpath(root);
+    const inside = path.relative(real, target);
+    const toHome = path.relative(real, realHome);
+    const holdsHome = !toHome.startsWith('..') && !path.isAbsolute(toHome);
+    if (
+      !holdsHome &&
+      !inside.startsWith('..') &&
+      !path.isAbsolute(inside) &&
+      !inside.split(path.sep).some((part) => part.toLowerCase() === '.git')
+    )
+      return target;
+    const name = path.basename(real);
+    if (path.dirname(target) === path.dirname(real) && ['-', '_', '.'].some((c) => rest[0].startsWith(name + c)))
+      return target;
+  }
+  const name = path.basename(roots[0]);
+  throw new Error(
+    `Git Octa adds an agent's worktree only inside the repository (not in .git) or next to it, named like ../${name}-feature. ${dir} is neither.`,
+  );
+}
+
 /** @param {string} repo @param {unknown} revision */
 const commitOf = (repo, revision) => git.ops.resolveCommit(repo, typeof revision === 'string' ? revision : 'HEAD');
 
@@ -556,14 +607,19 @@ const TOOLS = [
     'Add a worktree',
     'Checks a branch out in a new folder, a linked worktree of this repository, so work there leaves this working copy alone. With create: true the branch is made first, at start (default: HEAD). Returns the new worktree.',
     {
-      path: { type: 'string', description: 'The new folder: absolute, or relative to the folder the agent runs in.' },
+      path: {
+        type: 'string',
+        description:
+          'The new folder: absolute, or relative to the folder the agent runs in. It must not exist yet, and must be inside the repository (not in .git) or next to it with the repository’s name and a dash in front, such as ../myrepo-feature.',
+      },
       branch: { type: 'string', description: 'The branch to check out there.' },
       create: { type: 'boolean', description: 'Create the branch.' },
       start: { ...COMMIT, description: `Where a new branch starts. ${COMMIT.description} Default: HEAD.` },
     },
     ['path', 'branch'],
     async (repo, a) => {
-      const dir = path.resolve(process.cwd(), a.path);
+      const main = (await git.ops.worktrees(repo))[0]?.path;
+      const dir = await worktreeFolder(main ? [repo, main] : [repo], path.resolve(process.cwd(), a.path));
       const start = a.create && a.start ? await commitOf(repo, a.start) : undefined;
       await git.ops.addWorktree(repo, dir, a.branch, !!a.create, start);
       const top = await git.toplevel(dir);
@@ -696,6 +752,6 @@ async function start() {
   }
 }
 
-module.exports = { start, handle, userData, TOOLS };
+module.exports = { start, handle, userData, worktreeFolder, TOOLS };
 
 if (require.main === module) start();

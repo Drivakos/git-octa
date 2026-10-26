@@ -471,7 +471,9 @@ app.whenReady().then(async () => {
   if (!primary) return;
   security.guardPermissions(session.defaultSession);
   security.serveApp(session.defaultSession.protocol, net);
-  git.setEnv(await askpass.start(() => win, hosting.credential));
+  const helper = await askpass.start(() => win, hosting.credential);
+  git.setEnv(helper.env);
+  app.on('will-quit', helper.stop);
   git.setConnectedOrigins(hosting.connectedOrigins);
   applyGeneral();
   // Up to 0.4 a picked binary was saved as git.path ('' meant PATH, which

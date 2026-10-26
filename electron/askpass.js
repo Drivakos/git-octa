@@ -4,7 +4,9 @@
 const net = require('node:net');
 
 const prompt = process.argv.slice(2).join(' ') || 'Password:';
-const conn = net.connect(process.env.GITOCTA_ASKPASS_SOCK, () => conn.write(JSON.stringify(prompt) + '\n'));
+// The key tells the app this is its own helper (askpass-server.js).
+const key = process.env.GITOCTA_ASKPASS_KEY;
+const conn = net.connect(process.env.GITOCTA_ASKPASS_SOCK, () => conn.write(JSON.stringify({ key, prompt }) + '\n'));
 let buf = '';
 conn.setEncoding('utf8');
 conn.on('data', (d) => {

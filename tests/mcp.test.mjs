@@ -10,7 +10,7 @@ import { after, before, describe, test } from 'node:test';
 
 const APP = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
 const require = createRequire(import.meta.url);
-const { userData } = require(APP + '/electron/mcp.js');
+const { userData, worktreeFolder } = require(APP + '/electron/mcp.js');
 
 const env = {
   ...process.env,
@@ -533,5 +533,69 @@ describe('write tools', () => {
     );
     assert.equal((await c.call('commit', { repo: wt, message: 'From the worktree' })).message, 'From the worktree');
     assert.equal(sh(r, 'log', '-1', '--format=%s', 'agent/wt'), 'From the worktree');
+  });
+
+  test('add_worktree refuses folders outside the repository and its neighbours', async () => {
+    const away = path.join(tmp, 'agent-config', 'git');
+    await assert.rejects(
+      c.call('add_worktree', { path: away, branch: 'agent/away', create: true }),
+      /only inside the repository \(not in \.git\) or next to it, named like \.\.\/writes-feature/,
+    );
+    await assert.rejects(c.call('add_worktree', { path: '.git/hooks', branch: 'agent/hooks', create: true }));
+    assert.equal(fs.existsSync(path.dirname(away)), false);
+    assert.equal(sh(r, 'branch', '--list', 'agent/away', 'agent/hooks'), '');
+  });
+});
+
+describe('worktreeFolder: where an agent may add a worktree', () => {
+  const base = path.join(tmp, 'wt-rules');
+  const repo = path.join(base, 'app');
+  const outside = path.join(base, 'elsewhere');
+  before(() => {
+    fs.mkdirSync(path.join(repo, '.git'), { recursive: true });
+    fs.mkdirSync(path.join(repo, 'existing'));
+    fs.mkdirSync(outside);
+    // A junction on Windows, which needs no admin rights; a symlink elsewhere.
+    fs.symlinkSync(outside, path.join(repo, 'link'), 'junction');
+  });
+  const home = path.join(tmp, 'not-home');
+  const at = (dir, roots = [repo], h = home) => worktreeFolder(roots, dir, h);
+
+  test('inside the repository, or next to it named after it', async () => {
+    assert.equal(await at(path.join(repo, 'wt')), path.join(repo, 'wt'));
+    assert.equal(await at(path.join(repo, '.claude', 'worktrees', 'x')), path.join(repo, '.claude', 'worktrees', 'x'));
+    for (const name of ['app-feature', 'app_2', 'app.wt'])
+      assert.equal(await at(path.join(base, name)), path.join(base, name));
+  });
+
+  test('not in .git, not elsewhere, not through a link, not an existing folder', async () => {
+    for (const dir of [
+      path.join(repo, '.git', 'hooks'),
+      path.join(repo, '.GIT', 'hooks'),
+      path.join(repo, 'sub', '.git', 'x'),
+      path.join(base, 'other'),
+      path.join(base, 'apple'),
+      path.join(base, 'app-x', 'deeper'),
+      path.join(repo, 'link', 'git'),
+    ])
+      await assert.rejects(at(dir), /only inside the repository/, dir);
+    await assert.rejects(at(path.join(repo, 'existing')), /already exists/);
+    await assert.rejects(at(repo), /already exists/);
+  });
+
+  test('a repository that is the home folder, or holds it, only allows its neighbours', async () => {
+    await assert.rejects(at(path.join(repo, '.config', 'git'), [repo], repo), /only inside the repository/);
+    await assert.rejects(at(path.join(repo, 'bin'), [base], repo), /only inside the repository/);
+    assert.equal(await at(path.join(base, 'app-wt'), [repo], repo), path.join(base, 'app-wt'));
+  });
+
+  test('a linked worktree also counts its main repository as a root', async () => {
+    const linked = path.join(base, 'app-feature-tree');
+    fs.mkdirSync(linked);
+    assert.equal(await at(path.join(base, 'app-two'), [linked, repo]), path.join(base, 'app-two'));
+    assert.equal(
+      await at(path.join(base, 'app-feature-tree-2'), [linked, repo]),
+      path.join(base, 'app-feature-tree-2'),
+    );
   });
 });
