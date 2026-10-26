@@ -16,6 +16,8 @@ Each version uses up to four headings: New, Improved, Fixed and Security.
 
 ## Unreleased
 
+## 0.8.8 - 2026-10-26
+
 ### New
 
 - After an update, Git Octa says which version it has just updated to, with What's new, which opens that version's entry on the changelog at gitocta.com.
