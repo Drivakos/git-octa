@@ -1,8 +1,6 @@
-import * as api from '../api.js';
-
 // Git LFS.
 export default function lfsActions(ctx) {
-  const { act, dialogs, run } = ctx;
+  const { act, api, dialogs, run } = ctx;
   return {
     lfsTrack: (pattern) =>
       run(

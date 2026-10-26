@@ -1,6 +1,8 @@
 // @ts-check
 // Renderer-side wrapper around the preload bridge. Every call resolves with
 // the data or throws an Error carrying git's own message.
+import * as self from './api.js';
+
 let repoPath = null;
 export const setRepo = (p) => {
   repoPath = p;
@@ -12,8 +14,52 @@ async function unwrap(promise) {
   return r.data;
 }
 
-/** @param {keyof import('../electron/git/ops').Ops} op @param {unknown[]} args */
-export const git = (op, ...args) => unwrap(window.octa.git(op, repoPath, ...args));
+// The calls that act on one repository, `repo()`.
+/** @param {() => string | null} repo */
+const repoCalls = (repo) => ({
+  /** @param {keyof import('../electron/git/ops').Ops} op @param {unknown[]} args */
+  git: (op, ...args) => unwrap(window.octa.git(op, repo(), ...args)),
+  openTerminal: () => unwrap(window.octa.openTerminal(repo())),
+  openFile: (file) => unwrap(window.octa.openFile(repo(), file)),
+  openRepoInEditor: () => unwrap(window.octa.openRepoInEditor(repo())),
+  hostingList: (p = repo()) => unwrap(window.octa.hostingList(p)),
+  // A panel action on a hosted remote (by its name).
+  hosting: (remote, action, ...args) => unwrap(window.octa.hostingCall(repo(), action, remote, ...args)),
+  prTemplates: () => unwrap(window.octa.hostingTemplates(repo())),
+  repoSettings: (p = repo()) => unwrap(window.octa.repoSettings(p)),
+  setRepoSettings: (value, p = repo()) => unwrap(window.octa.setRepoSettings(p, value)),
+  aiCommitMessage: (amend) => unwrap(window.octa.aiCommitMessage(repo(), amend)),
+  aiStashMessage: () => unwrap(window.octa.aiStashMessage(repo())),
+  aiRegroup: (newest, oldest) => unwrap(window.octa.aiRegroup(repo(), newest, oldest)),
+  showInFolder: (file) => unwrap(window.octa.showInFolder(repo(), file)),
+  openAncestor: (dir) => unwrap(window.octa.openAncestor(repo(), dir)),
+});
+
+// Exported, they act on the current tab's repository (setRepo).
+export const {
+  git,
+  openTerminal,
+  openFile,
+  openRepoInEditor,
+  hostingList,
+  hosting,
+  prTemplates,
+  repoSettings,
+  setRepoSettings,
+  aiCommitMessage,
+  aiStashMessage,
+  aiRegroup,
+  showInFolder,
+  openAncestor,
+} = repoCalls(() => repoPath);
+
+// This whole module with the calls above kept to `repo`, whichever tab is
+// current later. Actions use it, so a commit-and-push or a stash, checkout and
+// pop finishes in the repository it started in when the user switches tabs
+// halfway. (The module imports itself for the namespace.)
+/** @param {string | null} repo */
+export const at = (repo) => ({ ...self, ...repoCalls(() => repo) });
+
 /** In another open repository than the current one. @param {string} repo @param {keyof import('../electron/git/ops').Ops} op @param {unknown[]} args */
 export const gitIn = (repo, op, ...args) => unwrap(window.octa.git(op, repo, ...args));
 export const cancelGit = () => unwrap(window.octa.cancelGit());
@@ -27,24 +73,17 @@ export const initAccounts = (provider) => unwrap(window.octa.initAccounts(provid
 export const initProjects = (provider, owner) => unwrap(window.octa.initProjects(provider, owner));
 export const cloneRepo = (url, dest, opts) => unwrap(window.octa.cloneRepo(url, dest, opts));
 export const closeRepo = (p) => unwrap(window.octa.closeRepo(p));
-export const openTerminal = () => unwrap(window.octa.openTerminal(repoPath));
 export const version = () => unwrap(window.octa.version());
 export const checkUpdates = () => unwrap(window.octa.checkUpdates());
 export const updateState = () => unwrap(window.octa.updateState());
 export const downloadUpdate = () => unwrap(window.octa.downloadUpdate());
 export const installUpdate = () => unwrap(window.octa.installUpdate());
-export const openFile = (file) => unwrap(window.octa.openFile(repoPath, file));
-export const openRepoInEditor = () => unwrap(window.octa.openRepoInEditor(repoPath));
 export const savePatch = (text, name) => unwrap(window.octa.savePatch(text, name));
 export const recentList = () => unwrap(window.octa.recentList());
 export const recentRemove = (p) => unwrap(window.octa.recentRemove(p));
 export const homeDir = () => unwrap(window.octa.homeDir());
 export const copy = (text) => unwrap(window.octa.copy(text));
 export const githubAvatar = (repo, email) => unwrap(window.octa.githubAvatar(repo, email));
-export const hostingList = (p = repoPath) => unwrap(window.octa.hostingList(p));
-// A panel action on a hosted remote (by its name).
-export const hosting = (remote, action, ...args) => unwrap(window.octa.hostingCall(repoPath, action, remote, ...args));
-export const prTemplates = () => unwrap(window.octa.hostingTemplates(repoPath));
 // Preferences > Integrations, by provider id (see HostingProvider in electron/ipc.d.ts).
 export const hostingStatus = (provider) => unwrap(window.octa.hostingStatus(provider));
 export const hostingSetToken = (provider, value) => unwrap(window.octa.hostingSetToken(provider, value));
@@ -60,8 +99,6 @@ export const systemFonts = () => unwrap(window.octa.systemFonts());
 export const setGitExecutable = (p) => unwrap(window.octa.setGitExecutable(p));
 export const browseGitExecutable = () => unwrap(window.octa.browseGitExecutable());
 export const settingsUpdate = (patch) => unwrap(window.octa.settingsUpdate(patch));
-export const repoSettings = (p = repoPath) => unwrap(window.octa.repoSettings(p));
-export const setRepoSettings = (value, p = repoPath) => unwrap(window.octa.setRepoSettings(p, value));
 export const gitConfigGet = () => unwrap(window.octa.gitConfigGet());
 export const chooseFolder = (title, defaultPath) => unwrap(window.octa.chooseFolder(title, defaultPath));
 export const profilesGet = () => unwrap(window.octa.profilesGet());
@@ -81,9 +118,6 @@ export const trustFolder = (dir) => unwrap(window.octa.trustFolder(dir));
 export const aiSetKey = (provider, key) => unwrap(window.octa.aiSetKey(provider, key));
 export const aiTest = (provider) => unwrap(window.octa.aiTest(provider));
 export const aiModels = (provider) => unwrap(window.octa.aiModels(provider));
-export const aiCommitMessage = (amend) => unwrap(window.octa.aiCommitMessage(repoPath, amend));
-export const aiStashMessage = () => unwrap(window.octa.aiStashMessage(repoPath));
-export const aiRegroup = (newest, oldest) => unwrap(window.octa.aiRegroup(repoPath, newest, oldest));
 export const favorites = () => unwrap(window.octa.favorites());
 export const toggleFavorite = (dir) => unwrap(window.octa.toggleFavorite(dir));
 export const repoSummary = (dir) => unwrap(window.octa.repoSummary(dir));
@@ -92,5 +126,3 @@ export const pullRepo = (dir) => unwrap(window.octa.pullRepo(dir));
 export const openRepoFolder = (dir) => unwrap(window.octa.openRepoFolder(dir));
 export const repoTerminal = (dir) => unwrap(window.octa.repoTerminal(dir));
 export const repoEditor = (dir) => unwrap(window.octa.repoEditor(dir));
-export const showInFolder = (file) => unwrap(window.octa.showInFolder(repoPath, file));
-export const openAncestor = (dir) => unwrap(window.octa.openAncestor(repoPath, dir));

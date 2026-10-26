@@ -16,6 +16,10 @@ Each version uses up to four headings: New, Improved, Fixed and Security.
 
 ## Unreleased
 
+### Fixed
+
+- Switching to another tab while an action is still running, such as Commit and Push held up by a slow commit hook, no longer carries the rest of that action over to the other tab's repository. The push, the reapplied changes after a checkout, and the undo history all stay with the repository the action started in.
+
 ## 0.8.7 - 2026-10-25
 
 ### New

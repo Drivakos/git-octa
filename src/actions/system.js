@@ -1,8 +1,6 @@
-import * as api from '../api.js';
-
 // The OS and the app shell: clipboard, terminal, editor, external tools, toasts.
 export default function systemActions(ctx) {
-  const { toast } = ctx;
+  const { api, toast } = ctx;
   return {
     terminal: () => api.openTerminal().catch((e) => toast(e.message, 'error')),
     notify: (text) => toast(text),

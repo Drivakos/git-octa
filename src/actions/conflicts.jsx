@@ -1,4 +1,3 @@
-import * as api from '../api.js';
 import ConflictEditor from '../components/ConflictEditor.jsx';
 import { conflictCount, parseDiff3 } from '../merge.js';
 
@@ -7,7 +6,7 @@ export const isDeleteConflict = (f) => /D/.test(f.kind ?? '');
 
 // Conflicts and operations in progress (merge, rebase, cherry-pick).
 export default function conflictActions(ctx) {
-  const { act, dialogs, refresh, run, status, toast, undoable } = ctx;
+  const { act, api, dialogs, refresh, run, status, toast, undoable } = ctx;
 
   // "<file> has been modified on X, but deleted on Y" prompt.
   const resolveDeleted = async (f) => {

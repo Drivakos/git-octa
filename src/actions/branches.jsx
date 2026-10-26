@@ -1,5 +1,4 @@
 import RebaseEditor from '../components/RebaseEditor.jsx';
-import * as api from '../api.js';
 import { WIP } from '../graph.js';
 import { short } from '../util.js';
 
@@ -7,6 +6,7 @@ import { short } from '../util.js';
 export default function branchActions(ctx) {
   const {
     act,
+    api,
     bumpHistory,
     cur,
     data,

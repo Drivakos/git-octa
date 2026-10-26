@@ -936,6 +936,34 @@ const remoteLog = gitc(privateBare, 'log', '--format=%s', 'main');
 if (!remoteLog.includes('From Bea again') || !remoteLog.includes('Mine, after Bea again')) throw new Error(remoteLog);
 ok('a rejected push focuses "Pull and push", which keeps the other commit and pushes ours');
 
+// An action keeps to the repository it started in: Commit and Push here, then
+// switch to the demo tab while a slow hook holds up the commit. The push must
+// still go to this repository's remote, not run in demo.
+{
+  const hook = path.join(clone, '.git', 'hooks', 'pre-commit');
+  fs.writeFileSync(hook, '#!/bin/sh\nsleep 2\n', { mode: 0o755 });
+  fs.writeFileSync(path.join(clone, 'raced.txt'), 'raced\n');
+  await waitFor(`$t('.group-head', 'Unstaged (1)')`, 'raced file detected', 10000);
+  await run(`$click('.btn-outline', 'Stage All Changes')`);
+  await waitFor(`$t('.group-head', 'Staged (1)')`, 'raced file staged');
+  await run(`$type('.summary', 'Pushed from the tab it started in')`);
+  await waitFor(`$t('.commit-btn', 'and Push')`, 'push after committing still on');
+  await run(`$click('.commit-btn'); $click('.tab', 'demo')`);
+  await waitFor(`$all('.tb-big')[0]?.textContent === 'demo'`, 'on the demo tab while the commit runs');
+  const end = Date.now() + 30000;
+  while (gitc(privateBare, 'log', '-1', '--format=%s', 'main') !== 'Pushed from the tab it started in') {
+    if (Date.now() > end) throw new Error('the push left its repository when the tab changed');
+    await sleep(200);
+  }
+  fs.rmSync(hook);
+  await run(`$click('.tab', 'private-clone')`);
+  await waitFor(
+    `$all('.tb-big')[0]?.textContent === 'private-clone' && $all('.graph-scroll .msg-text')[0]?.textContent === 'Pushed from the tab it started in'`,
+    'back on private-clone',
+  );
+  ok('Commit and Push finishes in its own repository when the user switches tabs while it runs');
+}
+
 // Back on a tab seen before: its graph shows on the next frame, not a skeleton,
 // and the status bar shows a spinner while it refreshes.
 await run(`

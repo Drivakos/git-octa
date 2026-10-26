@@ -1,8 +1,6 @@
-import * as api from '../api.js';
-
 // Submodules.
 export default function submoduleActions(ctx) {
-  const { dialogs, openPath, repoPath, run, setDiff, setSelection, setWipMessage, status, wipMessage } = ctx;
+  const { api, dialogs, openPath, repoPath, run, setDiff, setSelection, setWipMessage, status, wipMessage } = ctx;
   return {
     // "Add Submodule".
     addSubmodule: async () => {

@@ -1,10 +1,10 @@
-import * as api from '../api.js';
 import { hostedRemote, issueBranchName, parseQuery } from '../hosting.js';
 
 // Hosted remotes (GitHub, GitLab, Bitbucket, Azure DevOps): pull requests, issues and their saved filters.
 export default function hostingActions(ctx) {
   const {
     act,
+    api,
     data,
     dialogs,
     hosting,

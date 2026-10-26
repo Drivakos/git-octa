@@ -538,7 +538,11 @@ export default function App() {
 
   // --- undo / redo ------------------------------------------------------
 
+  // The git calls actions make, kept to this render's repository: an action
+  // the user switches tabs during still finishes where it started.
+  const repoApi = api.at(repoPath);
   const { history, bumpHistory, headNow, run, undoable, moveInverse, smartCheckout, goTo } = actionRunner({
+    api: repoApi,
     dialogs,
     errorToast,
     histories,
@@ -627,6 +631,7 @@ export default function App() {
   const act = {};
   const ctx = {
     act,
+    api: repoApi,
     bumpHistory,
     cur,
     data,

@@ -1,9 +1,8 @@
-import * as api from '../api.js';
 import { short } from '../util.js';
 
 // Worktrees.
 export default function worktreeActions(ctx) {
-  const { dialogs, openPath, refresh, refs, repo, repoPath, run, setBusy, status, toast } = ctx;
+  const { api, dialogs, openPath, refresh, refs, repo, repoPath, run, setBusy, status, toast } = ctx;
   return {
     openWorktree: (p) => openPath(p),
     // With no branch or commit: a new branch from HEAD ("Add Worktree").

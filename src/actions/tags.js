@@ -1,9 +1,8 @@
-import * as api from '../api.js';
 import { short } from '../util.js';
 
 // Tags: create, annotate, check out, push, delete.
 export default function tagActions(ctx) {
-  const { act, data, defaultRemote, dialogs, goTo, refs, run, smartCheckout, status, toast, undoable } = ctx;
+  const { act, api, data, defaultRemote, dialogs, goTo, refs, run, smartCheckout, status, toast, undoable } = ctx;
   return {
     // "Create tag…" (a name) and "Create annotated tag…"
     // (a name and a message, signed when tag.gpgSign says so).

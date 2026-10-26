@@ -1,8 +1,6 @@
-import * as api from '../api.js';
-
 // Gitflow.
 export default function gitflowActions(ctx) {
-  const { act, data, dialogs, refs, run, status } = ctx;
+  const { act, api, data, dialogs, refs, run, status } = ctx;
   return {
     // --- Gitflow ---
     gitflowInit: async () => {

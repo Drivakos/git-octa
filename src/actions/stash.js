@@ -1,10 +1,10 @@
-import * as api from '../api.js';
 import { stashName } from '../util.js';
 
 // Stashes: stash, apply, pop, rename, drop.
 export default function stashActions(ctx) {
   const {
     act,
+    api,
     data,
     dialogs,
     repoPath,

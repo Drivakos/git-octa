@@ -1,6 +1,5 @@
 import RegroupDialog from '../components/RegroupDialog.jsx';
 import SigningDialog from '../components/SigningDialog.jsx';
-import * as api from '../api.js';
 import { planMove, planRebase } from '../multi.js';
 import { short } from '../util.js';
 
@@ -10,6 +9,7 @@ const sameHead = (a, b) => a.sha === b.sha && a.branch === b.branch;
 export default function commitActions(ctx) {
   const {
     act,
+    api,
     bumpHistory,
     cur,
     data,

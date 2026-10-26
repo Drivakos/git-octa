@@ -1,5 +1,3 @@
-import * as api from '../api.js';
-
 export const PULL_MODES = {
   ff: 'Pull, fast-forward when possible',
   'ff-only': 'Pull, fast-forward or stop',
@@ -12,6 +10,7 @@ const REJECTED = /\[rejected\]|non-fast-forward|fetch first|stale info/i;
 export default function remoteActions(ctx) {
   const {
     act,
+    api,
     defaultRemote,
     dialogs,
     errorToast,

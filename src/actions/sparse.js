@@ -1,8 +1,6 @@
-import * as api from '../api.js';
-
 // Sparse checkout.
 export default function sparseActions(ctx) {
-  const { act, data, dialogs, run } = ctx;
+  const { act, api, data, dialogs, run } = ctx;
   return {
     // --- sparse checkout ---
     sparseEdit: async () => {

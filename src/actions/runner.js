@@ -1,4 +1,3 @@
-import * as api from '../api.js';
 import { short } from '../util.js';
 
 // electron/git/run.js IDENTITY_UNKNOWN: a commit was refused because git has no name and email.
@@ -7,7 +6,7 @@ const CONFLICT = /^CONFLICT \(|Automatic merge failed|could not apply|after reso
 
 // How actions run: the busy indicator, toasts, a refresh afterwards, and the undo / redo history.
 export default function actionRunner(ctx) {
-  const { dialogs, errorToast, histories, openPath, refresh, repoPath, setBusy, setHistoryTick, toast } = ctx;
+  const { api, dialogs, errorToast, histories, openPath, refresh, repoPath, setBusy, setHistoryTick, toast } = ctx;
 
   const history = () => {
     if (!histories.current.has(repoPath)) histories.current.set(repoPath, { undo: [], redo: [] });

@@ -1,9 +1,9 @@
-import * as api from '../api.js';
 import { ignorePattern, short } from '../util.js';
 
 // The working copy: stage, unstage, discard, hunks, ignore, file edits.
 export default function fileActions(ctx) {
   const {
+    api,
     dialogs,
     diff,
     editorRef,
