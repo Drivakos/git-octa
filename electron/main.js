@@ -512,6 +512,7 @@ app.whenReady().then(async () => {
   security.serveApp(session.defaultSession.protocol, net);
   const helper = await askpass.start(() => win, hosting.credential);
   git.setEnv(helper.env);
+  git.setAskpass(helper.grant);
   app.on('will-quit', helper.stop);
   git.setConnectedOrigins(hosting.connectedOrigins);
   applyGeneral();
@@ -709,7 +710,7 @@ app.whenReady().then(async () => {
   handle('hosting:connectCancel', (provider) => hosting.connectCancel(provider));
   handle('hosting:repos', (provider) => hosting.repos(provider));
   listen('menu:state', (_e, next) => menu.update(next));
-  listen('askpass:reply', (_e, id, value) => askpass.reply(id, value));
+  listen('askpass:reply', (_e, id, value, useConnected) => askpass.reply(id, value, useConnected === true));
   // A desktop notification was clicked: bring the window forward.
   listen('window:focus', (e) => {
     const w = BrowserWindow.fromWebContents(e.sender);

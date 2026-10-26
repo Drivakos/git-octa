@@ -122,7 +122,8 @@ export interface Invoke {
 /** ipcRenderer.send → ipcMain.on() in main.js (no reply). */
 export interface Send {
   'menu:state': [state: object];
-  'askpass:reply': [id: number, value: string | null];
+  /** `useConnected`: send the connected account's answer the user agreed to. */
+  'askpass:reply': [id: number, value: string | null, useConnected?: boolean];
   'window:focus': [];
   'window:reload': [];
   'window:theme': [theme: 'dark' | 'light' | 'system'];
@@ -134,7 +135,8 @@ export interface Events {
   'menu:command': [cmd: string];
   /** 'status': only the index changed, so only the status needs reading. */
   'repo:changed': [scope: 'status' | 'full'];
-  'askpass:prompt': [id: number, prompt: string];
+  /** `connected`: a connected account could answer; `command` is the local git command asking. */
+  'askpass:prompt': [id: number, prompt: string, connected: { command: string } | null];
   'git:network': [count: number];
   'activity:changed': [];
   'updates:state': [state: UpdateState];

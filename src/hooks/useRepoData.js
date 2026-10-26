@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import * as api from '../api.js';
 import { load, save } from '../storage.js';
-import { keepUnchanged, sameCommits } from '../repo-data.js';
+import { keepUnchanged, loadRepoData, sameCommits } from '../repo-data.js';
 
 // The open repository's data (log, refs, status, stashes…), kept fresh by the
 // file watcher, window focus and a status poll, and the per-repository
@@ -40,27 +40,8 @@ export default function useRepoData({ repoPath, openPaths, commitLoading, toast,
     const seq = ++refreshSeq.current;
     setRefreshing((n) => n + 1);
     try {
-      const refs = await api.git('refs');
-      // Forget hidden / focused branches that no longer exist.
-      const names = new Set([
-        ...refs.local.map((b) => `refs/heads/${b.name}`),
-        ...refs.remote.map((b) => `refs/remotes/${b.name}`),
-      ]);
-      const view = {
-        hide: refViewRef.current.hide.filter((r) => names.has(r)),
-        focus: refViewRef.current.focus.filter((r) => names.has(r)),
-      };
-      const [log, status, stashes, submodules, worktrees, lfs, signing, gitflow, sparse] = await Promise.all([
-        api.git('log', commitLoadingRef.current.showAll ? 0 : logLimitRef.current, view),
-        api.git('status'),
-        api.git('stashes'),
-        api.git('submodules').catch(() => []),
-        api.git('worktrees').catch(() => []),
-        api.git('lfsInfo').catch(() => null),
-        api.git('signingConfig').catch(() => null),
-        api.git('gitflowConfig').catch(() => null),
-        api.git('sparseInfo').catch(() => null),
-      ]);
+      const limit = commitLoadingRef.current.showAll ? 0 : logLimitRef.current;
+      const { log, ...rest } = await loadRepoData(path, limit, refViewRef.current);
       if (repoRef.current === path && seq === refreshSeq.current) {
         // The graph also gets the stashes' index commits, which stand for the stashes in it.
         setData((prev) => {
@@ -68,15 +49,7 @@ export default function useRepoData({ repoPath, openPaths, commitLoading, toast,
           return keepUnchanged(prev, {
             log: sameLog ? prev.log : log.filter((c) => !c.stashIndex),
             graphLog: sameLog ? prev.graphLog : log,
-            refs,
-            status,
-            stashes,
-            submodules,
-            worktrees,
-            lfs,
-            signing,
-            gitflow,
-            sparse,
+            ...rest,
           });
         });
       }
@@ -93,10 +66,12 @@ export default function useRepoData({ repoPath, openPaths, commitLoading, toast,
     async (submodules = false) => {
       const path = repoRef.current;
       if (!path) return;
+      // Bound to `path`, like loadRepoData, in case the tab changes meanwhile.
+      const { git } = api.at(path);
       try {
         const [status, subs] = await Promise.all([
-          api.git('status'),
-          submodules ? api.git('submodules').catch(() => null) : null,
+          git('status'),
+          submodules ? git('submodules').catch(() => null) : null,
         ]);
         if (repoRef.current === path) {
           setData((d) => {

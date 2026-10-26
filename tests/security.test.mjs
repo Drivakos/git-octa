@@ -100,23 +100,37 @@ describe('allowPermission', () => {
 });
 
 // The credential prompt server (electron/askpass-server.js) answers only its
-// own helper, which sends the launch's key.
+// own helper, which sends the running command's key. A connected account
+// answers network commands on its own, other commands only once the user agrees.
 describe('askpass', () => {
   const askpass = require(APP + '/electron/askpass-server.js');
   const helper = path.join(APP, 'electron', 'askpass.js');
   let server;
+  // The prompts the page was sent, and a way to wait for the next one.
+  const sent = [];
+  let onSend = () => {};
+  const win = {
+    isDestroyed: () => false,
+    webContents: {
+      send: (channel, ...args) => {
+        sent.push([channel, ...args]);
+        onSend(args);
+      },
+    },
+  };
+  let withWindow = false;
   before(async () => {
     server = await askpass.start(
-      () => null,
+      () => (withWindow ? win : null),
       async (prompt) => (prompt.includes('github.com') ? 'connected-token' : null),
     );
   });
   after(() => server.stop());
 
   // The helper as git runs it, with the environment the server handed out.
-  const ask = (prompt, env = server.env) =>
+  const ask = (prompt, env) =>
     new Promise((resolve) => {
-      execFile(process.execPath, [helper, prompt], { env: { ...process.env, ...env } }, (err, stdout) =>
+      execFile(process.execPath, [helper, prompt], { env: { ...process.env, ...server.env, ...env } }, (err, stdout) =>
         resolve(err ? { code: err.code } : { code: 0, value: stdout.trim() }),
       );
     });
@@ -130,32 +144,84 @@ describe('askpass', () => {
       conn.on('close', () => resolve(buf));
       conn.on('error', () => resolve(buf));
     });
+  const github = "Password for 'https://x@github.com': ";
 
-  test('the helper with the key gets the answer', async () => {
-    assert.match(server.env.GITOCTA_ASKPASS_KEY, /^[0-9a-f]{64}$/);
-    assert.deepEqual(await ask("Password for 'https://x@github.com': "), { code: 0, value: 'connected-token' });
+  test('a network command gets the connected account without a dialog', async () => {
+    assert.equal(server.env.GITOCTA_ASKPASS_KEY, undefined, 'no key shared by every command');
+    const pass = server.grant({ auto: true, command: 'push' });
+    assert.match(pass.env.GITOCTA_ASKPASS_KEY, /^[0-9a-f]{64}$/);
+    assert.deepEqual(await ask(github, pass.env), { code: 0, value: 'connected-token' });
     // No answer and no window: the helper exits non-zero, as on Cancel.
-    assert.deepEqual(await ask("Password for 'https://example.com': "), { code: 1 });
+    assert.deepEqual(await ask("Password for 'https://example.com': ", pass.env), { code: 1 });
+    pass.revoke();
   });
 
-  test('without the key, with another key or not as JSON, nothing comes back', async () => {
-    const prompt = "Password for 'https://x@github.com': ";
-    assert.deepEqual(await ask(prompt, { ...server.env, GITOCTA_ASKPASS_KEY: '' }), { code: 1 });
-    assert.deepEqual(await ask(prompt, { ...server.env, GITOCTA_ASKPASS_KEY: 'a'.repeat(64) }), { code: 1 });
+  test('a local command (a hook) gets the connected account only after the user agrees', async () => {
+    withWindow = true;
+    const pass = server.grant({ auto: false, command: 'commit' });
+    try {
+      // No window: nobody can agree, so nothing comes back.
+      withWindow = false;
+      assert.deepEqual(await ask(github, pass.env), { code: 1 });
+      withWindow = true;
+      // The user types something else.
+      onSend = ([id, , connected]) => {
+        assert.deepEqual(connected, { command: 'commit' });
+        askpass.reply(id, 'typed');
+      };
+      assert.deepEqual(await ask(github, pass.env), { code: 0, value: 'typed' });
+      // The user cancels.
+      onSend = ([id]) => askpass.reply(id, null);
+      assert.deepEqual(await ask(github, pass.env), { code: 1 });
+      // The page asks to use the connected account for a prompt that has none.
+      onSend = ([id, , connected]) => {
+        assert.equal(connected, null);
+        askpass.reply(id, null, true);
+      };
+      assert.deepEqual(await ask("Password for 'https://example.com': ", pass.env), { code: 1 });
+      // The user agrees: this prompt and the rest of the command get the token.
+      onSend = ([id]) => askpass.reply(id, null, true);
+      assert.deepEqual(await ask(github, pass.env), { code: 0, value: 'connected-token' });
+      const before = sent.length;
+      assert.deepEqual(await ask(github, pass.env), { code: 0, value: 'connected-token' });
+      assert.equal(sent.length, before, 'no second dialog for the same command');
+      // Another local command asks again.
+      const other = server.grant({ command: 'checkout' });
+      onSend = ([id]) => askpass.reply(id, null);
+      assert.deepEqual(await ask(github, other.env), { code: 1 });
+      other.revoke();
+    } finally {
+      pass.revoke();
+      withWindow = false;
+      onSend = () => {};
+    }
+  });
+
+  test("without a key, with a finished command's key, another key or not as JSON, nothing comes back", async () => {
+    const pass = server.grant({ auto: true, command: 'fetch' });
+    pass.revoke();
+    assert.deepEqual(await ask(github, pass.env), { code: 1 });
+    assert.deepEqual(await ask(github, { GITOCTA_ASKPASS_KEY: '' }), { code: 1 });
+    assert.deepEqual(await ask(github, { GITOCTA_ASKPASS_KEY: 'a'.repeat(64) }), { code: 1 });
     for (const line of [
-      JSON.stringify(prompt),
-      JSON.stringify({ prompt }),
-      JSON.stringify({ key: 'é'.repeat(32), prompt }),
+      JSON.stringify(github),
+      JSON.stringify({ prompt: github }),
+      JSON.stringify({ key: 'é'.repeat(32), prompt: github }),
+      JSON.stringify({ key: 42, prompt: github }),
       'not json',
     ])
       assert.equal(await raw(line), '', line);
   });
 
-  test('promptOf', () => {
-    const key = 'k'.repeat(64);
-    assert.equal(askpass.promptOf(JSON.stringify({ key, prompt: 'Username:' }), key), 'Username:');
-    assert.equal(askpass.promptOf(JSON.stringify({ key }), key), 'Password:');
-    assert.equal(askpass.promptOf(JSON.stringify({ key: key.slice(1), prompt: 'x' }), key), null);
-    assert.equal(askpass.promptOf('null', key), null);
+  test('requestOf', () => {
+    const pass = server.grant({ auto: true, command: 'pull' });
+    const key = pass.env.GITOCTA_ASKPASS_KEY;
+    assert.equal(askpass.requestOf(JSON.stringify({ key, prompt: 'Username:' })).prompt, 'Username:');
+    assert.equal(askpass.requestOf(JSON.stringify({ key })).prompt, 'Password:');
+    assert.equal(askpass.requestOf(JSON.stringify({ key })).grant.auto, true);
+    assert.equal(askpass.requestOf(JSON.stringify({ key: key.slice(1), prompt: 'x' })), null);
+    assert.equal(askpass.requestOf('null'), null);
+    pass.revoke();
+    assert.equal(askpass.requestOf(JSON.stringify({ key })), null);
   });
 });

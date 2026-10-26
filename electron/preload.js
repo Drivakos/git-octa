@@ -106,7 +106,7 @@ const octa = {
   onMenu: (cb) => subscribe('menu:command', cb),
   onRepoChanged: (cb) => subscribe('repo:changed', cb),
   onAskpass: (cb) => subscribe('askpass:prompt', cb),
-  askpassReply: (id, value) => send('askpass:reply', id, value),
+  askpassReply: (id, value, useConnected) => send('askpass:reply', id, value, useConnected),
 };
 
 /** @typedef {typeof octa} OctaBridge window.octa in the renderer (src/global.d.ts). */

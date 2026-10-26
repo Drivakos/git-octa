@@ -160,6 +160,19 @@ async function hashFiles(repo, list, write) {
 // `git merge-tree` to see whether it would conflict. Nothing is written to the
 // working tree or the index.
 
+// One version of a file ('worktree', 'index' or a revision) as a Buffer, or
+// only its size when that is over `limit`: a huge blob is never read whole.
+async function readVersion(repo, where, file, limit) {
+  if (where === 'worktree') {
+    const full = await insideReal(repo, file);
+    const { size } = await fs.stat(full);
+    return size > limit ? size : fs.readFile(full);
+  }
+  const spec = `${where === 'index' ? '' : rev(where)}:${file}`;
+  const size = Number((await git(repo, ['cat-file', '-s', spec])).trim());
+  return size > limit ? size : git(repo, ['cat-file', 'blob', spec], { raw: true, maxBytes: limit });
+}
+
 module.exports = {
   // "Remove lock": a stale index.lock left by a git that stopped part-way.
   async removeIndexLock(repo) {
@@ -263,13 +276,12 @@ module.exports = {
     files([file]);
     let buf;
     try {
-      if (where === 'worktree') buf = await fs.readFile(await insideReal(repo, file));
-      else buf = await git(repo, ['cat-file', 'blob', `${where === 'index' ? '' : rev(where)}:${file}`], { raw: true });
+      buf = await readVersion(repo, where, file, FILE_TEXT_LIMIT);
     } catch (e) {
       if (/Invalid revision|outside the repository/.test(e.message)) throw e;
       return null;
     }
-    if (buf.length > FILE_TEXT_LIMIT) return { size: buf.length, tooLarge: true };
+    if (typeof buf === 'number') return { size: buf, tooLarge: true };
     if (buf.subarray(0, 8000).includes(0)) return { size: buf.length, binary: true };
     const enc = encodings.get(repo);
     return { size: buf.length, text: enc ? decodeText(buf, enc) : buf.toString('utf8') };
@@ -316,13 +328,12 @@ module.exports = {
     files([file]);
     let buf;
     try {
-      if (where === 'worktree') buf = await fs.readFile(await insideReal(repo, file));
-      else buf = await git(repo, ['cat-file', 'blob', `${where === 'index' ? '' : rev(where)}:${file}`], { raw: true });
+      buf = await readVersion(repo, where, file, BLOB_PREVIEW);
     } catch (e) {
       if (/Invalid revision/.test(e.message)) throw e;
       return null;
     }
-    return { size: buf.length, data: buf.length <= BLOB_PREVIEW ? buf.toString('base64') : null };
+    return typeof buf === 'number' ? { size: buf, data: null } : { size: buf.length, data: buf.toString('base64') };
   },
 
   stage(repo, list) {

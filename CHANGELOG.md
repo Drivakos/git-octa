@@ -21,12 +21,15 @@ Each version uses up to four headings: New, Improved, Fixed and Security.
 - Inline View, File View and Blame now open large files at once. A file of tens of thousands of lines used to hold up the window for a moment; its lines now appear as you scroll to them.
 - A diff too large to show straight away now says how large it is, with a button to show it anyway, and in Inline View one to show only the changes. A file too large to show offers to open it in your editor.
 - Refreshing a repository with a long history does less work when little has changed, so switching back to Git Octa stays smooth with Show All Commits on.
+- On Linux, opening a large repository, above all one with many Git LFS files or submodules, no longer holds up the window, and Git Octa leaves more of the system's file-watching limit to your editor and other tools.
 
 ### Fixed
 
 - If a panel such as a pull request, an issue or Preferences can't be shown, Git Octa now says so in its place, with Try Again, Reload Window and Close, instead of leaving the window empty.
 - If Git Octa's window stops working or stops responding, Git Octa now offers to reload it, and your open tabs come back.
 - Switching to another tab while an action is still running, such as Commit and Push held up by a slow commit hook, no longer carries the rest of that action over to the other tab's repository. The push, the reapplied changes after a checkout, and the undo history all stay with the repository the action started in.
+- Switching to another tab and quickly back no longer shows the other repository's commits and changes in the first tab until its next refresh.
+- Selecting a binary file of hundreds of megabytes in a diff no longer brings up an error and leaves the preview loading. Its size shows instead.
 
 ### Security
 

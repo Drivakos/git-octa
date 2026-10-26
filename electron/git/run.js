@@ -15,6 +15,12 @@ let extraEnv = {};
 const setEnv = (env) => {
   extraEnv = env;
 };
+// The credential prompt server's key for one command (askpass-server.js grant).
+/** @type {((opts: { auto: boolean, command: string }) => { env: Record<string, string>, revoke: () => void }) | null} */
+let askpassGrant = null;
+const setAskpass = (fn) => {
+  askpassGrant = fn;
+};
 // Preferences > SSH: with the local agent off, connect with the chosen key
 // file only.
 let sshPrefs = {};
@@ -219,14 +225,22 @@ const duration = (ms) =>
       ? `${Math.round(ms / 1000)} s`
       : `${ms} ms`;
 
+// Output kept as text is capped well below V8's longest string (about 512 MB),
+// which a huge blob or diff would otherwise exceed and crash the main process.
+const MAX_TEXT = 256 * 1024 * 1024;
+
 // `raw` resolves with stdout as a Buffer (file contents), not a string;
 // `decode` names the character encoding of stdout (default UTF-8). With
 // `timeout` (ms) the command is stopped and rejects once that has passed.
-function run(cmd, cwd, args, { input, okCodes = [0], env, raw, decode, timeout } = {}) {
+// With `maxBytes` (default MAX_TEXT for text) it is stopped and rejects once
+// stdout is longer than that.
+function run(cmd, cwd, args, { input, okCodes = [0], env, raw, decode, timeout, maxBytes } = {}) {
   return new Promise((resolve, reject) => {
     const isNetwork = isNetworkCommand(args);
     const cancelable = isNetwork || isHookedCommand(args);
     const group = cancelable && process.platform !== 'win32';
+    // Only network commands get a connected account's token without asking.
+    const pass = askpassGrant?.({ auto: isNetwork, command: subcommand(args) ?? '' });
     const child = spawn(cmd, args, {
       cwd,
       detached: group,
@@ -235,6 +249,7 @@ function run(cmd, cwd, args, { input, okCodes = [0], env, raw, decode, timeout }
         ...extraEnv,
         ...sshEnv(),
         ...configEnv(),
+        ...pass?.env,
         GIT_TERMINAL_PROMPT: '0',
         GIT_OPTIONAL_LOCKS: '0',
         LC_ALL: 'C.UTF-8',
@@ -265,6 +280,7 @@ function run(cmd, cwd, args, { input, okCodes = [0], env, raw, decode, timeout }
         }, LOCAL_CANCEL_MS);
     }
     const done = (error) => {
+      pass?.revoke();
       log.done(error);
       clearTimeout(timer);
       clearTimeout(entry.slowTimer);
@@ -272,7 +288,20 @@ function run(cmd, cwd, args, { input, okCodes = [0], env, raw, decode, timeout }
     };
     const out = [];
     const err = [];
-    child.stdout.on('data', (d) => out.push(d));
+    const limit = maxBytes ?? (raw ? Infinity : MAX_TEXT);
+    let outBytes = 0;
+    child.stdout.on('data', (d) => {
+      if (entry.error) return;
+      outBytes += d.length;
+      if (outBytes > limit) {
+        out.length = 0;
+        return stop(
+          entry,
+          Object.assign(new Error(`git ${subcommand(args)}: the output is too large to show`), { tooLarge: true }),
+        );
+      }
+      out.push(d);
+    });
     child.stderr.on('data', (d) => err.push(d));
     child.on('error', (e) => {
       done(e);
@@ -283,20 +312,28 @@ function run(cmd, cwd, args, { input, okCodes = [0], env, raw, decode, timeout }
         done(entry.error);
         return reject(entry.error);
       }
-      const stdout = decode ? decodeText(Buffer.concat(out), decode) : Buffer.concat(out).toString('utf8');
-      // Paths go to git as `:(literal)<path>` (validate.literal); show them plain.
-      const stderr = stripLoaderNoise(Buffer.concat(err).toString('utf8')).replace(/:\(literal\)/g, '');
-      if (okCodes.includes(code)) {
-        done();
-        return resolve(raw ? Buffer.concat(out) : stdout);
+      // A throw here would be uncaught in the main process: reject instead.
+      try {
+        const buf = Buffer.concat(out);
+        const text = () => (decode ? decodeText(buf, decode) : buf.toString('utf8'));
+        // Paths go to git as `:(literal)<path>` (validate.literal); show them plain.
+        const stderr = stripLoaderNoise(Buffer.concat(err).toString('utf8')).replace(/:\(literal\)/g, '');
+        if (okCodes.includes(code)) {
+          done();
+          return resolve(raw ? buf : text());
+        }
+        // Merge/rebase report conflicts on stdout, so keep both streams.
+        const stdout = text();
+        const error = new Error(
+          [stderr.trim(), stdout.trim()].filter(Boolean).join('\n') ||
+            `${cmd} ${subcommand(args)} exited with code ${code}`,
+        );
+        done(error);
+        reject(error);
+      } catch (e) {
+        done(e);
+        reject(e);
       }
-      // Merge/rebase report conflicts on stdout, so keep both streams.
-      const error = new Error(
-        [stderr.trim(), stdout.trim()].filter(Boolean).join('\n') ||
-          `${cmd} ${subcommand(args)} exited with code ${code}`,
-      );
-      done(error);
-      reject(error);
     });
     child.stdin.on('error', () => {});
     child.stdin.end(input ?? undefined);
@@ -512,6 +549,7 @@ async function sshVersion() {
 
 module.exports = {
   setEnv,
+  setAskpass,
   setIdentity,
   requireIdentity,
   IDENTITY_UNKNOWN,

@@ -1168,6 +1168,26 @@ test('image / binary diffs: file versions from HEAD, index, working copy and a c
   await assert.rejects(async () => ops.fileBlob(img, '--output=x', 'logo.png'), /Invalid revision/);
 });
 
+test('huge files: only their size is read for previews, and output over a limit stops git with an error', async () => {
+  const { BLOB_PREVIEW, FILE_TEXT_LIMIT } = require(APP + '/electron/git/shared.js');
+  const { git } = require(APP + '/electron/git/run.js');
+  const big = path.join(tmp, 'big');
+  await init(big);
+  fs.writeFileSync(path.join(big, 'dump.bin'), Buffer.alloc(BLOB_PREVIEW + 1, 1));
+  fs.writeFileSync(path.join(big, 'huge.txt'), 'x'.repeat(FILE_TEXT_LIMIT + 1));
+  await commitAll(big, 'Add big files');
+  for (const where of ['HEAD', 'index', 'worktree']) {
+    assert.deepEqual(await ops.fileBlob(big, where, 'dump.bin'), { size: BLOB_PREVIEW + 1, data: null });
+    assert.deepEqual(await ops.fileText(big, where, 'huge.txt'), { size: FILE_TEXT_LIMIT + 1, tooLarge: true });
+  }
+  for (const raw of [true, false])
+    await assert.rejects(git(big, ['cat-file', 'blob', 'HEAD:huge.txt'], { raw, maxBytes: 1024 }), (e) => {
+      assert.equal(e.tooLarge, true);
+      assert.match(e.message, /too large to show/);
+      return true;
+    });
+});
+
 test('commit signing: generate a GPG key (4096-bit, passphrase via stdin); SSH and GPG signing by default or per commit, signed tags, signature status and details, keys, public key, global or repo config', async () => {
   // commit signing with throwaway SSH and GPG keys (nothing outside tmp)
   const sig = path.join(tmp, 'sig');
@@ -2877,31 +2897,47 @@ test('every IPC channel in electron/ipc.d.ts is handled in main.js, and no other
   assert.deepEqual(calls('listen'), keys('Send'));
 });
 
-test('the .git watcher asks for a status refresh when only the index changed, a full one otherwise', async () => {
-  const { watchGitDir } = require(APP + '/electron/watch.js');
-  const d = path.join(tmp, 'watched');
-  await init(d);
-  write(d, 'a.txt', '1\n');
-  await commitAll(d, 'one');
-  const seen = [];
-  const stop = watchGitDir(path.join(d, '.git'), (scope) => seen.push(scope));
-  // Events come in batches; wait until they have all arrived.
-  const settle = async () => {
-    await new Promise((r) => setTimeout(r, 1000));
-    return [...new Set(seen.splice(0))];
-  };
-  try {
-    await settle();
-    write(d, 'a.txt', '2\n');
-    await sh('git', ['-C', d, 'add', 'a.txt']);
-    assert.deepEqual(await settle(), ['status'], 'staging changes only the index');
-    await sh('git', ['-C', d, 'commit', '-qm', 'two']);
-    assert.ok((await settle()).includes('full'), 'a commit moves the branch');
-    await sh('git', ['-C', d, 'switch', '-qc', 'other']);
-    assert.ok((await settle()).includes('full'), 'a checkout moves HEAD');
-  } finally {
-    stop();
-  }
+for (const platform of [process.platform, 'linux'].filter((p, i, all) => all.indexOf(p) === i))
+  test(`the .git watcher asks for a status refresh when only the index changed, a full one otherwise (${platform})`, async () => {
+    const { watchGitDir } = require(APP + '/electron/watch.js');
+    const d = path.join(tmp, `watched-${platform}`);
+    await init(d);
+    write(d, 'a.txt', '1\n');
+    await commitAll(d, 'one');
+    const seen = [];
+    const stop = watchGitDir(path.join(d, '.git'), (scope) => seen.push(scope), platform);
+    // Events come in batches; wait until they have all arrived.
+    const settle = async () => {
+      await new Promise((r) => setTimeout(r, 1000));
+      return [...new Set(seen.splice(0))];
+    };
+    try {
+      await settle();
+      write(d, 'a.txt', '2\n');
+      await sh('git', ['-C', d, 'add', 'a.txt']);
+      assert.deepEqual(await settle(), ['status'], 'staging changes only the index');
+      await sh('git', ['-C', d, 'commit', '-qm', 'two']);
+      assert.ok((await settle()).includes('full'), 'a commit moves the branch');
+      await sh('git', ['-C', d, 'switch', '-qc', 'other']);
+      assert.ok((await settle()).includes('full'), 'a checkout moves HEAD');
+      // A branch in a folder that didn't exist yet, made without touching HEAD.
+      await sh('git', ['-C', d, 'branch', 'feature/nested']);
+      assert.ok((await settle()).includes('full'), 'a new branch in a new refs folder');
+    } finally {
+      stop();
+    }
+  });
+
+test('the .git watcher on Linux stays out of objects, LFS and submodules: only the top level and refs/', () => {
+  const { watchTargets } = require(APP + '/electron/watch.js');
+  assert.deepEqual(watchTargets('/r/.git', 'linux'), [
+    ['/r/.git', false],
+    [path.join('/r/.git', 'refs'), true],
+  ]);
+  assert.deepEqual(watchTargets('/r/.git', 'darwin'), [
+    ['/r/.git', true],
+    ['/r/.git', false],
+  ]);
 });
 
 test('Check for Updates: compares versions with the latest GitHub release, anonymously', async () => {
@@ -3370,4 +3406,36 @@ test('status names the operation in progress: merge, cherry-pick, revert', async
   assert.equal(st.operation, 'revert');
   g('revert', '--abort');
   assert.equal((await ops.status(r)).operation, null);
+});
+
+test('each git command gets its own credential prompt key, revoked when it ends; only network commands may be answered without asking', async () => {
+  const { setAskpass } = require(APP + '/electron/git.js');
+  const d = path.join(tmp, 'askpass-keys');
+  await init(d);
+  write(d, 'a.txt', '1\n');
+  // The hook prints the key it was given, so the test can tell which command it ran in.
+  fs.writeFileSync(path.join(d, '.git', 'hooks', 'pre-commit'), '#!/bin/sh\necho "$GITOCTA_ASKPASS_KEY" > hook-key\n', {
+    mode: 0o755,
+  });
+  const grants = [];
+  setAskpass((opts) => {
+    const g = { ...opts, key: `key-${grants.length}`, revoked: false };
+    grants.push(g);
+    return { env: { GITOCTA_ASKPASS_KEY: g.key }, revoke: () => (g.revoked = true) };
+  });
+  try {
+    await commitAll(d, 'one');
+    const commit = grants.find((g) => g.command === 'commit');
+    assert.equal(commit.auto, false);
+    assert.equal(fs.readFileSync(path.join(d, 'hook-key'), 'utf8').trim(), commit.key);
+    await sh('git', ['-C', d, 'remote', 'add', 'self', d]);
+    await ops.fetch(d);
+    assert.ok(grants.some((g) => g.command === 'fetch' && g.auto));
+    assert.ok(
+      grants.every((g) => g.revoked),
+      'no key outlives its command',
+    );
+  } finally {
+    setAskpass(null);
+  }
 });

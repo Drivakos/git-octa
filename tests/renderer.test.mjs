@@ -6,7 +6,7 @@ import { keyLabel } from '../src/keys.js';
 import { explainGitError } from '../src/git-errors.js';
 import { RAIL, fitPanels } from '../src/layout.js';
 import { pathCrumbs } from '../src/util.js';
-import { keepUnchanged, sameCommits } from '../src/repo-data.js';
+import { keepUnchanged, loadRepoData, sameCommits } from '../src/repo-data.js';
 
 test('shortcut labels: Ctrl+… on Windows and Linux, ⌥⇧⌘ symbols on macOS', () => {
   assert.equal(keyLabel('Ctrl+Shift+P', false), 'Ctrl+Shift+P');
@@ -100,4 +100,35 @@ test('a refresh keeps the objects of whatever did not change', () => {
   assert.notEqual(next.log, prev.log, 'the log is left to sameCommits');
   const first = { refs: {} };
   assert.equal(keepUnchanged(null, first), first);
+});
+
+test('a refresh reads only its own repository, even when the tab changes halfway', async () => {
+  const { setRepo } = await import('../src/api.js');
+  const asked = [];
+  globalThis.window = {
+    octa: {
+      git: async (op, repo) => {
+        asked.push(`${op}:${repo}`);
+        // The user switches to another tab once the refs are back.
+        if (op === 'refs') {
+          setRepo('/b');
+          return { ok: true, data: { local: [{ name: 'main' }], remote: [] } };
+        }
+        return { ok: true, data: op === 'log' ? [] : {} };
+      },
+    },
+  };
+  try {
+    setRepo('/a');
+    const data = await loadRepoData('/a', 50, { hide: ['refs/heads/gone'], focus: ['refs/heads/main'] });
+    assert.equal(asked.length, 10);
+    assert.deepEqual(
+      asked.filter((a) => !a.endsWith(':/a')),
+      [],
+    );
+    assert.deepEqual(data.refs.local, [{ name: 'main' }]);
+  } finally {
+    setRepo(null);
+    delete globalThis.window;
+  }
 });
