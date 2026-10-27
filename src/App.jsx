@@ -1350,6 +1350,7 @@ export default function App() {
                     wipMessage={wipMessage}
                     onWipMessage={setWipMessage}
                     onSelect={selectFromGraph}
+                    onCopySha={(sha) => act.copy(sha)}
                     onCommitMenu={menus.commit}
                     onStashMenu={menus.stash}
                     onLabelMenu={menus.label}

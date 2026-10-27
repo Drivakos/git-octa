@@ -560,6 +560,7 @@ export default function Graph({
   columns,
   onColumnsMenu,
   onSelect,
+  onCopySha,
   onCommitMenu,
   onStashMenu,
   onLabelMenu,
@@ -983,7 +984,23 @@ export default function Graph({
                   </span>
                 )}
                 {cols.date && <span className="c-date">{isWip ? '' : formatDate(c.time, 'dateTime')}</span>}
-                {cols.sha && <span className="c-sha mono">{isWip || stash ? '' : short(c.sha)}</span>}
+                {cols.sha && (
+                  <span className="c-sha mono">
+                    {!isWip && !stash && (
+                      // A click copies the full SHA instead of selecting the row.
+                      <span
+                        className="sha-copy"
+                        title="Copy commit SHA"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          onCopySha(c.sha);
+                        }}
+                      >
+                        {short(c.sha)}
+                      </span>
+                    )}
+                  </span>
+                )}
               </div>
             );
           })}

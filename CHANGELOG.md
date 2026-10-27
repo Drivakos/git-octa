@@ -23,6 +23,7 @@ Each version uses up to four headings: New, Improved, Fixed and Security.
 ### Improved
 
 - The repository and branch names at the top left use the free space in the toolbar, so long branch names show in full on wider windows instead of being cut short.
+- With the graph's SHA column turned on, click a commit's SHA to copy it.
 
 ### Fixed
 

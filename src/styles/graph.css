@@ -127,6 +127,13 @@
   color: var(--muted);
   padding: 0 10px;
 }
+.sha-copy {
+  cursor: copy;
+}
+.sha-copy:hover {
+  color: var(--text);
+  text-decoration: underline;
+}
 .c-author.compact {
   width: 40px;
   padding: 0;

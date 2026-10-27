@@ -1394,10 +1394,18 @@ await run(
   `$all('.graph-header .c-msg .splitter, .graph-header .c-date .splitter').forEach((h) => h.dispatchEvent(new MouseEvent('dblclick', { bubbles: true })))`,
 );
 await waitFor(`${widthOf('.graph-row .c-date')} === ${date0} && ${widthOf('.graph-row .c-sha')} === ${sha0}`, 'reset');
+// A click on a SHA copies it and leaves the selection alone.
+const selected0 = await run(`return document.querySelector('.graph-row.selected')?.id`);
+const copyRow = await run(
+  `const r = $all('.graph-row').find((x) => x.querySelector('.sha-copy') && !x.classList.contains('selected')); r.querySelector('.sha-copy').click(); return r.id`,
+);
+await waitFor(`$t('.toast, .sb-note', 'Copied to clipboard')`, 'SHA copied');
+const selected1 = await run(`return document.querySelector('.graph-row.selected')?.id`);
+if (selected1 !== selected0) throw new Error(`clicking ${copyRow}'s SHA changed the selection to ${selected1}`);
 await toggleColumn('✓ Date / Time');
 await toggleColumn('✓ SHA');
 await waitFor(`!document.querySelector('.graph-row .c-sha')`, 'Date and SHA columns off');
-ok('Commit message and the columns after it: an edge resizes the column to its right');
+ok('Commit message and the columns after it: an edge resizes the column to its right; a click on a SHA copies it');
 
 // A long file's Inline View draws its rows a block at a time: the first ones
 // at once, the rest as they scroll near.
