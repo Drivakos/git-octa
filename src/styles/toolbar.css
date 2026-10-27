@@ -9,12 +9,17 @@
   background: var(--bg-bar);
   border-bottom: 1px solid var(--border);
 }
+/* The sides share what the centre leaves equally, so the centre stays centred
+   and the pickers grow with the window */
 .tb-left {
+  flex: 1 1 0;
   display: flex;
   align-items: center;
   gap: 4px;
-  width: 340px;
   min-width: 0;
+}
+.tb-left > .tool {
+  flex: none;
 }
 .tb-picker {
   display: flex;
@@ -24,7 +29,6 @@
   border-color: transparent;
   padding: 2px 8px;
   min-width: 0;
-  max-width: 170px;
   line-height: 1.25;
 }
 .tb-small {
@@ -58,14 +62,15 @@
   color: var(--muted);
 }
 .tb-center {
-  flex: 1;
+  flex: none;
   display: flex;
   justify-content: center;
   align-items: flex-end;
   gap: 4px;
 }
 .tb-right {
-  width: 340px;
+  flex: 1 1 0;
+  min-width: 0;
   display: flex;
   justify-content: flex-end;
   align-items: flex-end;
