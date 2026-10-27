@@ -63,6 +63,7 @@ export interface Invoke {
   'app:releaseNote': [];
   'app:openFile': [repo: Repo, file: string];
   'app:savePatch': [text: string, name: string];
+  'app:pickPatch': [];
   'app:showInFolder': [repo: Repo, file: string];
   'app:openAncestor': [repo: Repo, dir: string];
   'app:openRepoInEditor': [repo: Repo];

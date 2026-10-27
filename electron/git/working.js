@@ -3,7 +3,7 @@ const fs = require('node:fs/promises');
 const path = require('node:path');
 const { decodeText, encodePatch, encodeText, encodings, textOf } = require('./encoding');
 const { git } = require('./run');
-const { BLOB_PREVIEW, FILE_TEXT_LIMIT, hasHead, unifiedArg, wsArgs } = require('./shared');
+const { BLOB_PREVIEW, FILE_TEXT_LIMIT, hasHead, unifiedArg, withAutoStash, wsArgs } = require('./shared');
 const { files, insideReal, literal, rev, rulesFile, sha } = require('./validate');
 
 // Which multi-step operation (merge, rebase, ...) is in progress, and the
@@ -417,6 +417,31 @@ module.exports = {
     args.push('-');
     const enc = encodings.get(repo);
     return git(repo, args, { input: enc ? encodePatch(patch, enc) : patch });
+  },
+
+  // Apply Patch: the bytes of a .patch / .diff file the user picked. `how` is
+  // 'commits' (git am: format-patch output, authors and messages kept),
+  // 'working' or 'staged' (git apply). All or nothing: a patch that doesn't
+  // apply changes nothing. `reverse` (Undo) takes a 'working' / 'staged'
+  // patch back out.
+  async applyPatchFile(repo, patch, how, reverse = false) {
+    if (!(patch instanceof Uint8Array) || !patch.length) throw new Error('Empty patch');
+    if (how === 'commits') {
+      if (reverse) throw new Error('Commits from a patch are undone with a reset');
+      return withAutoStash(repo, 'Auto stash before applying a patch', () =>
+        git(repo, ['am', '--3way'], { input: patch }).catch(async (e) => {
+          await git(repo, ['am', '--abort'], { okCodes: [0, 128] });
+          throw e;
+        }),
+      );
+    }
+    if (how !== 'working' && how !== 'staged') throw new Error(`Unknown way to apply a patch: ${how}`);
+    const args = ['apply', '--whitespace=nowarn', ...(how === 'staged' ? ['--index'] : []), '-'];
+    if (reverse) args.splice(-1, 0, '--reverse');
+    // --index compares files by their stat data: refresh it, or a file edited
+    // and changed back "does not match index".
+    if (how === 'staged') await git(repo, ['update-index', '-q', '--refresh'], { okCodes: [0, 1] });
+    return git(repo, args, { input: patch });
   },
 
   async trackedFiles(repo) {

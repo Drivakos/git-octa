@@ -133,6 +133,33 @@ const openIntegration = async (id) => {
   await run(`$click('[data-integration=${id}]')`);
   await waitFor(`document.querySelector('[data-integration=${id}].on')`, `integration page: ${id}`);
 };
+// The main process, through the inspector run-ui.sh starts it with: answers
+// native dialogs, which the page can't reach.
+const mainEval = async (expression) => {
+  const [target] = await (await fetch('http://127.0.0.1:9340/json/list')).json();
+  const sock = new WebSocket(target.webSocketDebuggerUrl);
+  await new Promise((r) => sock.addEventListener('open', r));
+  const reply = new Promise((r) =>
+    sock.addEventListener('message', (m) => {
+      const msg = JSON.parse(m.data);
+      if (msg.id === 1) r(msg);
+    }),
+  );
+  sock.send(JSON.stringify({ id: 1, method: 'Runtime.evaluate', params: { expression, awaitPromise: true } }));
+  const { result } = await reply;
+  sock.close();
+  if (result.exceptionDetails) throw new Error(result.exceptionDetails.exception?.description);
+};
+// The next Open dialog picks `file`.
+const pickNextFile = (file) =>
+  mainEval(`(() => {
+    const { dialog } = process.mainModule.require('electron');
+    const real = dialog.showOpenDialog;
+    dialog.showOpenDialog = async () => {
+      dialog.showOpenDialog = real;
+      return { canceled: false, filePaths: [${JSON.stringify(file)}] };
+    };
+  })()`);
 const demo = path.join(fixture, 'demo');
 const main = gitc(demo, 'symbolic-ref', '--short', 'HEAD');
 await waitFor(`$t('.recent-open', 'demo')`, 'new tab with recent repo');
@@ -1676,6 +1703,78 @@ await run(
   `document.querySelector('.palette-input input').dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`,
 );
 await waitFor(`!document.querySelector('.palette')`, 'palette closed');
+
+// Find File (Ctrl+P): a file, then what to do with it; a changed one leads with its changes.
+{
+  const pickAction = async (file, action) => {
+    await key('p', { ctrl: true });
+    await waitFor(`$t('.palette-prefix', 'Find File')`, 'find file open');
+    await run(`$type('.palette-input input', ${JSON.stringify(file)})`);
+    await waitFor(`$t('.palette-item.on .palette-label', ${JSON.stringify(file)})`, `${file} found`);
+    await run(`$enter(document.querySelector('.palette-input input'))`);
+    await waitFor(`$t('.palette-prefix', ${JSON.stringify(file)})`, `actions for ${file}`);
+    const actions = await run(`return $all('.palette-item .palette-label').map((e) => e.textContent)`);
+    await run(`$click('.palette-item', ${JSON.stringify(action)})`);
+    return actions;
+  };
+  const actions = await pickAction('login.txt', 'Blame');
+  if (actions[0] !== 'History' || !actions.includes('Blame') || actions.includes('Show Changes'))
+    throw new Error(`unchanged file actions: ${actions}`);
+  await waitFor(`$t('.seg button.on', 'Blame') && $t('.diff-path', 'login.txt')`, 'blame from find file');
+  await key('Escape');
+  fs.writeFileSync(path.join(demo, 'found.txt'), 'found\n');
+  await run(`$click('.graph-row.wip')`);
+  await waitFor(`$t('.file-row', 'found.txt')`, 'new file listed', 10000);
+  const fresh = await pickAction('found.txt', 'Show Changes');
+  if (fresh[0] !== 'Show Changes' || fresh.includes('History')) throw new Error(`new file actions: ${fresh}`);
+  await waitFor(`$t('.diff-path', 'found.txt') && $t('.diff-view', 'found')`, 'changes from find file');
+  await shot('22b-find-file');
+  await key('Escape');
+  fs.rmSync(path.join(demo, 'found.txt'));
+  ok('Find File (Ctrl+P): pick a file, then History, Blame or, for a changed one, its changes first');
+}
+
+// Apply Patch: a diff into the working copy, format-patch output as commits; Undo takes each back.
+{
+  const plain = path.join(fixture, 'notes.diff');
+  fs.writeFileSync(
+    plain,
+    'diff --git a/patched.txt b/patched.txt\nnew file mode 100644\n--- /dev/null\n+++ b/patched.txt\n@@ -0,0 +1 @@\n+from a patch\n',
+  );
+  const mbox = path.join(fixture, 'grace.patch');
+  fs.writeFileSync(
+    mbox,
+    'From 1111111111111111111111111111111111111111 Mon Sep 17 00:00:00 2001\nFrom: Grace Hopper <grace@example.com>\nDate: Mon, 1 Sep 2025 10:00:00 +0000\nSubject: [PATCH] Add patched notes\n\n---\n' +
+      fs.readFileSync(plain, 'utf8') +
+      '-- \n2.50.0\n',
+  );
+  const applyPatch = async (file, choice) => {
+    await pickNextFile(file);
+    await key('P', { ctrl: true, shift: true });
+    await palette('apply patch');
+    await waitFor(`$t('.modal', 'Apply patch')`, 'apply patch dialog');
+    await run(`$all('.modal button').find((b) => b.textContent.trim() === ${JSON.stringify(choice)}).click()`);
+  };
+  const head = gitc(demo, 'rev-parse', 'HEAD');
+  await applyPatch(plain, 'Apply');
+  await waitFor(`$t('.toast, .sb-note', 'Applied notes.diff')`, 'diff applied');
+  if (fs.readFileSync(path.join(demo, 'patched.txt'), 'utf8') !== 'from a patch\n')
+    throw new Error('patch not applied');
+  await key('z', { ctrl: true });
+  await waitFor(`$t('.toast, .sb-note', 'Undid apply notes.diff')`, 'diff undone');
+  if (fs.existsSync(path.join(demo, 'patched.txt'))) throw new Error('undo left patched.txt');
+
+  await applyPatch(mbox, 'Add as Commits');
+  await waitFor(`$t('.toast, .sb-note', 'Added 1 commit from grace.patch')`, 'commits added');
+  await waitFor(`$t('.graph-scroll .graph-row', 'Add patched notes')`, 'patch commit in the graph');
+  if (gitc(demo, 'log', '-1', '--format=%an|%s') !== 'Grace Hopper|Add patched notes')
+    throw new Error('author not kept');
+  await shot('22c-apply-patch');
+  await key('z', { ctrl: true });
+  await waitFor(`!$t('.graph-scroll .graph-row', 'Add patched notes')`, 'patch commit undone');
+  if (gitc(demo, 'rev-parse', 'HEAD') !== head) throw new Error('undo did not restore HEAD');
+  ok('Apply Patch: a diff to the working copy and format-patch commits with their author; Undo takes each back');
+}
 await key('/', { ctrl: true });
 await waitFor(`$t('.modal h3', 'Keyboard shortcuts') && $t('.modal td', 'Command palette')`, 'shortcuts sheet');
 await run(`$click('.modal button', 'Close')`);

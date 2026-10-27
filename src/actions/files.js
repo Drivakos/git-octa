@@ -1,3 +1,4 @@
+import { patchSummary } from '../diff.js';
 import { ignorePattern, short } from '../util.js';
 
 // The working copy: stage, unstage, discard, hunks, ignore, file edits.
@@ -7,6 +8,7 @@ export default function fileActions(ctx) {
     dialogs,
     diff,
     editorRef,
+    moveInverse,
     repoPath,
     run,
     setDiff,
@@ -233,6 +235,54 @@ export default function fileActions(ctx) {
       if (ok) discardUndoable('discard all changes', 'Discarded unstaged changes', () => api.git('discardAll'));
     },
     applyPatch: (patch, opts) => run('Applying…', () => api.git('applyPatch', patch, opts)),
+    // Apply Patch: a .patch / .diff file. format-patch output (Save as Patch
+    // on commits) can go in as commits, keeping their authors and messages.
+    applyPatchFile: async () => {
+      let picked;
+      try {
+        picked = await api.pickPatch();
+      } catch (e) {
+        toast(e.message, 'error');
+        return;
+      }
+      if (!picked) return;
+      const { name, bytes } = picked;
+      const { commits, files } = patchSummary(bytes);
+      if (!files) {
+        toast(`${name} has no changes in it`, 'error');
+        return;
+      }
+      const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
+      const onto = status?.branch ?? 'HEAD';
+      const how = await dialogs.choose({
+        title: 'Apply patch',
+        message: commits
+          ? `${name} has ${plural(commits, 'commit')} changing ${plural(files, 'file')}. Add them to ${onto} as commits, with their authors and messages, or only apply their changes to the working copy?`
+          : `Apply the changes ${name} makes to ${plural(files, 'file')} to the working copy? "Apply and Stage" also stages them.`,
+        choices: commits
+          ? [
+              { label: 'Apply to Working Copy', value: 'working' },
+              { label: 'Add as Commits', value: 'commits', primary: true },
+            ]
+          : [
+              { label: 'Apply and Stage', value: 'staged' },
+              { label: 'Apply', value: 'working', primary: true },
+            ],
+      });
+      if (!how) return;
+      const apply = (reverse) => () => api.git('applyPatchFile', bytes, how, reverse);
+      undoable(
+        `apply ${name}`,
+        'Applying patch…',
+        apply(false),
+        how === 'commits'
+          ? `Added ${plural(commits, 'commit')} from ${name}`
+          : how === 'staged'
+            ? `Applied and staged ${name}`
+            : `Applied ${name}`,
+        how === 'commits' ? moveInverse : () => ({ undo: apply(true), redo: apply(false) }),
+      );
+    },
     // "Revert This Hunk" on a commit's diff.
     revertHunk: (patch) =>
       run(

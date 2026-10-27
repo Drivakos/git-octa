@@ -8,6 +8,7 @@ import { short } from './util.js';
 const SHORTCUTS = [
   ['Ctrl+Shift+P', 'Command palette'],
   ['Ctrl+Shift+O', 'Open a repository'],
+  ['Ctrl+P', 'Find a file'],
   ['Ctrl+Shift+H', 'File history'],
   ['Ctrl+T / Ctrl+W', 'New tab / close tab'],
   ['Ctrl+Shift+T', 'Reopen closed tab'],
@@ -197,6 +198,51 @@ export default function appCommands(ctx) {
     setDiff({ kind: 'commit', sha: status.oid, path, status: 'M', initialMode });
   };
 
+  // Find File (Ctrl+P): every file in the repository, new ones included,
+  // then what to do with the one picked. Changed files lead with their changes.
+  const findFile = async () => {
+    const tracked = await api.git('trackedFiles');
+    const changes = new Map();
+    for (const f of status?.staged ?? []) changes.set(f.path, { ...f, mode: 'staged' });
+    for (const f of status?.unstaged ?? []) changes.set(f.path, { ...f, mode: 'unstaged' });
+    for (const f of status?.untracked ?? []) changes.set(f.path, { ...f, mode: 'untracked' });
+    const isTracked = new Set(tracked);
+    const paths = [...new Set([...tracked, ...(status?.untracked ?? []).map((f) => f.path)])];
+    const actions = (path) => {
+      const change = changes.get(path);
+      const C = (label, run) => ({ id: label, label, run });
+      return {
+        prefix: path.split('/').pop(),
+        placeholder: `What to do with ${path}?`,
+        items: [
+          change &&
+            C('Show Changes', () => {
+              setSelection({ type: 'wip' });
+              setDiff({ kind: 'wip', path, status: change.status, mode: change.mode });
+            }),
+          isTracked.has(path) && status?.oid && C('History', () => openFileMode(path, 'history')),
+          isTracked.has(path) && status?.oid && C('Blame', () => openFileMode(path, 'blame')),
+          change?.status !== 'D' && C('Edit File', () => act.editFile(path)),
+          change?.status !== 'D' && C('Open File', () => act.openFile(path)),
+          C('Show in File Manager', () => act.showInFolder(path)),
+        ].filter(Boolean),
+      };
+    };
+    return {
+      prefix: 'Find File',
+      placeholder: 'Which file?',
+      items: paths.map((f) => ({
+        id: f,
+        label: f.split('/').pop(),
+        detail: [f.includes('/') && f.slice(0, f.lastIndexOf('/')), changes.has(f) && 'changed']
+          .filter(Boolean)
+          .join(' · '),
+        keywords: f,
+        list: async () => actions(f),
+      })),
+    };
+  };
+
   // The tabs list (Ctrl+Shift+A): open tabs, then recently closed.
   const tabsList = () => ({
     prefix: 'Tabs',
@@ -371,6 +417,8 @@ export default function appCommands(ctx) {
         ),
         C('Undo', act.undo, { keys: 'Ctrl+Z' }),
         C('Redo', act.redo, { keys: REDO_KEYS }),
+        C('Find File', null, { list: findFile, keys: 'Ctrl+P', keywords: 'search open go to' }),
+        C('Apply Patch', act.applyPatchFile, { keywords: 'diff am import mailbox' }),
         C('History', null, {
           list: () => fileList('History', 'Whose history? Pick a file', (f) => openFileMode(f, 'history')),
           keys: 'Ctrl+Shift+H',
@@ -409,10 +457,14 @@ export default function appCommands(ctx) {
   };
 
   const openPalette = async (start) => {
-    if (start === 'history') {
+    if (start === 'history' || start === 'file') {
       if (!repoPath || !data) return;
       try {
-        setPalette(await fileList('History', 'Whose history? Pick a file', (f) => openFileMode(f, 'history')));
+        setPalette(
+          start === 'file'
+            ? await findFile()
+            : await fileList('History', 'Whose history? Pick a file', (f) => openFileMode(f, 'history')),
+        );
       } catch (e) {
         toast(e.message, 'error');
       }
@@ -563,6 +615,8 @@ export default function appCommands(ctx) {
     init: repoActions.init,
     open: repoActions.open,
     repoList: () => paletteRef.current('repo'),
+    findFile: () => paletteRef.current('file'),
+    applyPatch: act.applyPatchFile,
     editor: act.openRepoInEditor,
     terminal: act.terminal,
     fileManager: () => act.showInFolder(),

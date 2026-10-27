@@ -641,6 +641,22 @@ app.whenReady().then(async () => {
     await fs.promises.writeFile(r.filePath, String(text));
     return r.filePath;
   });
+  // Apply Patch: the file's bytes, unchanged (git reads the patch's own encoding).
+  const PATCH_LIMIT = 50 * 1024 * 1024;
+  handle('app:pickPatch', async () => {
+    const r = await dialog.showOpenDialog(win, {
+      title: 'Apply patch',
+      properties: ['openFile'],
+      filters: [
+        { name: 'Patch files', extensions: ['patch', 'diff', 'eml', 'mbox'] },
+        { name: 'All files', extensions: ['*'] },
+      ],
+    });
+    if (r.canceled || !r.filePaths[0]) return null;
+    const file = r.filePaths[0];
+    if ((await fs.promises.stat(file)).size > PATCH_LIMIT) throw new Error('That file is too large to be a patch');
+    return { name: path.basename(file), bytes: await fs.promises.readFile(file) };
+  });
   handle('app:openFile', async (repo, file) => {
     if (!openRepos.has(repo)) throw new Error('That repository is not open');
     const full = path.resolve(repo, String(file));

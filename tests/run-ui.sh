@@ -37,7 +37,8 @@ node -e "require('$APP/node_modules/electron')" >&2
 ELECTRON=$(node -p "require('$APP/node_modules/electron')")
 # Keep the window rendering while other windows cover it: Chromium otherwise
 # pauses animation frames there, and steps that wait for one time out.
-GITOCTA_USER_DATA=$S/userdata GITOCTA_DEBUG=1 ${GITOCTA_APP_BIN:-$ELECTRON $APP} --remote-debugging-port=9339 \
+# --inspect: the main process, where the tests answer native file dialogs.
+GITOCTA_USER_DATA=$S/userdata GITOCTA_DEBUG=1 ${GITOCTA_APP_BIN:-$ELECTRON $APP} --remote-debugging-port=9339 --inspect=9340 \
   --disable-backgrounding-occluded-windows --disable-renderer-backgrounding --disable-background-timer-throttling > $S/electron.log 2>&1 & EL=$!
 # How the tests start a second Git Octa (`git-octa <path>` while one runs).
 OCTA_LAUNCH="${GITOCTA_APP_BIN:-$ELECTRON $APP}" OCTA_USER_DATA=$S/userdata \

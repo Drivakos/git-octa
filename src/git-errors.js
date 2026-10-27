@@ -42,6 +42,12 @@ const RULES = [
       "Files that aren't in git yet would be overwritten. Stash your changes (untracked files included), then try again.",
     action: () => ({ id: 'stash', label: 'Stash changes' }),
   },
+  {
+    // git apply, and git am (Apply Patch, which aborts it).
+    test: /patch does not apply|^Patch failed at /m,
+    text: () =>
+      "The patch doesn't match the files as they are now, so nothing was changed. It was probably made from a different version of them.",
+  },
 ];
 
 export function explainGitError(message) {

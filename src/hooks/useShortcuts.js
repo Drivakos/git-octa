@@ -19,6 +19,8 @@ export default function useShortcuts({ keysRef, actRef, paletteRef, repoRef }) {
       else if (mod && e.shiftKey && k === 'p' && !blocked) take(() => paletteRef.current());
       else if (mod && e.shiftKey && k === 'o' && !blocked) take(() => paletteRef.current('repo'));
       else if (mod && e.shiftKey && k === 'h' && !blocked && repoRef.current) take(() => paletteRef.current('history'));
+      else if (mod && !e.shiftKey && !e.altKey && k === 'p' && !blocked && repoRef.current)
+        take(() => paletteRef.current('file'));
       else if (mod && e.key === ',' && !blocked) take(keys.prefs);
       else if (mod && e.key === '/' && !blocked) take(keys.shortcutsSheet);
       else if (mod && e.shiftKey && k === 't') take(keys.reopenTab);

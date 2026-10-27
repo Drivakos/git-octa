@@ -6,6 +6,7 @@ import { keyLabel } from '../src/keys.js';
 import { explainGitError } from '../src/git-errors.js';
 import { RAIL, fitPanels } from '../src/layout.js';
 import { pathCrumbs } from '../src/util.js';
+import { patchSummary } from '../src/diff.js';
 import { keepUnchanged, loadRepoData, sameCommits } from '../src/repo-data.js';
 
 test('shortcut labels: Ctrl+… on Windows and Linux, ⌥⇧⌘ symbols on macOS', () => {
@@ -38,7 +39,20 @@ test('git errors: common failures get plain words and a fix; others stay as git 
     explainGitError('error: The following untracked working tree files would be overwritten by checkout:').action.id,
     'stash',
   );
+  assert.match(explainGitError('error: patch failed: f:1\nerror: f: patch does not apply').text, /nothing was changed/);
+  assert.match(explainGitError('CONFLICT (content): Merge conflict in f\nPatch failed at 0001 one').text, /nothing/);
   assert.equal(explainGitError('CONFLICT (content): Merge conflict in a.txt'), null);
+});
+
+test('Apply Patch: counts the commits (format-patch) and files a patch changes', () => {
+  const bytes = (t) => new TextEncoder().encode(t);
+  const mbox =
+    'From 1111111111111111111111111111111111111111 Mon Sep 17 00:00:00 2001\nSubject: [PATCH 1/2] one\n\ndiff --git a/f b/f\n--- a/f\n+++ b/f\n' +
+    'From 2222222222222222222222222222222222222222 Mon Sep 17 00:00:00 2001\nSubject: [PATCH 2/2] two\n\ndiff --git a/f b/f\n--- a/f\n+++ b/f\n' +
+    'diff --git a/g b/g\nBinary files a/g and b/g differ\n';
+  assert.deepEqual(patchSummary(bytes(mbox)), { commits: 2, files: 2 });
+  assert.deepEqual(patchSummary(bytes('--- a/x\n+++ b/x\n@@ -1 +1 @@\n-a\n+b\n')), { commits: 0, files: 1 });
+  assert.deepEqual(patchSummary(bytes('just some text\n')), { commits: 0, files: 0 });
 });
 
 test('panel widths: a narrow window shrinks the right panel first, then the left, then folds the left', () => {

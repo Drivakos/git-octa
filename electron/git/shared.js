@@ -96,7 +96,7 @@ async function keepSubmodulesUpdated(repo, op) {
 const BLOB_PREVIEW = 25 * 1024 * 1024;
 
 const BLOCKED_BY_CHANGES =
-  /would be overwritten by|Your index contains uncommitted changes|You have unstaged changes|Please commit your changes or stash them/i;
+  /would be overwritten by|Your index contains uncommitted changes|You have unstaged changes|Please commit your changes or stash them|Dirty index: cannot apply patches/i;
 
 // `--autostash` (pull, merge, rebase) restores the changes itself when the
 // operation is committed, continued or aborted; git's hint says otherwise.

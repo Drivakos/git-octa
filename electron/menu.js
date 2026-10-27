@@ -112,6 +112,9 @@ function template() {
         shown('Recent Repositories…', 'repoList', 'CmdOrCtrl+Shift+O'),
         item('Open in Code &Editor', 'editor', 'CmdOrCtrl+Shift+E', repo),
         sep,
+        shown('&Find File…', 'findFile', 'CmdOrCtrl+P', repo),
+        item('&Apply Patch…', 'applyPatch', undefined, repo),
+        sep,
         item('Open External &Terminal', 'terminal', 'Alt+T', repo),
         item('Open in File Manager', 'fileManager', 'Alt+O', repo),
         ...(mac

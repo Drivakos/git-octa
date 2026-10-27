@@ -80,6 +80,7 @@ export const downloadUpdate = () => unwrap(window.octa.downloadUpdate());
 export const installUpdate = () => unwrap(window.octa.installUpdate());
 export const releaseNote = () => unwrap(window.octa.releaseNote());
 export const savePatch = (text, name) => unwrap(window.octa.savePatch(text, name));
+export const pickPatch = () => unwrap(window.octa.pickPatch());
 export const recentList = () => unwrap(window.octa.recentList());
 export const recentRemove = (p) => unwrap(window.octa.recentRemove(p));
 export const homeDir = () => unwrap(window.octa.homeDir());

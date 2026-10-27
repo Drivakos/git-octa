@@ -789,7 +789,11 @@ export default function App() {
     () =>
       window.octa.onMenu((cmd) => {
         const [name, n] = cmd.split(':');
-        if (/^(editor|terminal|fileManager|toggleLeft|toggleDetails)$/.test(name) && !repoRef.current) return;
+        if (
+          /^(editor|terminal|fileManager|findFile|applyPatch|toggleLeft|toggleDetails)$/.test(name) &&
+          !repoRef.current
+        )
+          return;
         const fn = menuRef.current[name];
         if (fn) {
           if (n === undefined) fn();

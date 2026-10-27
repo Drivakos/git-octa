@@ -24,3 +24,15 @@ export function revertPatch(file, hunk, status, path) {
       : [`diff --git ${q(`a/${path}`)} ${q(`b/${path}`)}`, `--- ${q(`a/${path}`)}`, `+++ ${q(`b/${path}`)}`];
   return [...header, hunk.header, ...hunk.lines].join('\n') + '\n';
 }
+
+// A patch file's bytes (Apply Patch): how many commits it holds (format-patch
+// output, one "From <sha>" line each) and how many files it changes.
+export function patchSummary(bytes) {
+  const text = new TextDecoder().decode(bytes);
+  const files = new Set();
+  for (const m of text.matchAll(/^diff --git a\/.* b\/(.*)$|^\+\+\+ (?:b\/)?([^\t\n]*)/gm)) {
+    const file = m[1] ?? m[2];
+    if (file !== '/dev/null') files.add(file);
+  }
+  return { commits: text.match(/^From [0-9a-f]{40,64} /gm)?.length ?? 0, files: files.size };
+}

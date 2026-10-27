@@ -42,6 +42,7 @@ const octa = {
   releaseNote: () => invoke('app:releaseNote'),
   openFile: (repo, file) => invoke('app:openFile', repo, file),
   savePatch: (text, name) => invoke('app:savePatch', text, name),
+  pickPatch: () => invoke('app:pickPatch'),
   setZoom: (factor) => webFrame.setZoomFactor(factor),
   recentList: () => invoke('recent:list'),
   recentRemove: (p) => invoke('recent:remove', p),

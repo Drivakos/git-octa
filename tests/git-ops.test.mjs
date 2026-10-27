@@ -3197,6 +3197,68 @@ test('Stash & Checkout pops only its own stash: stashPush says when git saved no
   await assert.rejects(ops.stashPopSha(repo, older), /no longer in the stash list/);
 });
 
+test('Apply Patch from a file: format-patch output as commits (authors and messages kept, local changes set aside and back), a diff to the working copy or staged and back out; one that does not apply changes nothing', async () => {
+  const repo = path.join(tmp, 'apply-patch');
+  await init(repo);
+  write(repo, 'f.txt', 'a\nb\nc\n');
+  write(repo, 'g.txt', 'x\n');
+  await commitAll(repo, 'base');
+  const base = (await ops.status(repo)).oid;
+  write(repo, 'f.txt', 'a\nB\nc\n');
+  await commitAll(repo, 'one');
+  const one = (await ops.status(repo)).oid;
+  write(repo, 'f.txt', 'a\nB\nC\n');
+  await sh('git', ['-C', repo, 'commit', '-qam', 'two', '--author', 'Ada <ada@example.com>']);
+  const head = (await ops.status(repo)).oid;
+  const mbox = Buffer.from(await ops.formatPatches(repo, [one, head]));
+  const diff = Buffer.from(await sh('git', ['-C', repo, 'diff', base, head]));
+  await ops.reset(repo, base, 'hard');
+
+  // as commits, with an unrelated change staged and another unstaged
+  write(repo, 'g.txt', 'local\n');
+  await ops.stage(repo, ['g.txt']);
+  write(repo, 'h.txt', 'new\n');
+  await ops.applyPatchFile(repo, mbox, 'commits');
+  const log = await sh('git', ['-C', repo, 'log', '--format=%s|%an', '-2']);
+  assert.equal(log, 'two|Ada\none|Test User\n');
+  assert.equal(read(repo, 'f.txt'), 'a\nB\nC\n');
+  assert.equal(read(repo, 'g.txt'), 'local\n');
+  assert.equal(read(repo, 'h.txt'), 'new\n');
+  await assert.rejects(ops.applyPatchFile(repo, mbox, 'commits', true), /undone with a reset/);
+
+  // the same commits again conflict: aborted, nothing changed, no `am` left behind
+  const tip = (await ops.status(repo)).oid;
+  await assert.rejects(ops.applyPatchFile(repo, mbox, 'commits'), /Patch failed at|patch does not apply/);
+  const after = await ops.status(repo);
+  assert.equal(after.oid, tip);
+  assert.equal(after.operation, null);
+  assert.ok(!fs.existsSync(path.join(repo, '.git', 'rebase-apply')));
+  assert.equal(read(repo, 'g.txt'), 'local\n');
+  fs.rmSync(path.join(repo, 'h.txt'));
+  await ops.reset(repo, base, 'hard');
+
+  // a plain diff: working copy, then staged, each taken back out (Undo)
+  await ops.applyPatchFile(repo, diff, 'working');
+  assert.equal(read(repo, 'f.txt'), 'a\nB\nC\n');
+  assert.equal((await ops.status(repo)).staged.length, 0);
+  await ops.applyPatchFile(repo, diff, 'working', true);
+  assert.equal(read(repo, 'f.txt'), 'a\nb\nc\n');
+  await ops.applyPatchFile(repo, diff, 'staged');
+  assert.deepEqual(
+    (await ops.status(repo)).staged.map((f) => f.path),
+    ['f.txt'],
+  );
+  await ops.applyPatchFile(repo, diff, 'staged', true);
+  assert.equal((await ops.status(repo)).staged.length + (await ops.status(repo)).unstaged.length, 0);
+
+  // all or nothing
+  write(repo, 'f.txt', 'other\n');
+  await assert.rejects(ops.applyPatchFile(repo, diff, 'working'), /patch does not apply/);
+  assert.equal(read(repo, 'f.txt'), 'other\n');
+  await assert.rejects(ops.applyPatchFile(repo, diff, 'sideways'), /Unknown way/);
+  await assert.rejects(ops.applyPatchFile(repo, 'text', 'working'), /Empty patch/);
+});
+
 test('SHA-256 repositories: log, blame, external diff of the root commit, merge into a branch and back to a detached HEAD', async () => {
   const repo = path.join(tmp, 'sha256');
   await sh('git', ['init', '-q', '--object-format=sha256', repo]);
