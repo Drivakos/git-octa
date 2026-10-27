@@ -512,7 +512,7 @@ export default function Sidebar({
         onClick={(e) => {
           if (!pickLocal(e, b)) onSelectSha(b.sha);
         }}
-        onDoubleClick={() => !b.current && act.checkout(b.name, true)}
+        onDoubleClick={() => (b.worktree ? act.openWorktree(b.worktree) : !b.current && act.checkout(b.name, true))}
         onContextMenu={(e) =>
           picked.length > 1 && picked.includes(b.name) ? menus.locals(e, pickedBranches) : menus.local(e, b)
         }
@@ -521,6 +521,20 @@ export default function Sidebar({
           {b.current ? <Icon name="check" size={12} /> : <Icon name="branch" size={12} />}
         </span>
         <span className="item-name">{label}</span>
+        {b.worktree && (
+          <button
+            className="icon-btn tiny worktree-btn"
+            title={`Checked out in the worktree at ${b.worktree}\nClick to open it`}
+            data-test="branch-worktree"
+            onClick={(e) => {
+              e.stopPropagation();
+              act.openWorktree(b.worktree);
+            }}
+            onDoubleClick={(e) => e.stopPropagation()}
+          >
+            <Icon name="worktree" size={12} />
+          </button>
+        )}
         {isPinned && (
           <span className="track muted" title="Pinned to the left of the graph">
             <Icon name="pin" size={11} />
@@ -766,7 +780,7 @@ export default function Sidebar({
           {worktrees.length > 0 && (
             <Section
               id="worktrees"
-              icon="folder"
+              icon="worktree"
               title="Worktrees"
               count={worktrees.length}
               collapsed={collapsed.worktrees}
@@ -782,7 +796,7 @@ export default function Sidebar({
                   onContextMenu={(e) => menus.worktree(e, w)}
                 >
                   <span className="item-check">
-                    {w.path === repoPath ? <Icon name="check" size={12} /> : <Icon name="folder" size={12} />}
+                    {w.path === repoPath ? <Icon name="check" size={12} /> : <Icon name="worktree" size={12} />}
                   </span>
                   <span className="item-name">
                     {w.branch ?? (w.detached ? `detached ${w.sha?.slice(0, 7)}` : w.path)}

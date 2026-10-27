@@ -16,6 +16,10 @@ Each version uses up to four headings: New, Improved, Fixed and Security.
 
 ## Unreleased
 
+### New
+
+- A branch checked out in another worktree shows a tree mark next to it in the left panel and on its graph label. Click the mark, or double-click the branch, to open that worktree. Its right-click menu offers Open the worktree in place of Checkout.
+
 ## 0.8.8 - 2026-10-26
 
 ### New

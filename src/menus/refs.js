@@ -19,7 +19,7 @@ export default function refMenus(ctx) {
     status,
   } = ctx;
   return {
-    local: (e, b) => openMenu(e, branchItems(b.name, b.sha, { current: b.current })),
+    local: (e, b) => openMenu(e, branchItems(b.name, b.sha, { current: b.current, worktree: b.worktree })),
     remoteBranch: (e, b) => openMenu(e, branchItems(b.name, b.sha, { remote: b })),
     remote: (e, r) =>
       openMenu(e, [

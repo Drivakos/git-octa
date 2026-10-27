@@ -47,6 +47,7 @@ export const PATHS = {
   arrowRight: 'M5 12h14M13 6l6 6-6 6',
   list: 'M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01',
   tree: 'M3 3h6v6H3zM15 15h6v6h-6zM6 9v6a2 2 0 002 2h7',
+  worktree: 'M12 2l-5 7h3l-4 6h12l-4-6h3zM12 15v7',
   caret: 'M6 9l6 6 6-6',
   tab: 'M6 3v12M18 9a3 3 0 100-6 3 3 0 000 6zM6 21a3 3 0 100-6 3 3 0 000 6zM18 9a9 9 0 01-9 9',
   zoomIn: 'M11 19a8 8 0 100-16 8 8 0 000 16zM21 21l-4.35-4.35M11 8v6M8 11h6',

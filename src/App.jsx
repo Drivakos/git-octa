@@ -895,7 +895,8 @@ export default function App() {
 
   // Double-click a label: check out at once, stashing local changes around it.
   const labelCheckout = (l) => {
-    if (l.local && !l.current) act.checkout(l.local.name, true);
+    if (l.local?.worktree) act.openWorktree(l.local.worktree);
+    else if (l.local && !l.current) act.checkout(l.local.name, true);
     else if (!l.local && l.remotes.length) act.checkoutRemote(l.remotes[0], true);
   };
 

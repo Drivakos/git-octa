@@ -41,5 +41,10 @@ export async function loadRepoData(path, limit, refView) {
     git('gitflowConfig').catch(() => null),
     git('sparseInfo').catch(() => null),
   ]);
+  // A branch checked out in another worktree carries that worktree's path.
+  for (const b of refs.local) {
+    const w = !b.current && worktrees.find((x) => x.branch === b.name);
+    if (w) b.worktree = w.path;
+  }
   return { refs, log, status, stashes, submodules, worktrees, lfs, signing, gitflow, sparse };
 }

@@ -402,8 +402,12 @@
 .side-item.dimmed .ref-view {
   display: inline-flex;
 }
-.ref-view .icon-btn {
+.ref-view .icon-btn,
+.side-item .worktree-btn {
   padding: 1px 3px;
+}
+.side-item .worktree-btn {
+  color: var(--muted);
 }
 .ref-view.on .icon-btn {
   color: var(--accent);

@@ -85,7 +85,8 @@ export default function menuItems(ctx) {
     return kind ? { kind, label: name.slice(gf.prefix[kind].length) } : null;
   };
 
-  const branchItems = (name, sha, { current, remote }) => [
+  // `worktree`: the path of another worktree that has the branch checked out.
+  const branchItems = (name, sha, { current, remote, worktree }) => [
     ...(!remote && flowOf(name) && flowOf(name).kind !== 'support'
       ? [
           {
@@ -109,9 +110,11 @@ export default function menuItems(ctx) {
           { label: `Fast-forward ${cur} to ${name}`, onClick: () => act.fastForward(name), disabled: !status?.branch },
           { label: `Merge ${name} into ${cur}`, onClick: () => act.merge(name) },
           '-',
-          { label: `Checkout ${name}`, onClick: () => (remote ? act.checkoutRemote(remote) : act.checkout(name)) },
+          worktree
+            ? { label: `Open the worktree of ${name}`, onClick: () => act.openWorktree(worktree) }
+            : { label: `Checkout ${name}`, onClick: () => (remote ? act.checkoutRemote(remote) : act.checkout(name)) },
         ]),
-    ...(!remote && !current
+    ...(!remote && !current && !worktree
       ? [{ label: `Create worktree from ${name}`, onClick: () => act.createWorktree(name) }]
       : []),
     ...(!remote && hosting?.remotes.length

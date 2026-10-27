@@ -1101,6 +1101,18 @@ ok('submodule panel: status line, commit the new submodule, discard its changes,
   await waitFor(`$t('.tab.active .tab-name', 'wt-feature')`, 'worktree in a new tab');
   await run(`$all('.tab').find((t) => t.querySelector('.tab-name').textContent === 'demo').click()`);
   await waitFor(`$t('.tab.active .tab-name', 'demo') && ${item(wt)}`, 'back on demo');
+  // The branch row marks the worktree: its menu opens it, the mark switches to it.
+  const branchRow = `$all('.side-item').find((e) => e.querySelector('.item-name')?.textContent === 'wt-feature')`;
+  await waitFor(`${branchRow}?.querySelector('[data-test=branch-worktree]')`, 'worktree mark on the branch');
+  await run(`$ctx(${branchRow})`);
+  await waitFor(menuItem('Open the worktree of wt-feature'), 'Open the worktree in the branch menu');
+  if (await run(`return !!(${menuItem('Checkout wt-feature')} || ${menuItem('Create worktree from wt-feature')})`))
+    throw new Error('a branch in another worktree offers Checkout / Create worktree');
+  await closeMenu();
+  await run(`${branchRow}.querySelector('[data-test=branch-worktree]').click()`);
+  await waitFor(`$t('.tab.active .tab-name', 'wt-feature')`, 'worktree mark opens the worktree');
+  await run(`$all('.tab').find((t) => t.querySelector('.tab-name').textContent === 'demo').click()`);
+  await waitFor(`$t('.tab.active .tab-name', 'demo') && ${item(wt)}`, 'back on demo');
   fs.rmSync(gone, { recursive: true, force: true });
   await refreshNow();
   await waitFor(`${item(gone)}?.textContent.includes('missing')`, 'missing worktree');
@@ -1119,7 +1131,7 @@ ok('submodule panel: status line, commit the new submodule, discard its changes,
   gitc(demo, 'branch', '-D', 'wt-gone');
 }
 ok(
-  'worktree menu: lock with a reason / unlock, open in a new tab, prune a missing one, remove and delete the branch locally and on the remote',
+  'worktree menu: lock with a reason / unlock, open in a new tab, branch row worktree mark and menu, prune a missing one, remove and delete the branch locally and on the remote',
 );
 
 // --- T56: LFS menus ---

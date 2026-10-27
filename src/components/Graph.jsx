@@ -295,7 +295,11 @@ function RefPill({ l, style, onContext, onCheckout, onTrack, onRefDrop, iconOnly
       {...dnd}
       className={`ref-label ${l.current ? 'current' : ''} ${l.tag ? 'tag' : ''} ${iconOnly ? 'icon-only' : ''} ${faded ? 'faded' : ''}`}
       style={style}
-      title={[l.name, ...l.remotes.map((r) => r.name)].join('\n')}
+      title={[
+        l.name,
+        ...l.remotes.map((r) => r.name),
+        ...(l.local?.worktree ? [`Checked out in the worktree at ${l.local.worktree}`] : []),
+      ].join('\n')}
       onDoubleClick={(e) => {
         e.stopPropagation();
         onCheckout(l);
@@ -318,6 +322,7 @@ function RefPill({ l, style, onContext, onCheckout, onTrack, onRefDrop, iconOnly
           <span className="ref-name">{l.name}</span>
           <TrackIndicator label={l} onTrack={onTrack} />
           {l.local && <Icon name="laptop" size={12} />}
+          {l.local?.worktree && <Icon name="worktree" size={12} />}
           {l.remotes.length > 0 && <Icon name="cloud" size={12} />}
           {l.tag && <Icon name="tag" size={12} />}
         </>
