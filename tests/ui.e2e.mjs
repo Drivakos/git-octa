@@ -1718,6 +1718,40 @@ await waitFor(`document.querySelector('.commit-head')`, 'arrow down selects a co
     "→ steps into a commit's changed files, ↑ ↓ move through them (and their diffs), → opens and closes a diff, ← goes back to the graph",
   );
 }
+// The same on the "Work in progress" row: its unstaged files, then its staged ones.
+{
+  fs.writeFileSync(path.join(demo, 'wip-arrow-a.txt'), 'a\n');
+  fs.writeFileSync(path.join(demo, 'wip-arrow-b.txt'), 'b\n');
+  gitc(demo, 'add', 'wip-arrow-b.txt');
+  await waitFor(`document.querySelector('.graph-row.wip')`, 'WIP row');
+  await run(`$click('.graph-row.wip')`);
+  await waitFor(
+    `$t('.wip-panel .file-row', 'wip-arrow-a.txt') && $t('.wip-panel .file-row', 'wip-arrow-b.txt')`,
+    'WIP with an unstaged and a staged file',
+  );
+  await run(`document.activeElement?.blur()`);
+  const names = await run(`return $all('.wip-panel .file-row').map((r) => r.title)`);
+  const cursorOn = (name) => `document.querySelector('.wip-panel .file-row.cursor')?.title === ${JSON.stringify(name)}`;
+  await key('ArrowRight');
+  await waitFor(
+    `${cursorOn(names[0])} && !document.querySelector('.diff-view')`,
+    '→ puts the cursor on the first file',
+  );
+  await key('End', { ctrl: true });
+  await waitFor(cursorOn('wip-arrow-b.txt'), 'Ctrl+End moves to the last (staged) file');
+  await key('ArrowRight');
+  await waitFor(`document.querySelector('.diff-path')?.title === 'wip-arrow-b.txt'`, '→ opens its diff');
+  await key('ArrowLeft');
+  await waitFor(
+    `!document.querySelector('.diff-view') && !document.querySelector('.wip-panel .file-row.cursor') && document.querySelector('.graph-row.wip.selected')`,
+    '← back to the WIP row',
+  );
+  gitc(demo, 'reset', '-q', 'wip-arrow-b.txt');
+  fs.rmSync(path.join(demo, 'wip-arrow-a.txt'));
+  fs.rmSync(path.join(demo, 'wip-arrow-b.txt'));
+  await waitFor(`!$t('.wip-panel .file-row', 'wip-arrow-')`, 'WIP files gone');
+  ok("→ steps into the WIP's unstaged and staged files, → opens a diff, ← goes back to the WIP row");
+}
 const tabsBefore = await run(`return $all('.tab').length`);
 await key('w', { ctrl: true });
 await waitFor(`$all('.tab').length === ${tabsBefore - 1}`, 'tab closed');

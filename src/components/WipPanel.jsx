@@ -58,6 +58,8 @@ export default function WipPanel({
   setSummary,
   body,
   setBody,
+  navRef,
+  cursor,
 }) {
   const [amend, setAmend] = useState(false);
   const [skipHooks, setSkipHooks] = useState(false);
@@ -137,6 +139,41 @@ export default function WipPanel({
       })
       .catch(() => {});
   }, [op]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // The unstaged and staged files in the order the lists show them, for the
+  // arrow keys (see stepFile in src/commands.jsx). A path can be in both, so
+  // a file's key is its mode and its path.
+  const unstagedOrder = useRef([]);
+  const stagedOrder = useRef([]);
+  const modeOf = (f) => (f.status === '?' ? 'untracked' : 'unstaged');
+  useEffect(() => {
+    if (!navRef || !status) return;
+    const shown = (isOpen, order, list, mode) =>
+      isOpen
+        ? order.current
+            .map((p) => list.find((f) => f.path === p))
+            .filter(Boolean)
+            .map((f) => ({ ...f, mode: mode(f) }))
+        : [];
+    const nav = {
+      of: 'wip',
+      files: () => [
+        ...shown(open.unstaged, unstagedOrder, [...status.unstaged, ...status.untracked], modeOf),
+        ...shown(open.staged, stagedOrder, status.staged, () => 'staged'),
+      ],
+      key: (f) => `${f.mode}:${f.path}`,
+      open: (f) => onOpenDiff({ kind: 'wip', path: f.path, status: f.status, mode: f.mode }),
+    };
+    navRef.current = nav;
+    return () => {
+      if (navRef.current === nav) navRef.current = null;
+    };
+  });
+  // The path the arrow keys are on, in the list for these modes.
+  const cursorIn = (...modes) => {
+    const at = cursor?.indexOf(':') ?? -1;
+    return at > 0 && modes.includes(cursor.slice(0, at)) ? cursor.slice(at + 1) : null;
+  };
 
   if (!status) return null;
 
@@ -366,18 +403,13 @@ export default function WipPanel({
         <FileList
           files={unstaged}
           mode={fileView}
-          isActive={(f) => isActive(f.status === '?' ? 'untracked' : 'unstaged')(f)}
+          isActive={(f) => isActive(modeOf(f))(f)}
           {...selectProps('unstaged')}
+          cursor={cursorIn('unstaged', 'untracked')}
+          orderRef={unstagedOrder}
           onClose={() => onOpenDiff(null)}
-          onOpen={(f) =>
-            onOpenDiff({
-              kind: 'wip',
-              path: f.path,
-              status: f.status,
-              mode: f.status === '?' ? 'untracked' : 'unstaged',
-            })
-          }
-          onContext={(e, f) => onFileMenu(e, f, f.status === '?' ? 'untracked' : 'unstaged', menuFiles('unstaged', f))}
+          onOpen={(f) => onOpenDiff({ kind: 'wip', path: f.path, status: f.status, mode: modeOf(f) })}
+          onContext={(e, f) => onFileMenu(e, f, modeOf(f), menuFiles('unstaged', f))}
           onFolderContext={(e, dir, list) => onFolderMenu?.(e, dir, list, 'unstaged')}
           actionsFor={(f) => [
             {
@@ -412,6 +444,8 @@ export default function WipPanel({
           mode={fileView}
           isActive={isActive('staged')}
           {...selectProps('staged')}
+          cursor={cursorIn('staged')}
+          orderRef={stagedOrder}
           onClose={() => onOpenDiff(null)}
           onOpen={(f) => onOpenDiff({ kind: 'wip', path: f.path, status: f.status, mode: 'staged' })}
           onContext={(e, f) => onFileMenu(e, f, 'staged', menuFiles('staged', f))}

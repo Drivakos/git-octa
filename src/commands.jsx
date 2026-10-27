@@ -60,13 +60,13 @@ export default function appCommands(ctx) {
     closeTab,
     closedTabs,
     data,
-    commitDiff,
+    panelDiff,
     detailsHidden,
     dialogs,
     diff,
     favorites,
     fileNavRef,
-    filePath,
+    fileKey,
     openPath,
     paletteRef,
     recent,
@@ -421,46 +421,47 @@ export default function appCommands(ctx) {
     setPalette(paletteRoot(start));
   };
 
-  // The selected commit's changed files, as its panel shows them (see
-  // CommitPanel), when the details panel is showing them.
-  const commitFiles = () => {
+  // The selected commit's or the WIP's changed files, as its panel shows them
+  // (see CommitPanel and WipPanel), when the details panel is showing them.
+  const panelFiles = () => {
     const nav = fileNavRef.current;
-    return nav && !detailsHidden && nav.sha === selection.sha ? nav : null;
+    const of = selection.type === 'wip' ? 'wip' : selection.sha;
+    return nav && !detailsHidden && nav.of === of ? nav : null;
   };
 
   // Up/Down in the changed files: with a diff open, the next file's diff opens.
   const stepFile = (delta) => {
-    const nav = commitFiles();
-    if (!nav || filePath == null) return false;
+    const nav = panelFiles();
+    if (!nav || fileKey == null) return false;
     const files = nav.files();
-    const at = files.findIndex((f) => f.path === filePath);
+    const at = files.findIndex((f) => nav.key(f) === fileKey);
     const next = at === -1 ? files[0] : files[Math.max(0, Math.min(files.length - 1, at + delta))];
     if (!next) return true;
-    setFileCursor({ selection, path: next.path });
-    if (commitDiff && next.path !== commitDiff.path) nav.open(next);
+    setFileCursor({ selection, key: nav.key(next) });
+    if (panelDiff && nav.key(next) !== fileKey) nav.open(next);
     return true;
   };
 
-  // Right: from the graph into the commit's files (the first one); in the
-  // files, open or close the file's diff. Left: back to the commit.
+  // Right: from the graph into the commit's (or the WIP's) files, the first
+  // one; in the files, open or close the file's diff. Left: back to the graph.
   const fileRight = (e) => {
-    const nav = commitFiles();
+    const nav = panelFiles();
     if (!nav) return;
     e.preventDefault();
     // Holding the key would open and close the diff over and over.
     if (e.repeat) return;
-    if (commitDiff) {
-      setFileCursor({ selection, path: commitDiff.path });
+    if (panelDiff) {
+      setFileCursor({ selection, key: fileKey });
       setDiff(null);
       return;
     }
     const files = nav.files();
-    const f = files.find((x) => x.path === filePath);
+    const f = files.find((x) => nav.key(x) === fileKey);
     if (f) nav.open(f);
-    else if (files[0]) setFileCursor({ selection, path: files[0].path });
+    else if (files[0]) setFileCursor({ selection, key: nav.key(files[0]) });
   };
   const fileLeft = (e) => {
-    if (filePath == null || !commitFiles()) return;
+    if (fileKey == null || !panelFiles()) return;
     e.preventDefault();
     setFileCursor(null);
     setDiff(null);

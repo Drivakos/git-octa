@@ -707,9 +707,24 @@ export default function App() {
   actRef.current = act;
   // Handlers for the keyboard, the application menu and the palette; set on
   // every render from src/commands.jsx.
-  // The commit file the arrow keys are on: the open diff's, or the one → picked.
-  const commitDiff = diff?.kind === 'commit' && selection.sha && diff.sha === selection.sha ? diff : null;
-  const filePath = commitDiff ? commitDiff.path : fileCursor?.selection === selection ? fileCursor.path : null;
+  // The file the arrow keys are on in the details panel (the commit's files or
+  // the WIP's): the open diff's, or the one → picked. Its key is the path, or
+  // for WIP files the mode and the path, as WipPanel's navRef keys them.
+  const panelDiff =
+    diff?.kind === 'commit'
+      ? selection.sha && diff.sha === selection.sha
+        ? diff
+        : null
+      : diff?.kind === 'wip' && selection.type === 'wip'
+        ? diff
+        : null;
+  const fileKey = panelDiff
+    ? panelDiff.kind === 'wip'
+      ? `${panelDiff.mode}:${panelDiff.path}`
+      : panelDiff.path
+    : fileCursor?.selection === selection
+      ? fileCursor.key
+      : null;
 
   const keysRef = useRef({});
   const menuRef = useRef({});
@@ -990,13 +1005,13 @@ export default function App() {
     closeTab,
     closedTabs,
     data,
-    commitDiff,
+    panelDiff,
     detailsHidden,
     dialogs,
     diff,
     favorites,
     fileNavRef,
-    filePath,
+    fileKey,
     openPath,
     paletteRef,
     recent,
@@ -1259,11 +1274,11 @@ export default function App() {
                         // ← → step in and out of the commit's files as they do
                         // outside the box (→ only with the caret at the end of the
                         // text); in the files, ↑ ↓ move through them.
-                        else if (plain && e.key === 'ArrowRight' && (filePath != null || caretAtEnd)) {
-                          if (filePath != null && !commitDiff) searchResumeRef.current = true;
+                        else if (plain && e.key === 'ArrowRight' && (fileKey != null || caretAtEnd)) {
+                          if (fileKey != null && !panelDiff) searchResumeRef.current = true;
                           keys.fileRight(e);
-                        } else if (plain && e.key === 'ArrowLeft' && filePath != null) keys.fileLeft(e);
-                        else if (plain && filePath != null && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) {
+                        } else if (plain && e.key === 'ArrowLeft' && fileKey != null) keys.fileLeft(e);
+                        else if (plain && fileKey != null && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) {
                           e.preventDefault();
                           keys.stepGraph(e.key === 'ArrowDown' ? 1 : -1);
                         } else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
@@ -1386,6 +1401,8 @@ export default function App() {
                     setSummary={setWipMessage}
                     body={wipBody}
                     setBody={setWipBody}
+                    navRef={fileNavRef}
+                    cursor={fileKey}
                   />
                 )}
                 {selection.type === 'commit' && (
@@ -1405,7 +1422,7 @@ export default function App() {
                     fileView={fileView}
                     setFileView={setFileView}
                     navRef={fileNavRef}
-                    cursor={filePath}
+                    cursor={fileKey}
                   />
                 )}
                 {selection.type === 'commits' && selectedCommits.length > 1 && (
@@ -1433,7 +1450,7 @@ export default function App() {
                     fileView={fileView}
                     setFileView={setFileView}
                     navRef={fileNavRef}
-                    cursor={filePath}
+                    cursor={fileKey}
                   />
                 )}
                 {selection.type === 'stash' && !stash && (

@@ -306,8 +306,9 @@ export default function CommitPanel({
   useEffect(() => {
     if (!navRef || !files) return;
     const nav = {
-      sha,
+      of: sha,
       files: () => orderRef.current.map((p) => files.find((f) => f.path === p)).filter(Boolean),
+      key: (f) => f.path,
       open,
     };
     navRef.current = nav;
