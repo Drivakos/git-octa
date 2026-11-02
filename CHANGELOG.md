@@ -16,6 +16,8 @@ Each version uses up to four headings: New, Improved, Fixed and Security.
 
 ## Unreleased
 
+## 0.9.0 - 2026-11-02
+
 ### New
 
 - Find a file with Ctrl+P (⌘P on a Mac): type part of its name or path, then open its history, blame or changes, edit it, or open it. Also in the File menu as Find File.
