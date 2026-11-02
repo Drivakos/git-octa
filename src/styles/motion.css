@@ -232,13 +232,38 @@
   }
 }
 
-/* An update waiting to be installed: the arrow lands in the tray three times,
-   then rests there as a plain icon. */
+/* An update waiting to be installed: the tray draws, the arrow lands in it
+   three times and stays there, and the dot settles beside it.
+
+   Two cycles of oa-land, then oa-arrive for the third. oa-land ends invisible
+   so the arrow can fall again from above, which is right while it repeats and
+   wrong as a resting state -- on its own it blinked out and snapped back when
+   the iterations ran out. The last landing is its own animation, with
+   `forwards`, so the glyph comes to rest visible. `forwards` and not `both`:
+   a backwards fill would apply oa-arrive's first frame from time zero, and
+   being later in the list it would win over oa-land for the whole run. */
 .oa-upd .tray {
   animation: oa-draw 0.44s var(--ease-out) 0.18s forwards;
 }
 .oa-upd .arr {
-  animation: oa-land 2.6s var(--ease-out) 3;
+  animation:
+    oa-land 2.6s var(--ease-out) 2,
+    oa-arrive 0.6s var(--ease-out) 5.2s forwards;
+}
+/* A badge, not a pulse: it arrives once the arrow has first landed and stays
+   for as long as the update is waiting. */
+.oa-upd .dot {
+  animation: oa-pop 0.34s var(--spring) 0.46s both;
+}
+@keyframes oa-arrive {
+  from {
+    translate: 0 -7px;
+    opacity: 0;
+  }
+  to {
+    translate: 0 0;
+    opacity: 1;
+  }
 }
 @keyframes oa-land {
   0% {

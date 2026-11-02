@@ -119,13 +119,16 @@ export function ConflictMark({ size = 19 }) {
   );
 }
 
-// An update is downloaded and waiting. The arrow lands in the tray three
-// times, then rests there.
+// An update is downloaded and waiting. The tray draws, the arrow lands in it
+// three times and stays, and a dot says "when you like". The tray is muted
+// against the accent the button already carries, so the glyph reads as two
+// things rather than one flat shape.
 export function UpdateReady({ size = 13 }) {
   return (
     <IconArt className="oa-upd" size={size}>
       <path className="arr" d="M12 3v9m0 0l-3.5-3.5M12 12l3.5-3.5" />
-      <path className="tray oa-draw" d="M4 16v3a2 2 0 002 2h12a2 2 0 002-2v-3" pathLength="100" />
+      <path className="tray oa-draw" d="M4 16v3a2 2 0 002 2h12a2 2 0 002-2v-3" stroke="var(--muted)" pathLength="100" />
+      <circle className="dot" cx="19.5" cy="5" r="2.5" fill="currentColor" stroke="none" />
     </IconArt>
   );
 }
