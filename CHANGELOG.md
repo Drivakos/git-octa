@@ -30,6 +30,7 @@ Each version uses up to four headings: New, Improved, Fixed and Security.
 ### Fixed
 
 - On the graph's "Work in progress" row, the right arrow now steps into its changed files as it does on commits: the up and down arrows move through the unstaged and staged files, the right arrow opens and closes a file's changes, and the left arrow goes back to the graph.
+- Fetch, pull and push no longer fail with "could not read Username" when Git Octa has been open for a few days. Your system clears out old temporary files, and that used to take away the way Git Octa answers login prompts until you restarted the app.
 
 ## 0.8.8 - 2026-10-26
 

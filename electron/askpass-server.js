@@ -79,7 +79,9 @@ function reply(id, value, useConnected = false) {
 
 // `answer(prompt)` can reply without asking (a connected GitHub account).
 // Resolves the environment git needs, `grant` for each command's key, and
-// `stop` for when the app quits.
+// `stop` for when the app quits. The script and socket live in the temp
+// folder, which the OS empties of old files while the app runs (macOS after
+// 3 days): `grant` puts back whatever went missing before git needs it.
 async function start(getWindow, answer = async () => null) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'git-octa-'));
   const sock =
@@ -87,7 +89,7 @@ async function start(getWindow, answer = async () => null) {
   // Packaged builds keep askpass.js outside app.asar, where node can run it.
   const helper = path.join(__dirname, 'askpass.js').replace(`app.asar${path.sep}`, `app.asar.unpacked${path.sep}`);
 
-  const server = net.createServer((conn) => {
+  const onConnection = (conn) => {
     let buf = '';
     let asked = false;
     conn.setEncoding('utf8');
@@ -116,15 +118,36 @@ async function start(getWindow, answer = async () => null) {
         });
     });
     conn.on('error', () => {});
-  });
+  };
+  let server = net.createServer(onConnection);
   await new Promise((resolve, reject) => server.once('error', reject).listen(sock, resolve));
 
   const script = path.join(dir, 'askpass.sh');
-  fs.writeFileSync(
-    script,
-    `#!/bin/sh\nELECTRON_RUN_AS_NODE=1 exec ${shellQuote(process.execPath)} ${shellQuote(helper)} "$@"\n`,
-    { mode: 0o700 },
-  );
+  const writeScript = () =>
+    fs.writeFileSync(
+      script,
+      `#!/bin/sh\nELECTRON_RUN_AS_NODE=1 exec ${shellQuote(process.execPath)} ${shellQuote(helper)} "$@"\n`,
+      { mode: 0o700 },
+    );
+  writeScript();
+
+  // A named pipe is not a file, so on Windows only the script can go missing.
+  // listen() creates the socket before it returns.
+  function restore() {
+    const lostSock = process.platform !== 'win32' && !fs.existsSync(sock);
+    if (!lostSock && fs.existsSync(script)) return;
+    try {
+      fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
+      if (!fs.existsSync(script)) writeScript();
+      if (lostSock) {
+        server.close();
+        server = net.createServer(onConnection).on('error', () => {});
+        server.listen(sock);
+      }
+    } catch {
+      /* git reports the missing helper as before */
+    }
+  }
 
   return {
     env: {
@@ -133,7 +156,10 @@ async function start(getWindow, answer = async () => null) {
       SSH_ASKPASS_REQUIRE: 'force',
       GITOCTA_ASKPASS_SOCK: sock,
     },
-    grant,
+    grant: (opts) => {
+      restore();
+      return grant(opts);
+    },
     stop: () => {
       server.close();
       fs.rmSync(dir, { recursive: true, force: true });
