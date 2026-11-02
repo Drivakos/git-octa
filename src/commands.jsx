@@ -1,5 +1,6 @@
 import * as api from './api.js';
 import ActivityLog from './components/ActivityLog.jsx';
+import { openReport } from './components/ReportDialog.jsx';
 import { REDO_KEYS, keyLabel } from './keys.js';
 import { PULL_MODES } from './actions/remotes.js';
 import { short } from './util.js';
@@ -177,6 +178,9 @@ export default function appCommands(ctx) {
       wide: true,
     });
 
+  // Help > Report a Problem: a report the user writes, sent or copied.
+  const reportProblem = () => openReport({ dialogs, toast, id: null });
+
   const fileList = async (prefix, placeholder, open) => {
     const files = await api.git('trackedFiles');
     return {
@@ -310,6 +314,8 @@ export default function appCommands(ctx) {
       ),
       C('Keyboard Shortcuts', shortcutsSheet, { keys: 'Ctrl+/' }),
       C('Activity Log', activityLog, { keywords: 'commands history git output requests debug' }),
+      C('Report a Problem', reportProblem, { keywords: 'bug error feedback support help send report' }),
+      C('Privacy Preferences', () => setPrefs('privacy'), { keywords: 'error reports reporting logs' }),
       C('Check for Updates', checkUpdates, { keywords: 'version release new' }),
       C('Toggle Left Panel', () => setSidebarCollapsed((v) => !v), { keys: 'Ctrl+J' }),
       C('Zoom In', () => setZoom(zoom + 0.1), { keys: 'Ctrl+=' }),
@@ -624,6 +630,7 @@ export default function appCommands(ctx) {
     palette: () => paletteRef.current(),
     shortcuts: shortcutsSheet,
     activityLog,
+    reportProblem,
     checkUpdates,
     // In a text box these edit the text; elsewhere they undo Git actions.
     undo: () =>

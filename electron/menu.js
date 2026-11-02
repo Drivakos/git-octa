@@ -216,6 +216,7 @@ function template() {
         { label: 'View Release Notes', click: () => shell.openExternal(RELEASES) },
         { label: 'User Guide', click: () => shell.openExternal(`${SITE}/docs`) },
         sep,
+        item('Report a Problem…', 'reportProblem'),
         { label: `Contact Support (${HELP})…`, click: () => email('Git Octa: help') },
         { label: 'Request a Feature…', click: () => email('Git Octa: feature request') },
       ],

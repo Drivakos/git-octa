@@ -17,6 +17,8 @@ export GITOCTA_GITHUB_WEB=http://127.0.0.1:9473 GITOCTA_GITHUB_CLIENT_ID=octa-te
 # Bitbucket Cloud requests go to another mock; its saved API token answers git's
 # HTTPS prompts for the same local auth server.
 export GITOCTA_BITBUCKET_API=http://127.0.0.1:9474/2.0 GITOCTA_BITBUCKET_WEB=http://127.0.0.1:9474 GITOCTA_BITBUCKET_GIT=http://127.0.0.1:9471
+# Error reports go to the test's stand-in for Sentry (Preferences > Privacy).
+export GITOCTA_REPORT_DSN=http://testkey@127.0.0.1:9476/1
 # Empty values turn off the built-in OAuth client, so the token path is tested.
 export GITOCTA_BITBUCKET_CLIENT_ID= GITOCTA_BITBUCKET_CLIENT_SECRET=
 rm -rf $F $S/shots $S/userdata $GNUPGHOME $GITOCTA_SSH_DIR; mkdir -p $F $S/userdata; mkdir -m 700 $GNUPGHOME; : > $GIT_CONFIG_GLOBAL

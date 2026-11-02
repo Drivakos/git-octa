@@ -31,6 +31,7 @@ const menu = require('./menu');
 const launch = require('./launch');
 const security = require('./security');
 const engine = require('./engine');
+const reporting = require('./reporting');
 
 security.registerScheme(protocol);
 
@@ -50,6 +51,18 @@ if (process.platform === 'darwin') {
 const primary = app.requestSingleInstanceLock();
 if (!primary) app.quit();
 if (primary && app.isPackaged) app.setAsDefaultProtocolClient(launch.PROTOCOL);
+
+// A bug in the main process: logged and maybe reported, then shown like
+// Electron shows one when nothing handles it.
+process.on('uncaughtException', (e) => {
+  reporting.report({ kind: 'main', message: `${e?.name ?? 'Error'}: ${e?.message ?? e}`, stack: e?.stack });
+  dialog.showErrorBox('A JavaScript error occurred in the main process', `Uncaught Exception:\n${e?.stack ?? e}`);
+});
+process.on('unhandledRejection', (e) => {
+  const err = /** @type {any} */ (e);
+  if (err?.cancelled) return;
+  reporting.report({ kind: 'main', message: `${err?.name ?? 'Error'}: ${err?.message ?? err}`, stack: err?.stack });
+});
 
 let win = null;
 // Repositories open in tabs. The renderer may only run git in one of these.
@@ -85,6 +98,7 @@ function createWindow() {
   let restarting = false;
   win.webContents.on('render-process-gone', async (_e, { reason }) => {
     if (restarting || reason === 'clean-exit' || !win || win.isDestroyed()) return;
+    reporting.report({ kind: 'crash', message: `The window stopped working (${reason})` });
     const { response } = await dialog.showMessageBox(win, {
       type: 'error',
       message: "Git Octa's window stopped working",
@@ -141,7 +155,14 @@ function handle(channel, fn) {
     try {
       return { ok: true, data: await fn(.../** @type {import('./ipc').Invoke[K]} */ (args)) };
     } catch (e) {
-      return { ok: false, error: e?.message || String(e) };
+      // An error the user may report (reporting.js): its ID goes with the message.
+      let report = null;
+      try {
+        report = reporting.fromRequest(channel === 'git' ? String(args[0]) : channel, e);
+      } catch {
+        // reporting never stands in the way of the error itself
+      }
+      return { ok: false, error: e?.message || String(e), ...(report ? { report } : {}) };
     }
   });
 }
@@ -533,12 +554,83 @@ app.whenReady().then(async () => {
     await git.identityFor(repo, op);
     const result = await git.ops[op](repo, ...args);
     await git.keepSubmodulesUpdated(repo, op);
+    // Fetch lists the remotes it couldn't fetch instead of failing; one that
+    // failed on the network may be reported. Auto-fetch (quiet) never is.
+    const failure = op === 'fetch' && !args[0] && result?.failed?.find((f) => f.network);
+    if (failure) {
+      const report = reporting.fromRequest(op, Object.assign(new Error(failure.error), { network: true }));
+      if (report) return { ...result, report };
+    }
     return result;
   });
   // A push, pull, fetch or clone the user started can wait on a hung ssh or
   // credential helper; the status bar offers Cancel while one runs.
   git.onNetworkChange((count) => emit('git:network', count));
   handle('git:cancel', () => git.cancel());
+  // Error reports (Preferences > Privacy, Help > Report a Problem).
+  const gitVersions = new Map();
+  reporting.configure({
+    version: app.getVersion(),
+    osVersion: process.getSystemVersion(),
+    home: os.homedir(),
+    appPath: app.getAppPath(),
+    logDir: app.getPath('logs'),
+    settings: () => settings.get().reporting,
+    repos: () => [...openRepos, ...recent.paths(), ...settings.get().favorites],
+    notify: () => emit('report:pending'),
+    details: async () => {
+      const s = settings.get();
+      const chosen = s.git.executable;
+      const b = git.bundledGit();
+      const which = chosen === git.BUNDLED ? (b ? 'bundled' : 'system') : chosen ? 'custom' : 'system';
+      if (!gitVersions.has(chosen))
+        gitVersions.set(
+          chosen,
+          await (
+            which === 'bundled' && b
+              ? git.gitVersion(b.bin, b.env)
+              : git.gitVersion(chosen === git.BUNDLED || !chosen ? 'git' : chosen)
+          ).catch(() => null),
+        );
+      const version = gitVersions.get(chosen);
+      // Only a helper's name: a helper can be a shell snippet with secrets in it.
+      const helpers = (await git.credentialHelpers().catch(() => [])).map((h) =>
+        h.startsWith('!') ? 'shell command' : path.basename(h.split(/\s+/)[0]).replace(/^git-credential-/, ''),
+      );
+      return {
+        git: `${which === 'bundled' ? 'The git bundled with Git Octa' : which === 'custom' ? 'A git you chose' : 'The git on your PATH'}${version ? `, version ${version}` : ''}`,
+        gitContext: { executable: which, version },
+        settings: {
+          autoPrune: s.general.autoPrune,
+          updateSubmodules: s.general.updateSubmodules,
+          sshAgent: s.ssh.useAgent,
+          sshKeyChosen: !!s.ssh.privateKey,
+          credentialHelpers: helpers,
+        },
+      };
+    },
+  });
+  handle('report:preview', (id) => reporting.preview(typeof id === 'string' ? id : reporting.startManual()));
+  const reportKeys = (keys) => (Array.isArray(keys) ? keys.filter((k) => typeof k === 'string') : undefined);
+  const reportExtra = (extra) => ({ comment: String(extra?.comment ?? ''), email: String(extra?.email ?? '') });
+  handle('report:event', (id, keys, extra) => reporting.event(String(id), reportKeys(keys), reportExtra(extra)));
+  handle('report:send', (id, keys, extra) => reporting.send(String(id), reportKeys(keys), reportExtra(extra)));
+  handle('report:pending', () => reporting.takePending());
+  handle('report:openLogs', async () => {
+    const dir = app.getPath('logs');
+    await fs.promises.mkdir(dir, { recursive: true });
+    const failed = await shell.openPath(dir);
+    if (failed) throw new Error(failed);
+  });
+  // Errors in the page: its own bugs (main.jsx and ErrorBoundary send them).
+  listen('report:capture', (_e, error) => {
+    if (!error || typeof error !== 'object') return;
+    reporting.report({
+      kind: 'window',
+      message: String(error.message ?? '').slice(0, 4000),
+      stack: String(error.stack ?? '').slice(0, 8000),
+    });
+  });
   // Status bar > Activity Log. Changes come in bursts (a refresh runs several
   // commands), so the open log hears about them at most every 300 ms.
   handle('activity:list', () => activity.list());
@@ -755,12 +847,27 @@ app.whenReady().then(async () => {
     tools: settings.get().tools,
     general: settings.get().general,
     ssh: settings.get().ssh,
+    reporting: settings.get().reporting,
+    reportingAvailable: reporting.available(),
     credentialHelpers: await git.credentialHelpers(),
   });
   handle('settings:get', () => prefs());
   handle('settings:update', (patch) => {
     const allowed = {};
-    for (const k of ['ai', 'tools', 'general', 'ssh']) if (patch && typeof patch[k] === 'object') allowed[k] = patch[k];
+    for (const k of ['ai', 'tools', 'general', 'ssh', 'reporting'])
+      if (patch && typeof patch[k] === 'object') allowed[k] = patch[k];
+    // Only the switches Preferences > Privacy has.
+    if (allowed.reporting) {
+      const r = allowed.reporting;
+      const fields = Object.fromEntries(
+        reporting.DETAILS.filter((k) => typeof r.fields?.[k] === 'boolean').map((k) => [k, r.fields[k]]),
+      );
+      allowed.reporting = {
+        ...(typeof r.enabled === 'boolean' ? { enabled: r.enabled } : {}),
+        ...(typeof r.choose === 'boolean' ? { choose: r.choose } : {}),
+        ...(Object.keys(fields).length ? { fields } : {}),
+      };
+    }
     settings.update(allowed);
     applyGeneral();
     return prefs();

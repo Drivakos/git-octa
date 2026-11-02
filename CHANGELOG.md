@@ -21,6 +21,8 @@ Each version uses up to four headings: New, Improved, Fixed and Security.
 - Find a file with Ctrl+P (⌘P on a Mac): type part of its name or path, then open its history, blame or changes, edit it, or open it. Also in the File menu as Find File.
 - Apply Patch, in the File menu and the command palette, opens a .patch or .diff file. A patch saved from commits can be added as commits, keeping their authors and messages; any other patch goes into the working copy, staged if you like. Undo takes it back out, and a patch that doesn't fit changes nothing.
 - A branch checked out in another worktree shows a tree mark next to it in the left panel and on its graph label. Click the mark, or double-click the branch, to open that worktree. Its right-click menu offers Open the worktree in place of Checkout.
+- Error reports, off unless you turn them on in Preferences ▸ Privacy. An error Git Octa can't explain, such as a fetch or push that fails on the network, can then be sent to the Git Octa team, either after you've seen exactly what the report holds and why, or straight away, as you choose. Reports never include repository names or paths, branch or file names, code, passwords or tokens.
+- Help ▸ Report a Problem sends a report you write yourself, after showing you what it holds. Errors are also kept in a log on your computer: Preferences ▸ Privacy ▸ Open Logs Folder.
 
 ### Improved
 

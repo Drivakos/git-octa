@@ -21,6 +21,7 @@ import Toasts from './components/Toasts.jsx';
 import Splitter from './components/Splitter.jsx';
 import { MIN_CENTER, RAIL, fitPanels } from './layout.js';
 import CommandPalette from './components/CommandPalette.jsx';
+import { openReport, reportSent } from './components/ReportDialog.jsx';
 import ConflictDetection from './components/ConflictDetection.jsx';
 import { AvatarContext } from './components/Avatar.jsx';
 import { setEol } from './eol.js';
@@ -486,9 +487,23 @@ export default function App() {
 
   // A failed action's toast: common git errors in plain words with a button
   // that fixes them (git-errors.js), git's own text under Show details.
+  // One Git Octa can't explain may be reported (Preferences > Privacy): a
+  // Report… button, or straight away when the user chose not to be asked.
   const errorToast = (e) => {
     const x = explainGitError(e.message);
-    if (!x) return toast(e.message, e.message === 'Cancelled' ? 'info' : 'error');
+    if (!x) {
+      const offer = e.report;
+      if (offer && !offer.ask)
+        api
+          .reportSend(offer.id)
+          .then((r) => reportSent(toast, r.reportId, { quiet: true }))
+          .catch(() => {});
+      return toast(
+        e.message,
+        e.message === 'Cancelled' ? 'info' : 'error',
+        offer?.ask ? { action: { label: 'Report…', run: () => openReport({ dialogs, toast, id: offer.id }) } } : {},
+      );
+    }
     const fixes = {
       removeLock: () =>
         withBusy('Removing the lock…', async () => {
@@ -621,6 +636,22 @@ export default function App() {
     take();
     return window.octa.onOpenRequest(take);
   }, []);
+  // Errors no action was waiting on (a bug, the window crashing), when the
+  // user wants to see a report first: each gets a toast with Report….
+  const reportRef = useRef(null);
+  reportRef.current = (id) => openReport({ dialogs, toast, id });
+  useEffect(() => {
+    const take = async () => {
+      for (const p of await api.reportPending().catch(() => []))
+        toast(p.title, 'error', {
+          details: p.message,
+          life: 0,
+          action: { label: 'Report…', run: () => reportRef.current(p.id) },
+        });
+    };
+    take();
+    return window.octa.onReportPending(take);
+  }, [toast]);
   useEffect(() => {
     if (!reveal || !data || repoRef.current !== reveal.path) return;
     setReveal(null);

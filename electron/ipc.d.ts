@@ -120,6 +120,27 @@ export interface Invoke {
   'ai:commitMessage': [repo: Repo, amend?: boolean | string];
   'ai:stashMessage': [repo: Repo];
   'ai:regroup': [repo: Repo, newest: string, oldest?: string];
+  /** Error reports (electron/reporting.js). `id`: an error's report ID, or
+   * null to start one the user writes (Help > Report a Problem). */
+  'report:preview': [id: string | null];
+  /** The exact data a report would send, with the optional `keys` ticked. */
+  'report:event': [id: string, keys?: string[], extra?: ReportExtra];
+  'report:send': [id: string, keys?: string[], extra?: ReportExtra];
+  /** Errors waiting to be offered as reports (see 'report:pending'). */
+  'report:pending': [];
+  'report:openLogs': [];
+}
+
+/** What the user typed into a report. */
+export interface ReportExtra {
+  comment?: string;
+  email?: string;
+}
+
+/** An error the user may report: `ask` to show it first, else send it as it is. */
+export interface ReportOffer {
+  id: string;
+  ask: boolean;
 }
 
 /** ipcRenderer.send → ipcMain.on() in main.js (no reply). */
@@ -131,6 +152,8 @@ export interface Send {
   'window:reload': [];
   'window:theme': [theme: 'dark' | 'light' | 'system'];
   'window:icon': [variant: string];
+  /** A bug in the page (main.jsx, ErrorBoundary), for reporting.js. */
+  'report:capture': [error: { message: string; stack?: string }];
 }
 
 /** webContents.send in the main process → the renderer. */
@@ -145,6 +168,8 @@ export interface Events {
   'updates:state': [state: UpdateState];
   /** Repositories are waiting in app:takeOpens. */
   'app:open': [];
+  /** Errors are waiting in report:pending. */
+  'report:pending': [];
 }
 
 /** electron/updates.js: an update offered in the status bar. */
@@ -167,4 +192,4 @@ export interface ReleaseNote {
 }
 
 /** What every handle() resolves with, so error messages survive IPC. */
-export type Result = { ok: true; data: any } | { ok: false; error: string };
+export type Result = { ok: true; data: any } | { ok: false; error: string; report?: ReportOffer };

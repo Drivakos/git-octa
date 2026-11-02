@@ -8,9 +8,11 @@ export const setRepo = (p) => {
   repoPath = p;
 };
 
+// An error the user may report carries `report` (electron/reporting.js), and
+// `ipc`: it came from the main process, so it isn't a bug in the page.
 async function unwrap(promise) {
   const r = await promise;
-  if (!r.ok) throw new Error(r.error);
+  if (!r.ok) throw Object.assign(new Error(r.error), { ipc: true }, r.report ? { report: r.report } : {});
   return r.data;
 }
 
@@ -95,6 +97,12 @@ export const hostingConnectCancel = (provider) => unwrap(window.octa.hostingConn
 // The Clone dialog's list of the connected account's repositories.
 export const hostingRepos = (provider) => unwrap(window.octa.hostingRepos(provider));
 export const settingsGet = () => unwrap(window.octa.settingsGet());
+// Error reports: an error's report ID, or null for one the user writes.
+export const reportPreview = (id) => unwrap(window.octa.reportPreview(id));
+export const reportEvent = (id, keys, extra) => unwrap(window.octa.reportEvent(id, keys, extra));
+export const reportSend = (id, keys, extra) => unwrap(window.octa.reportSend(id, keys, extra));
+export const reportPending = () => unwrap(window.octa.reportPending());
+export const reportOpenLogs = () => unwrap(window.octa.reportOpenLogs());
 export const gitExecutables = () => unwrap(window.octa.gitExecutables());
 export const detectTools = () => unwrap(window.octa.detectTools());
 export const systemFonts = () => unwrap(window.octa.systemFonts());

@@ -109,6 +109,13 @@ const octa = {
   onRepoChanged: (cb) => subscribe('repo:changed', cb),
   onAskpass: (cb) => subscribe('askpass:prompt', cb),
   askpassReply: (id, value, useConnected) => send('askpass:reply', id, value, useConnected),
+  reportPreview: (id) => invoke('report:preview', id),
+  reportEvent: (id, keys, extra) => invoke('report:event', id, keys, extra),
+  reportSend: (id, keys, extra) => invoke('report:send', id, keys, extra),
+  reportPending: () => invoke('report:pending'),
+  onReportPending: (cb) => subscribe('report:pending', cb),
+  reportOpenLogs: () => invoke('report:openLogs'),
+  reportCapture: (error) => send('report:capture', error),
 };
 
 /** @typedef {typeof octa} OctaBridge window.octa in the renderer (src/global.d.ts). */

@@ -192,3 +192,74 @@
 .shortcuts td:first-child {
   width: 220px;
 }
+
+/* Report this error? / Report a Problem (ReportDialog.jsx) */
+.report {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  max-height: 84vh;
+  padding: 0 22px 18px;
+}
+.report h3 {
+  margin-bottom: 6px;
+}
+.report .dialog-msg {
+  margin: 0;
+}
+.report-comment,
+.report-email {
+  width: 100%;
+  box-sizing: border-box;
+}
+.report-fields {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-height: 0;
+  overflow: auto;
+}
+.report-field {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 8px;
+  align-items: start;
+}
+.report-field input {
+  margin-top: 3px;
+}
+.report-field-label {
+  color: var(--text-strong);
+}
+.report-value,
+.report-data {
+  margin: 4px 0 0;
+  padding: 6px 10px;
+  max-height: 140px;
+  overflow: auto;
+  background: var(--bg-code);
+  border: 1px solid var(--border-soft);
+  border-radius: 3px;
+  white-space: pre-wrap;
+  word-break: break-word;
+  font-family: var(--mono);
+  font-size: 12px;
+  user-select: text;
+}
+.report-data {
+  max-height: 260px;
+}
+.report-data-toggle {
+  align-self: flex-start;
+}
+.report-error {
+  margin: 0;
+  color: var(--red);
+}
+.report .dialog-actions {
+  margin: 4px 0 0;
+}
+.report-note {
+  margin: 0 auto 0 0;
+  font-size: 12px;
+}

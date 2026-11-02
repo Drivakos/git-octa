@@ -29,6 +29,10 @@ const DEFAULTS = {
   // new in a release (electron/updates.js).
   general: { autoPrune: true, updateSubmodules: false, deleteOrig: true, checkUpdates: true, lastVersion: '' },
   ssh: { useAgent: true, privateKey: '', publicKey: '' },
+  // Preferences > Privacy (electron/reporting.js). enabled: send reports of
+  // errors at all; choose: show each one first; fields: the optional details
+  // a report includes.
+  reporting: { enabled: false, choose: true, fields: { git: true, stack: true, settings: true, activity: false } },
   profiles: { list: [], active: '', syncGitconfig: true },
   // Preferences > Experimental: the git binary to run ('bundled' = the git
   // shipped with Git Octa, '' = `git` on PATH, or a path). Up to 0.4 the

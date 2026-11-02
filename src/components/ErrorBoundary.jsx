@@ -14,6 +14,10 @@ export default class ErrorBoundary extends Component {
 
   componentDidCatch(error, info) {
     console.error(`Git Octa couldn't show ${this.props.label}:`, error, info.componentStack);
+    window.octa.reportCapture({
+      message: `Couldn't show ${this.props.label}: ${error?.name ?? 'Error'}: ${error?.message ?? error}`,
+      stack: `${error?.stack ?? ''}${info.componentStack ?? ''}`,
+    });
   }
 
   render() {

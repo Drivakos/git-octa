@@ -235,8 +235,10 @@ const MAX_TEXT = 256 * 1024 * 1024;
 // With `maxBytes` (default MAX_TEXT for text) it is stopped and rejects once
 // stdout is longer than that.
 function run(cmd, cwd, args, { input, okCodes = [0], env, raw, decode, timeout, maxBytes } = {}) {
-  return new Promise((resolve, reject) => {
+  return new Promise((resolve, fail) => {
     const isNetwork = isNetworkCommand(args);
+    // A failed network command is one an error report can be about (reporting.js).
+    const reject = (e) => fail(isNetwork && e && typeof e === 'object' ? Object.assign(e, { network: true }) : e);
     const cancelable = isNetwork || isHookedCommand(args);
     const group = cancelable && process.platform !== 'win32';
     // Only network commands get a connected account's token without asking.

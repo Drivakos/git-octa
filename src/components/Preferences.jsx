@@ -14,6 +14,7 @@ import { Hooks } from './prefs/Hooks.jsx';
 import { Integrations } from './prefs/Integrations.jsx';
 import { Lfs } from './prefs/Lfs.jsx';
 import { Notifications } from './prefs/Notifications.jsx';
+import { Privacy } from './prefs/Privacy.jsx';
 import { Profiles } from './prefs/Profiles.jsx';
 import { Signing } from './prefs/Signing.jsx';
 import { Sparse } from './prefs/Sparse.jsx';
@@ -40,6 +41,8 @@ const KEYWORDS = {
   tools:
     'external merge tool diff tool external editor open file command open repo command external terminal terminal command',
   notifications: 'system notifications desktop',
+  privacy:
+    'privacy report errors error reports crash reports send choose what to send details telemetry sentry error log logs folder',
   ui: 'theme dark light logo where notifications appear toasts date/time locale date format date word format long date format text under toolbar icons labels spell-check spellcheck author initials avatars gravatar branches shown in the graph auto-focus refs column author date message description sha changes graph lines slim graph column dim other branches hovering faded label left panel zoom columns',
   signing:
     'gpg format openpgp ssh gpg program signing key create a gpg key generate sign every commit sign every tag passphrase',
@@ -206,6 +209,7 @@ export default function Preferences({ section, setSection, onClose, repo, ui, ac
             {id === 'tools' && <Tools toast={toast} />}
             {id === 'ui' && <Ui ui={ui} />}
             {id === 'notifications' && <Notifications ui={ui} toast={toast} />}
+            {id === 'privacy' && <Privacy toast={toast} />}
             {id === 'editor' && <Editor ui={ui} />}
             {id === 'signing' && <Signing act={act} repo={repo} toast={toast} />}
             {id === 'experimental' && <Experimental toast={toast} />}

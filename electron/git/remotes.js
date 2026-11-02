@@ -78,7 +78,7 @@ module.exports = {
         fetched.push(r);
       } catch (e) {
         if (e.cancelled) throw e;
-        failed.push({ remote: r, error: e.message });
+        failed.push({ remote: r, error: e.message, network: !!e.network });
       }
     }
     return { fetched, failed };

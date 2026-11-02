@@ -10,6 +10,7 @@ export const APP_SECTIONS = [
   ['ai', 'AI', 'sparkles'],
   ['tools', 'External Tools', 'wrench'],
   ['notifications', 'Notifications', 'bell'],
+  ['privacy', 'Privacy', 'eye'],
   ['ui', 'UI Customization', 'palette'],
   ['signing', 'Commit Signing', 'pen'],
   ['editor', 'Editor', 'code'],

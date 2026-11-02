@@ -35,7 +35,10 @@ export default function remoteActions(ctx) {
           const r = await api.git('fetch');
           noteFetch(r.fetched);
           if (r.failed.length)
-            throw new Error(r.failed.map((f) => `Fetch failed for '${f.remote}': ${f.error}`).join('\n\n'));
+            throw Object.assign(
+              new Error(r.failed.map((f) => `Fetch failed for '${f.remote}': ${f.error}`).join('\n\n')),
+              { report: r.report },
+            );
         },
         'Fetched all remotes',
       ).then((ok) => {
