@@ -443,6 +443,9 @@
 .toast.success {
   border-left-color: var(--green);
 }
+.toast.success .oa-ok {
+  color: var(--green);
+}
 .toast.error {
   border-left-color: var(--red);
 }

@@ -147,10 +147,15 @@ export function ErrorStamp({ size = 16 }) {
 // Something worked: a commit made, a push landed, a stash applied. The error
 // stamp's twin -- same spring, same ring, same timing -- with a tick drawn
 // where the shake would be.
-export function SuccessStamp({ size = 16 }) {
+//
+// `calm` drops the pop and the halo and just draws the mark. A stamp that
+// arrives with a message has earned its spring; one that sits in the toolbar
+// for as long as the branch stays clean is a resting state, and a green flash
+// every time you switch branches is a celebration nobody asked for.
+export function SuccessStamp({ size = 16, calm }) {
   return (
-    <IconArt className="oa-ok" size={size}>
-      <circle className="halo" cx="12" cy="12" r="11" fill="var(--green)" stroke="none" />
+    <IconArt className={`oa-ok${calm ? ' calm' : ''}`} size={size}>
+      <circle className="halo" cx="12" cy="12" r="11" fill="currentColor" stroke="none" />
       <g className="body">
         <circle className="ring oa-draw" cx="12" cy="12" r="11" pathLength="100" />
         <path className="tick oa-draw" d="M7.5 12.4l3.2 3.2 6-6.4" pathLength="100" />

@@ -40,10 +40,12 @@
   font-weight: 600;
   color: var(--text-strong);
 }
-.cd-title.warn .icon {
+.cd-title.warn .icon,
+.cd-title.warn .oa {
   color: var(--warn);
 }
-.cd-title.ok .icon {
+.cd-title.ok .icon,
+.cd-title.ok .oa {
   color: var(--add);
 }
 .cd-files-toggle {

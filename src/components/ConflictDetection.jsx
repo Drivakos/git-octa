@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import * as api from '../api.js';
 import Icon from '../icons.jsx';
-import { ConflictMark } from './Motion.jsx';
+import { ConflictMark, SuccessStamp } from './Motion.jsx';
 import { Bar, Shape } from './Loading.jsx';
 
 // Conflict Warnings: a toolbar button that warns when the
@@ -168,14 +168,14 @@ export default function ConflictDetection({
           aria-expanded={open}
           data-test="conflict-detection"
         >
-          {conflicted ? <ConflictMark size={19} /> : <Icon name="check" size={19} />}
+          {conflicted ? <ConflictMark size={19} /> : <SuccessStamp size={19} calm />}
           {conflicted && <span className="badge warn">{conflicts.length}</span>}
         </button>
       </span>
       {open && (
         <div className="cd-pop" role="dialog" aria-label="Conflict warnings">
           <div className={`cd-title ${conflicted ? 'warn' : 'ok'}`}>
-            {conflicted ? <ConflictMark size={18} /> : <Icon name="check" size={18} />}
+            {conflicted ? <ConflictMark size={18} /> : <SuccessStamp size={18} calm />}
             {conflicted ? 'Conflict Detected with Merge Target' : 'No Conflicts with Merge Target'}
           </div>
           <p className="cd-explain">

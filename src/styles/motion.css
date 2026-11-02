@@ -288,9 +288,14 @@
 }
 
 /* Something worked. The error stamp's twin, built from the same spring, ring
-   and timing, with a tick where the shake is. */
-.oa-ok {
-  color: var(--green);
+   and timing, with a tick where the shake is. The colour comes from whatever
+   it sits in, the same way the conflict mark takes its warning colour, so a
+   toast and the toolbar can each use their own token. */
+.oa-ok.calm .body {
+  animation: none;
+}
+.oa-ok.calm .halo {
+  display: none;
 }
 .oa-ok .body {
   animation: oa-pop 0.34s var(--spring) both;
