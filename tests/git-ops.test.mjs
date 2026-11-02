@@ -2785,7 +2785,7 @@ test('a hung background fetch times out and a fetch the user started can be canc
   try {
     await assert.rejects(fetchQuiet(d), { message: 'git fetch took longer than 500 ms and was stopped' });
     const r = await ops.fetch(d, true);
-    assert.deepEqual(r.failed, [{ remote: 'origin', error: 'git fetch took longer than 500 ms and was stopped' }]);
+    assert.deepEqual(r.failed, [{ remote: 'origin', error: 'git fetch took longer than 500 ms and was stopped', network: true }]);
   } finally {
     setOptions({ quietTimeout: 5 * 60_000 });
   }
