@@ -1,0 +1,328 @@
+/* The app's motion vocabulary: three easings and two primitives, shared by
+   every animation so the set cannot drift apart. See components/Motion.jsx.
+
+   Two rules make it behave:
+
+   1. Every drawn path carries pathLength="100", so "draw me" is always
+      dasharray:100 / dashoffset:100 -> 0 whatever the real geometry is.
+      Without it a hardcoded dasharray either leaves the stroke short of its
+      end or sits invisible for the first part of its duration, and reshaping
+      a path silently breaks the timing.
+   2. Stroke weight is a rendered measurement. Each glyph declares its viewBox
+      width and the size it draws at, and the weight follows from them. This
+      is deliberately not vector-effect: non-scaling-stroke, which would make
+      the browser measure stroke-dasharray in screen space and defeat
+      pathLength. */
+
+:root {
+  --ease-out: cubic-bezier(0.2, 0.9, 0.25, 1);
+  --ease-travel: cubic-bezier(0.65, 0, 0.35, 1);
+  --spring: linear(
+    0,
+    0.185 2.1%,
+    0.707 6.1%,
+    0.919 8.4%,
+    1.012 10.5%,
+    1.063 12.9%,
+    1.065 15.5%,
+    1.032 18.6%,
+    0.996 22.2%,
+    0.981 26.2%,
+    0.985 31%,
+    1.002 42.3%,
+    1
+  );
+}
+
+.oa {
+  display: block;
+  overflow: visible;
+  /* icons.jsx draws 1.33px at 16px. Scaling that ratio straight up would make
+     a 48px glyph look like a marker pen, so larger art takes a lighter
+     relative stroke. */
+  --oa-px: 4;
+  --oa-units: 24;
+  --oa-size: 48;
+  stroke-width: calc(var(--oa-px) * var(--oa-units) / var(--oa-size));
+}
+.oa * {
+  transform-box: fill-box;
+  transform-origin: center;
+}
+/* Art that sits in an icon slot keeps icons.jsx's own 2-unit stroke at every
+   size, instead of the lighter weight the large empty-state art uses. */
+.oa.oa-icon {
+  stroke-width: 2;
+}
+/* The icon paths fill the 24-unit grid by different amounts, so each glyph is
+   scaled about its own centre to a common optical height. */
+.oa-fit {
+  transform: scale(var(--oa-scale, 1));
+}
+
+.oa-draw {
+  stroke-dasharray: 100;
+  stroke-dashoffset: 100;
+}
+@keyframes oa-draw {
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+@keyframes oa-pop {
+  from {
+    transform: scale(0.72);
+    opacity: 0;
+  }
+  to {
+    transform: scale(1);
+    opacity: 1;
+  }
+}
+
+/* The art, a title that says what has happened, and a line saying what to do
+   about it. The title does the work; without it an empty state reads as a
+   stray icon with a caption. */
+.empty-art {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 28px 16px;
+  color: var(--muted);
+  text-align: center;
+}
+.empty-art .oa {
+  margin-bottom: 10px;
+}
+.empty-art strong {
+  color: var(--text-strong);
+  font-size: 13px;
+  font-weight: 600;
+}
+.empty-art p {
+  margin: 0;
+  max-width: 36ch;
+}
+
+/* No repositories yet: the folder draws, then a plus lands in it. */
+.oa-folder {
+  --oa-scale: 1.13;
+}
+.oa-folder .frame {
+  animation: oa-draw 0.56s var(--ease-out) forwards;
+}
+/* Three breaths, then still. An empty state can sit on screen for hours, and
+   an animation that never stops keeps the compositor awake for all of them. */
+.oa-folder .mark {
+  animation:
+    oa-pop 0.42s var(--spring) 0.44s both,
+    oa-breathe 3.6s ease-in-out 1s 3;
+}
+@keyframes oa-breathe {
+  0%,
+  100% {
+    transform: scale(1);
+  }
+  50% {
+    transform: scale(1.08);
+  }
+}
+
+/* No commits yet: the parents draw in, then the commit node lands. */
+.oa-commit .lead {
+  animation: oa-draw 0.44s var(--ease-out) forwards;
+}
+.oa-commit .node {
+  animation: oa-pop 0.42s var(--spring) 0.3s both;
+}
+.oa-commit .pulse {
+  opacity: 0;
+  animation: oa-halo 2.8s var(--ease-out) 1s 3;
+}
+@keyframes oa-halo {
+  0% {
+    opacity: 0.35;
+    transform: scale(0.85);
+  }
+  45%,
+  100% {
+    opacity: 0;
+    transform: scale(1.6);
+  }
+}
+
+/* Nothing matched: one sweep, then it settles and stops. */
+.oa-find {
+  --oa-scale: 0.94;
+}
+.oa-find .lens {
+  animation: oa-sweep 2.8s var(--ease-travel) 2;
+}
+@keyframes oa-sweep {
+  0% {
+    translate: -4px 0;
+    rotate: -8deg;
+  }
+  30% {
+    translate: 4px 0;
+    rotate: 6deg;
+  }
+  55%,
+  100% {
+    translate: 0 0;
+    rotate: 0deg;
+  }
+}
+
+/* Everything animates stroke-dashoffset, opacity, transform or translate, so
+   turning the lot off lands each one on its final frame. Nothing disappears
+   and no layout moves. The progress ring is left out: its dashoffset is the
+   value it reports, and zeroing it would read as finished. */
+@media (prefers-reduced-motion: reduce) {
+  .oa:not(.oa-ring) * {
+    animation: none !important;
+    stroke-dashoffset: 0 !important;
+    opacity: 1 !important;
+    transform: none !important;
+    translate: none !important;
+    rotate: none !important;
+  }
+  .oa .pulse,
+  .oa .glow,
+  .oa .halo {
+    display: none;
+  }
+  /* !important because the ring's own rules are declared later in this file
+     at the same specificity. */
+  .oa-ring .fill {
+    transition: none !important;
+  }
+}
+
+@keyframes oa-fade {
+  to {
+    opacity: 1;
+  }
+}
+
+/* A branch that would conflict. Three slow breaths, then still: a conflict
+   wants attention, not alarm, and nothing that loops forever belongs next to
+   text someone is reading. */
+.oa-conflict .tri {
+  animation: oa-draw 0.52s var(--ease-out) forwards;
+}
+.oa-conflict .bang {
+  opacity: 0;
+  animation: oa-fade 0.3s var(--ease-out) 0.4s forwards;
+}
+.oa-conflict .glow {
+  opacity: 0;
+  animation: oa-breath 4s ease-in-out 1s 3;
+}
+@keyframes oa-breath {
+  0%,
+  100% {
+    opacity: 0;
+    scale: 0.9;
+  }
+  50% {
+    opacity: 0.22;
+    scale: 1.08;
+  }
+}
+
+/* An update waiting to be installed: the arrow lands in the tray three times,
+   then rests there as a plain icon. */
+.oa-upd .tray {
+  animation: oa-draw 0.44s var(--ease-out) 0.18s forwards;
+}
+.oa-upd .arr {
+  animation: oa-land 2.6s var(--ease-out) 3;
+}
+@keyframes oa-land {
+  0% {
+    translate: 0 -7px;
+    opacity: 0;
+  }
+  22%,
+  70% {
+    translate: 0 0;
+    opacity: 1;
+  }
+  85%,
+  100% {
+    translate: 0 0;
+    opacity: 0;
+  }
+}
+
+/* Something failed. The success stamp's twin: same spring, same ring, same
+   timing, with one shake where the tick would be. oa-pop writes `transform`
+   and oa-shake writes `translate`, so the two compose. */
+.oa-err .body {
+  animation:
+    oa-pop 0.34s var(--spring) both,
+    oa-shake 0.3s var(--ease-out) 0.28s;
+}
+.oa-err .ring {
+  animation: oa-draw 0.4s var(--ease-out) forwards;
+}
+.oa-err .s1 {
+  animation: oa-draw 0.14s var(--ease-out) 0.16s forwards;
+}
+.oa-err .s2 {
+  animation: oa-draw 0.14s var(--ease-out) 0.26s forwards;
+}
+@keyframes oa-shake {
+  0%,
+  100% {
+    translate: 0;
+  }
+  25% {
+    translate: -2px;
+  }
+  75% {
+    translate: 2px;
+  }
+}
+
+/* Something worked. The error stamp's twin, built from the same spring, ring
+   and timing, with a tick where the shake is. */
+.oa-ok {
+  color: var(--green);
+}
+.oa-ok .body {
+  animation: oa-pop 0.34s var(--spring) both;
+}
+.oa-ok .ring {
+  animation: oa-draw 0.42s var(--ease-out) forwards;
+}
+.oa-ok .tick {
+  animation: oa-draw 0.22s var(--ease-out) 0.16s forwards;
+}
+.oa-ok .halo {
+  opacity: 0;
+  animation: oa-halo 0.6s var(--ease-out) 0.1s forwards;
+}
+
+/* A percentage worth showing. Nothing here loops: the arc is the reading and
+   the easing only carries it from one reading to the next. The ring sits on a
+   40-unit grid rather than the icon set's 24, so it declares its own weight.
+   `rotate` starts the arc at twelve o'clock; it is a separate property from
+   `transform`, so the shared transform-origin still applies. */
+.oa.oa-ring {
+  --oa-px: 1.6;
+  --oa-units: 40;
+}
+.oa-ring circle {
+  rotate: -90deg;
+}
+.oa-ring .track {
+  opacity: 0.25;
+}
+.oa-ring .fill {
+  stroke-dasharray: 100;
+  stroke-dashoffset: calc(100 - var(--p, 0));
+  transition: stroke-dashoffset 0.3s var(--ease-out);
+}

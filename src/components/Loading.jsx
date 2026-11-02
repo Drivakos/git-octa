@@ -1,8 +1,33 @@
 // The app's loading states, shared by every screen:
-// - Spinner: an action in progress (a button, the status bar, a row).
-// - Loader: a spinner with a line of text ("Cloning…").
+// - Dots: the status bar, where there is no edge to run a bar along and the
+//   indicator has to sit on a line of text.
+// - BusyBar: everywhere else something is working. It runs along the edge of
+//   whatever is loading -- under the palette's search box, across the width
+//   of the line it belongs to -- or inline where there is only room for a
+//   short strip.
+// - Spinner: the button you just pressed is working, and it holds the icon's
+//   place until it finishes.
+// - Loader: a line of text with a BusyBar under it ("Cloning…").
 // - Shape and Bar: a skeleton, the component's own layout while its content
 //   is on its way. Each component keeps its skeleton next to itself.
+
+// Three dots carrying a wave. A spinning ring in a dense list or along the
+// status bar reads as noise; this sits quietly until you look at it.
+export function Dots({ small, label }) {
+  return (
+    <svg
+      className={small ? 'dots small-dots' : 'dots'}
+      viewBox="0 0 28 10"
+      role={label ? 'status' : undefined}
+      aria-label={label}
+      aria-hidden={label ? undefined : true}
+    >
+      <circle cx="4" cy="5" r="2.6" />
+      <circle cx="14" cy="5" r="2.6" />
+      <circle cx="24" cy="5" r="2.6" />
+    </svg>
+  );
+}
 
 export function Spinner({ small, label }) {
   return (
@@ -15,11 +40,31 @@ export function Spinner({ small, label }) {
   );
 }
 
+// Something working, with a line of text saying what. The bar runs the full
+// width of wherever the loader is placed.
 export function Loader({ children, className = '' }) {
   return (
     <div className={`loader ${className}`} role="status">
-      <Spinner /> {children}
+      <span>{children}</span>
+      <BusyBar />
     </div>
+  );
+}
+
+// Work with no percentage to report. The default stretches to its container,
+// to run along an edge; `inline` is a short strip for a line of text. The
+// segment eases in and out of the track rather than sliding at a constant
+// speed.
+export function BusyBar({ inline, className = '', label }) {
+  return (
+    <span
+      className={`busybar ${inline ? 'busybar-inline' : ''} ${className}`.trim()}
+      role={label ? 'status' : undefined}
+      aria-label={label}
+      aria-hidden={label ? undefined : true}
+    >
+      <i />
+    </span>
   );
 }
 

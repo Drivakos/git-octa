@@ -26,6 +26,10 @@ Each version uses up to four headings: New, Improved, Fixed and Security.
 
 ### Improved
 
+- Spinners have gone from the places where something is working on its own. The status bar shows three dots on its line, and everywhere else a thin bar runs along the edge of whatever is loading: under the command palette's search box, across the line that reports a bulk fetch, beside a row that is still being checked. The button you press still spins while it works.
+- A branch that would conflict breathes its warning three times and then holds still, an update waiting to be installed shows its arrow landing, the count on the Push button rolls up when it changes instead of flicking over, and a command that fails or succeeds leads its message with a mark you can read at a glance.
+- Empty screens now say what has happened and draw a small picture of what belongs there: the new-tab page when you have no repositories open yet, the graph before the first commit, and a search that finds nothing, in the command palette as well as on the new-tab page. Each one leads with a short heading, so a search with no results reads as “No results found” rather than a stray line of grey text. They settle once and stay still, and hold steady if you have asked your system to reduce motion.
+- While an update downloads, the status bar draws a ring that fills as it goes, so you can see how far along it is without reading the number.
 - The repository and branch names at the top left use the free space in the toolbar, so long branch names show in full on wider windows instead of being cut short.
 - With the graph's SHA column turned on, click a commit's SHA to copy it.
 

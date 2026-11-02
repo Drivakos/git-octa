@@ -1,6 +1,7 @@
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { keyLabel } from '../keys.js';
-import { Spinner } from './Loading.jsx';
+import { BusyBar } from './Loading.jsx';
+import { Empty, NoMatches } from './Motion.jsx';
 
 // The fuzzy finder (Ctrl+Shift+P): type to filter commands, Enter to
 // run one. A command with `list` opens a second list in the same box (pick a
@@ -123,7 +124,7 @@ export default function CommandPalette({ root, onClose }) {
             onChange={(e) => setQuery(e.target.value)}
             onKeyDown={onKeyDown}
           />
-          {loading && <Spinner />}
+          {loading && <BusyBar className="palette-busy" label="Searching" />}
         </div>
         <div className="palette-list" ref={listRef} role="listbox" id={listId} aria-label={level.prefix ?? 'Commands'}>
           {items.map((it, i) => (
@@ -143,7 +144,11 @@ export default function CommandPalette({ root, onClose }) {
               {it.list && <span className="palette-more">›</span>}
             </button>
           ))}
-          {!items.length && <div className="palette-empty">No matches</div>}
+          {!items.length && (
+            <Empty art={<NoMatches />} title="No matches">
+              {query ? <>Nothing matches “{query}”.</> : 'Nothing to show here.'}
+            </Empty>
+          )}
         </div>
       </div>
     </div>

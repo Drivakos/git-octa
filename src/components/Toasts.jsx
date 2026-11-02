@@ -1,4 +1,5 @@
 import { useLayoutEffect, useRef, useState } from 'react';
+import { ErrorStamp, SuccessStamp } from './Motion.jsx';
 
 // Long messages (git output) show their first lines, with the rest a click away.
 function Toast({ t, onDismiss, onHold }) {
@@ -17,9 +18,13 @@ function Toast({ t, onDismiss, onHold }) {
       onMouseEnter={() => onHold(t.id, true)}
       onMouseLeave={() => onHold(t.id, false)}
     >
-      <pre ref={textRef} className={open ? '' : 'clamped'}>
-        {t.text}
-      </pre>
+      <div className="toast-body">
+        {t.kind === 'error' && <ErrorStamp size={16} />}
+        {t.kind === 'success' && <SuccessStamp size={16} />}
+        <pre ref={textRef} className={open ? '' : 'clamped'}>
+          {t.text}
+        </pre>
+      </div>
       {open && t.details && <pre className="toast-details">{t.details}</pre>}
       {(long || open || t.count > 1 || t.details || t.action) && (
         <div className="toast-foot">

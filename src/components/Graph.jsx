@@ -6,6 +6,7 @@ import Icon, { PATHS } from '../icons.jsx';
 import Avatar, { SvgAvatar } from './Avatar.jsx';
 import { dragSource, dropTarget } from '../dnd.js';
 import { usePersistedState } from '../storage.js';
+import { Empty, NoCommits } from './Motion.jsx';
 import Splitter from './Splitter.jsx';
 
 // Rows' ids, for the list's active descendant (screen readers).
@@ -828,7 +829,11 @@ export default function Graph({
         }}
       >
         {commits.length === 0 && (
-          <div className="empty-graph muted">No commits yet. Stage some files and make the first commit.</div>
+          <div className="empty-graph">
+            <Empty art={<NoCommits />} title="No commits yet">
+              Stage some files and make the first commit.
+            </Empty>
+          </div>
         )}
         <div style={{ height: commits.length * ROW, position: 'relative' }}>
           {commits.slice(start, end).map((c, i) => {

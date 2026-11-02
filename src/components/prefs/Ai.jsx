@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import * as api from '../../api.js';
-import { Shape, Spinner } from '../Loading.jsx';
+import { BusyBar, Shape, Spinner } from '../Loading.jsx';
 import { Check, Row, SavedInput, SkButton, SkCheck, SkField, SkLine, textareaHeight } from './shared.jsx';
 
 // Preferences: the AI page.
@@ -311,7 +311,7 @@ export function AiSettings({ toast }) {
             onSave={(v) => saveProvider({ model: v.trim() })}
           />
           {modelsState === 'loading' ? (
-            <Spinner />
+            <BusyBar inline label="Loading the models" />
           ) : (
             <button
               className="btn-outline"

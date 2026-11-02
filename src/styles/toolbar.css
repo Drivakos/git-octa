@@ -135,6 +135,38 @@
   line-height: 15px;
   text-align: center;
   font-weight: 700;
+  overflow: hidden;
+  animation: badge-bump 0.34s var(--spring);
+}
+/* The count rolls up into place rather than being swapped out under you. */
+.badge-roll {
+  display: block;
+  animation: badge-roll 0.32s var(--ease-out);
+}
+@keyframes badge-roll {
+  from {
+    transform: translateY(100%);
+    opacity: 0;
+  }
+  to {
+    transform: translateY(0);
+    opacity: 1;
+  }
+}
+@keyframes badge-bump {
+  0%,
+  100% {
+    scale: 1;
+  }
+  40% {
+    scale: 1.22;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .badge,
+  .badge-roll {
+    animation: none;
+  }
 }
 .tool-gap {
   width: 18px;

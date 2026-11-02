@@ -1,6 +1,7 @@
 import Icon from '../icons.jsx';
 import { keyLabel } from '../keys.js';
-import { Spinner } from './Loading.jsx';
+import { Dots } from './Loading.jsx';
+import { ProgressRing, UpdateReady } from './Motion.jsx';
 import { pathCrumbs } from '../util.js';
 
 // The status bar's update button: what it says for each state of the update.
@@ -71,7 +72,7 @@ export default function StatusBar({
       <span className="sb-left">
         {busy ? (
           <>
-            <Spinner /> {busy}
+            <Dots /> {busy}
             {onCancel && (
               <button className="sb-btn sb-cancel" title="Stop the running git command" onClick={onCancel}>
                 Cancel
@@ -87,7 +88,7 @@ export default function StatusBar({
         ) : null}
         {!busy && repo && updating && (
           <span className="sb-updating" title="Updating the repository" data-test="sb-updating">
-            <Spinner small label="Updating the repository" />
+            <Dots small label="Updating the repository" />
           </span>
         )}
       </span>
@@ -101,7 +102,14 @@ export default function StatusBar({
               onClick={onUpdate}
               data-test="update"
             >
-              <Icon name={update.status === 'error' ? 'warning' : 'down'} size={13} /> {updateText[0]}
+              {update.status === 'ready' ? (
+                <UpdateReady size={13} />
+              ) : update.status === 'downloading' ? (
+                <ProgressRing percent={update.percent ?? 0} size={13} label="Download progress" />
+              ) : (
+                <Icon name={update.status === 'error' ? 'warning' : 'down'} size={13} />
+              )}{' '}
+              {updateText[0]}
             </button>
             <span className="sb-sep" />
           </>

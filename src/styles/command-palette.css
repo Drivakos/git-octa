@@ -21,11 +21,19 @@
   flex-direction: column;
 }
 .palette-input {
+  position: relative;
   display: flex;
   align-items: center;
   gap: 8px;
   padding: 10px 12px;
   border-bottom: 1px solid var(--border);
+}
+/* Along the bottom edge of the search box, over its border. */
+.palette-busy {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: -1px;
 }
 .palette-input input {
   flex: 1;
@@ -91,10 +99,6 @@
   color: var(--muted);
   font-size: 16px;
 }
-.palette-empty {
-  padding: 10px 14px;
-  color: var(--muted);
-}
 /* status bar > Activity Log */
 .activity {
   display: flex;
@@ -149,7 +153,7 @@
   word-break: break-all;
   white-space: pre-wrap;
 }
-.activity-text .spinner {
+.activity-text .busybar {
   margin-left: 8px;
   vertical-align: middle;
 }

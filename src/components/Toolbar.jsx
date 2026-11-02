@@ -16,7 +16,13 @@ function Tool({ icon, label, onClick, disabled, badge, caret, onCaret, title, ca
           aria-label={badge > 0 ? `${label} (${badge})` : label}
         >
           <Icon name={icon} size={19} />
-          {badge > 0 && <span className="badge">{badge}</span>}
+          {badge > 0 && (
+            // Keyed on the count, so React replaces it and the roll replays
+            // every time the number changes.
+            <span className="badge" key={badge}>
+              <span className="badge-roll">{badge}</span>
+            </span>
+          )}
         </button>
         {caret && (
           <button className="tool-caret" onClick={onCaret} disabled={caretDisabled} title={`${label} options`}>

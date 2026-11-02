@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import * as api from '../api.js';
 import Icon from '../icons.jsx';
 import { load, save } from '../storage.js';
-import { Spinner } from './Loading.jsx';
+import { BusyBar } from './Loading.jsx';
 
 const time = (t) => new Date(t).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
 const duration = (ms) => (ms >= 1000 ? `${(ms / 1000).toFixed(ms >= 10_000 ? 0 : 1)}s` : `${ms}ms`);
@@ -96,7 +96,7 @@ export default function ActivityLog({ repo, onClose, toast }) {
                   <span className="activity-repo">{e.repo.split(/[\\/]/).pop()} </span>
                 )}
                 {e.text}
-                {e.state === 'running' ? <Spinner /> : e.state === 'failed' && ': failed'}
+                {e.state === 'running' ? <BusyBar inline /> : e.state === 'failed' && ': failed'}
                 {e.error && <span className="activity-error">{e.error}</span>}
               </span>
               <span className="activity-ms">{e.ms != null && duration(e.ms)}</span>

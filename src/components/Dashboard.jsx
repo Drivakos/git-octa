@@ -5,7 +5,8 @@ import { relTime } from '../util.js';
 import logoDark from '../logo.png';
 import logoLight from '../logo-light.png';
 import { REDO_KEYS, keyLabel } from '../keys.js';
-import { Loader, Spinner } from './Loading.jsx';
+import { BusyBar, Loader } from './Loading.jsx';
+import { Empty, NoMatches, NoRepos } from './Motion.jsx';
 
 // The new-tab page: a "Repositories" column with Open /
 // Clone / Create, a search box (Ctrl+Alt+F; ↑/↓ pick a result, Enter opens
@@ -57,7 +58,7 @@ function Status({ s, summary }) {
   if (!s)
     return (
       <span className="dash-status muted">
-        <Spinner small label="Checking the repository" />
+        <BusyBar inline label="Checking the repository" />
       </span>
     );
   if (s.error) {
@@ -495,7 +496,9 @@ export default function Dashboard({
             </div>
           )}
           {all.length === 0 ? (
-            <p className="muted dash-empty">No repositories yet. Open, clone or create one to get started.</p>
+            <Empty art={<NoRepos />} title="No repositories yet">
+              Open, clone or create one to get started.
+            </Empty>
           ) : (
             <div ref={listRef}>
               <RepoGroup
@@ -538,7 +541,9 @@ export default function Dashboard({
                 onRemove={remove}
               />
               {!favList.length && !recentList.length && (
-                <p className="muted dash-empty">No repositories match “{query}”.</p>
+                <Empty art={<NoMatches />} title="No results found">
+                  No repositories match “{query}”.
+                </Empty>
               )}
             </div>
           )}

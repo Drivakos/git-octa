@@ -446,6 +446,21 @@
 .toast.error {
   border-left-color: var(--red);
 }
+/* The stamp sits beside the message; the footer stays on its own line. */
+.toast-body {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+.toast-body > .oa {
+  flex: none;
+  margin-top: 1px;
+  color: var(--red);
+}
+.toast-body > pre {
+  flex: 1;
+  min-width: 0;
+}
 
 ::-webkit-scrollbar {
   width: 10px;

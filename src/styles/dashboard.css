@@ -180,14 +180,6 @@
 .dash-repo:hover .dash-remove {
   visibility: visible;
 }
-.dash-empty {
-  padding: 8px 4px;
-}
-.small-spin {
-  width: 10px;
-  height: 10px;
-  border-width: 1.5px;
-}
 .dash-side {
   display: flex;
   flex-direction: column;
