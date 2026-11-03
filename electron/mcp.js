@@ -9,8 +9,9 @@
 // transport); anything else it prints goes to stderr. Agents only reach
 // repositories the user allowed in Preferences > Coding Agents, and their
 // linked worktrees: reading needs settings.repos[path].agents, the write
-// tools (stage, commit, branch, stash, worktree) agentsWrite too. Nothing
-// here discards changes, rewrites or deletes history, or talks to a remote.
+// tools (stage, commit, branch, stash, worktree) agentsWrite too, the remote
+// tools (fetch, pull, push) agentsRemote as well, and the tools that discard
+// or rewrite agentsRewrite, each saving a recovery point first (recovery.js).
 // The commands it runs aren't in the app's Activity Log, which lives in the
 // app's process.
 
@@ -33,7 +34,19 @@ const PROTOCOLS = ['2025-11-25', '2025-06-18', '2025-03-26', '2024-11-05'];
 const MAX_TEXT = 100_000;
 
 const INSTRUCTIONS =
-  'Git repositories through Git Octa. Every tool takes `repo`, a path to the repository or any folder in it (default: the folder the agent runs in). Commits can be a sha, a branch, a tag or an expression such as HEAD~2. Git Octa only lets agents read repositories the user allowed in Preferences ▸ Coding Agents, and only change those the user also allowed changes in. No tool discards changes, rewrites or deletes history, or pushes.';
+  'Git repositories through Git Octa. Every tool takes `repo`, a path to the repository or any folder in it (default: the folder the agent runs in). Commits can be a sha, a branch, a tag or an expression such as HEAD~2. Git Octa only lets agents read repositories the user allowed in Preferences ▸ Coding Agents, change those the user also allowed changes in, and fetch, pull and push, or discard and rewrite history, only where the user allowed that too. Before a tool discards or rewrites anything, Git Octa saves a recovery point, which recovery_points lists. Remote tools use the credentials git finds on its own (a credential helper, an SSH agent) and never ask for a password.';
+
+// What each kind of tool needs on top of reading: the setting, what it lets
+// agents do, and its label in Preferences ▸ Coding Agents.
+const LEVELS = {
+  write: { key: 'agentsWrite', what: 'change', label: 'Let coding agents change this repository' },
+  remote: { key: 'agentsRemote', what: 'fetch, pull or push in', label: 'Let coding agents use remotes' },
+  rewrite: {
+    key: 'agentsRewrite',
+    what: 'discard changes or rewrite history in',
+    label: 'Let coding agents discard and rewrite',
+  },
+};
 
 /**
  * Where the app keeps its settings: GITOCTA_USER_DATA (as in main.js), else
@@ -86,13 +99,13 @@ class RpcError extends Error {
 }
 
 /**
- * The repository `dir` is in, if the user lets agents read it (or, with
- * `write`, change it), and its preferences. Settings are read again on every
- * call: the user may have allowed it since.
- * @param {unknown} dir @param {boolean} write
+ * The repository `dir` is in, if the user lets agents read it and do what
+ * `needs` names (keys of LEVELS), and its preferences. Settings are read
+ * again on every call: the user may have allowed it since.
+ * @param {unknown} dir @param {(keyof LEVELS)[]} needs
  * @returns {Promise<{ repo: string, prefs: Record<string, any> }>}
  */
-async function access(dir, write) {
+async function access(dir, needs) {
   const top = await git.toplevel(path.resolve(typeof dir === 'string' && dir ? dir : process.cwd()));
   settings.reload();
   const { repos, profiles } = settings.get();
@@ -107,14 +120,19 @@ async function access(dir, write) {
     throw new Error(
       `Git Octa doesn't let coding agents read ${top}. To allow it, ${where} Let coding agents read this repository.`,
     );
-  if (write && !repos[allowed].agentsWrite)
+  for (const need of needs) {
+    const { key, what, label } = LEVELS[need];
+    if (repos[allowed][key]) continue;
     throw new Error(
-      `Git Octa lets coding agents read ${top} but not change it. To allow changes, ${where} Let coding agents change this repository.`,
+      need === 'write'
+        ? `Git Octa lets coding agents read ${top} but not change it. To allow changes, ${where} ${label}.`
+        : `Git Octa doesn't let coding agents ${what} ${top}. To allow it, ${where} ${label}.`,
     );
+  }
   const prefs = { ...repos[allowed], ...repos[top] };
   git.setEncoding(top, prefs.encoding);
   // Commits get the author the app would use.
-  if (write) git.setIdentity(engine.identity(profiles));
+  if (needs.length) git.setIdentity(engine.identity(profiles));
   return { repo: top, prefs };
 }
 
@@ -171,6 +189,29 @@ async function worktreeFolder(roots, dir, home = os.homedir()) {
 
 /** @param {string} repo @param {unknown} revision */
 const commitOf = (repo, revision) => git.ops.resolveCommit(repo, typeof revision === 'string' ? revision : 'HEAD');
+
+/** HEAD with its author, message and files. @param {string} repo */
+async function headCommit(repo) {
+  const sha = await commitOf(repo, 'HEAD');
+  const [info, files] = await Promise.all([git.ops.commitInfo(repo, sha), git.ops.commitFiles(repo, sha)]);
+  return { ...info, files };
+}
+
+/**
+ * Saves a recovery point (`label`: what is about to happen; `keep`: commits
+ * it removes), then runs `fn`. The point's ref goes in the result, or in the
+ * error when `fn` fails part way.
+ * @param {string} repo @param {string} label @param {string[]} keep @param {() => Promise<unknown>} fn
+ */
+async function guarded(repo, label, keep, fn) {
+  const { ref } = await git.ops.recoveryPoint(repo, label, keep);
+  try {
+    const result = await fn();
+    return { recoveryPoint: ref, ...(result && typeof result === 'object' ? result : { result }) };
+  } catch (e) {
+    throw new Error(`${e instanceof Error ? e.message : e}\nRecovery point: ${ref}`, { cause: e });
+  }
+}
 
 const day = (/** @type {number} */ time) => new Date(time * 1000).toISOString().slice(0, 10);
 
@@ -279,8 +320,8 @@ const LIMIT = (/** @type {number} */ fallback, /** @type {number} */ max) => ({
 /**
  * @typedef {{ name: string, title: string, description: string,
  *   inputSchema: { type: 'object', properties: Record<string, any>, required: string[], additionalProperties: false },
- *   annotations: { readOnlyHint: boolean, destructiveHint?: boolean, openWorldHint: false },
- *   write: boolean,
+ *   annotations: { readOnlyHint: boolean, destructiveHint?: boolean, openWorldHint: boolean },
+ *   needs: (keyof LEVELS)[],
  *   run: (repo: string, args: Record<string, any>, prefs: Record<string, any>) => Promise<unknown> }} Tool
  */
 
@@ -295,7 +336,7 @@ const tool = (name, title, description, properties, required, run) => ({
   description,
   inputSchema: { type: 'object', properties: { repo: REPO, ...properties }, required, additionalProperties: false },
   annotations: { readOnlyHint: true, openWorldHint: false },
-  write: false,
+  needs: [],
   run,
 });
 
@@ -303,8 +344,24 @@ const tool = (name, title, description, properties, required, run) => ({
 const writeTool = (...args) => ({
   ...tool(...args),
   annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },
-  write: true,
+  needs: ['write'],
 });
+
+/** A tool that talks to a remote, without overwriting anything there. @type {typeof tool} */
+const remoteTool = (...args) => ({
+  ...tool(...args),
+  annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: true },
+  needs: ['write', 'remote'],
+});
+
+/** A tool that discards or rewrites, after a recovery point (guarded). @type {typeof tool} */
+const rewriteTool = (...args) => ({
+  ...tool(...args),
+  annotations: { readOnlyHint: false, destructiveHint: true, openWorldHint: false },
+  needs: ['write', 'rewrite'],
+});
+
+const SAVES = 'A recovery point is saved first.';
 
 /** @type {Tool[]} */
 const TOOLS = [
@@ -493,6 +550,14 @@ const TOOLS = [
       return parts.binary ? `${a.file} is a binary file.` : `${a.file} has no conflict.`;
     },
   ),
+  tool(
+    'recovery_points',
+    'Recovery points',
+    'What Git Octa saved before a tool discarded or rewrote something, newest first: ref, sha, time and what was about to happen. Each is a commit whose files are the working copy at that moment, untracked files included, whose first parent is HEAD then, and whose other parents are what was removed: a deleted branch, tag or stash, or the remote commits a force push replaced. Bring files back with git restore --source=<ref> -- <files>. Points older than 30 days are deleted.',
+    {},
+    [],
+    (repo) => git.ops.recoveryPoints(repo),
+  ),
   writeTool(
     'stage',
     'Stage files',
@@ -541,9 +606,7 @@ const TOOLS = [
     ['message'],
     async (repo, a, prefs) => {
       await git.ops.commit(repo, a.message, false, !!prefs.skipHooks);
-      const sha = await commitOf(repo, 'HEAD');
-      const [info, files] = await Promise.all([git.ops.commitInfo(repo, sha), git.ops.commitFiles(repo, sha)]);
-      return { ...info, files };
+      return headCommit(repo);
     },
   ),
   writeTool(
@@ -626,6 +689,205 @@ const TOOLS = [
       return (await git.ops.worktrees(repo)).find((w) => w.path === top) ?? { path: top };
     },
   ),
+  remoteTool(
+    'fetch',
+    'Fetch',
+    'Downloads new commits, branches and tags from every remote. Returns the remotes fetched and those that failed, with why.',
+    {},
+    [],
+    (repo) => git.ops.fetch(repo, true),
+  ),
+  remoteTool(
+    'pull',
+    'Pull',
+    'Fetches the upstream of the current branch and brings its commits in, carrying local changes over. mode: ff (default) fast-forwards when it can and merges otherwise, ff-only stops instead of merging, rebase replays the local commits on top. A conflict stops it, as in rebase. Returns the status after.',
+    { mode: { type: 'string', enum: ['ff', 'ff-only', 'rebase'], description: 'ff, ff-only or rebase. Default ff.' } },
+    [],
+    async (repo, a) => {
+      await git.ops.pull(repo, a.mode ?? 'ff', true);
+      return git.ops.status(repo);
+    },
+  ),
+  remoteTool(
+    'push',
+    'Push',
+    'Pushes the current branch to its upstream, or to origin when it has none (which then becomes its upstream). Never forced: git refuses when the remote branch has commits this one lacks, so pull first. Returns the status after.',
+    {},
+    [],
+    async (repo) => {
+      await git.ops.push(repo, undefined, true);
+      return git.ops.status(repo);
+    },
+  ),
+  rewriteTool(
+    'discard',
+    'Discard changes',
+    `Throws away the unstaged changes of files and deletes new (untracked) files, or every unstaged change and new file with all: true. What is staged stays. ${SAVES} Returns the status after.`,
+    { files: FILES, all: ALL('changed') },
+    [],
+    async (repo, a) => {
+      const list = a.all ? [] : filesOf(a);
+      const label = a.all ? 'discarding every change' : `discarding changes to ${list.length} file(s)`;
+      return guarded(repo, label, [], async () => {
+        if (a.all) await git.ops.discardAll(repo);
+        else {
+          const fresh = new Set((await git.ops.status(repo)).untracked.map((f) => f.path));
+          const tracked = list.filter((f) => !fresh.has(f));
+          const untracked = list.filter((f) => fresh.has(f));
+          if (tracked.length) await git.ops.discard(repo, tracked, false);
+          if (untracked.length) await git.ops.discard(repo, untracked, true);
+        }
+        return git.ops.status(repo);
+      });
+    },
+  ),
+  rewriteTool(
+    'reset',
+    'Reset the branch',
+    `Moves the current branch to a commit. mode: soft keeps the changes since then staged, mixed (default) keeps them unstaged, hard throws them away with every uncommitted change, keep moves only when no uncommitted change is in the way. ${SAVES} Returns the status after.`,
+    {
+      commit: COMMIT,
+      mode: {
+        type: 'string',
+        enum: ['soft', 'mixed', 'hard', 'keep'],
+        description: 'soft, mixed, hard or keep. Default mixed.',
+      },
+    },
+    ['commit'],
+    async (repo, a) => {
+      const to = await commitOf(repo, a.commit);
+      const mode = a.mode ?? 'mixed';
+      return guarded(repo, `reset --${mode} to ${to.slice(0, 8)}`, [], async () => {
+        await git.ops.reset(repo, to, mode);
+        return git.ops.status(repo);
+      });
+    },
+  ),
+  rewriteTool(
+    'amend',
+    'Amend the last commit',
+    `Replaces the last commit with one that also has what is staged, with message if given, otherwise the same message. Hooks and signing as in commit. ${SAVES} Returns the new commit.`,
+    { message: { type: 'string', description: 'The new commit message. Default: the current one.' } },
+    [],
+    async (repo, a, prefs) =>
+      guarded(repo, 'amending the last commit', [], async () => {
+        const message = a.message ?? (await git.ops.lastMessage(repo));
+        await git.ops.commit(repo, message, true, !!prefs.skipHooks);
+        return headCommit(repo);
+      }),
+  ),
+  rewriteTool(
+    'rebase',
+    'Rebase',
+    `Replays the commits of the current branch that onto lacks on top of it, carrying local changes over. A conflict stops it: resolve the files, stage them and call rebase_continue, or call abort. ${SAVES} Returns the status after.`,
+    { onto: { ...COMMIT, description: `The branch or commit to rebase onto. ${COMMIT.description}` } },
+    ['onto'],
+    async (repo, a) => {
+      const onto = await commitOf(repo, a.onto);
+      return guarded(repo, `rebasing onto ${onto.slice(0, 8)}`, [], async () => {
+        await git.ops.rebase(repo, onto);
+        return git.ops.status(repo);
+      });
+    },
+  ),
+  rewriteTool(
+    'rebase_continue',
+    'Continue a rebase',
+    'Goes on with a rebase that stopped on a conflict, once the conflicted files are resolved and staged. Each commit keeps its message. Returns the status after.',
+    {},
+    [],
+    async (repo) => {
+      await git.ops.rebaseContinue(repo);
+      return git.ops.status(repo);
+    },
+  ),
+  rewriteTool(
+    'abort',
+    'Abort an operation',
+    `Stops the merge, rebase, cherry-pick or revert in progress and goes back to where it started. Conflicts resolved so far are lost. ${SAVES} Returns the status after.`,
+    {},
+    [],
+    async (repo) => {
+      const { operation } = await git.ops.status(repo);
+      if (!operation) throw new Error('No merge, rebase, cherry-pick or revert is in progress');
+      return guarded(repo, `aborting the ${operation}`, [], async () => {
+        await git.ops.abort(repo, operation);
+        return git.ops.status(repo);
+      });
+    },
+  ),
+  rewriteTool(
+    'delete_branch',
+    'Delete a branch',
+    `Deletes a local branch, even one whose commits no other branch has. ${SAVES}`,
+    { branch: { type: 'string', description: 'The local branch name.' } },
+    ['branch'],
+    async (repo, a) => {
+      const b = (await git.ops.refs(repo)).local.find((x) => x.name === a.branch);
+      if (!b) throw new Error(`No local branch named ${a.branch}`);
+      if (b.current) throw new Error(`${a.branch} is checked out. Switch to another branch first.`);
+      return guarded(repo, `deleting branch ${a.branch} at ${b.sha.slice(0, 8)}`, [b.sha], async () => {
+        await git.ops.deleteBranch(repo, a.branch, true);
+        return { deleted: a.branch, sha: b.sha };
+      });
+    },
+  ),
+  rewriteTool(
+    'delete_tag',
+    'Delete a tag',
+    `Deletes a local tag. Tags on remotes stay. ${SAVES}`,
+    { tag: { type: 'string', description: 'The tag name.' } },
+    ['tag'],
+    async (repo, a) => {
+      const t = (await git.ops.refs(repo)).tags.find((x) => x.name === a.tag);
+      if (!t) throw new Error(`No tag named ${a.tag}`);
+      return guarded(repo, `deleting tag ${a.tag} at ${t.sha.slice(0, 8)}`, [t.sha], async () => {
+        const object = await git.ops.deleteTag(repo, a.tag);
+        return { deleted: a.tag, sha: t.sha, object };
+      });
+    },
+  ),
+  rewriteTool(
+    'drop_stash',
+    'Drop a stash',
+    `Removes a stash from the list without applying it. ${SAVES}`,
+    { stash: { type: 'string', description: 'The stash, as stash@{n}. Default: stash@{0}, the newest.' } },
+    [],
+    async (repo, a) => {
+      const ref = a.stash ?? 'stash@{0}';
+      const s = (await git.ops.stashes(repo)).find((x) => x.ref === ref);
+      if (!s) throw new Error(`No stash ${ref}`);
+      return guarded(repo, `dropping ${ref} (${s.sha.slice(0, 8)})`, [s.sha], async () => {
+        await git.ops.stashDrop(repo, ref);
+        return { dropped: ref, sha: s.sha };
+      });
+    },
+  ),
+  {
+    ...rewriteTool(
+      'force_push',
+      'Force push',
+      'Pushes the current branch over what its remote branch has, as after an amend or rebase. Only replaces commits that were on this branch before; when the remote has commits from elsewhere it refuses, so pull first. The remote commits it replaces are kept in a recovery point. Returns the status after.',
+      {},
+      [],
+      async (repo) => {
+        const info = await git.ops.pushCheck(repo, true);
+        if (info.sha && info.count === null)
+          throw new Error(`Could not check what ${info.label} has, so nothing was pushed. Fetch and try again.`);
+        if (info.count && !info.rewritten)
+          throw new Error(
+            `${info.label} has commits that were never on ${info.branch}, so Git Octa didn't force push over them. Pull first.`,
+          );
+        const label = `force pushing ${info.branch} to ${info.label}`;
+        return guarded(repo, label, info.sha ? [info.sha] : [], async () => {
+          await git.ops.push(repo, info.sha ?? undefined, true);
+          return git.ops.status(repo);
+        });
+      },
+    ),
+    annotations: { readOnlyHint: false, destructiveHint: true, openWorldHint: true },
+    needs: ['write', 'remote', 'rewrite'],
+  },
 ];
 
 const TYPES = { string: 'string', boolean: 'boolean', integer: 'number', array: 'object' };
@@ -645,7 +907,8 @@ function check(t, args) {
     const ok = type === 'array' ? Array.isArray(v) && v.every((x) => isType(x, items)) : isType(v, type);
     const kind = type === 'array' ? `a list of ${items}s` : type === 'integer' ? 'an integer' : `a ${type}`;
     if (!ok) throw new Error(`${k} must be ${kind}`);
-    const { minimum, maximum } = properties[k];
+    const { minimum, maximum, enum: one } = properties[k];
+    if (one && !one.includes(v)) throw new Error(`${k} must be one of ${one.join(', ')}`);
     if (minimum !== undefined && v < minimum) throw new Error(`${k} must be at least ${minimum}`);
     if (maximum !== undefined && v > maximum) throw new Error(`${k} must be at most ${maximum}`);
   }
@@ -664,7 +927,7 @@ async function call(params) {
   const args = params.arguments ?? {};
   try {
     check(t, args);
-    const { repo, prefs } = await access(args.repo, t.write);
+    const { repo, prefs } = await access(args.repo, t.needs);
     return { content: [{ type: 'text', text: text(await t.run(repo, args, prefs)) }] };
   } catch (e) {
     return { content: [{ type: 'text', text: e instanceof Error ? e.message : String(e) }], isError: true };
@@ -704,7 +967,7 @@ async function handle(msg) {
       case 'ping':
         return reply({});
       case 'tools/list':
-        return reply({ tools: TOOLS.map(({ run, write, ...t }) => t) }); // eslint-disable-line no-unused-vars
+        return reply({ tools: TOOLS.map(({ run, needs, ...t }) => t) }); // eslint-disable-line no-unused-vars
       case 'tools/call':
         return reply(await call(msg.params));
       default:

@@ -2592,7 +2592,12 @@ ok(
   await openPrefs('Coding Agents');
   const allow = `document.querySelector('[data-test=agents-allow]')`;
   const change = `document.querySelector('[data-test=agents-write]')`;
-  await waitFor(`${allow} && !${allow}.checked && ${change}.disabled`, 'coding agents page');
+  const remote = `document.querySelector('[data-test=agents-remote]')`;
+  const rewrite = `document.querySelector('[data-test=agents-rewrite]')`;
+  await waitFor(
+    `${allow} && !${allow}.checked && ${change}.disabled && ${remote}.disabled && ${rewrite}.disabled`,
+    'coding agents page',
+  );
   await waitFor(
     `document.querySelector('[data-test=agents-setup]').value === 'claude mcp add git-octa -- git-octa mcp'`,
     'setup command',
@@ -2610,9 +2615,25 @@ ok(
   await saved((p) => p.agentsWrite, 'changes');
   const made = mcp('create_branch', branch);
   if (made.isError) throw new Error(`the MCP server refused a change it was allowed: ${made.content[0].text}`);
-  gitc(demo, 'branch', '-D', 'agent-e2e');
+  if (!/Let coding agents discard and rewrite/.test(mcp('delete_branch', { branch: 'agent-e2e' }).content[0].text))
+    throw new Error('the MCP server deleted a branch without being allowed to rewrite');
+  await waitFor(`!${remote}.disabled && !${rewrite}.disabled`, 'remotes and rewriting can be allowed');
+  await run(`$click('[data-test=agents-rewrite]')`);
+  await saved((p) => p.agentsRewrite, 'rewriting');
+  const deleted = mcp('delete_branch', { branch: 'agent-e2e' });
+  if (deleted.isError) throw new Error(`the MCP server refused a rewrite it was allowed: ${deleted.content[0].text}`);
+  if (gitc(demo, 'branch', '--list', 'agent-e2e')) throw new Error('the MCP server did not delete the branch');
+  for (const ref of gitc(demo, 'for-each-ref', '--format=%(refname)', 'refs/git-octa/').split('\n').filter(Boolean))
+    gitc(demo, 'update-ref', '-d', ref);
+  await run(`$click('[data-test=agents-remote]')`);
+  await saved((p) => p.agentsRemote, 'remotes');
   await shot('37b-coding-agents');
-  // Turning reading off turns changes off too.
+  // Turning changes off turns remotes and rewriting off; reading off turns everything off.
+  await run(`$click('[data-test=agents-write]')`);
+  await saved((p) => !p.agentsWrite && !p.agentsRemote && !p.agentsRewrite, 'turning changes off');
+  await waitFor(`${remote}.disabled && !${remote}.checked && ${rewrite}.disabled`, 'remotes and rewriting off');
+  await run(`$click('[data-test=agents-write]')`);
+  await saved((p) => p.agentsWrite, 'changes again');
   await run(`$click('[data-test=agents-allow]')`);
   await saved((p) => !p.agents && !p.agentsWrite, 'turning off');
   await waitFor(`${change}.disabled && !${change}.checked`, 'changes off with reading');

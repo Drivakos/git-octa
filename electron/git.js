@@ -43,6 +43,7 @@ for (const domain of [
   'gitflow',
   'sparse',
   'signing',
+  'recovery',
 ]) {
   for (const [op, fn] of Object.entries(require(`./git/${domain}`))) {
     if (Object.hasOwn(ops, op)) throw new Error(`git operation ${op} is defined twice`);

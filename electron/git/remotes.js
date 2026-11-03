@@ -84,10 +84,11 @@ module.exports = {
     return { fetched, failed };
   },
 
-  // mode: 'ff' (fast-forward if possible, else merge), 'ff-only', 'rebase'
-  async pull(repo, mode = 'ff') {
+  // mode: 'ff' (fast-forward if possible, else merge), 'ff-only', 'rebase'.
+  // `quiet` (coding agents, which have no window to ask in): as in fetch.
+  async pull(repo, mode = 'ff', quiet) {
     const how = { 'ff-only': '--ff-only', rebase: '--rebase' }[mode] ?? '--no-rebase';
-    return git(repo, ['pull', how, '--autostash']).catch(autostashHint);
+    return git(repo, ['pull', how, '--autostash'], quiet ? quietRun() : undefined).catch(autostashHint);
   },
 
   fetchRemote(repo, remote) {
@@ -112,17 +113,15 @@ module.exports = {
   // into the upstream branch when that's on the same remote. `lease` is the
   // remote sha pushCheck saw: a force push overwrites exactly that, never a
   // commit that arrived since (auto-fetch keeps the remote-tracking ref fresh,
-  // so a bare --force-with-lease wouldn't protect it).
-  async push(repo, lease) {
+  // so a bare --force-with-lease wouldn't protect it). `quiet`: as in fetch.
+  async push(repo, lease, quiet) {
     const t = await pushTarget(repo);
     const flags = lease ? [`--force-with-lease=${t.dest}:${sha(lease)}`] : [];
-    return git(repo, [
-      'push',
-      ...flags,
-      ...(t.setUpstream ? ['-u'] : []),
-      t.remote,
-      `refs/heads/${t.branch}:${t.dest}`,
-    ]).catch((e) => {
+    return git(
+      repo,
+      ['push', ...flags, ...(t.setUpstream ? ['-u'] : []), t.remote, `refs/heads/${t.branch}:${t.dest}`],
+      quiet ? quietRun() : undefined,
+    ).catch((e) => {
       if (lease && /stale info/.test(e.message))
         throw new Error(
           `${t.label} changed since it was checked, so nothing was pushed. Push again to see what's new.`,
@@ -133,8 +132,9 @@ module.exports = {
 
   // After a rejected push: what's on the remote branch now, and whether the
   // commits there that the local branch lacks were once on it (it was
-  // amended or rebased) or came from someone else.
-  async pushCheck(repo) {
+  // amended or rebased) or came from someone else. `quiet`: as in fetch.
+  async pushCheck(repo, quiet) {
+    const how = quiet ? quietRun() : undefined;
     const t = await pushTarget(repo);
     const info = {
       branch: t.branch,
@@ -145,10 +145,12 @@ module.exports = {
       rewritten: false,
       authors: [],
     };
-    const line = (await git(repo, ['ls-remote', t.remote, t.dest])).split('\n').find((l) => l.endsWith(`\t${t.dest}`));
+    const line = (await git(repo, ['ls-remote', t.remote, t.dest], how))
+      .split('\n')
+      .find((l) => l.endsWith(`\t${t.dest}`));
     if (!line) return info;
     info.sha = line.split('\t')[0];
-    await git(repo, ['fetch', '--no-tags', t.remote, t.dest]);
+    await git(repo, ['fetch', '--no-tags', t.remote, t.dest], how);
     const local = `refs/heads/${t.branch}`;
     // A push after this fetch can leave the sha unknown here; the lease still holds.
     const known = (

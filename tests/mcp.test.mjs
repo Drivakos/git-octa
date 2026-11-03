@@ -145,7 +145,7 @@ describe('protocol', () => {
       assert.ok(files.includes(f), `${f} is packaged`);
   });
 
-  test('tools are listed with their schemas; only the write tools change anything, and none destroys', async () => {
+  test('tools are listed with their schemas; only the rewrite tools destroy, only remote ones go out', async () => {
     const { result } = await c.send('tools/list');
     const names = result.tools.map((t) => t.name);
     assert.deepEqual(names, [
@@ -163,6 +163,7 @@ describe('protocol', () => {
       'worktrees',
       'stashes',
       'conflict',
+      'recovery_points',
       'stage',
       'unstage',
       'stage_lines',
@@ -172,21 +173,36 @@ describe('protocol', () => {
       'stash',
       'stash_apply',
       'add_worktree',
+      'fetch',
+      'pull',
+      'push',
+      'discard',
+      'reset',
+      'amend',
+      'rebase',
+      'rebase_continue',
+      'abort',
+      'delete_branch',
+      'delete_tag',
+      'drop_stash',
+      'force_push',
     ]);
+    const at = (name) => names.indexOf(name);
     for (const t of result.tools) {
-      const write = names.indexOf(t.name) >= names.indexOf('stage');
-      assert.equal(t.annotations.readOnlyHint, !write, t.name);
-      if (write) assert.equal(t.annotations.destructiveHint, false, t.name);
+      const i = at(t.name);
+      assert.equal(t.annotations.readOnlyHint, i < at('stage'), t.name);
+      if (i >= at('stage')) assert.equal(t.annotations.destructiveHint, i >= at('discard'), t.name);
+      assert.equal(t.annotations.openWorldHint, ['fetch', 'pull', 'push', 'force_push'].includes(t.name), t.name);
       assert.equal(t.inputSchema.type, 'object', t.name);
       assert.ok(t.inputSchema.properties.repo, t.name);
-      assert.equal('run' in t || 'write' in t, false);
+      assert.equal('run' in t || 'needs' in t, false);
     }
   });
 
   test('ping, unknown methods and tools, bad JSON; notifications get no reply', async () => {
     assert.deepEqual((await c.send('ping')).result, {});
     assert.equal((await c.send('nope')).error.code, -32601);
-    assert.equal((await c.send('tools/call', { name: 'push' })).error.code, -32602);
+    assert.equal((await c.send('tools/call', { name: 'push_tags' })).error.code, -32602);
     const before = c.lines.length;
     c.raw('{"jsonrpc":"2.0","method":"notifications/initialized"}');
     c.raw('not json');
@@ -596,6 +612,182 @@ describe('worktreeFolder: where an agent may add a worktree', () => {
     assert.equal(
       await at(path.join(base, 'app-feature-tree-2'), [linked, repo]),
       path.join(base, 'app-feature-tree-2'),
+    );
+  });
+});
+
+describe('remote and rewrite tools', () => {
+  let r, origin, mate, c;
+  const head = (dir, rev = 'HEAD') => sh(dir, 'rev-parse', rev);
+  const allow = (more) => saveSettings({ [r]: { agents: true, agentsWrite: true, ...more } });
+  const all = () => allow({ agentsRemote: true, agentsRewrite: true });
+  // The newest recovery point, and the commit's parents.
+  const newest = async () => {
+    const [p] = await c.call('recovery_points');
+    return { ...p, parents: sh(r, 'rev-list', '--parents', '-n1', p.ref).split(' ').slice(1) };
+  };
+  before(() => {
+    origin = path.join(tmp, 'origin.git');
+    sh(tmp, 'init', '-q', '--bare', '-b', 'main', origin);
+    r = repo('remotes');
+    write(r, 'a.txt', 'a\n');
+    sh(r, 'add', '.');
+    sh(r, 'commit', '-qm', 'first');
+    sh(r, 'remote', 'add', 'origin', origin);
+    sh(r, 'push', '-qu', 'origin', 'main');
+    mate = path.join(tmp, 'teammate');
+    sh(tmp, 'clone', '-q', origin, mate);
+    allow();
+    c = connect(r);
+  });
+  after(() => c.close());
+
+  test('remotes and rewriting each need their own permission, on top of changes', async () => {
+    await assert.rejects(
+      c.call('fetch'),
+      /doesn't let coding agents fetch, pull or push in .*Let coding agents use remotes/,
+    );
+    await assert.rejects(
+      c.call('discard', { all: true }),
+      /doesn't let coding agents discard changes or rewrite history in/,
+    );
+    allow({ agentsRemote: true });
+    await assert.rejects(c.call('force_push'), /discard changes or rewrite history/);
+    allow({ agentsRewrite: true });
+    await assert.rejects(c.call('force_push'), /fetch, pull or push/);
+    saveSettings({ [r]: { agents: true, agentsRemote: true, agentsRewrite: true } });
+    await assert.rejects(c.call('fetch'), /but not change it/);
+    await assert.rejects(c.call('reset', { commit: 'HEAD' }), /but not change it/);
+    all();
+    await assert.rejects(
+      c.call('reset', { commit: 'HEAD', mode: 'bogus' }),
+      /mode must be one of soft, mixed, hard, keep/,
+    );
+  });
+
+  test('fetch, pull and push', async () => {
+    write(mate, 'm.txt', 'from a teammate\n');
+    sh(mate, 'add', '.');
+    sh(mate, 'commit', '-qm', 'teammate');
+    sh(mate, 'push', '-q');
+    assert.deepEqual(await c.call('fetch'), { fetched: ['origin'], failed: [] });
+    const pulled = await c.call('pull', { mode: 'ff-only' });
+    assert.equal(pulled.behind, 0);
+    assert.equal(fs.readFileSync(path.join(r, 'm.txt'), 'utf8'), 'from a teammate\n');
+    write(r, 'b.txt', 'b\n');
+    await c.call('stage', { all: true });
+    await c.call('commit', { message: 'agent' });
+    await c.call('push');
+    assert.equal(head(origin, 'main'), head(r));
+  });
+
+  test('push is never forced; force_push replaces only the branch’s own commits, and keeps them', async () => {
+    const pushed = head(r);
+    const amended = await c.call('amend', { message: 'agent, reworded' });
+    assert.equal(amended.message, 'agent, reworded');
+    assert.match(amended.recoveryPoint, /^refs\/git-octa\/recovery\//);
+    await assert.rejects(c.call('push'), /rejected|fetch first|non-fast-forward/);
+    const forced = await c.call('force_push');
+    assert.equal(head(origin, 'main'), head(r));
+    assert.deepEqual((await newest()).parents, [amended.sha, pushed], 'HEAD then, and the remote commit it replaced');
+    assert.equal(forced.recoveryPoint, (await newest()).ref);
+    // A teammate's commit the branch never had is not overwritten.
+    sh(mate, 'pull', '-q', '--rebase');
+    write(mate, 'm.txt', 'again\n');
+    sh(mate, 'commit', '-qam', 'teammate again');
+    sh(mate, 'push', '-q');
+    await c.call('amend', { message: 'agent, once more' });
+    await assert.rejects(c.call('force_push'), /origin\/main has commits that were never on main, .*Pull first/);
+    assert.equal(head(origin, 'main'), head(mate));
+    sh(r, 'reset', '-q', '--hard', 'origin/main');
+  });
+
+  test('discard and reset keep every change in a recovery point', async () => {
+    write(r, 'a.txt', 'edited\n');
+    write(r, 'new.txt', 'brand new\n');
+    write(r, 'keep.txt', 'not named\n');
+    const one = await c.call('discard', { files: ['a.txt', 'new.txt'] });
+    assert.deepEqual(one.unstaged, []);
+    assert.deepEqual(
+      one.untracked.map((f) => f.path),
+      ['keep.txt'],
+    );
+    assert.equal(sh(r, 'show', `${one.recoveryPoint}:new.txt`), 'brand new');
+    assert.equal(sh(r, 'show', `${one.recoveryPoint}:a.txt`), 'edited');
+    const everything = await c.call('discard', { all: true });
+    assert.deepEqual(everything.untracked, []);
+    assert.equal(sh(r, 'show', `${everything.recoveryPoint}:keep.txt`), 'not named');
+    const before = head(r);
+    const reset = await c.call('reset', { commit: 'HEAD~1', mode: 'hard' });
+    assert.equal(head(r), head(r, `${before}~1`));
+    assert.deepEqual((await newest()).parents, [before]);
+    assert.equal((await newest()).label, `reset --hard to ${head(r).slice(0, 8)}`);
+    assert.equal(reset.recoveryPoint, (await newest()).ref);
+    sh(r, 'reset', '-q', '--hard', before);
+    // The graph leaves recovery points out.
+    const shas = (await c.call('log', { all: true })).map((x) => x.sha);
+    assert.equal(shas.includes(head(r, everything.recoveryPoint)), false);
+  });
+
+  test('rebase stops on a conflict; rebase_continue and abort take it from there', async () => {
+    sh(r, 'checkout', '-qb', 'topic');
+    write(r, 'a.txt', 'topic\n');
+    sh(r, 'commit', '-qam', 'topic');
+    sh(r, 'checkout', '-q', 'main');
+    write(r, 'a.txt', 'main\n');
+    sh(r, 'commit', '-qam', 'main side');
+    sh(r, 'checkout', '-q', 'topic');
+    await assert.rejects(c.call('rebase', { onto: 'main' }), /Recovery point: refs\/git-octa\/recovery\//);
+    assert.equal((await c.call('status')).operation, 'rebase');
+    assert.equal((await c.call('abort')).operation, null);
+    assert.equal(fs.readFileSync(path.join(r, 'a.txt'), 'utf8'), 'topic\n');
+    await assert.rejects(c.call('abort'), /No merge, rebase, cherry-pick or revert is in progress/);
+    await assert.rejects(c.call('rebase', { onto: 'main' }));
+    write(r, 'a.txt', 'both\n');
+    await c.call('stage', { files: ['a.txt'] });
+    assert.equal((await c.call('rebase_continue')).operation, null);
+    assert.equal(head(r, 'HEAD~1'), head(r, 'main'));
+    assert.equal(sh(r, 'log', '-1', '--format=%s'), 'topic');
+    sh(r, 'checkout', '-q', 'main');
+  });
+
+  test('delete_branch, delete_tag and drop_stash keep what they remove', async () => {
+    const tip = head(r, 'topic');
+    await assert.rejects(c.call('delete_branch', { branch: 'main' }), /main is checked out/);
+    await assert.rejects(c.call('delete_branch', { branch: 'nope' }), /No local branch named nope/);
+    assert.deepEqual((await c.call('delete_branch', { branch: 'topic' })).deleted, 'topic');
+    assert.equal(sh(r, 'branch', '--list', 'topic'), '');
+    assert.deepEqual((await newest()).parents, [head(r), tip]);
+    sh(r, 'tag', '-a', 'v1', '-m', 'one', 'HEAD~1');
+    const tag = await c.call('delete_tag', { tag: 'v1' });
+    assert.equal(tag.sha, head(r, 'HEAD~1'));
+    assert.equal(sh(r, 'tag', '--list'), '');
+    assert.deepEqual((await newest()).parents, [head(r), head(r, 'HEAD~1')]);
+    write(r, 'a.txt', 'stashed\n');
+    sh(r, 'stash', '-q');
+    const stash = head(r, 'stash@{0}');
+    assert.equal((await c.call('drop_stash')).sha, stash);
+    assert.deepEqual(await c.call('stashes'), []);
+    assert.deepEqual((await newest()).parents, [head(r), stash]);
+    await assert.rejects(c.call('drop_stash'), /No stash stash@\{0\}/);
+  });
+
+  test('recovery points older than 30 days go when a new one is made', async () => {
+    const tree = sh(r, 'write-tree');
+    const old = execFileSync('git', ['commit-tree', '-m', 'Recovery point: before something old', tree], {
+      cwd: r,
+      env: { ...env, GIT_COMMITTER_DATE: '2000-01-01T00:00:00Z' },
+      encoding: 'utf8',
+    }).trim();
+    sh(r, 'update-ref', 'refs/git-octa/recovery/2000-01-01', old);
+    assert.equal((await c.call('recovery_points')).at(-1).label, 'something old');
+    write(r, 'a.txt', 'once more\n');
+    await c.call('discard', { all: true });
+    const points = await c.call('recovery_points');
+    assert.equal(points[0].label, 'discarding every change');
+    assert.equal(
+      points.some((p) => p.ref === 'refs/git-octa/recovery/2000-01-01'),
+      false,
     );
   });
 });

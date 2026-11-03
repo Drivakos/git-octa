@@ -138,15 +138,16 @@ async function graphRevs(repo, view = {}) {
         .split('\n')
         .map((l) => l.split(' ')[1])
         .filter(Boolean);
-  // Notes commits and `git maintenance`'s background prefetch refs aren't
-  // history: --all would draw them as extra lines (prefetch ones before the
-  // user ever fetched them).
+  // Notes commits, `git maintenance`'s background prefetch refs and the
+  // agents' recovery points (recovery.js) aren't history: --all would draw
+  // them as extra lines (prefetch ones before the user ever fetched them).
   const which = focus.length
     ? [...focus, 'HEAD']
     : [
         '--exclude=refs/stash',
         '--exclude=refs/notes/*',
         '--exclude=refs/prefetch/*',
+        '--exclude=refs/git-octa/*',
         ...hide.map((r) => `--exclude=${r}`),
         '--all',
         ...stashIndexes,

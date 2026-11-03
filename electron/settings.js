@@ -41,8 +41,10 @@ const DEFAULTS = {
   // Starred repositories, shown first on the dashboard.
   favorites: [],
   // Keyed by repository path: { template: { summary, body, apply },
-  // skipHooks, squashMerge, stripComments, conflict, agents }. `agents`: coding
-  // agents may read it through the MCP server (mcp.js).
+  // skipHooks, squashMerge, stripComments, conflict, agents, agentsWrite,
+  // agentsRemote, agentsRewrite }. `agents`: coding agents may read it through
+  // the MCP server (mcp.js); the others let them change it, use its remotes,
+  // and discard and rewrite (each needs agentsWrite).
   repos: {},
 };
 

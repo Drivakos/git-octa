@@ -16,6 +16,11 @@ Each version uses up to four headings: New, Improved, Fixed and Security.
 
 ## Unreleased
 
+### New
+
+- Coding agents can now also fetch, pull and push, in the repositories where you turn on Preferences ▸ Coding Agents ▸ Let coding agents use remotes. They use the logins git finds on its own and are never asked for a password.
+- Coding agents can also discard changes, reset, amend, rebase, abort a merge or rebase, and delete branches, tags and stashes, where you turn on Let coding agents discard and rewrite. With both turned on, they can force push, but only over commits that were on the branch before. Before each of these, Git Octa saves a recovery point with every file as it was, untracked ones included, and keeps it for 30 days.
+
 ### Fixed
 
 - In the conflict warning, the two branch names no longer run into each other when the sentence wraps them onto consecutive lines.

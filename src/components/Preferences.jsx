@@ -58,7 +58,7 @@ const KEYWORDS = {
   lfs: 'git lfs large files set up lfs initialize tracked patterns track untrack lfs pull fetch',
   sparse: 'sparse checkout paths to include cone disable sparse checkout reapply',
   agents:
-    'coding agents mcp model context protocol server claude code codex ai let agents read change write stage commit allow access',
+    'coding agents mcp model context protocol server claude code codex ai let agents read change write stage commit allow access remotes fetch pull push force discard rewrite reset amend rebase delete recovery',
 };
 
 export default function Preferences({ section, setSection, onClose, repo, ui, act, toast, gitflow, lfs, sparse }) {
