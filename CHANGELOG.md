@@ -16,6 +16,10 @@ Each version uses up to four headings: New, Improved, Fixed and Security.
 
 ## Unreleased
 
+### Fixed
+
+- In the conflict warning, the two branch names no longer run into each other when the sentence wraps them onto consecutive lines.
+
 ## 0.9.0 - 2026-11-02
 
 ### New

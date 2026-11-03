@@ -78,14 +78,15 @@
   color: var(--text);
   line-height: 1.6;
 }
-/* Long branch names wrap like highlighted text instead of turning into blocks. */
+/* Long branch names wrap like highlighted text instead of turning into blocks. A button lays out as inline-block
+   whatever its display, so it stays shorter than the line: pills on consecutive lines would touch. */
 .cd-explain .branch-pill {
   display: inline;
   padding: 1px 4px;
   border: none;
   font: inherit;
   font-weight: 400;
-  line-height: inherit;
+  line-height: 1.25;
   cursor: pointer;
   -webkit-box-decoration-break: clone;
   box-decoration-break: clone;
