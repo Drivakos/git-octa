@@ -1396,6 +1396,7 @@ export default function App() {
                     onCopySha={(sha) => act.copy(sha)}
                     onCommitMenu={menus.commit}
                     onStashMenu={menus.stash}
+                    onWipMenu={menus.wip}
                     onLabelMenu={menus.label}
                     onRefDrop={menus.refDrop}
                     onLabelCheckout={labelCheckout}

@@ -14,6 +14,14 @@ export default function commitMenus(ctx) {
             { label: 'Copy commit SHA', onClick: () => act.copy(c.sha) },
             { label: 'Save as a patch', onClick: () => act.createPatch(c) },
           ]),
+    // The uncommitted changes row at the top of the graph.
+    wip: (e) =>
+      openMenu(e, [
+        { label: 'Copy context for AI chat', onClick: act.copyContext },
+        '-',
+        { label: 'Stash changes', onClick: act.stash },
+        { label: 'Discard all changes', onClick: act.discardAll, danger: true },
+      ]),
     commits: (e, list) =>
       openMenu(e, [
         { label: `${list.length} selected commits`, disabled: true },

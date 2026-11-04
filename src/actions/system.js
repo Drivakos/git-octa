@@ -9,6 +9,13 @@ export default function systemActions(ctx) {
         .copy(text)
         .then(() => toast('Copied to clipboard'))
         .catch((e) => toast(e.message, 'error')),
+    // The branch, recent commits and uncommitted changes as Markdown, to paste into an AI chat.
+    copyContext: () =>
+      api
+        .git('llmContext')
+        .then((text) => api.copy(text))
+        .then(() => toast('Copied the branch and its changes for an AI chat'))
+        .catch((e) => toast(e.message, 'error')),
     showInFolder: (path = '') => api.showInFolder(path).catch((e) => toast(e.message, 'error')),
     openAncestor: (dir) => api.openAncestor(dir).catch((e) => toast(e.message, 'error')),
     // Pull Requests and Issues (left panel).

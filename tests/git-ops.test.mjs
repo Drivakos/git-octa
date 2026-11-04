@@ -1399,6 +1399,39 @@ test('commit signing: generate a GPG key (4096-bit, passphrase via stdin); SSH a
   }
 });
 
+test('Copy context for AI chat: branch, recent commits, counts, new files by name (grouped when many), staged and unstaged diff, a fence longer than any in the diff, cut at the limit', async () => {
+  const r = path.join(tmp, 'llm-context');
+  await init(r);
+  const t = await toplevel(r);
+  const g = (...a) => require('node:child_process').execFileSync('git', a, { cwd: t, encoding: 'utf8' });
+  write(t, 'empty.txt', 'x\n');
+  g('add', 'empty.txt');
+  const first = await ops.llmContext(t);
+  assert.match(first, /no commits yet/);
+  assert.match(first, /1 staged, 0 unstaged, 0 untracked/);
+  assert.match(first, /\+x/);
+  g('commit', '-qm', 'First commit');
+  write(t, 'doc.md', 'a\n');
+  g('add', 'doc.md');
+  g('commit', '-qm', 'Add doc');
+  write(t, 'doc.md', 'a\n```js\ncode\n```\n');
+  write(t, 'empty.txt', 'y\n');
+  g('add', 'empty.txt');
+  write(t, 'secret.env', 'TOKEN=abc\n');
+  const ctx = await ops.llmContext(t);
+  assert.match(ctx, new RegExp(`^# ${path.basename(t)}\n\nBranch: \\S+ \\(not pushed\\)`));
+  assert.match(ctx, /## Recent commits\n\n- [0-9a-f]+ Add doc \(.+, \d{4}-\d\d-\d\d\)\n- [0-9a-f]+ First commit/);
+  assert.match(ctx, /1 staged, 1 unstaged, 1 untracked/);
+  assert.match(ctx, /- secret\.env\n/);
+  assert.doesNotMatch(ctx, /TOKEN=abc/);
+  assert.match(ctx, /\n````diff\n[\s\S]*\+```js[\s\S]*\+y\n````\n$/);
+  fs.mkdirSync(path.join(t, 'gen'));
+  for (let i = 0; i < 40; i++) write(t, `gen/f${i}.txt`, `${i}\n`);
+  const many = await ops.llmContext(t, 50);
+  assert.match(many, /- gen\/ \(40 files\)\n- secret\.env\n/);
+  assert.match(many, /… cut at 50 of \d+ characters/);
+});
+
 test('AI context: staged diff (amend adds the commit being amended), branch, last main-branch messages overall and by the author; stash diff with untracked files; prompt filling cuts long diffs; <subject>/<details> parsing with a plain-text fallback', async () => {
   {
     // AI commit message context: staged diff (or HEAD's change when amending), branch, recent messages

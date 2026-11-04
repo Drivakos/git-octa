@@ -415,6 +415,9 @@ export default function appCommands(ctx) {
         C('Unstage Everything', () => act.unstageAll(), { keys: 'Ctrl+Shift+U' }),
         C('Discard All Changes', act.discardAll),
         C('Show Uncommitted Changes', showWip, { keywords: 'wip' }),
+        C('Copy Context for AI Chat', act.copyContext, {
+          keywords: 'llm chatgpt claude prompt clipboard diff branch',
+        }),
         C('Focus Commit Message', () => wipEvent('octa:focus-commit'), { keys: 'Ctrl+Shift+M' }),
         C('Generate Commit Message with AI', () => wipEvent('octa:ai-commit'), {
           keywords: 'chatgpt openai claude anthropic ai',

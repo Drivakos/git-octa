@@ -564,6 +564,7 @@ export default function Graph({
   onCopySha,
   onCommitMenu,
   onStashMenu,
+  onWipMenu,
   onLabelMenu,
   onLabelCheckout,
   onLabelTrack,
@@ -875,7 +876,7 @@ export default function Graph({
                     e,
                   )
                 }
-                onContextMenu={(e) => (stash ? onStashMenu?.(e, stash) : !isWip && onCommitMenu(e, c))}
+                onContextMenu={(e) => (stash ? onStashMenu?.(e, stash) : isWip ? onWipMenu?.(e) : onCommitMenu(e, c))}
               >
                 {cols.refs && (
                   <span

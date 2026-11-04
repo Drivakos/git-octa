@@ -225,6 +225,34 @@ ok(
   `layout: tab "${g.tab}", repository/branch pickers, toolbar [${g.tools}], labels [${g.labels.join(', ')}] with ${g.lines} connectors, WIP ${g.wipCounts}, ${g.viewing}`,
 );
 
+// Copy context for AI chat, from the uncommitted changes row's menu. The copy
+// is caught in the main process, so the tests leave the system clipboard alone.
+await mainEval(`(() => {
+  const { clipboard } = process.mainModule.require('electron');
+  const real = clipboard.writeText;
+  clipboard.writeText = (text) => {
+    clipboard.writeText = real;
+    globalThis.__copied = text;
+  };
+})()`);
+await run(`$ctx(document.querySelector('.graph-row.wip'))`);
+await waitFor(`$t('.context-menu .menu-item', 'Copy context for AI chat')`, 'uncommitted changes menu');
+await run(`$click('.context-menu .menu-item', 'Copy context for AI chat')`);
+await waitFor(`$t('.toast', 'Copied the branch and its changes')`, 'context copied');
+const context = await mainEval('globalThis.__copied');
+for (const part of [
+  '# demo',
+  `Branch: ${main} (not pushed)`,
+  '## Recent commits',
+  "Merge branch 'feature/login'",
+  '0 staged, 1 unstaged, 1 untracked',
+  '- notes.txt',
+  '+line 3 EDITED',
+])
+  if (!context.includes(part)) throw new Error(`copied context lacks ${part}:\n${context}`);
+if (context.includes('untracked\n```')) throw new Error('copied an untracked file’s contents');
+ok('Copy context for AI chat: branch, recent commits, the uncommitted diff and new files by name');
+
 await run(`$click('.file-row', 'app.txt')`);
 await waitFor(`$all('.hunk').length === 2`, 'two hunks');
 await waitFor(`document.querySelector('.sidebar.rail') && $all('.word').length >= 2`, 'rail + word highlights');

@@ -324,6 +324,65 @@ module.exports = {
     };
   },
 
+  // Copy Context for AI Chat: the branch and where it stands, recent commits
+  // and the uncommitted changes as one Markdown block to paste into a chat.
+  // Untracked files are listed by name only (they may hold secrets or be
+  // large), and the diff is cut after `limit` characters.
+  async llmContext(repo, limit = 200_000) {
+    const st = await ops.status(repo);
+    const head = await hasHead(repo);
+    const out = [`# ${path.basename(repo)}`, ''];
+    if (st.branch) {
+      const tracking = st.upstream
+        ? ` (tracking ${st.upstream}: ${st.ahead ?? 0} ahead, ${st.behind ?? 0} behind)`
+        : ' (not pushed)';
+      out.push(`Branch: ${st.branch}${head ? tracking : ', no commits yet'}`);
+    } else out.push(`Detached HEAD at ${st.oid?.slice(0, 7)}`);
+    if (st.operation)
+      out.push(
+        `In progress: ${st.operation} of ${st.operationFrom}${st.operationInto ? ` into ${st.operationInto}` : ''}`,
+      );
+    if (head) {
+      const log = await git(repo, ['log', '-10', '--no-color', '--format=- %h %s (%an, %as)']);
+      out.push('', '## Recent commits', '', log.trim());
+    }
+    const n = (/** @type {unknown[]} */ list, /** @type {string} */ what) => `${list.length} ${what}`;
+    out.push(
+      '',
+      '## Uncommitted changes',
+      '',
+      [
+        n(st.staged, 'staged'),
+        n(st.unstaged, 'unstaged'),
+        n(st.untracked, 'untracked'),
+        ...(st.conflicted.length ? [n(st.conflicted, 'conflicted')] : []),
+      ].join(', '),
+    );
+    if (st.untracked.length) {
+      // Many new files: one line per top-level folder, with its count.
+      /** @type {Map<string, number>} */
+      const groups = new Map();
+      for (const f of st.untracked) {
+        const slash = f.path.indexOf('/');
+        const key = st.untracked.length > 30 && slash > 0 ? f.path.slice(0, slash + 1) : f.path;
+        groups.set(key, (groups.get(key) ?? 0) + 1);
+      }
+      const names = [...groups].slice(0, 100).map(([p, count]) => `- ${p}${count > 1 ? ` (${count} files)` : ''}`);
+      if (groups.size > 100) names.push(`- … and ${groups.size - 100} more`);
+      out.push('', 'New files not yet added (contents not included):', '', ...names);
+    }
+    // Staged and unstaged together: what the working copy changes from HEAD.
+    let diff = head
+      ? await git(repo, ['diff', 'HEAD', '--no-color', '--no-ext-diff'])
+      : await git(repo, ['diff', '--cached', '--no-color', '--no-ext-diff']);
+    if (diff.trim()) {
+      if (diff.length > limit) diff = `${diff.slice(0, limit)}\n… cut at ${limit} of ${diff.length} characters`;
+      const fence = '`'.repeat(Math.max(3, ...[...diff.matchAll(/`{3,}/g)].map((m) => m[0].length + 1)));
+      out.push('', `${fence}diff`, diff.replace(/\n$/, ''), fence);
+    }
+    return `${out.join('\n')}\n`;
+  },
+
   // Everything a stash would take: tracked changes against HEAD plus the
   // names of untracked files.
   async aiStashContext(repo) {
