@@ -683,6 +683,8 @@ export default function App() {
   const ctx = {
     act,
     api: repoApi,
+    // Select a commit in the graph, loading the graph down to it first.
+    revealCommit: (sha) => setReveal({ path: repoPath, sha }),
     bumpHistory,
     cur,
     data,
@@ -1106,7 +1108,7 @@ export default function App() {
     rewordable,
     status,
   };
-  const { commitItems, branchItems, refDropItems } = menuItems(itemCtx);
+  const { commitItems, branchItems, refDropItems, resetItem } = menuItems(itemCtx);
   const menus = {};
   const menuCtx = {
     menus,
@@ -1119,6 +1121,7 @@ export default function App() {
     closedTabs,
     columns,
     commitItems,
+    resetItem,
     commitOf,
     data,
     editConflict,
@@ -1239,6 +1242,7 @@ export default function App() {
                 repoPath={repoPath}
                 stashes={data?.stashes}
                 recovery={data?.recovery}
+                refreshKey={data}
                 hosting={hosting}
                 fetchFailed={remoteFetchFailed}
                 selection={selection}
@@ -1252,6 +1256,7 @@ export default function App() {
                   setDiff(null);
                 }}
                 onSelectRecovery={act.selectRecovery}
+                onSelectReflog={act.selectReflog}
                 compact={compactLeft}
                 onExpand={() => {
                   if (sidebarCollapsed) setSidebarCollapsed(false);
@@ -1487,6 +1492,22 @@ export default function App() {
                     key={stash.sha}
                     sha={stash.sha}
                     stash={stash}
+                    act={act}
+                    activeDiff={diff}
+                    onOpenDiff={setDiff}
+                    onSelectSha={selectSha}
+                    onFileMenu={menus.commitFile}
+                    fileView={fileView}
+                    setFileView={setFileView}
+                    navRef={fileNavRef}
+                    cursor={fileKey}
+                  />
+                )}
+                {selection.type === 'reflog' && (
+                  <CommitPanel
+                    key={selection.entry.selector + selection.sha}
+                    sha={selection.sha}
+                    reflog={selection.entry}
                     act={act}
                     activeDiff={diff}
                     onOpenDiff={setDiff}

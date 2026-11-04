@@ -4559,6 +4559,42 @@ const keyAdded = async (host, name) => {
   );
 }
 
+// --- Reflog ------------------------------------------------------------------
+{
+  // A commit on a branch that was then deleted: only the reflog still has it.
+  const back = gitc(demo, 'symbolic-ref', '--short', 'HEAD');
+  gitc(demo, 'stash', 'push', '-q', '--include-untracked', '-m', 'reflog test');
+  gitc(demo, 'switch', '-qc', 'throwaway');
+  fs.writeFileSync(path.join(demo, 'lost.txt'), 'only in the reflog\n');
+  gitc(demo, 'add', 'lost.txt');
+  gitc(demo, 'commit', '-qm', 'Lost work');
+  const lost = gitc(demo, 'rev-parse', 'HEAD');
+  gitc(demo, 'switch', '-q', back);
+  gitc(demo, 'branch', '-qD', 'throwaway');
+  gitc(demo, 'stash', 'pop', '-q');
+  await run(`$click('.side-head', 'Reflog')`);
+  await waitFor(`$t('[data-test=reflog-item]', 'Checkout ${back} (from throwaway)')`, 'reflog entries');
+  const lostRow = `$all('[data-test=reflog-item]').find((e) => e.textContent.includes('Commit: Lost work'))`;
+  await waitFor(`${lostRow}?.querySelector('.reflog-lost')`, 'the lost commit is marked');
+  await run(`${lostRow}.click()`);
+  await waitFor(
+    `$t('.reflog-about', 'Commit: Lost work') && document.querySelector('[data-test=reflog-lost-note]') && $t('.file-row', 'lost.txt')`,
+    'the lost commit in the details panel',
+  );
+  await shot('79-reflog');
+  await run(`$click('.stash-actions button', 'Create Branch')`);
+  await waitFor(`document.querySelector('.modal input')`, 'branch name');
+  await run(`$type('.modal input', 'rescued'); $click('.modal button[type=submit]')`);
+  await waitFor(`$t('.toast, .sb-note', 'Created rescued')`, 'branch created');
+  if (gitc(demo, 'rev-parse', 'refs/heads/rescued') !== lost) throw new Error('rescued is not at the lost commit');
+  await waitFor(`!${lostRow}?.querySelector('.reflog-lost')`, 'no longer marked once on a branch');
+  gitc(demo, 'branch', '-qD', 'rescued');
+  await run(`$click('.side-head', 'Reflog')`);
+  ok(
+    'Reflog: lists where HEAD pointed in plain words, marks a commit on no branch, shows it and makes a branch to keep it',
+  );
+}
+
 const real = errors.filter((e) => !/Electron Security Warning|DevTools/.test(e));
 if (real.length) {
   console.log('renderer errors:\n' + real.join('\n'));

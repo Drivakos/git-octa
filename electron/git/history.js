@@ -551,6 +551,40 @@ module.exports = {
   // loaded commits: full messages (subject and body), authors, and a sha
   // prefix. Each match comes with its row in the graph's order, so the
   // graph can load that far.
+  // The reflog of HEAD, or of a branch (`branch`): where it pointed, newest
+  // first, with git's note of what moved it ("checkout: moving from a to b",
+  // "commit: …", "reset: moving to …"). `lost`: the commit is on no branch,
+  // tag or other ref any more, so the reflog is the way back to it.
+  async reflog(repo, branch = '', limit = 100) {
+    const ref = branch ? `refs/heads/${name(branch)}` : 'HEAD';
+    const n = Math.max(1, Math.min(1000, Math.floor(Number(limit)) || 100));
+    const out = await git(
+      repo,
+      ['log', '-g', `-n${n}`, '--no-color', '--format=%H%x1f%gd%x1f%gs%x1f%ct%x1f%s%x1e', ref, '--'],
+      { okCodes: [0, 128] },
+    );
+    const entries = out
+      .split('\x1e')
+      .map((r) => r.trim())
+      .filter(Boolean)
+      .map((r) => {
+        const [hash, selector, action, time, subject] = r.split('\x1f');
+        return { sha: hash, selector, action, time: Number(time), subject };
+      });
+    if (!entries.length) return [];
+    // Commits reachable from an entry but from no ref; an entry is lost when it is one of them.
+    const unreachable = new Set(
+      (
+        await git(repo, ['rev-list', '--stdin', '--not', '--all'], {
+          input: `${[...new Set(entries.map((e) => e.sha))].join('\n')}\n`,
+        })
+      )
+        .split('\n')
+        .filter(Boolean),
+    );
+    return entries.map((e) => ({ ...e, lost: unreachable.has(e.sha) }));
+  },
+
   async searchCommits(repo, query, view = {}) {
     const q = String(query ?? '').trim();
     if (!q || /[\0\n\r]/.test(q)) return [];

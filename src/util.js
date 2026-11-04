@@ -91,3 +91,27 @@ export function pathCrumbs(p) {
   });
   return { lead, sep, crumbs };
 }
+
+// git's note of what moved HEAD, in plain words; anything else as git wrote it.
+export function reflogAction(action) {
+  const sha = (s) => (/^[0-9a-f]{40,64}$/.test(s) ? short(s) : s);
+  const rules = [
+    [/^commit \(initial\): (.*)$/s, (m) => `Commit: ${m[1]}`],
+    [/^commit \(amend\): (.*)$/s, (m) => `Amend: ${m[1]}`],
+    [/^commit \(merge\): (.*)$/s, (m) => `Commit merge: ${m[1]}`],
+    [/^commit: (.*)$/s, (m) => `Commit: ${m[1]}`],
+    [/^checkout: moving from (\S+) to (\S+)$/, (m) => `Checkout ${sha(m[2])} (from ${sha(m[1])})`],
+    [/^reset: moving to (.*)$/, (m) => `Reset to ${sha(m[1])}`],
+    [/^merge (\S+): /, (m) => `Merge ${m[1]}`],
+    [/^pull\b[^:]*: (.*)$/, (m) => `Pull: ${m[1]}`],
+    [/^cherry-pick: (.*)$/s, (m) => `Cherry pick: ${m[1]}`],
+    [/^revert: (.*)$/s, (m) => `Revert: ${m[1]}`],
+    [/^rebase \(finish\): returning to refs\/heads\/(.+)$/, (m) => `Rebase finished on ${m[1]}`],
+    [/^rebase \((\w+)\): (.*)$/s, (m) => `Rebase ${m[1]}: ${m[2]}`],
+  ];
+  for (const [re, fn] of rules) {
+    const m = re.exec(action);
+    if (m) return fn(m);
+  }
+  return action;
+}

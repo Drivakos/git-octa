@@ -14,6 +14,7 @@ export default function refMenus(ctx) {
     refDropItems,
     refView,
     refs,
+    resetItem,
     setMenu,
     setPullMode,
     status,
@@ -171,6 +172,17 @@ export default function refMenus(ctx) {
         { label: 'Rename stash', onClick: () => act.stashRename(s) },
         '-',
         { label: 'Delete stash', onClick: () => act.stashDrop(s), danger: true },
+      ]),
+    // A reflog entry (left panel): the commit HEAD pointed at then.
+    reflog: (e, r) =>
+      openMenu(e, [
+        { label: 'Checkout this commit', onClick: () => act.checkoutCommit(r.sha), disabled: r.sha === status?.oid },
+        // A dialog, not the graph's inline name box: the commit may not be in the graph.
+        { label: 'Create branch here', onClick: () => act.recoveryBranch(r.sha) },
+        ...(status?.branch ? [resetItem(r.sha)] : []),
+        ...(r.lost ? [] : [{ label: 'Show in graph', onClick: () => act.revealCommit(r.sha) }]),
+        '-',
+        { label: 'Copy commit SHA', onClick: () => act.copy(r.sha) },
       ]),
     recovery: (e, p) =>
       openMenu(e, [

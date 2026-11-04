@@ -5,7 +5,7 @@ import { test } from 'node:test';
 import { keyLabel } from '../src/keys.js';
 import { explainGitError } from '../src/git-errors.js';
 import { RAIL, fitPanels } from '../src/layout.js';
-import { pathCrumbs } from '../src/util.js';
+import { pathCrumbs, reflogAction } from '../src/util.js';
 import { patchSummary } from '../src/diff.js';
 import { keepUnchanged, loadRepoData, sameCommits } from '../src/repo-data.js';
 
@@ -146,4 +146,20 @@ test('a refresh reads only its own repository, even when the tab changes halfway
     setRepo(null);
     delete globalThis.window;
   }
+});
+
+test('reflog entries in plain words; anything unknown as git wrote it', () => {
+  assert.equal(reflogAction('commit: Fix it'), 'Commit: Fix it');
+  assert.equal(reflogAction('commit (amend): Fix it'), 'Amend: Fix it');
+  assert.equal(reflogAction('checkout: moving from main to feature/x'), 'Checkout feature/x (from main)');
+  assert.equal(
+    reflogAction('checkout: moving from main to 0123456789abcdef0123456789abcdef01234567'),
+    'Checkout 0123456 (from main)',
+  );
+  assert.equal(reflogAction('reset: moving to HEAD~1'), 'Reset to HEAD~1');
+  assert.equal(reflogAction("merge feature/login: Merge made by the 'ort' strategy."), 'Merge feature/login');
+  assert.equal(reflogAction('rebase (finish): returning to refs/heads/main'), 'Rebase finished on main');
+  assert.equal(reflogAction('rebase (pick): Add login'), 'Rebase pick: Add login');
+  assert.equal(reflogAction('pull --rebase origin main: Fast-forward'), 'Pull: Fast-forward');
+  assert.equal(reflogAction('branch: Created from HEAD'), 'branch: Created from HEAD');
 });

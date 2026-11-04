@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import * as api from '../api.js';
 import Icon from '../icons.jsx';
-import { coauthors, short } from '../util.js';
+import { coauthors, reflogAction, short } from '../util.js';
 import { formatDate } from '../datefmt.js';
 import Avatar from './Avatar.jsx';
 import FileList, { ViewToggle, countByKind } from './FileList.jsx';
@@ -254,6 +254,7 @@ function CommitPanelSkeleton({ sha, stash }) {
 export default function CommitPanel({
   sha,
   stash,
+  reflog,
   canReword,
   onRegroup,
   editRequest,
@@ -359,6 +360,32 @@ export default function CommitPanel({
         )}
       </div>
       <div className="commit-meta">
+        {reflog && (
+          <>
+            <div className="reflog-about">
+              <Icon name="list" size={13} /> {reflog.selector}: {reflogAction(reflog.action)}
+            </div>
+            <div className="stash-actions">
+              <button className="btn-outline" onClick={() => act.checkoutCommit(sha)}>
+                Check Out
+              </button>
+              <button className="btn-outline green" onClick={() => act.recoveryBranch(sha)}>
+                Create Branch
+              </button>
+              {!reflog.lost && (
+                <button className="btn-outline" onClick={() => act.revealCommit(sha)}>
+                  Show in Graph
+                </button>
+              )}
+            </div>
+            {reflog.lost && (
+              <p className="muted small" data-test="reflog-lost-note">
+                This commit is on no branch any more. Create a branch to keep it; git may delete it in a few weeks
+                otherwise.
+              </p>
+            )}
+          </>
+        )}
         {stash && (
           <div className="stash-actions">
             <button className="btn-outline green" onClick={() => act.stashApply(stash)}>

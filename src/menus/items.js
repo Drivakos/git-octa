@@ -256,5 +256,5 @@ export default function menuItems(ctx) {
     return groups.filter((g) => g.length).flatMap((g, i) => (i ? ['-', ...g] : g));
   };
 
-  return { commitItems, branchItems, refDropItems };
+  return { commitItems, branchItems, refDropItems, resetItem };
 }

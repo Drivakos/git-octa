@@ -31,6 +31,8 @@ Each version uses up to four headings: New, Improved, Fixed and Security.
 
 - Copy context for AI chat, in the menu of the uncommitted changes row and in the command palette, copies the branch, how far it is ahead or behind, the last ten commits and your uncommitted changes as one block to paste into any AI chat. New files are listed by name, without their contents.
 
+- The left panel has a Reflog section: everywhere your branch pointed, newest first, in plain words. Commits that are on no branch any more, after a reset or a deleted branch, are marked, and selecting one shows its changes with Create Branch to keep it. Right-click an entry to check it out, reset to it or show it in the graph.
+
 ### Improved
 
 - Coding Agents is now one of the main Preferences pages, so you can set up your agents before opening a repository. It also lists every repository agents can use and what they may do there.

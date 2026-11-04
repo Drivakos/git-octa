@@ -1,6 +1,7 @@
 import { Fragment, createContext, useContext, useEffect, useRef, useState } from 'react';
+import * as api from '../api.js';
 import Icon from '../icons.jsx';
-import { fullDate, relTime, trackCounts } from '../util.js';
+import { fullDate, reflogAction, relTime, short, trackCounts } from '../util.js';
 import { defaultIssueFilters, defaultPullRequestFilters, hostLink, issuesTitle, matches } from '../hosting.js';
 import { dragSource, dropTarget } from '../dnd.js';
 import ResizeTop, { useSizes } from './ResizeTop.jsx';
@@ -236,6 +237,71 @@ function TreeRows({ nodes, path, depth, indent, collapsed, toggle, open, row, on
   });
 }
 
+const REFLOG_WIDTHS = [78, 62, 86, 54];
+
+// The Reflog section: everywhere HEAD pointed, newest first, read when the
+// section opens and again after each refresh while it is open. Entries on no
+// branch any more are marked: the reflog is the way back to them.
+function ReflogSection({ collapsed, toggle, refreshKey, match, ratio, selection, onSelect, menus }) {
+  const [entries, setEntries] = useState(null);
+  const [error, setError] = useState(null);
+  const open = !collapsed.reflog;
+  useEffect(() => {
+    if (!open) return;
+    let live = true;
+    api
+      .git('reflog')
+      .then((list) => live && (setEntries(list), setError(null)))
+      .catch((e) => live && setError(e.message));
+    return () => {
+      live = false;
+    };
+  }, [open, refreshKey]);
+  const shown = entries?.filter((r) => match(reflogAction(r.action)) || match(r.sha)) ?? [];
+  return (
+    <Section
+      id="reflog"
+      icon="list"
+      title="Reflog"
+      count={entries ? ratio(shown.length, entries.length) : undefined}
+      collapsed={collapsed.reflog}
+      toggle={toggle}
+    >
+      {error ? (
+        <div className="side-empty error-text">{error}</div>
+      ) : !entries ? (
+        <Shape label="Loading the reflog">
+          {REFLOG_WIDTHS.map((w) => (
+            <div className="side-item" key={w}>
+              <span className="item-check" />
+              <Bar w={`${w}%`} h={10} />
+              <Bar w={22} h={10} style={{ marginLeft: 'auto' }} />
+            </div>
+          ))}
+        </Shape>
+      ) : !entries.length ? (
+        <div className="side-empty">Nothing yet</div>
+      ) : (
+        shown.map((r) => (
+          <div
+            key={r.selector}
+            className={`side-item ${selection.type === 'reflog' && selection.entry?.selector === r.selector ? 'selected' : ''}`}
+            title={`${r.selector} · ${short(r.sha)}${r.lost ? ' · on no branch' : ''}\n${r.action}\n${fullDate(r.time)}`}
+            onClick={() => onSelect(r)}
+            onContextMenu={(e) => menus.reflog(e, r)}
+            data-test="reflog-item"
+          >
+            <span className="item-check" />
+            <span className="item-name">{reflogAction(r.action)}</span>
+            {r.lost && <span className="reflog-lost">no branch</span>}
+            <span className="track muted">{relTime(r.time)}</span>
+          </div>
+        ))
+      )}
+    </Section>
+  );
+}
+
 // The filter rows (name and count) while pull requests or issues load.
 const FilterRowsSkeleton = () => (
   <Shape label="Loading">
@@ -354,7 +420,7 @@ function HostingSection({ kind, hosting, loading, collapsed, toggle, act, menus,
 
 // The panel opens with the ref sections expanded and the rest folded at the
 // bottom of the panel.
-const DEFAULT_COLLAPSED = { pullRequests: true, issues: true, tags: true, submodules: true };
+const DEFAULT_COLLAPSED = { pullRequests: true, issues: true, tags: true, submodules: true, reflog: true };
 
 export default function Sidebar({
   refs,
@@ -367,6 +433,7 @@ export default function Sidebar({
   repoPath,
   stashes,
   recovery = [],
+  refreshKey,
   hosting,
   fetchFailed,
   selection,
@@ -375,6 +442,7 @@ export default function Sidebar({
   onSelectIssue,
   onSelectStash,
   onSelectRecovery,
+  onSelectReflog,
   act,
   menus,
   compact,
@@ -861,6 +929,16 @@ export default function Sidebar({
               ))}
             </Section>
           )}
+          <ReflogSection
+            collapsed={collapsed}
+            toggle={toggle}
+            refreshKey={refreshKey}
+            match={match}
+            ratio={ratio}
+            selection={selection}
+            onSelect={onSelectReflog}
+            menus={menus}
+          />
           {hosted &&
             ['pr', ...(withIssues ? ['issue'] : [])].map((kind) => (
               <HostingSection

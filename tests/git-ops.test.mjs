@@ -1399,6 +1399,44 @@ test('commit signing: generate a GPG key (4096-bit, passphrase via stdin); SSH a
   }
 });
 
+test("reflog: where HEAD and a branch pointed, newest first, with git's note; a commit on no ref is lost; a branch name is checked", async () => {
+  const r = path.join(tmp, 'reflog');
+  await init(r);
+  const t = await toplevel(r);
+  const g = (...a) => require('node:child_process').execFileSync('git', a, { cwd: t, encoding: 'utf8' }).trim();
+  write(t, 'a.txt', '1\n');
+  g('add', 'a.txt');
+  g('commit', '-qm', 'One');
+  const main = g('branch', '--show-current');
+  g('switch', '-qc', 'side');
+  write(t, 'a.txt', '2\n');
+  g('commit', '-qam', 'Side work');
+  const side = g('rev-parse', 'HEAD');
+  g('switch', '-q', main);
+  g('branch', '-qD', 'side');
+  const head = await ops.reflog(t);
+  assert.deepEqual(
+    head.map((e) => [e.selector, e.action.replace(/ \(initial\)/, ''), e.lost]),
+    [
+      ['HEAD@{0}', `checkout: moving from side to ${main}`, false],
+      ['HEAD@{1}', 'commit: Side work', true],
+      ['HEAD@{2}', `checkout: moving from ${main} to side`, false],
+      ['HEAD@{3}', 'commit: One', false],
+    ],
+  );
+  assert.equal(head[1].sha, side);
+  assert.equal(head[1].subject, 'Side work');
+  assert.ok(head[0].time > 1_600_000_000);
+  assert.equal((await ops.reflog(t, '', 2)).length, 2);
+  const branch = await ops.reflog(t, main);
+  assert.deepEqual(
+    branch.map((e) => e.selector),
+    [`${main}@{0}`],
+  );
+  assert.deepEqual(await ops.reflog(t, 'no-such-branch'), []);
+  await assert.rejects(ops.reflog(t, '--all'), /Invalid name/);
+});
+
 test('Copy context for AI chat: branch, recent commits, counts, new files by name (grouped when many), staged and unstaged diff, a fence longer than any in the diff, cut at the limit', async () => {
   const r = path.join(tmp, 'llm-context');
   await init(r);

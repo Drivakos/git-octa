@@ -7,10 +7,16 @@ import { formatDate } from '../datefmt.js';
 // many. Restoring saves the current state as another point first, so it can
 // be taken back the same way. Points stay until the user deletes them.
 export default function recoveryActions(ctx) {
-  const { api, data, dialogs, run, selection, setDiff, setSelection, status } = ctx;
+  const { api, data, dialogs, revealCommit, run, selection, setDiff, setSelection, status } = ctx;
   const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
   const OLD_DAYS = 30;
   return {
+    // The reflog (left panel): an entry shows its commit, which may be on no branch any more.
+    selectReflog: (r) => {
+      setSelection({ type: 'reflog', sha: r.sha, entry: r });
+      setDiff(null);
+    },
+    revealCommit,
     selectRecovery: (p) => {
       setSelection({ type: 'recovery', ref: p.ref, sha: p.sha });
       setDiff(null);
