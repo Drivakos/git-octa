@@ -905,3 +905,92 @@ describe('asking the user first', () => {
     assert.equal(await gone, true);
   });
 });
+
+describe('git-octa --json: one tool from the command line', () => {
+  let r;
+  before(() => {
+    r = repo('json-cli');
+    write(r, 'a.txt', 'one\n');
+    sh(r, 'add', '-A');
+    sh(r, 'commit', '-qm', 'First');
+    write(r, 'a.txt', 'two\n');
+    sh(r, 'commit', '-qam', 'Second');
+    write(r, 'b.txt', 'new\n');
+  });
+  // Runs `mcp.js -- --json …` as the launcher does: its output, parsed, and exit code.
+  const json = (cwd, ...words) =>
+    new Promise((resolve) => {
+      const child = spawn(process.execPath, [path.join(APP, 'electron', 'mcp.js'), '--', '--json', ...words], {
+        cwd,
+        env: { ...serverEnv, GIT_CONFIG_GLOBAL: serverConfig, GITOCTA_USER_DATA: data },
+      });
+      let out = '';
+      child.stdout.on('data', (d) => (out += d));
+      child.on('exit', (code) => resolve({ code, out: JSON.parse(out) }));
+    });
+
+  test('with no tool, lists the tools and their arguments', async () => {
+    saveSettings({});
+    const { code, out } = await json(tmp);
+    assert.equal(code, 0);
+    const log = out.find((t) => t.name === 'log');
+    assert.equal(log.arguments.limit.type, 'integer');
+    assert.equal(out.find((t) => t.name === 'show_commit').arguments.commit.required, true);
+  });
+
+  test('runs a tool in the folder it runs in, with typed arguments', async () => {
+    saveSettings({ [r]: { agents: true } });
+    const status = await json(r, 'status');
+    assert.equal(status.code, 0);
+    assert.equal(status.out.branch, 'main');
+    assert.deepEqual(
+      status.out.untracked.map((f) => f.path),
+      ['b.txt'],
+    );
+    const log = await json(r, 'log', '--limit', '1');
+    assert.deepEqual(
+      log.out.map((c) => c.subject),
+      ['Second'],
+    );
+    // Dashes for underscores, --name=value, and a repository named by --repo.
+    const shown = await json(tmp, 'show-commit', '--commit=HEAD~1', '--repo', r);
+    assert.equal(shown.out.message.trim(), 'First');
+  });
+
+  test('a repository the user didn’t allow is refused, with exit code 1', async () => {
+    saveSettings({});
+    const { code, out } = await json(r, 'status');
+    assert.equal(code, 1);
+    assert.match(out.error, /Preferences ▸ Coding Agents/);
+  });
+
+  test('a wrong command line says what is wrong, with exit code 2', async () => {
+    saveSettings({ [r]: { agents: true } });
+    for (const [words, message] of [
+      [['nope'], /Unknown tool: nope/],
+      [['log', '--limit', 'ten'], /--limit must be an integer/],
+      [['log', '--colour', 'x'], /Unknown argument for log: --colour/],
+      [['log', 'main'], /Unexpected argument: main/],
+      [['log', '--limit'], /--limit needs a value/],
+    ]) {
+      const { code, out } = await json(r, ...words);
+      assert.equal(code, 2, words.join(' '));
+      assert.match(out.error, message);
+    }
+    // The schema's own checks still apply.
+    const { code, out } = await json(r, 'log', '--limit', '0');
+    assert.equal(code, 1);
+    assert.match(out.error, /limit must be at least 1/);
+  });
+
+  test('changes need the same permission as through the server', async () => {
+    saveSettings({ [r]: { agents: true } });
+    const denied = await json(r, 'stage', '--files', 'b.txt');
+    assert.equal(denied.code, 1);
+    assert.match(denied.out.error, /not change it/);
+    saveSettings({ [r]: { agents: true, agentsWrite: true } });
+    const staged = await json(r, 'stage', '--files', 'b.txt');
+    assert.equal(staged.code, 0, JSON.stringify(staged.out));
+    assert.equal(sh(r, 'diff', '--cached', '--name-only'), 'b.txt');
+  });
+});

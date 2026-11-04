@@ -16,7 +16,8 @@ const REWRITE_HELP =
   'Discard changes, reset, amend, rebase, abort a merge or rebase, and delete branches, tags and stashes. With remotes allowed too, force push, but only over commits that were on the branch before. Git Octa saves a recovery point first, kept under Recovery Points in the left panel until you delete it.';
 const ASK_HELP =
   "Before an agent discards or rewrites anything, in any repository, Git Octa asks you in its window: Allow or Don't Allow. While Git Octa is closed, agents can't discard or rewrite. Turn this off to let them go ahead without asking; they still save a recovery point first.";
-const OTHER_HELP = 'For any other agent, add an MCP server that runs this command.';
+const OTHER_HELP =
+  'For any other agent, add an MCP server that runs this command. Agents without MCP can run git-octa --json in a terminal instead, which lists the commands they can use.';
 
 // `needs`: the levels a level builds on. Remotes and rewriting both build on
 // changing, not on each other.

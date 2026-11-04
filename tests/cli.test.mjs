@@ -70,14 +70,14 @@ describe('launcher', () => {
     assert.match(text, /\r\nstart "" "C:\\Program Files\\Git Octa 100%%\\Git Octa\.exe" %\*\r\nexit \/b\r\n/);
   });
 
-  test('Windows: mcp runs the server in node mode, in the foreground', () => {
+  test('Windows: mcp and --json run the server in node mode, in the foreground', () => {
     const exe = 'C:\\Git Octa\\Git Octa.exe';
     const text = launcher('win32', [exe], [exe, '-e', 'x()']);
-    assert.match(text, /\r\nif \/i "%~1"=="mcp" goto mcp\r\n/);
+    assert.match(text, /\r\nif \/i "%~1"=="mcp" goto mcp\r\nif \/i "%~1"=="--json" goto mcp\r\n/);
     // setlocal: node mode must not stay set in the terminal it ran from.
     assert.match(
       text,
-      /\r\n:mcp\r\nsetlocal\r\nset ELECTRON_RUN_AS_NODE=1\r\n"C:\\Git Octa\\Git Octa\.exe" "-e" "x\(\)"\r\n$/,
+      /\r\n:mcp\r\nsetlocal\r\nset ELECTRON_RUN_AS_NODE=1\r\n"C:\\Git Octa\\Git Octa\.exe" "-e" "x\(\)" -- %\*\r\n$/,
     );
   });
 
@@ -121,7 +121,10 @@ describe('launcher', () => {
       const cmd = path.join(tmp, 'git-octa-mcp');
       fs.writeFileSync(cmd, launcher('linux', [app, '/app dir'], [app, '-e', 'x()']), { mode: 0o755 });
       const out = execFileSync(cmd, ['mcp'], { input: '{"jsonrpc":"2.0"}\n', encoding: 'utf8' });
-      assert.equal(out, 'node=1 -e x()\n{"jsonrpc":"2.0"}\n');
+      assert.equal(out, 'node=1 -e x() -- mcp\n{"jsonrpc":"2.0"}\n');
+      // --json too, with its arguments after --, so the binary doesn't read them as its own options.
+      const json = execFileSync(cmd, ['--json', 'log', '--limit', '3'], { input: '', encoding: 'utf8' });
+      assert.equal(json, 'node=1 -e x() -- --json log --limit 3\n');
     },
   );
 });

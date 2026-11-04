@@ -27,6 +27,8 @@ Each version uses up to four headings: New, Improved, Fixed and Security.
 - The start page has a Coding agents card, which says how many repositories agents can use and opens their settings.
 - Set Up Coding Agents in the command palette.
 
+- Agents and scripts without MCP support can use Git Octa from a terminal: `git-octa --json status`, `git-octa --json log --limit 20` and the other tools print JSON, with the same permissions as in Preferences ▸ Coding Agents. `git-octa --json` lists them. Run Preferences ▸ Coding Agents ▸ Add again, or Install Command Line Tool, to update the git-octa command.
+
 ### Improved
 
 - Coding Agents is now one of the main Preferences pages, so you can set up your agents before opening a repository. It also lists every repository agents can use and what they may do there.

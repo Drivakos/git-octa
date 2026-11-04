@@ -4,7 +4,8 @@
 // Arguments open repositories: `git-octa .`, `git-octa <path>`, or a
 // git-octa:// link. Electron runs in the caller's folder, so relative paths
 // resolve there. `git-octa mcp` runs the MCP server for coding agents
-// (electron/mcp.js) in this node instead, on this process's stdin and stdout.
+// (electron/mcp.js) in this node instead, on this process's stdin and stdout,
+// and `git-octa --json <tool>` one of its tools.
 const { spawn, spawnSync } = require('node:child_process');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -46,5 +47,5 @@ function launchApp() {
   child.on('exit', (code, signal) => process.exit(code ?? (signal ? 1 : 0)));
 }
 
-if (process.argv[2] === 'mcp') require(path.join(APP, 'electron', 'mcp.js')).start();
+if (process.argv[2] === 'mcp' || process.argv[2] === '--json') require(path.join(APP, 'electron', 'mcp.js')).start();
 else launchApp();

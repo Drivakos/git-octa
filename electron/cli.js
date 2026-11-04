@@ -2,7 +2,8 @@
 // The `git-octa` terminal command for installed builds: `git-octa .` opens the
 // repository the terminal is in, `git-octa <path>` any other, in the running
 // Git Octa if there is one (launch.js reads the arguments). `git-octa mcp`
-// runs the MCP server for coding agents (mcp.js) in the foreground instead.
+// runs the MCP server for coding agents (mcp.js) in the foreground instead,
+// and `git-octa --json <tool>` one of its tools, printing JSON.
 //
 // "Install Command Line Tool…" writes a small launcher with this app's path in
 // it, so it keeps working for an AppImage and for a development checkout:
@@ -47,8 +48,8 @@ function mcpCommand(proc, appPath) {
 /**
  * The launcher's text. It starts the app in the background, detached from the
  * terminal; a running Git Octa takes the arguments and the second one quits.
- * `git-octa mcp` runs `mcp` (see mcpCommand) in the foreground, on the
- * caller's stdin and stdout.
+ * `git-octa mcp` and `git-octa --json …` run `mcp` (see mcpCommand) in the
+ * foreground, on the caller's stdin and stdout, with the arguments.
  * @param {NodeJS.Platform} platform @param {string[]} command @param {string[]} mcp @returns {string}
  */
 function launcher(platform, command, mcp) {
@@ -58,25 +59,30 @@ function launcher(platform, command, mcp) {
     return [
       '@echo off',
       'rem Opens repositories in Git Octa: git-octa . or git-octa C:\\path\\to\\repo',
-      'rem Coding agents run git-octa mcp, the MCP server, which talks over stdin and stdout.',
+      'rem Coding agents run git-octa mcp, the MCP server, which talks over stdin and stdout,',
+      'rem or git-octa --json status (git-octa --json lists the tools).',
       'rem Written by Git Octa (Install Command Line Tool); run that again if the app moves.',
       'if /i "%~1"=="mcp" goto mcp',
+      'if /i "%~1"=="--json" goto mcp',
       `start "" ${quote(command)} %*`,
       'exit /b',
       ':mcp',
       'setlocal',
       'set ELECTRON_RUN_AS_NODE=1',
-      quote(mcp),
+      // -- ends the binary's own options, so --json reaches the script.
+      `${quote(mcp)} -- %*`,
       '',
     ].join('\r\n');
   }
   return [
     '#!/bin/sh',
     '# Opens repositories in Git Octa: git-octa . or git-octa <path>',
-    '# Coding agents run `git-octa mcp`, the MCP server, which talks over stdin and stdout.',
+    '# Coding agents run `git-octa mcp`, the MCP server, which talks over stdin and stdout,',
+    '# or `git-octa --json status` (`git-octa --json` lists the tools).',
     '# Written by Git Octa (Install Command Line Tool); run that again if the app moves.',
-    'if [ "$1" = mcp ]; then',
-    `  ELECTRON_RUN_AS_NODE=1 exec ${mcp.map(shellQuote).join(' ')}`,
+    'if [ "$1" = mcp ] || [ "$1" = --json ]; then',
+    // -- ends the binary's own options, so --json reaches the script.
+    `  ELECTRON_RUN_AS_NODE=1 exec ${mcp.map(shellQuote).join(' ')} -- "$@"`,
     'fi',
     `nohup ${command.map(shellQuote).join(' ')} "$@" </dev/null >/dev/null 2>&1 &`,
     '',

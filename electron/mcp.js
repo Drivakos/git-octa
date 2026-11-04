@@ -15,7 +15,7 @@
 // While settings.agents.askFirst is on (the default), those first ask the
 // user in the running app (agent-approval.js), and refuse when it's closed.
 // The commands it runs aren't in the app's Activity Log, which lives in the
-// app's process.
+// app's process. `git-octa --json <tool>` runs one tool the same way (cli).
 
 // git's children (hooks, editors, credential helpers) must not inherit node mode.
 delete process.env.ELECTRON_RUN_AS_NODE;
@@ -967,17 +967,115 @@ function text(value) {
   return s.length > MAX_TEXT ? `${s.slice(0, MAX_TEXT)}\n… cut at ${MAX_TEXT} of ${s.length} characters` : s;
 }
 
+/** Checks the arguments and the user's permission, then runs the tool. @param {Tool} t @param {any} args */
+async function runTool(t, args) {
+  check(t, args);
+  const { repo, prefs } = await access(args.repo, t.needs);
+  return t.run(repo, args, prefs);
+}
+
 /** @param {any} params */
 async function call(params) {
   const t = TOOLS.find((x) => x.name === params?.name);
   if (!t) throw new RpcError(-32602, `Unknown tool: ${params?.name}`);
-  const args = params.arguments ?? {};
   try {
-    check(t, args);
-    const { repo, prefs } = await access(args.repo, t.needs);
-    return { content: [{ type: 'text', text: text(await t.run(repo, args, prefs)) }] };
+    return { content: [{ type: 'text', text: text(await runTool(t, params.arguments ?? {})) }] };
   } catch (e) {
     return { content: [{ type: 'text', text: e instanceof Error ? e.message : String(e) }], isError: true };
+  }
+}
+
+// `git-octa --json <tool> [--argument value]…`: one tool from a terminal or a
+// script, for agents without MCP support. Same tools, permissions and recovery
+// points as the server; prints the result as JSON, or {"error": …} with exit
+// code 1 (2 for a wrong command line). `git-octa --json` lists the tools.
+
+/** The tool a command-line name means: show-commit or show_commit. @param {string} name */
+const toolNamed = (name) => TOOLS.find((t) => t.name === name.replace(/-/g, '_'));
+
+/** What `git-octa --json` lists: each tool, what it does and its arguments. */
+function toolList() {
+  return TOOLS.map((t) => ({
+    name: t.name,
+    description: t.description,
+    arguments: Object.fromEntries(
+      Object.entries(t.inputSchema.properties).map(([k, p]) => [
+        k,
+        {
+          type: p.type === 'array' ? `${p.items.type}[]` : p.type,
+          ...(t.inputSchema.required.includes(k) ? { required: true } : {}),
+          description: p.description,
+        },
+      ]),
+    ),
+  }));
+}
+
+/**
+ * The tool's arguments from words like `--limit 50`, `--limit=50`, `--staged`
+ * (true), `--staged=false` and, for lists, `--files a --files b`. Names may use
+ * dashes for underscores.
+ * @param {Tool} t @param {string[]} words @returns {Record<string, unknown>}
+ */
+function parseArgs(t, words) {
+  const { properties } = t.inputSchema;
+  /** @type {Record<string, any>} */
+  const args = {};
+  for (let i = 0; i < words.length; i++) {
+    const m = /^--([^=]+)(?:=(.*))?$/s.exec(words[i]);
+    if (!m) throw new Error(`Unexpected argument: ${words[i]}. Arguments are --name value.`);
+    const key = m[1].replace(/-/g, '_');
+    const p = properties[key];
+    if (!p) throw new Error(`Unknown argument for ${t.name}: --${m[1]}`);
+    let value = m[2];
+    if (value === undefined) {
+      if (p.type === 'boolean' && !/^(true|false)$/.test(words[i + 1] ?? '')) value = 'true';
+      else if (i + 1 < words.length) value = words[++i];
+      else throw new Error(`--${m[1]} needs a value`);
+    }
+    const type = p.type === 'array' ? p.items.type : p.type;
+    let v = /** @type {unknown} */ (value);
+    if (type === 'integer') {
+      if (!/^-?\d+$/.test(value)) throw new Error(`--${m[1]} must be an integer`);
+      v = Number(value);
+    } else if (type === 'boolean') {
+      if (!/^(true|false)$/.test(value)) throw new Error(`--${m[1]} must be true or false`);
+      v = value === 'true';
+    }
+    if (p.type === 'array') (args[key] ??= []).push(v);
+    else args[key] = v;
+  }
+  return args;
+}
+
+/**
+ * Runs `git-octa --json …` (`words`: what follows --json) and prints to `out`.
+ * Returns the exit code.
+ * @param {string[]} words @param {{ write: (s: string) => unknown, isTTY?: boolean }} out
+ */
+async function cli(words, out) {
+  const print = (/** @type {unknown} */ value) => out.write(`${JSON.stringify(value, null, out.isTTY ? 2 : 0)}\n`);
+  const [name, ...rest] = words;
+  if (!name || name === 'tools' || name === 'help' || name === '--help') {
+    print(toolList());
+    return 0;
+  }
+  const t = toolNamed(name);
+  let args;
+  try {
+    if (!t) throw new Error(`Unknown tool: ${name}. git-octa --json lists them.`);
+    args = parseArgs(t, rest);
+  } catch (e) {
+    print({ error: e instanceof Error ? e.message : String(e) });
+    return 2;
+  }
+  agentName = 'A git-octa --json command';
+  try {
+    print(await runTool(t, args));
+    return 0;
+  } catch (e) {
+    print({ error: e instanceof Error ? e.message : String(e) });
+    return 1;
   }
 }
 
@@ -1058,13 +1156,17 @@ async function start() {
     process.on('exit', () => fs.rmSync(own, { recursive: true, force: true }));
     for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(signal, () => process.exit(0));
     await engine.applyGit(s, own);
-    serve(process.stdin, process.stdout);
+    const json = process.argv.indexOf('--json');
+    if (json === -1) return serve(process.stdin, process.stdout);
+    const code = await cli(process.argv.slice(json + 1), process.stdout);
+    // Exit once the output is written: a pipe on macOS is written asynchronously.
+    process.stdout.write('', () => process.exit(code));
   } catch (e) {
     process.stderr.write(`${e instanceof Error ? e.stack : e}\n`);
     process.exit(1);
   }
 }
 
-module.exports = { start, handle, userData, worktreeFolder, TOOLS };
+module.exports = { start, handle, cli, userData, worktreeFolder, TOOLS };
 
 if (require.main === module) start();
