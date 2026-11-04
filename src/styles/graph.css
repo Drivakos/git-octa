@@ -289,6 +289,32 @@
   color: var(--del);
 }
 
+/* A running bisect, above the graph (BisectBar). */
+.bisect-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 10px;
+  border-bottom: 1px solid var(--border);
+  background: var(--bg-bar);
+  font-size: 12px;
+}
+.bisect-bar > .icon,
+.bisect-bar > svg {
+  flex: none;
+  color: var(--accent);
+}
+.bisect-text {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.bisect-bar.done {
+  box-shadow: inset 3px 0 0 var(--accent);
+}
+
 .search-bar {
   display: flex;
   align-items: center;

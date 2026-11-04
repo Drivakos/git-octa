@@ -1399,6 +1399,52 @@ test('commit signing: generate a GPG key (4096-bit, passphrase via stdin); SSH a
   }
 });
 
+test('bisect: start from a good and a bad commit, mark until the first bad one, skip, reset back to the branch', async () => {
+  const r = path.join(tmp, 'bisect');
+  await init(r);
+  const t = await toplevel(r);
+  const g = (...a) => require('node:child_process').execFileSync('git', a, { cwd: t, encoding: 'utf8' }).trim();
+  const shas = [];
+  for (let i = 1; i <= 8; i++) {
+    write(t, 'n.txt', `${i}\n`);
+    await commitAll(t, `c${i}`);
+    shas.push(g('rev-parse', 'HEAD'));
+  }
+  const branch = g('branch', '--show-current');
+  assert.equal(await ops.bisectState(t), null);
+  assert.equal((await ops.status(t)).bisecting, false);
+  // The bug came in with c6: a commit is bad when n.txt holds 6 or more.
+  write(t, 'n.txt', 'local\n');
+  await assert.rejects(ops.bisectStart(t, shas[7], shas[0]), /Commit or stash your changes first/);
+  g('checkout', '--', 'n.txt');
+  await ops.bisectStart(t, shas[7], shas[0]);
+  assert.equal((await ops.status(t)).bisecting, true);
+  let state = await ops.bisectState(t);
+  assert.equal(state.original, branch);
+  assert.equal(state.bad, shas[7]);
+  assert.deepEqual(state.good, [shas[0]]);
+  assert.ok(state.steps >= 2 && state.steps <= 4, `steps ${state.steps}`);
+  for (let i = 0; i < 10 && !state.first; i++) {
+    await ops.bisectMark(t, Number(read(t, 'n.txt')) >= 6 ? 'bad' : 'good');
+    state = await ops.bisectState(t);
+  }
+  assert.equal(state.first, shas[5]);
+  await ops.bisectReset(t);
+  assert.equal(await ops.bisectState(t), null);
+  assert.equal(g('branch', '--show-current'), branch);
+
+  // Only skipped commits left: the first bad commit is one of them.
+  await ops.bisectStart(t, shas[2], shas[0]);
+  await ops.bisectMark(t, 'skip');
+  state = await ops.bisectState(t);
+  assert.deepEqual(new Set(state.candidates), new Set([shas[1], shas[2]]));
+  // A commit other than the one checked out.
+  await ops.bisectMark(t, 'good', shas[1]);
+  assert.equal((await ops.bisectState(t)).first, shas[2]);
+  await assert.rejects(ops.bisectMark(t, 'maybe'), /Unknown verdict/);
+  await ops.bisectReset(t);
+});
+
 test('lineHistory: the commits that changed some lines, through a rename, numbered as in the working copy or a commit', async () => {
   const r = path.join(tmp, 'line-history');
   await init(r);

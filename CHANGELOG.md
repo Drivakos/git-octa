@@ -39,6 +39,8 @@ Each version uses up to four headings: New, Improved, Fixed and Security.
 
 - Line history: in Blame, click a line number (Shift-click to pick a range), then Show History of These Lines. History lists only the commits that changed those lines, following them when they moved or the file was renamed, with just their part of each diff. Coding agents can ask for it too.
 
+- Bisect, to find the commit that brought in a bug: right-click a commit that works and choose Bisect: find a bug that came in after this commit, or use Start Bisect in the command palette. Git Octa checks out the commit halfway between; test it and click Good, Bad or Skip in the bar above the graph, until it names the first bad commit. Stop Bisecting takes you back to your branch. While bisecting, any commit's menu can mark it too.
+
 ### Improved
 
 - Coding Agents is now one of the main Preferences pages, so you can set up your agents before opening a repository. It also lists every repository agents can use and what they may do there.

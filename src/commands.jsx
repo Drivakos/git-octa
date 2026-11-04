@@ -477,6 +477,14 @@ export default function appCommands(ctx) {
         C('Add Submodule', act.addSubmodule),
         C('Add Worktree', () => act.createWorktree()),
         C('New Agent Task', act.newAgentTask, { keywords: 'coding agent claude codex worktree' }),
+        ...(status?.bisecting
+          ? [
+              C('Bisect: Mark Good', () => act.bisectMark('good'), { keywords: 'bisect works' }),
+              C('Bisect: Mark Bad', () => act.bisectMark('bad'), { keywords: 'bisect broken bug' }),
+              C('Bisect: Skip', () => act.bisectMark('skip'), { keywords: 'bisect untestable' }),
+              C('Stop Bisecting', act.bisectStop, { keywords: 'bisect reset end' }),
+            ]
+          : [C('Start Bisect…', act.bisectStart, { keywords: 'bisect bug regression find which commit broke' })]),
         C('Open in File Manager', () => act.showInFolder(), { keywords: 'folder explorer finder' }),
         C(refView.hideTags ? 'Show All Tags' : 'Hide All Tags', act.toggleHideTags),
         C(refView.hideStashes ? 'Show All Stashes' : 'Hide All Stashes', act.toggleHideStashes),

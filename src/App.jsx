@@ -33,6 +33,7 @@ import tagActions from './actions/tags.js';
 import remoteActions from './actions/remotes.js';
 import stashActions from './actions/stash.js';
 import recoveryActions from './actions/recovery.js';
+import bisectActions from './actions/bisect.js';
 import fileActions from './actions/files.js';
 import conflictActions, { isDeleteConflict } from './actions/conflicts.jsx';
 import hostingActions from './actions/hosting.js';
@@ -66,6 +67,7 @@ import { explainGitError } from './git-errors.js';
 import { CreatePullRequestSkeleton, HostingPanelSkeleton, PreferencesSkeleton } from './components/PanelSkeletons.jsx';
 import ErrorBoundary from './components/ErrorBoundary.jsx';
 import { Dots } from './components/Loading.jsx';
+import BisectBar from './components/BisectBar.jsx';
 
 // Opened on demand, so they load in chunks of their own rather than at start-up.
 const CloneDialog = lazy(() => import('./components/CloneDialog.jsx'));
@@ -102,6 +104,7 @@ const ACTIONS = [
   remoteActions,
   stashActions,
   recoveryActions,
+  bisectActions,
   fileActions,
   conflictActions,
   hostingActions,
@@ -637,6 +640,23 @@ export default function App() {
       .catch(() => {});
   }, []);
   useEffect(loadAgentTasks, [data, loadAgentTasks]);
+  // The running bisect (BisectBar), read again after each refresh; null while it loads.
+  const [bisect, setBisect] = useState(null);
+  const bisecting = !!status?.bisecting;
+  useEffect(() => {
+    if (!bisecting) {
+      setBisect(null);
+      return undefined;
+    }
+    let live = true;
+    api
+      .git('bisectState')
+      .then((b) => live && setBisect(b))
+      .catch(() => {});
+    return () => {
+      live = false;
+    };
+  }, [bisecting, data, repoPath]);
   const openTarget = async (t) => {
     if (t.link && !t.known) {
       const ok = await dialogs.confirm({
@@ -1347,6 +1367,13 @@ export default function App() {
                       />
                     </Suspense>
                   </ErrorBoundary>
+                )}
+                {bisecting && !diff && (
+                  <BisectBar
+                    state={bisect}
+                    act={act}
+                    subjectOf={(sha) => data?.graphLog.find((c) => c.sha === sha)?.subject ?? ''}
+                  />
                 )}
                 {searchOpen && !diff && (
                   <div className="search-bar">

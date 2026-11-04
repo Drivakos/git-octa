@@ -10,7 +10,7 @@ const { files, insideReal, literal, rev, rulesFile, sha } = require('./validate'
 // names shown for it: "Merging <from> into <into>". Also whether the
 // repository is shallow. Status runs this on every poll, so the lookups share
 // two git processes.
-const STATE_PATHS = ['rebase-merge', 'rebase-apply', 'MERGE_MSG', 'MERGE_AUTOSTASH'];
+const STATE_PATHS = ['rebase-merge', 'rebase-apply', 'MERGE_MSG', 'MERGE_AUTOSTASH', 'BISECT_START'];
 const OPERATION_HEADS = [
   ['MERGE_HEAD', 'merge'],
   ['CHERRY_PICK_HEAD', 'cherry-pick'],
@@ -50,6 +50,11 @@ async function operationState(repo, st) {
     ]);
     return new Set(`${changed}\n${untracked}`.split('\n').filter(Boolean)).size;
   };
+  // A bisect runs alongside the rest (a merge may stop in the middle of one).
+  const bisecting = await fs
+    .access(pathOf.BISECT_START)
+    .then(() => true)
+    .catch(() => false);
   const into = st.branch ?? (st.oid ? st.oid.slice(0, 7) : 'HEAD');
   for (const dir of ['rebase-merge', 'rebase-apply']) {
     const d = pathOf[dir];
@@ -61,6 +66,7 @@ async function operationState(repo, st) {
     const total = Number(await read(path.join(d, dir === 'rebase-merge' ? 'end' : 'last'))) || null;
     return {
       shallow,
+      bisecting,
       operation: 'rebase',
       operationFrom: head || into,
       operationInto: await nameOf(onto),
@@ -78,13 +84,14 @@ async function operationState(repo, st) {
     }
     return {
       shallow,
+      bisecting,
       operation: kind,
       operationFrom: from ?? (await nameOf(ref)),
       operationInto: into,
       setAside: kind === 'merge' ? await setAside(pathOf.MERGE_AUTOSTASH) : 0,
     };
   }
-  return { shallow, operation: null };
+  return { shallow, bisecting, operation: null };
 }
 
 // Discard keeps what it throws away for Undo as blobs in the repository's
@@ -195,6 +202,7 @@ module.exports = {
       untracked: [],
       conflicted: [],
       operation: null,
+      bisecting: false,
     };
     for (let i = 0; i < parts.length; i++) {
       const p = parts[i];

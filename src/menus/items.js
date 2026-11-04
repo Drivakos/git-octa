@@ -49,6 +49,17 @@ export default function menuItems(ctx) {
       ...(rewordable.has(c.sha) ? [{ label: 'Edit commit message', onClick: () => act.editMessage(c.sha) }] : []),
       ...(regroupable([c]) ? [{ label: 'Regroup commit with AI', onClick: () => act.regroup([c]) }] : []),
       { label: 'Revert commit', onClick: () => act.revert(c) },
+      // Bisect: mark any commit while one runs; start from one before HEAD that works.
+      ...(status?.bisecting
+        ? [
+            '-',
+            { label: 'Bisect: mark as good', onClick: () => act.bisectMark('good', c.sha) },
+            { label: 'Bisect: mark as bad', onClick: () => act.bisectMark('bad', c.sha) },
+            { label: 'Bisect: skip', onClick: () => act.bisectMark('skip', c.sha) },
+          ]
+        : !status?.operation && !isHead && onHead(c.sha)
+          ? ['-', { label: 'Bisect: find a bug that came in after this commit…', onClick: () => act.bisectFromGood(c) }]
+          : []),
       ...(rebaseChildren(c.sha)
         ? [
             {
