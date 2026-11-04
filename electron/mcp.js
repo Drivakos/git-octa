@@ -553,7 +553,7 @@ const TOOLS = [
   tool(
     'recovery_points',
     'Recovery points',
-    'What Git Octa saved before a tool discarded or rewrote something, newest first: ref, sha, time and what was about to happen. Each is a commit whose files are the working copy at that moment, untracked files included, whose first parent is HEAD then, and whose other parents are what was removed: a deleted branch, tag or stash, or the remote commits a force push replaced. Bring files back with git restore --source=<ref> -- <files>. Points older than 30 days are deleted.',
+    'What Git Octa saved before a tool discarded or rewrote something, newest first: ref, sha, time, what was about to happen (label), the branch it was on, HEAD then (head) and the commits it removed (removed). Each is a commit whose files are the working copy at that moment, untracked files included, whose first parent is HEAD then, and whose other parents are what was removed: a deleted branch, tag or stash, or the remote commits a force push replaced. Bring files back with git restore --source=<ref> -- <files>. The user can also restore files, or put the branch back, from Recovery Points in the left panel of Git Octa. Points older than 30 days are deleted.',
     {},
     [],
     (repo) => git.ops.recoveryPoints(repo),

@@ -17,9 +17,9 @@ export function keepUnchanged(prev, next) {
 
 // Everything a refresh reads of the repository at `path`: its refs, the log
 // (`limit` commits, 0 for all, showing the branches `refView` hides or
-// focuses), status, stashes and the rest. Every call goes to `path`, even when
-// the user switches tabs halfway, so another repository's answers never come
-// back as this one's.
+// focuses), status, stashes, coding agents' recovery points and the rest.
+// Every call goes to `path`, even when the user switches tabs halfway, so
+// another repository's answers never come back as this one's.
 /** @param {string} path @param {number} limit @param {{ hide: string[], focus: string[] }} refView */
 export async function loadRepoData(path, limit, refView) {
   const { git } = at(path);
@@ -30,7 +30,7 @@ export async function loadRepoData(path, limit, refView) {
     ...refs.remote.map((b) => `refs/remotes/${b.name}`),
   ]);
   const view = { hide: refView.hide.filter((r) => names.has(r)), focus: refView.focus.filter((r) => names.has(r)) };
-  const [log, status, stashes, submodules, worktrees, lfs, signing, gitflow, sparse] = await Promise.all([
+  const [log, status, stashes, submodules, worktrees, lfs, signing, gitflow, sparse, recovery] = await Promise.all([
     git('log', limit, view),
     git('status'),
     git('stashes'),
@@ -40,11 +40,12 @@ export async function loadRepoData(path, limit, refView) {
     git('signingConfig').catch(() => null),
     git('gitflowConfig').catch(() => null),
     git('sparseInfo').catch(() => null),
+    git('recoveryPoints').catch(() => []),
   ]);
   // A branch checked out in another worktree carries that worktree's path.
   for (const b of refs.local) {
     const w = !b.current && worktrees.find((x) => x.branch === b.name);
     if (w) b.worktree = w.path;
   }
-  return { refs, log, status, stashes, submodules, worktrees, lfs, signing, gitflow, sparse };
+  return { refs, log, status, stashes, submodules, worktrees, lfs, signing, gitflow, sparse, recovery };
 }

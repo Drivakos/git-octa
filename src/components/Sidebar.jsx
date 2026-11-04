@@ -1,6 +1,6 @@
 import { Fragment, createContext, useContext, useEffect, useRef, useState } from 'react';
 import Icon from '../icons.jsx';
-import { trackCounts } from '../util.js';
+import { fullDate, relTime, trackCounts } from '../util.js';
 import { defaultIssueFilters, defaultPullRequestFilters, hostLink, issuesTitle, matches } from '../hosting.js';
 import { dragSource, dropTarget } from '../dnd.js';
 import ResizeTop, { useSizes } from './ResizeTop.jsx';
@@ -366,6 +366,7 @@ export default function Sidebar({
   sparse,
   repoPath,
   stashes,
+  recovery = [],
   hosting,
   fetchFailed,
   selection,
@@ -373,6 +374,7 @@ export default function Sidebar({
   onSelectPullRequest,
   onSelectIssue,
   onSelectStash,
+  onSelectRecovery,
   act,
   menus,
   compact,
@@ -447,6 +449,7 @@ export default function Sidebar({
   const remote = refs.remote.filter((b) => match(b.name));
   const tags = refs.tags.filter((t) => match(t.name));
   const stashList = (stashes ?? []).filter((s) => match(s.name));
+  const recoveryList = recovery.filter((p) => match(p.label));
   const ratio = (shown, all) => (q ? [shown, all] : all);
   const selSha = selection.type === 'commit' ? selection.sha : null;
   const isDimmed = (ref, current) =>
@@ -833,6 +836,30 @@ export default function Sidebar({
               </div>
             ))}
           </Section>
+          {recovery.length > 0 && (
+            <Section
+              id="recovery"
+              icon="history"
+              title="Recovery Points"
+              count={ratio(recoveryList.length, recovery.length)}
+              collapsed={collapsed.recovery}
+              toggle={toggle}
+            >
+              {recoveryList.map((p) => (
+                <div
+                  key={p.ref}
+                  className={`side-item ${selection.type === 'recovery' && selection.ref === p.ref ? 'selected' : ''}`}
+                  title={`Saved before ${p.label}\n${fullDate(p.time)}`}
+                  onClick={() => onSelectRecovery(p)}
+                  onContextMenu={(e) => menus.recovery(e, p)}
+                >
+                  <span className="item-check" />
+                  <span className="item-name">Before {p.label}</span>
+                  <span className="track muted">{relTime(p.time)}</span>
+                </div>
+              ))}
+            </Section>
+          )}
           {hosted &&
             ['pr', ...(withIssues ? ['issue'] : [])].map((kind) => (
               <HostingSection

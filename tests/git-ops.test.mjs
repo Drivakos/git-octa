@@ -1042,6 +1042,79 @@ test('ignore several files at once (one .gitignore entry each, no duplicates)', 
   await assert.rejects(ops.ignore(ign, ['ok', 'two\nlines']), /Invalid pattern/);
 });
 
+test('recovery points: branch and removed commits recorded, changes since, restore files (saving a point first), put the branch back, delete; only recovery refs accepted', async () => {
+  const r = path.join(tmp, 'recover');
+  await init(r);
+  write(r, 'a.txt', 'one\n');
+  write(r, 'gone.txt', 'gone\n');
+  await commitAll(r, 'first');
+  const first = (await sh('git', ['-C', r, 'rev-parse', 'HEAD'])).trim();
+  const main = (await sh('git', ['-C', r, 'branch', '--show-current'])).trim();
+  await ops.createBranch(r, 'side', null, true);
+  write(r, 'side.txt', 'side\n');
+  await commitAll(r, 'on side');
+  const side = (await sh('git', ['-C', r, 'rev-parse', 'HEAD'])).trim();
+  await ops.checkout(r, main);
+  await ops.deleteBranch(r, 'side', true);
+  write(r, 'a.txt', 'edited\n');
+  write(r, 'new.txt', 'untracked\n');
+  fs.rmSync(path.join(r, 'gone.txt'));
+  const { ref } = await ops.recoveryPoint(r, 'deleting branch side', [side]);
+  const [p] = await ops.recoveryPoints(r);
+  assert.equal(p.ref, ref);
+  assert.equal(p.label, 'deleting branch side');
+  assert.equal(p.branch, main);
+  assert.equal(p.head, first);
+  assert.deepEqual(p.removed, [side]);
+
+  // An agent throws the work away and commits something else.
+  await sh('git', ['-C', r, 'reset', '--hard', '-q']);
+  fs.rmSync(path.join(r, 'new.txt'));
+  write(r, 'later.txt', 'later\n');
+  await commitAll(r, 'later');
+  const changes = await ops.recoveryChanges(r, ref);
+  assert.deepEqual(changes.map((c) => `${c.status} ${c.path}`).sort(), [
+    'A gone.txt',
+    'A later.txt',
+    'D new.txt',
+    'M a.txt',
+  ]);
+
+  // Restore one file: only it changes, the branch stays, and a point keeps what it overwrote.
+  const one = await ops.restoreRecoveryFiles(r, ref, ['new.txt']);
+  assert.equal(read(r, 'new.txt'), 'untracked\n');
+  assert.equal(read(r, 'a.txt'), 'one\n');
+  assert.equal((await ops.recoveryPoints(r))[0].ref, one.recoveryPoint);
+  await assert.rejects(ops.restoreRecoveryFiles(r, ref, ['later.txt']), /None of those files/);
+
+  // Put main back: its commit and the whole working copy as they were.
+  await ops.rollbackToRecovery(r, ref);
+  assert.equal((await sh('git', ['-C', r, 'rev-parse', 'HEAD'])).trim(), first);
+  assert.equal(read(r, 'a.txt'), 'edited\n');
+  assert.equal(read(r, 'new.txt'), 'untracked\n');
+  assert.equal(fs.existsSync(path.join(r, 'gone.txt')), false);
+  // The commit made since is kept by the point saved before rolling back.
+  const [back] = await ops.recoveryPoints(r);
+  assert.equal(back.label, `putting ${main} back to before deleting branch side`);
+  assert.equal(fs.existsSync(path.join(r, 'later.txt')), false);
+  assert.equal(await sh('git', ['-C', r, 'show', `${back.ref}:later.txt`]), 'later\n');
+  assert.equal(await sh('git', ['-C', r, 'log', '-1', '--format=%s', back.head]), 'later\n');
+
+  // Only on the point's branch.
+  await ops.createBranch(r, 'other', null, false);
+  await sh('git', ['-C', r, 'stash', '-u', '-q']);
+  await ops.checkout(r, 'other');
+  await assert.rejects(ops.rollbackToRecovery(r, ref), new RegExp(`Check out ${main} first`));
+
+  await ops.deleteRecoveryPoint(r, ref);
+  assert.equal(
+    (await ops.recoveryPoints(r)).some((x) => x.ref === ref),
+    false,
+  );
+  for (const bad of ['refs/heads/main', 'refs/git-octa/recovery/../heads/main', 'HEAD'])
+    await assert.rejects(ops.deleteRecoveryPoint(r, bad), /Invalid recovery point/);
+});
+
 test('several commits: combined diff for a contiguous range or two commits, cherry-pick N, revert N, one patch, squash N (messages combined), drop N, move N up / down', async () => {
   // several selected commits: combined diff, cherry-pick, revert, patch, squash, drop
   const mc = path.join(tmp, 'multi');
@@ -2785,7 +2858,9 @@ test('a hung background fetch times out and a fetch the user started can be canc
   try {
     await assert.rejects(fetchQuiet(d), { message: 'git fetch took longer than 500 ms and was stopped' });
     const r = await ops.fetch(d, true);
-    assert.deepEqual(r.failed, [{ remote: 'origin', error: 'git fetch took longer than 500 ms and was stopped', network: true }]);
+    assert.deepEqual(r.failed, [
+      { remote: 'origin', error: 'git fetch took longer than 500 ms and was stopped', network: true },
+    ]);
   } finally {
     setOptions({ quietTimeout: 5 * 60_000 });
   }

@@ -1,7 +1,7 @@
 import * as api from '../api.js';
 import { PULL_MODES } from '../actions/remotes.js';
 
-// Context menus for branches, tags, remotes and stashes (left panel and graph labels).
+// Context menus for branches, tags, remotes, stashes and recovery points (left panel and graph labels).
 export default function refMenus(ctx) {
   const {
     act,
@@ -171,6 +171,18 @@ export default function refMenus(ctx) {
         { label: 'Rename stash', onClick: () => act.stashRename(s) },
         '-',
         { label: 'Delete stash', onClick: () => act.stashDrop(s), danger: true },
+      ]),
+    recovery: (e, p) =>
+      openMenu(e, [
+        ...(p.head && p.branch && p.branch === status?.branch
+          ? [{ label: `Put ${p.branch} back`, onClick: () => act.recoveryRollback(p) }]
+          : []),
+        { label: 'Restore all files', onClick: () => act.recoveryRestoreFiles(p) },
+        ...(p.head
+          ? [{ label: `Create branch at ${p.head.slice(0, 7)}`, onClick: () => act.recoveryBranch(p.head) }]
+          : []),
+        '-',
+        { label: 'Delete recovery point', onClick: () => act.recoveryDelete(p), danger: true },
       ]),
     // A ref dropped onto another: the drag-and-drop menu.
     refDrop: async (e, from, to) => {

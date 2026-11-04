@@ -291,6 +291,35 @@
   gap: 6px;
   margin-bottom: 10px;
 }
+/* A recovery point (RecoveryPanel): what happened, and the commits it keeps. */
+.recovery-about {
+  padding: 12px 12px 0;
+  user-select: text;
+}
+.recovery-panel .stash-actions {
+  flex-wrap: wrap;
+}
+.recovery-kept-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.recovery-kept {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.recovery-kept-subject {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.recovery-kept .btn-outline {
+  flex-shrink: 0;
+}
 .commit-subject {
   margin: 0 0 6px;
   font-size: 15px;

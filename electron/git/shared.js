@@ -54,6 +54,7 @@ const MOVES_HEAD = new Set([
   'gitflowFinish',
   'stashPop',
   'stashApply',
+  'rollbackToRecovery',
 ]);
 // Operations that write commits after other steps (a checkout, a reset):
 // the identity is checked before the first step, so asking for it and running

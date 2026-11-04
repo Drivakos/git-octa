@@ -4,6 +4,7 @@ import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import zlib from 'node:zlib';
 import http from 'node:http';
+import { createRequire } from 'node:module';
 const [port, fixture, shotsDir, gitPort] = process.argv.slice(2);
 fs.mkdirSync(shotsDir, { recursive: true });
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -4369,6 +4370,72 @@ const keyAdded = async (host, name) => {
   sentry.close();
   ok(
     'Privacy: nothing offered while reports are off; a fetch that fails on the network offers Report…, whose dialog shows scrubbed data and sends it',
+  );
+}
+
+// A coding agent's recovery point: listed in the left panel, files restored one by one, the branch put back, deleted
+{
+  const { ops } = createRequire(import.meta.url)('../electron/git.js');
+  const branchNow = gitc(demo, 'branch', '--show-current');
+  const before = gitc(demo, 'rev-parse', 'HEAD');
+  fs.writeFileSync(path.join(demo, 'agent-work.txt'), 'careful work\n');
+  await waitFor(`$t('.file-row', 'agent-work.txt')`, 'untracked work shown');
+  await ops.recoveryPoint(demo, `reset --hard to ${before.slice(0, 8)}`);
+  // The agent throws the file away and commits something else.
+  fs.rmSync(path.join(demo, 'agent-work.txt'));
+  fs.writeFileSync(path.join(demo, 'later.txt'), 'later\n');
+  gitc(demo, 'add', 'later.txt');
+  gitc(demo, '-c', 'commit.gpgsign=false', 'commit', '-qm', 'Agent commit');
+  const point = `$t('.side-item', 'Before reset --hard to ${before.slice(0, 8)}')`;
+  await waitFor(point, 'recovery point in the left panel');
+  await run(`${point}.click()`);
+  await waitFor(
+    `$t('.recovery-panel .commit-subject', 'Before reset --hard') && $t('.recovery-panel .file-row', 'agent-work.txt') && $t('.recovery-panel', '1 file is new since')`,
+    'recovery point details',
+  );
+  if (await run(`return !!$t('.recovery-panel .file-row', 'later.txt')`)) throw new Error('a file new since is listed');
+  await shot('77-recovery-point');
+
+  await run(
+    `[...$t('.recovery-panel .file-row', 'agent-work.txt').querySelectorAll('button')].find((b) => b.textContent.includes('Restore')).click()`,
+  );
+  await waitFor(`$t('.modal h3', 'Restore files')`, 'restore confirmation');
+  await run(`$click('.modal button', 'Restore')`);
+  await waitFor(`$t('.toast, .sb-note', 'Restored 1 file')`, 'file restored');
+  if (fs.readFileSync(path.join(demo, 'agent-work.txt'), 'utf8') !== 'careful work\n')
+    throw new Error('agent-work.txt not restored');
+  if (gitc(demo, 'rev-parse', 'HEAD') === before) throw new Error('restoring files moved the branch');
+
+  if (branchNow) {
+    await waitFor(`$t('.recovery-panel button', 'Put ${branchNow} Back')`, 'put back button');
+    await run(`$click('.recovery-panel button', 'Put ${branchNow} Back')`);
+    await waitFor(`$t('.modal button', 'Put ${branchNow} Back')`, 'put back confirmation');
+    await run(`$click('.modal button', 'Put ${branchNow} Back')`);
+    await waitFor(`$t('.toast, .sb-note', '${branchNow} is back to before')`, 'branch put back');
+    if (gitc(demo, 'rev-parse', 'HEAD') !== before) throw new Error('branch not put back');
+    if (fs.existsSync(path.join(demo, 'later.txt'))) throw new Error('the agent commit is still checked out');
+    // Putting it back saved a point of its own, which keeps the agent's commit.
+    await waitFor(
+      `$t('.side-item', 'Before putting ${branchNow} back to before reset --hard')`,
+      'point of the put back',
+    );
+  }
+
+  await run(`${point}.click()`);
+  await waitFor(`$t('.recovery-panel button', 'Delete')`, 'point selected again');
+  await run(`$click('.recovery-panel button', 'Delete')`);
+  await waitFor(`$t('.modal h3', 'Delete recovery point')`, 'delete confirmation');
+  await run(`$click('.modal button', 'Delete')`);
+  await waitFor(`!${point} && !document.querySelector('.recovery-panel')`, 'point deleted');
+
+  for (const ref of gitc(demo, 'for-each-ref', '--format=%(refname)', 'refs/git-octa/recovery/').split('\n'))
+    if (ref) gitc(demo, 'update-ref', '-d', ref);
+  fs.rmSync(path.join(demo, 'agent-work.txt'), { force: true });
+  if (!branchNow) gitc(demo, 'reset', '-q', '--hard', before);
+  await waitFor(`!$t('.side-item', 'Before ')`, 'Recovery Points section gone');
+  await run(`$all('.toast').forEach((t) => t.click())`);
+  ok(
+    "Recovery points: a coding agent's point shows in the left panel with what changed since; Restore brings one file back, Put back resets the branch and files (saving a point first), Delete removes it",
   );
 }
 

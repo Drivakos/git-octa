@@ -16,6 +16,7 @@ import ContextMenu from './components/ContextMenu.jsx';
 import Picker from './components/Picker.jsx';
 import StatusBar from './components/StatusBar.jsx';
 import SubmodulePanel from './components/SubmodulePanel.jsx';
+import RecoveryPanel, { RecoveryGone } from './components/RecoveryPanel.jsx';
 import MultiCommitPanel from './components/MultiCommitPanel.jsx';
 import Toasts from './components/Toasts.jsx';
 import Splitter from './components/Splitter.jsx';
@@ -31,6 +32,7 @@ import branchActions from './actions/branches.jsx';
 import tagActions from './actions/tags.js';
 import remoteActions from './actions/remotes.js';
 import stashActions from './actions/stash.js';
+import recoveryActions from './actions/recovery.js';
 import fileActions from './actions/files.js';
 import conflictActions, { isDeleteConflict } from './actions/conflicts.jsx';
 import hostingActions from './actions/hosting.js';
@@ -79,6 +81,7 @@ const ACTIONS = [
   tagActions,
   remoteActions,
   stashActions,
+  recoveryActions,
   fileActions,
   conflictActions,
   hostingActions,
@@ -748,7 +751,9 @@ export default function App() {
         : null
       : diff?.kind === 'wip' && selection.type === 'wip'
         ? diff
-        : null;
+        : diff?.kind === 'compare' && selection.type === 'recovery' && diff.sha === selection.sha
+          ? diff
+          : null;
   const fileKey = panelDiff
     ? panelDiff.kind === 'wip'
       ? `${panelDiff.mode}:${panelDiff.path}`
@@ -996,6 +1001,7 @@ export default function App() {
     wipFiles,
   });
   const stash = selection.type === 'stash' ? data?.stashes.find((s) => s.ref === selection.ref) : null;
+  const recoveryPoint = selection.type === 'recovery' ? data?.recovery?.find((p) => p.ref === selection.ref) : null;
   const hostingRepo =
     selection.type === 'pr' || selection.type === 'issue'
       ? hosting?.remotes.find((r) => r.remote === selection.remote)
@@ -1232,6 +1238,7 @@ export default function App() {
                 sparse={data?.sparse}
                 repoPath={repoPath}
                 stashes={data?.stashes}
+                recovery={data?.recovery}
                 hosting={hosting}
                 fetchFailed={remoteFetchFailed}
                 selection={selection}
@@ -1244,6 +1251,7 @@ export default function App() {
                   setSelection({ type: 'stash', ref: s.ref, sha: s.sha });
                   setDiff(null);
                 }}
+                onSelectRecovery={act.selectRecovery}
                 compact={compactLeft}
                 onExpand={() => {
                   if (sidebarCollapsed) setSidebarCollapsed(false);
@@ -1489,6 +1497,22 @@ export default function App() {
                     cursor={fileKey}
                   />
                 )}
+                {selection.type === 'recovery' && recoveryPoint && (
+                  <RecoveryPanel
+                    key={recoveryPoint.ref}
+                    point={recoveryPoint}
+                    branch={status?.branch}
+                    refreshKey={status}
+                    act={act}
+                    activeDiff={diff}
+                    onOpenDiff={setDiff}
+                    fileView={fileView}
+                    setFileView={setFileView}
+                    navRef={fileNavRef}
+                    cursor={fileKey}
+                  />
+                )}
+                {selection.type === 'recovery' && data && !recoveryPoint && <RecoveryGone />}
                 {selection.type === 'stash' && !stash && (
                   <div className="panel">
                     <p className="muted pad">That stash no longer exists.</p>
