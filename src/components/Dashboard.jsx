@@ -582,12 +582,14 @@ export default function Dashboard({
             ) : agentRepos ? (
               <p>
                 Coding agents can use {agentRepos === 1 ? '1 repository' : `${agentRepos} repositories`} through Git
-                Octa. Before they discard or rewrite anything, Git Octa saves a recovery point you can go back to.
+                Octa, and use it to keep recovery points. Before they discard or rewrite anything, Git Octa can ask you
+                first, and saves a recovery point you can go back to.
               </p>
             ) : (
               <p>
                 Let Claude Code, Codex and other agents use Git through Git Octa, only in the repositories you allow.
-                Before they discard or rewrite anything, Git Octa saves a recovery point you can go back to.
+                Agents can use it to keep recovery points, and before they discard or rewrite anything, Git Octa can ask
+                you first, and saves one you can go back to.
               </p>
             )}
             <button className="btn-outline" onClick={() => onOpenPrefs('agents')}>

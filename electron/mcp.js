@@ -12,6 +12,8 @@
 // tools (stage, commit, branch, stash, worktree) agentsWrite too, the remote
 // tools (fetch, pull, push) agentsRemote as well, and the tools that discard
 // or rewrite agentsRewrite, each saving a recovery point first (recovery.js).
+// While settings.agents.askFirst is on (the default), those first ask the
+// user in the running app (agent-approval.js), and refuse when it's closed.
 // The commands it runs aren't in the app's Activity Log, which lives in the
 // app's process.
 
@@ -25,6 +27,7 @@ const readline = require('node:readline');
 const git = require('./git');
 const engine = require('./engine');
 const settings = require('./settings');
+const approval = require('./agent-approval');
 const { parseDiff, linesPatch } = require('./git/patch');
 const { productName, version } = require('../package.json');
 
@@ -34,7 +37,7 @@ const PROTOCOLS = ['2025-11-25', '2025-06-18', '2025-03-26', '2024-11-05'];
 const MAX_TEXT = 100_000;
 
 const INSTRUCTIONS =
-  'Git repositories through Git Octa. Every tool takes `repo`, a path to the repository or any folder in it (default: the folder the agent runs in). Commits can be a sha, a branch, a tag or an expression such as HEAD~2. Git Octa only lets agents read repositories the user allowed in Preferences ▸ Coding Agents, change those the user also allowed changes in, and fetch, pull and push, or discard and rewrite history, only where the user allowed that too. Before a tool discards or rewrites anything, Git Octa saves a recovery point, which recovery_points lists. Remote tools use the credentials git finds on its own (a credential helper, an SSH agent) and never ask for a password.';
+  'Git repositories through Git Octa. Every tool takes `repo`, a path to the repository or any folder in it (default: the folder the agent runs in). Commits can be a sha, a branch, a tag or an expression such as HEAD~2. Git Octa only lets agents read repositories the user allowed in Preferences ▸ Coding Agents, change those the user also allowed changes in, and fetch, pull and push, or discard and rewrite history, only where the user allowed that too. Agents can use Git Octa to keep recovery points: save_recovery_point keeps the working copy, untracked files included, and the current commit before risky work, and before a tool discards or rewrites anything Git Octa saves one on its own. recovery_points lists them; they stay until the user deletes them. Unless the user turned it off, Git Octa also asks the user in its window before a tool discards or rewrites anything, and refuses while Git Octa is closed. Remote tools use the credentials git finds on its own (a credential helper, an SSH agent) and never ask for a password.';
 
 // What each kind of tool needs on top of reading: the setting, what it lets
 // agents do, and its label in Preferences ▸ Coding Agents.
@@ -197,13 +200,38 @@ async function headCommit(repo) {
   return { ...info, files };
 }
 
+// The client's name from initialize, for the question the app asks.
+let agentName = 'A coding agent';
+
+const TURN_OFF =
+  'The user can turn this off in Git Octa ▸ Preferences ▸ Coding Agents ▸ Ask before agents discard or rewrite.';
+
 /**
- * Saves a recovery point (`label`: what is about to happen; `keep`: commits
- * it removes), then runs `fn`. The point's ref goes in the result, or in the
- * error when `fn` fails part way.
+ * Asks the user in the app before `label` happens, while the setting is on.
+ * Throws when the answer isn't yes, so nothing has changed.
+ * @param {string} repo @param {string} label
+ */
+async function approve(repo, label) {
+  if (settings.get().agents?.askFirst === false) return;
+  const answer = await approval.request(userData(), { agent: agentName, repo, action: label });
+  if (answer === 'allowed') return;
+  throw new Error(
+    {
+      denied: `The user didn't allow ${label} in Git Octa, so nothing changed.`,
+      closed: `Git Octa asks the user before agents discard or rewrite, and Git Octa isn't open, so nothing changed. Ask the user to open Git Octa, then try again. ${TURN_OFF}`,
+      timeout: `The user didn't answer in Git Octa within ${approval.TIMEOUT_MS / 60000} minutes, so nothing changed.`,
+    }[answer],
+  );
+}
+
+/**
+ * Asks the user first (approve), saves a recovery point (`label`: what is
+ * about to happen; `keep`: commits it removes), then runs `fn`. The point's
+ * ref goes in the result, or in the error when `fn` fails part way.
  * @param {string} repo @param {string} label @param {string[]} keep @param {() => Promise<unknown>} fn
  */
 async function guarded(repo, label, keep, fn) {
+  await approve(repo, label);
   const { ref } = await git.ops.recoveryPoint(repo, label, keep);
   try {
     const result = await fn();
@@ -553,7 +581,7 @@ const TOOLS = [
   tool(
     'recovery_points',
     'Recovery points',
-    'What Git Octa saved before a tool discarded or rewrote something, newest first: ref, sha, time, what was about to happen (label), the branch it was on, HEAD then (head) and the commits it removed (removed). Each is a commit whose files are the working copy at that moment, untracked files included, whose first parent is HEAD then, and whose other parents are what was removed: a deleted branch, tag or stash, or the remote commits a force push replaced. Bring files back with git restore --source=<ref> -- <files>. The user can also restore files, or put the branch back, from Recovery Points in the left panel of Git Octa. Points older than 30 days are deleted.',
+    'What Git Octa saved before a tool discarded or rewrote something, newest first: ref, sha, time, what was about to happen (label), the branch it was on, HEAD then (head) and the commits it removed (removed). Each is a commit whose files are the working copy at that moment, untracked files included, whose first parent is HEAD then, and whose other parents are what was removed: a deleted branch, tag or stash, or the remote commits a force push replaced. Bring files back with git restore --source=<ref> -- <files>. The user can also restore files, or put the branch back, from Recovery Points in the left panel of Git Octa. Points stay until the user deletes them.',
     {},
     [],
     (repo) => git.ops.recoveryPoints(repo),
@@ -687,6 +715,25 @@ const TOOLS = [
       await git.ops.addWorktree(repo, dir, a.branch, !!a.create, start);
       const top = await git.toplevel(dir);
       return (await git.ops.worktrees(repo)).find((w) => w.path === top) ?? { path: top };
+    },
+  ),
+  writeTool(
+    'save_recovery_point',
+    'Save a recovery point',
+    'Keeps a recovery point now, before risky work: the working copy, untracked files included (not ignored ones), and the current commit, without changing anything. The user can go back to it from Recovery Points in Git Octa, and recovery_points lists it. Returns its ref and sha.',
+    {
+      before: {
+        type: 'string',
+        description:
+          'What you are about to do, such as "refactoring the parser". Shown as "Before refactoring the parser".',
+      },
+    },
+    ['before'],
+    async (repo, a) => {
+      const label = a.before.trim();
+      if (!label || label.length > 200 || /\p{Cc}/u.test(label))
+        throw new Error('before must be one line of up to 200 characters');
+      return git.ops.recoveryPoint(repo, label);
     },
   ),
   remoteTool(
@@ -957,6 +1004,9 @@ async function handle(msg) {
     switch (msg.method) {
       case 'initialize': {
         const asked = msg.params?.protocolVersion;
+        const client = msg.params?.clientInfo;
+        const name = [client?.title, client?.name].find((n) => typeof n === 'string' && /^\P{Cc}{1,100}$/u.test(n));
+        if (name) agentName = name;
         return reply({
           protocolVersion: PROTOCOLS.includes(asked) ? asked : PROTOCOLS[0],
           capabilities: { tools: {} },

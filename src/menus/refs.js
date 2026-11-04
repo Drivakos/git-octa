@@ -183,7 +183,10 @@ export default function refMenus(ctx) {
           : []),
         '-',
         { label: 'Delete recovery point', onClick: () => act.recoveryDelete(p), danger: true },
+        { label: 'Clean up recovery points…', onClick: () => act.recoveryCleanUp() },
       ]),
+    // The Recovery Points section's heading.
+    recoverySection: (e) => openMenu(e, [{ label: 'Clean up recovery points…', onClick: () => act.recoveryCleanUp() }]),
     // A ref dropped onto another: the drag-and-drop menu.
     refDrop: async (e, from, to) => {
       const at = { x: e.clientX, y: e.clientY };

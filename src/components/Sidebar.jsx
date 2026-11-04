@@ -844,6 +844,7 @@ export default function Sidebar({
               count={ratio(recoveryList.length, recovery.length)}
               collapsed={collapsed.recovery}
               toggle={toggle}
+              onContext={(e) => menus.recoverySection(e)}
             >
               {recoveryList.map((p) => (
                 <div

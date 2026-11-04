@@ -146,11 +146,33 @@ const mainEval = async (expression) => {
       if (msg.id === 1) r(msg);
     }),
   );
-  sock.send(JSON.stringify({ id: 1, method: 'Runtime.evaluate', params: { expression, awaitPromise: true } }));
+  sock.send(
+    JSON.stringify({
+      id: 1,
+      method: 'Runtime.evaluate',
+      params: { expression, awaitPromise: true, returnByValue: true },
+    }),
+  );
   const { result } = await reply;
   sock.close();
   if (result.exceptionDetails) throw new Error(result.exceptionDetails.exception?.description);
+  return result.result?.value;
 };
+// The next question box (showMessageBox) gets button `response`; its options
+// are kept for questionAsked().
+const answerNextQuestion = (response) =>
+  mainEval(`(() => {
+    const { dialog } = process.mainModule.require('electron');
+    const real = dialog.showMessageBox;
+    globalThis.__asked = null;
+    dialog.showMessageBox = async (...a) => {
+      dialog.showMessageBox = real;
+      const { signal, ...options } = a.length > 1 ? a[1] : a[0];
+      globalThis.__asked = options;
+      return { response: ${response}, checkboxChecked: false };
+    };
+  })()`);
+const questionAsked = () => mainEval('globalThis.__asked');
 // The next Open dialog picks `file`.
 const pickNextFile = (file) =>
   mainEval(`(() => {
@@ -2636,11 +2658,37 @@ ok(
   await waitFor(`!${remote}.disabled && !${rewrite}.disabled`, 'remotes and rewriting can be allowed');
   await run(`$click('[data-test=agents-rewrite]')`);
   await saved((p) => p.agentsRewrite, 'rewriting');
+  // Ask before agents discard or rewrite: on by default, Don't Allow changes nothing.
+  await waitFor(`document.querySelector('[data-test=agents-ask-first]')?.checked`, 'asking first is on');
+  await answerNextQuestion(1);
+  const refused = mcp('delete_branch', { branch: 'agent-e2e' });
+  if (!refused.isError || !/didn't allow deleting branch agent-e2e/.test(refused.content[0].text))
+    throw new Error(`Don't Allow: ${refused.content[0].text}`);
+  if (!gitc(demo, 'branch', '--list', 'agent-e2e')) throw new Error("the branch was deleted after Don't Allow");
+  const question = await questionAsked();
+  if (!/wants to discard or rewrite something in demo/.test(question?.message ?? ''))
+    throw new Error(`asked: ${question?.message}`);
+  if (!question.detail.includes('deleting branch agent-e2e') || question.buttons[question.defaultId] !== "Don't Allow")
+    throw new Error(`asked: ${JSON.stringify(question)}`);
+  if (gitc(demo, 'for-each-ref', 'refs/git-octa/')) throw new Error("Don't Allow still saved a recovery point");
+  await answerNextQuestion(0);
   const deleted = mcp('delete_branch', { branch: 'agent-e2e' });
   if (deleted.isError) throw new Error(`the MCP server refused a rewrite it was allowed: ${deleted.content[0].text}`);
   if (gitc(demo, 'branch', '--list', 'agent-e2e')) throw new Error('the MCP server did not delete the branch');
   for (const ref of gitc(demo, 'for-each-ref', '--format=%(refname)', 'refs/git-octa/').split('\n').filter(Boolean))
     gitc(demo, 'update-ref', '-d', ref);
+  const askFirst = () => JSON.parse(fs.readFileSync(path.join(userData, 'settings.json'), 'utf8')).agents?.askFirst;
+  await run(`$click('[data-test=agents-ask-first]')`);
+  for (let i = 0; askFirst() !== false; i++) {
+    if (i > 100) throw new Error('turning asking first off was not saved');
+    await sleep(50);
+  }
+  await waitFor(`!document.querySelector('[data-test=agents-ask-first]').checked`, 'asking first shows off');
+  await run(`$click('[data-test=agents-ask-first]')`);
+  for (let i = 0; askFirst() !== true; i++) {
+    if (i > 100) throw new Error('turning asking first back on was not saved');
+    await sleep(50);
+  }
   await run(`$click('[data-test=agents-remote]')`);
   await saved((p) => p.agentsRemote, 'remotes');
   await shot('37b-coding-agents');
@@ -4443,14 +4491,43 @@ const keyAdded = async (host, name) => {
   await run(`$click('.modal button', 'Delete')`);
   await waitFor(`!${point} && !document.querySelector('.recovery-panel')`, 'point deleted');
 
-  for (const ref of gitc(demo, 'for-each-ref', '--format=%(refname)', 'refs/git-octa/recovery/').split('\n'))
-    if (ref) gitc(demo, 'update-ref', '-d', ref);
+  // Clean up: an old point and today's ones; first the old one, then all.
+  const tree = gitc(demo, 'write-tree');
+  const old = execFileSync('git', ['commit-tree', '-m', 'Recovery point: before something old', tree], {
+    cwd: demo,
+    env: { ...process.env, GIT_COMMITTER_DATE: '2000-01-01T00:00:00Z' },
+    encoding: 'utf8',
+  }).trim();
+  gitc(demo, 'update-ref', 'refs/git-octa/recovery/2000-01-01', old);
+  await ops.recoveryPoint(demo, 'trying something');
+  const oldPoint = `$t('.side-item', 'Before something old')`;
+  await waitFor(`${oldPoint} && $t('.side-item', 'Before trying something')`, 'old and new points listed');
+  const total = gitc(demo, 'for-each-ref', 'refs/git-octa/recovery/').split('\n').length;
+  await run(`$t('.side-item', 'Before trying something').click()`);
+  await waitFor(`$t('.recovery-panel', 'Kept until you delete it')`, 'kept until deleted');
+  await run(`$click('[data-test=recovery-clean-up]')`);
+  await waitFor(
+    `$t('.modal h3', 'Clean up recovery points') && $t('.modal', 'on disk') && $t('.modal', "can't be undone") && $t('.modal button', 'Delete 1 Older Than 30 Days') && $t('.modal button', 'Delete All ${total}')`,
+    'clean up dialog',
+  );
+  await shot('78-recovery-clean-up');
+  await run(`$click('.modal button', 'Delete 1 Older Than 30 Days')`);
+  await waitFor(`$t('.toast, .sb-note', 'Deleted 1 recovery point') && !${oldPoint}`, 'old point deleted');
+  if (gitc(demo, 'for-each-ref', 'refs/git-octa/recovery/2000-01-01')) throw new Error('the old point is still there');
+  await run(`$ctx($t('.side-head', 'Recovery Points'))`);
+  await waitFor(`$t('.context-menu button', 'Clean up recovery points')`, 'section menu');
+  await run(`$click('.context-menu button', 'Clean up recovery points')`);
+  await waitFor(`$t('.modal button', 'Delete All') || $t('.modal button', 'Delete It')`, 'clean up dialog again');
+  await run(`($t('.modal button', 'Delete All') || $t('.modal button', 'Delete It')).click()`);
+  await waitFor(`!$t('.side-item', 'Before ')`, 'every point deleted');
+  if (gitc(demo, 'for-each-ref', 'refs/git-octa/recovery/')) throw new Error('points left after Delete All');
+
   fs.rmSync(path.join(demo, 'agent-work.txt'), { force: true });
   if (!branchNow) gitc(demo, 'reset', '-q', '--hard', before);
   await waitFor(`!$t('.side-item', 'Before ')`, 'Recovery Points section gone');
   await run(`$all('.toast').forEach((t) => t.click())`);
   ok(
-    "Recovery points: a coding agent's point shows in the left panel with what changed since; Restore brings one file back, Put back resets the branch and files (saving a point first), Delete removes it",
+    "Recovery points: a coding agent's point shows in the left panel with what changed since; Restore brings one file back, Put back resets the branch and files (saving a point first), Delete removes it; Clean Up deletes the ones older than 30 days, then all",
   );
 }
 

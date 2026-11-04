@@ -1115,6 +1115,38 @@ test('recovery points: branch and removed commits recorded, changes since, resto
     await assert.rejects(ops.deleteRecoveryPoint(r, bad), /Invalid recovery point/);
 });
 
+test('recovery points stay however old; the space only they keep; clean up the older ones or all of them', async () => {
+  const r = path.join(tmp, 'recover-clean');
+  await init(r);
+  write(r, 'a.txt', 'one\n');
+  await commitAll(r, 'first');
+  assert.equal(await ops.recoveryDiskUsage(r), null, 'no points, nothing to measure');
+  // A point from 2000, made the way recoveryPoint makes them.
+  const tree = (await sh('git', ['-C', r, 'write-tree'])).trim();
+  const old = (
+    await sh('git', ['-C', r, 'commit-tree', '-m', 'Recovery point: before something old', tree], {
+      GIT_COMMITTER_DATE: '2000-01-01T00:00:00Z',
+    })
+  ).trim();
+  await sh('git', ['-C', r, 'update-ref', 'refs/git-octa/recovery/2000-01-01', old]);
+  write(r, 'only-in-point.txt', 'x'.repeat(5000));
+  await ops.recoveryPoint(r, 'a new one');
+  const [newest, oldest] = await ops.recoveryPoints(r);
+  assert.equal(newest.label, 'a new one');
+  assert.equal(oldest.label, 'something old', 'a new point leaves old ones alone');
+  assert.ok((await ops.recoveryDiskUsage(r)) > 0, 'the untracked file only the point keeps takes space');
+
+  assert.equal(await ops.deleteRecoveryPoints(r, Date.UTC(2001, 0, 1) / 1000), 1);
+  assert.deepEqual(
+    (await ops.recoveryPoints(r)).map((p) => p.label),
+    ['a new one'],
+  );
+  assert.equal(await ops.deleteRecoveryPoints(r, 0), 1);
+  assert.deepEqual(await ops.recoveryPoints(r), []);
+  assert.equal(await ops.deleteRecoveryPoints(r), 0);
+  for (const bad of [-1, Number.NaN, '5']) await assert.rejects(ops.deleteRecoveryPoints(r, bad), /Invalid/);
+});
+
 test('several commits: combined diff for a contiguous range or two commits, cherry-pick N, revert N, one patch, squash N (messages combined), drop N, move N up / down', async () => {
   // several selected commits: combined diff, cherry-pick, revert, patch, squash, drop
   const mc = path.join(tmp, 'multi');

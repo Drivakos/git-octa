@@ -28,8 +28,12 @@ const write = (dir, file, text) => fs.writeFileSync(path.join(dir, file), text);
 const data = path.join(tmp, 'user-data');
 const saveSettings = (repos, more = {}) => {
   fs.mkdirSync(data, { recursive: true });
-  // '': the git on PATH, as the setup above uses.
-  fs.writeFileSync(path.join(data, 'settings.json'), JSON.stringify({ git: { executable: '' }, repos, ...more }));
+  // '': the git on PATH, as the setup above uses. Agents go ahead without
+  // asking, as no Git Octa runs here, except in the tests of asking.
+  fs.writeFileSync(
+    path.join(data, 'settings.json'),
+    JSON.stringify({ git: { executable: '' }, agents: { askFirst: false }, repos, ...more }),
+  );
 };
 
 function repo(name) {
@@ -173,6 +177,7 @@ describe('protocol', () => {
       'stash',
       'stash_apply',
       'add_worktree',
+      'save_recovery_point',
       'fetch',
       'pull',
       'push',
@@ -772,7 +777,7 @@ describe('remote and rewrite tools', () => {
     await assert.rejects(c.call('drop_stash'), /No stash stash@\{0\}/);
   });
 
-  test('recovery points older than 30 days go when a new one is made', async () => {
+  test('recovery points stay however old', async () => {
     const tree = sh(r, 'write-tree');
     const old = execFileSync('git', ['commit-tree', '-m', 'Recovery point: before something old', tree], {
       cwd: r,
@@ -780,14 +785,123 @@ describe('remote and rewrite tools', () => {
       encoding: 'utf8',
     }).trim();
     sh(r, 'update-ref', 'refs/git-octa/recovery/2000-01-01', old);
-    assert.equal((await c.call('recovery_points')).at(-1).label, 'something old');
     write(r, 'a.txt', 'once more\n');
     await c.call('discard', { all: true });
     const points = await c.call('recovery_points');
     assert.equal(points[0].label, 'discarding every change');
-    assert.equal(
-      points.some((p) => p.ref === 'refs/git-octa/recovery/2000-01-01'),
-      false,
+    assert.equal(points.at(-1).label, 'something old');
+  });
+
+  test('save_recovery_point keeps one without changing anything', async () => {
+    write(r, 'a.txt', 'work in progress\n');
+    write(r, 'scratch.txt', 'untracked\n');
+    const before = sh(r, 'status', '--porcelain');
+    const saved = await c.call('save_recovery_point', { before: 'refactoring the parser' });
+    assert.match(saved.ref, /^refs\/git-octa\/recovery\//);
+    assert.equal(sh(r, 'status', '--porcelain'), before);
+    const [p] = await c.call('recovery_points');
+    assert.equal(p.ref, saved.ref);
+    assert.equal(p.label, 'refactoring the parser');
+    assert.equal(sh(r, 'show', `${saved.ref}:scratch.txt`), 'untracked');
+    await assert.rejects(c.call('save_recovery_point', { before: ' ' }), /one line of up to 200 characters/);
+    await assert.rejects(c.call('save_recovery_point', { before: 'two\nlines' }), /one line/);
+    sh(r, 'checkout', '-q', '--', 'a.txt');
+    fs.rmSync(path.join(r, 'scratch.txt'));
+  });
+});
+
+describe('asking the user first', () => {
+  const approval = require(APP + '/electron/agent-approval.js');
+  let r, c, server;
+  const asked = [];
+  let answer = true;
+  const points = () => sh(r, 'for-each-ref', '--format=%(refname)', 'refs/git-octa/recovery/');
+  const ask = (more = {}) =>
+    saveSettings(
+      { [r]: { agents: true, agentsWrite: true, agentsRewrite: true } },
+      { agents: { askFirst: true }, ...more },
     );
+  before(async () => {
+    r = repo('ask-first');
+    write(r, 'a.txt', 'a\n');
+    sh(r, 'add', '.');
+    sh(r, 'commit', '-qm', 'first');
+    ask();
+    c = connect(r);
+    await c.send('initialize', {
+      protocolVersion: '2025-06-18',
+      capabilities: {},
+      clientInfo: { name: 'test-agent', title: 'Test Agent', version: '1' },
+    });
+  });
+  after(async () => {
+    server?.stop();
+    await c.close();
+  });
+
+  test('the socket is per profile, short enough on unix, a pipe on Windows', () => {
+    assert.notEqual(approval.socketPath('/a'), approval.socketPath('/b'));
+    assert.equal(approval.socketPath('/data'), path.join('/data', 'agents.sock'));
+    assert.match(approval.socketPath('/x'.repeat(80)), /git-octa-agents-[0-9a-f]{16}\.sock$/);
+    assert.match(approval.socketPath('C:\\data', 'win32'), /^\\\\\.\\pipe\\git-octa-agents-[0-9a-f]{16}$/);
+    assert.equal(approval.parse('{"agent":"a","repo":"/r"}'), null);
+    assert.equal(approval.parse('not json'), null);
+  });
+
+  test('with Git Octa closed, nothing is discarded and the agent is told why', async () => {
+    write(r, 'a.txt', 'edited\n');
+    await assert.rejects(
+      c.call('discard', { all: true }),
+      /Git Octa isn't open, so nothing changed.*Ask before agents discard or rewrite/s,
+    );
+    assert.equal(fs.readFileSync(path.join(r, 'a.txt'), 'utf8'), 'edited\n');
+    assert.equal(points(), '');
+  });
+
+  test("Don't Allow changes nothing; Allow saves a point and goes ahead", async () => {
+    server = await approval.serve(data, async (req) => {
+      asked.push(req);
+      return answer;
+    });
+    answer = false;
+    await assert.rejects(
+      c.call('discard', { all: true }),
+      /The user didn't allow discarding every change in Git Octa, so nothing changed/,
+    );
+    assert.equal(fs.readFileSync(path.join(r, 'a.txt'), 'utf8'), 'edited\n');
+    assert.equal(points(), '');
+    assert.deepEqual(asked[0], { agent: 'Test Agent', repo: r, action: 'discarding every change' });
+    answer = true;
+    const done = await c.call('discard', { all: true });
+    assert.equal(fs.readFileSync(path.join(r, 'a.txt'), 'utf8'), 'a\n');
+    assert.equal(sh(r, 'show', `${done.recoveryPoint}:a.txt`), 'edited');
+    assert.equal(asked.length, 2);
+  });
+
+  test('saving a point and writing never ask; turned off, rewriting doesn’t either', async () => {
+    const n = asked.length;
+    await c.call('save_recovery_point', { before: 'trying something' });
+    write(r, 'b.txt', 'b\n');
+    await c.call('stage', { files: ['b.txt'] });
+    assert.equal(asked.length, n);
+    ask({ agents: { askFirst: false } });
+    await c.call('reset', { commit: 'HEAD', mode: 'mixed' });
+    assert.equal(asked.length, n);
+    ask();
+  });
+
+  test('an agent that stops waiting withdraws the question', async () => {
+    const gone = new Promise((resolve) => {
+      server.stop();
+      approval
+        .serve(data, (_req, signal) => new Promise((res) => signal.addEventListener('abort', () => res(resolve(true)))))
+        .then((s) => {
+          server = s;
+          approval.request(data, { agent: 'a', repo: r, action: 'x' }, { timeout: 50 }).then((result) => {
+            assert.equal(result, 'timeout');
+          });
+        });
+    });
+    assert.equal(await gone, true);
   });
 });

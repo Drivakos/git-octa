@@ -13,7 +13,9 @@ const WRITE_HELP = 'Stage whole files or single lines, commit, create and switch
 const REMOTE_HELP =
   "Fetch, pull and push. Agents use the logins git finds on its own, such as a credential helper or an SSH agent, not the accounts you connected in Git Octa, and they're never asked for a password.";
 const REWRITE_HELP =
-  'Discard changes, reset, amend, rebase, abort a merge or rebase, and delete branches, tags and stashes. With remotes allowed too, force push, but only over commits that were on the branch before. Git Octa saves a recovery point first, kept for 30 days, under Recovery Points in the left panel.';
+  'Discard changes, reset, amend, rebase, abort a merge or rebase, and delete branches, tags and stashes. With remotes allowed too, force push, but only over commits that were on the branch before. Git Octa saves a recovery point first, kept under Recovery Points in the left panel until you delete it.';
+const ASK_HELP =
+  "Before an agent discards or rewrites anything, in any repository, Git Octa asks you in its window: Allow or Don't Allow. While Git Octa is closed, agents can't discard or rewrite. Turn this off to let them go ahead without asking; they still save a recovery point first.";
 const OTHER_HELP = 'For any other agent, add an MCP server that runs this command.';
 
 // `needs`: the levels a level builds on. Remotes and rewriting both build on
@@ -48,9 +50,40 @@ const Intro = () => (
   <p className="pref-intro">
     Coding agents such as Claude Code or Codex can work with your repositories through Git Octa: read the status,
     history, diffs, blame and conflicts, and, if you let them, stage, commit and branch, push and pull, or discard and
-    rewrite history. They only reach the repositories you allow.
+    rewrite history. Agents can use it to keep recovery points, so you can go back to how things were. They only reach
+    the repositories you allow.
   </p>
 );
+
+// Global: whether agents ask in the app before they discard or rewrite.
+function AskFirst({ toast }) {
+  const [agents, setAgents] = useState(null);
+  useEffect(() => {
+    api
+      .settingsGet()
+      .then((s) => setAgents(s.agents ?? {}))
+      .catch(() => setAgents({}));
+  }, []);
+  const save = (askFirst) =>
+    api
+      .settingsUpdate({ agents: { askFirst } })
+      .then((s) => setAgents(s.agents ?? {}))
+      .catch((e) => toast(e.message, 'error'));
+  return (
+    <Row label="Ask before agents discard or rewrite" help={ASK_HELP}>
+      {agents ? (
+        <input
+          type="checkbox"
+          checked={agents.askFirst !== false}
+          onChange={(e) => save(e.target.checked)}
+          data-test="agents-ask-first"
+        />
+      ) : (
+        <SkBox />
+      )}
+    </Row>
+  );
+}
 
 // What an agent's row says under its name.
 function agentHelp(a, installed) {
@@ -189,6 +222,9 @@ export function Agents({ repo, toast }) {
           </Row>
         </>
       )}
+
+      <h3 className="pref-sub">Every repository</h3>
+      <AskFirst toast={toast} />
 
       <h3 className="pref-sub">{repo ? `This repository: ${repo.name}` : 'This repository'}</h3>
       {repo ? (

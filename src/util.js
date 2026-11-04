@@ -22,6 +22,16 @@ export function relTime(sec) {
 
 export const fullDate = (sec) => new Date(sec * 1000).toLocaleString();
 
+// A size on disk: "812 B", "14.2 KB", "3.1 MB", "1.2 GB".
+export const fileSize = (n) =>
+  n < 1024
+    ? `${n} B`
+    : n < 1024 ** 2
+      ? `${(n / 1024).toFixed(1)} KB`
+      : n < 1024 ** 3
+        ? `${(n / 1024 ** 2).toFixed(1)} MB`
+        : `${(n / 1024 ** 3).toFixed(1)} GB`;
+
 export function initials(name = '') {
   const parts = name.trim().split(/\s+/).filter(Boolean);
   return ((parts[0]?.[0] ?? '?') + (parts.length > 1 ? parts[parts.length - 1][0] : '')).toUpperCase();

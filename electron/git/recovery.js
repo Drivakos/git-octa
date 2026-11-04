@@ -1,5 +1,6 @@
 // Recovery points: what a repository looked like just before a coding agent
-// discarded or rewrote something (mcp.js). Each is a commit under
+// discarded or rewrote something, or when it asked to keep one (mcp.js).
+// They stay until the user deletes them. Each is a commit under
 // refs/git-octa/recovery/ whose tree is the working copy, untracked files
 // included (not ignored ones), whose first parent is HEAD and whose other
 // parents are what the action removes: a deleted branch, tag or stash, or the
@@ -14,8 +15,6 @@ const { hasHead } = require('./shared');
 const { files, literal, sha } = require('./validate');
 
 const PREFIX = 'refs/git-octa/recovery/';
-// Older points are deleted when a new one is made.
-const KEEP_DAYS = 30;
 // The points are the app's own commits, whatever the user's identity or signing setup.
 const AUTHOR = {
   GIT_AUTHOR_NAME: 'Git Octa',
@@ -81,9 +80,6 @@ module.exports = {
       );
       if (!made && n < 100) continue;
       if (!made) throw new Error('Could not save a recovery point');
-      const old = Date.now() / 1000 - KEEP_DAYS * 86400;
-      for (const p of await module.exports.recoveryPoints(repo))
-        if (p.time < old) await git(repo, ['update-ref', '-d', p.ref, p.sha]);
       return { ref, sha: commit };
     }
   },
@@ -186,5 +182,33 @@ module.exports = {
 
   async deleteRecoveryPoint(repo, ref) {
     return git(repo, ['update-ref', '-d', pointRef(ref)]);
+  },
+
+  // Deletes every point saved before `before` (unix seconds), or every point
+  // when it is 0. Each ref goes only if it still holds the commit listed, in
+  // one transaction. Resolves how many went.
+  async deleteRecoveryPoints(repo, before = 0) {
+    if (typeof before !== 'number' || !Number.isFinite(before) || before < 0)
+      throw new Error('Invalid recovery point cutoff');
+    const gone = (await module.exports.recoveryPoints(repo)).filter((p) => !before || p.time < before);
+    if (gone.length)
+      await git(repo, ['update-ref', '--stdin'], {
+        input: gone.map((p) => `delete ${pointRef(p.ref)} ${sha(p.sha)}\n`).join(''),
+      });
+    return gone.length;
+  },
+
+  // The space on disk that only recovery points keep: the files and commits
+  // no branch, tag, remote branch or stash has. null when there are no points,
+  // or when this git can't say (--disk-usage came in git 2.38).
+  async recoveryDiskUsage(repo) {
+    if (!(await module.exports.recoveryPoints(repo)).length) return null;
+    const out = await git(
+      repo,
+      ['rev-list', '--objects', '--disk-usage', `--glob=${PREFIX}*`, '--not', `--exclude=${PREFIX}*`, '--all'],
+      { okCodes: [0, 128, 129] },
+    ).catch(() => '');
+    const bytes = Number(out.trim());
+    return out.trim() && Number.isFinite(bytes) ? bytes : null;
   },
 };

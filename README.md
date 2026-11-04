@@ -298,9 +298,13 @@ right.
   through `git-octa mcp`. Preferences ▸ Coding Agents adds Git Octa to Claude
   Code or Codex in one click (installing the `git-octa` command if needed) and
   sets, per repository, whether agents may read, change, use remotes, or
-  discard and rewrite. Before anything is discarded or rewritten, a recovery
-  point is saved; the left panel's Recovery Points restore files or put the
-  branch back
+  discard and rewrite. Agents can use it to keep recovery points
+  (`save_recovery_point`), and before anything is discarded or rewritten Git
+  Octa asks you in its window (Ask before agents discard or rewrite, on by
+  default; agents can't discard or rewrite while the app is closed) and saves
+  a recovery point. Points stay until you delete them; the left panel's
+  Recovery Points restore files, put the branch back, or clean up the old
+  ones (the app asks over a local socket, `electron/agent-approval.js`)
 - Command palette (Ctrl+Shift+P) and keyboard shortcuts; Ctrl+/ lists them
 - Updates from inside the app: the status bar offers a new release, downloads
   it and restarts into it (see [Updates](#updates))

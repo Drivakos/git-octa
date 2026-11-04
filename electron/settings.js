@@ -40,6 +40,9 @@ const DEFAULTS = {
   git: { executable: 'bundled' },
   // Starred repositories, shown first on the dashboard.
   favorites: [],
+  // Preferences > Coding Agents. askFirst: before an agent discards or
+  // rewrites, the MCP server asks the user in the app (agent-approval.js).
+  agents: { askFirst: true },
   // Keyed by repository path: { template: { summary, body, apply },
   // skipHooks, squashMerge, stripComments, conflict, agents, agentsWrite,
   // agentsRemote, agentsRewrite }. `agents`: coding agents may read it through

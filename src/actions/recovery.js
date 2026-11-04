@@ -1,12 +1,15 @@
-import { short } from '../util.js';
+import { fileSize, short } from '../util.js';
+import { formatDate } from '../datefmt.js';
 
 // Recovery points: what Git Octa saved before a coding agent discarded or
-// rewrote something. Restore files, put the branch back, keep a removed
-// commit on a branch, delete. Restoring saves the current state as another
-// point first, so it can be taken back the same way.
+// rewrote something, or when one asked to keep a point. Restore files, put
+// the branch back, keep a removed commit on a branch, delete one, or clean up
+// many. Restoring saves the current state as another point first, so it can
+// be taken back the same way. Points stay until the user deletes them.
 export default function recoveryActions(ctx) {
-  const { api, dialogs, run, selection, setDiff, setSelection, status } = ctx;
+  const { api, data, dialogs, run, selection, setDiff, setSelection, status } = ctx;
   const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
+  const OLD_DAYS = 30;
   return {
     selectRecovery: (p) => {
       setSelection({ type: 'recovery', ref: p.ref, sha: p.sha });
@@ -58,6 +61,37 @@ export default function recoveryActions(ctx) {
       if (!ok) return;
       if (await run('Deleting…', () => api.git('deleteRecoveryPoint', p.ref), 'Recovery point deleted'))
         if (selection.type === 'recovery' && selection.ref === p.ref) setSelection({ type: 'wip' });
+    },
+    // Deletes the points older than OLD_DAYS, or all of them, after saying
+    // what they hold and what deleting them means.
+    recoveryCleanUp: async () => {
+      const points = data?.recovery ?? [];
+      if (!points.length) return;
+      const cutoff = Math.floor(Date.now() / 1000) - OLD_DAYS * 86400;
+      const old = points.filter((p) => p.time < cutoff).length;
+      const space = await api.git('recoveryDiskUsage').catch(() => null);
+      const oldest = Math.min(...points.map((p) => p.time));
+      const held = space == null ? '' : ` They keep ${fileSize(space)} on disk that no branch, tag or stash needs.`;
+      const choice = await dialogs.choose({
+        title: 'Clean up recovery points',
+        message: `This repository has ${plural(points.length, 'recovery point')}, saved since ${formatDate(oldest, 'date')}.${held} Git Octa keeps them until you delete them. They're the only copy of what coding agents discarded or rewrote, and they keep every file they saved, even one you deleted on purpose, such as a password. Deleting them can't be undone. Git frees the space the next time it cleans up the repository.`,
+        choices: [
+          ...(old && old < points.length
+            ? [{ label: `Delete ${old} Older Than ${OLD_DAYS} Days`, value: cutoff, danger: true }]
+            : []),
+          { label: points.length === 1 ? 'Delete It' : `Delete All ${points.length}`, value: 0, danger: true },
+        ],
+      });
+      if (choice == null) return;
+      const ok = await run(
+        'Deleting…',
+        () => api.git('deleteRecoveryPoints', choice),
+        (n) => `Deleted ${plural(n, 'recovery point')}`,
+      );
+      if (ok && selection.type === 'recovery') {
+        const kept = choice && points.find((p) => p.ref === selection.ref)?.time >= choice;
+        if (!kept) setSelection({ type: 'wip' });
+      }
     },
   };
 }

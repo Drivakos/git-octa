@@ -3,7 +3,7 @@ import * as api from '../api.js';
 import { hunkPatch, linesPatch, parseDiff, revertPatch } from '../diff.js';
 import { highlightHunk, highlightLines, highlighterReady, langFor, loadHighlighter, markHtml } from '../highlight.js';
 import Icon from '../icons.jsx';
-import { hue, relTime, short, splitPath } from '../util.js';
+import { fileSize as bytes, hue, relTime, short, splitPath } from '../util.js';
 import Avatar from './Avatar.jsx';
 import { StatusIcon } from './FileList.jsx';
 import { keyLabel } from '../keys.js';
@@ -378,9 +378,6 @@ const BinarySkeleton = ({ image }) =>
       <Bar w={180} h={10} />
     </Shape>
   );
-
-const bytes = (n) =>
-  n < 1024 ? `${n} B` : n < 1024 ** 2 ? `${(n / 1024).toFixed(1)} KB` : `${(n / 1024 ** 2).toFixed(1)} MB`;
 
 // Where the old and new versions of the file in a diff come from:
 // 'worktree', 'index' or a revision (null: that side has no file).

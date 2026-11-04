@@ -408,6 +408,9 @@ export default function appCommands(ctx) {
         }),
         C('Stash Changes', act.stash),
         C('Pop Stash', act.pop),
+        ...(data.recovery?.length
+          ? [C('Clean Up Recovery Points', act.recoveryCleanUp, { keywords: 'delete coding agents disk space' })]
+          : []),
         C('Stage All Changes', () => act.stageAll(), { keys: 'Ctrl+Shift+S' }),
         C('Unstage Everything', () => act.unstageAll(), { keys: 'Ctrl+Shift+U' }),
         C('Discard All Changes', act.discardAll),

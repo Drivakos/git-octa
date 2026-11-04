@@ -151,7 +151,11 @@ export default function RecoveryPanel({
           <button className="btn-outline red" onClick={() => act.recoveryDelete(point)}>
             Delete
           </button>
+          <button className="btn-outline" onClick={() => act.recoveryCleanUp()} data-test="recovery-clean-up">
+            Clean Up…
+          </button>
         </div>
+        <p className="muted small">Kept until you delete it.</p>
         {point.branch && !canRollBack && (
           <p className="muted small">Check out {point.branch} to put it back the way it was.</p>
         )}

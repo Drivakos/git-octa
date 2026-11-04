@@ -527,6 +527,34 @@ async function openRepo(dir) {
   return { path: top, name: path.basename(top) };
 }
 
+// Coding agents ask here before they discard or rewrite, while Preferences ▸
+// Coding Agents ▸ Ask before agents discard or rewrite is on (the MCP server
+// checks the setting; agent-approval.js). The answer goes in the Activity Log.
+function startAgentApproval() {
+  const approval = require('./agent-approval');
+  approval
+    .serve(app.getPath('userData'), async ({ agent, repo, action }, signal) => {
+      const entry = activity.add({ kind: 'request', text: `${agent} asks to go ahead with ${action}`, repo });
+      showWindow();
+      const options = {
+        type: /** @type {const} */ ('question'),
+        message: `${agent} wants to discard or rewrite something in ${path.basename(repo)}`,
+        detail: `What it's about to do: ${action}.\n\nIf you allow it, Git Octa saves a recovery point first, so you can put things back from Recovery Points in the left panel.\n\n${repo}`,
+        buttons: ['Allow', "Don't Allow"],
+        defaultId: 1,
+        cancelId: 1,
+        signal,
+      };
+      const { response } =
+        win && !win.isDestroyed() ? await dialog.showMessageBox(win, options) : await dialog.showMessageBox(options);
+      const allow = response === 0 && !signal.aborted;
+      entry.done(allow ? undefined : signal.aborted ? 'The agent stopped waiting' : 'Not allowed');
+      return allow;
+    })
+    .then((s) => app.on('will-quit', s.stop))
+    .catch((e) => reporting.report({ kind: 'main', message: `Agent approval: ${e?.message ?? e}`, stack: e?.stack }));
+}
+
 app.whenReady().then(async () => {
   if (!primary) return;
   security.guardPermissions(session.defaultSession);
@@ -535,6 +563,7 @@ app.whenReady().then(async () => {
   git.setEnv(helper.env);
   git.setAskpass(helper.grant);
   app.on('will-quit', helper.stop);
+  startAgentApproval();
   git.setConnectedOrigins(hosting.connectedOrigins);
   applyGeneral();
   // Up to 0.4 a picked binary was saved as git.path ('' meant PATH, which
@@ -884,6 +913,7 @@ app.whenReady().then(async () => {
     general: settings.get().general,
     ssh: settings.get().ssh,
     reporting: settings.get().reporting,
+    agents: settings.get().agents,
     reportingAvailable: reporting.available(),
     credentialHelpers: await git.credentialHelpers(),
   });
@@ -892,6 +922,8 @@ app.whenReady().then(async () => {
     const allowed = {};
     for (const k of ['ai', 'tools', 'general', 'ssh', 'reporting'])
       if (patch && typeof patch[k] === 'object') allowed[k] = patch[k];
+    const askFirst = /** @type {any} */ (patch)?.agents?.askFirst;
+    if (typeof askFirst === 'boolean') allowed.agents = { askFirst };
     // Only the switches Preferences > Privacy has.
     if (allowed.reporting) {
       const r = allowed.reporting;
