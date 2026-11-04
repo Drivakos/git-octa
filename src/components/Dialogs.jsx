@@ -153,6 +153,18 @@ function PromptForm({ d, close }) {
               <input type="checkbox" checked={vals[f.name]} onChange={(e) => set(f.name, e.target.checked)} />
               {f.label}
             </label>
+          ) : f.type === 'select' ? (
+            <label className="field" key={f.name}>
+              {f.label && <span>{f.label}</span>}
+              <select value={vals[f.name]} onChange={(e) => set(f.name, e.target.value)}>
+                {f.options.map((o) => (
+                  <option key={o.value} value={o.value}>
+                    {o.label}
+                  </option>
+                ))}
+              </select>
+              {f.help && <span className="muted small">{f.help}</span>}
+            </label>
           ) : f.type === 'textarea' ? (
             <label className="field" key={f.name}>
               {f.label && <span>{f.label}</span>}

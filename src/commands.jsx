@@ -456,6 +456,7 @@ export default function appCommands(ctx) {
         C('New Annotated Tag', () => act.createTag(undefined, true)),
         C('Add Submodule', act.addSubmodule),
         C('Add Worktree', () => act.createWorktree()),
+        C('New Agent Task', act.newAgentTask, { keywords: 'coding agent claude codex worktree' }),
         C('Open in File Manager', () => act.showInFolder(), { keywords: 'folder explorer finder' }),
         C(refView.hideTags ? 'Show All Tags' : 'Hide All Tags', act.toggleHideTags),
         C(refView.hideStashes ? 'Show All Stashes' : 'Hide All Stashes', act.toggleHideStashes),

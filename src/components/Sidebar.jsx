@@ -7,6 +7,7 @@ import { dragSource, dropTarget } from '../dnd.js';
 import ResizeTop, { useSizes } from './ResizeTop.jsx';
 import { keyLabel } from '../keys.js';
 import { Bar, Shape } from './Loading.jsx';
+import AgentChip from './AgentChip.jsx';
 
 // Heights the user dragged open sections to.
 const Sizes = createContext({ sizes: {}, setSize: () => {} });
@@ -427,6 +428,7 @@ export default function Sidebar({
   refView = { hide: [], focus: [] },
   submodules = [],
   worktrees = [],
+  agentTasks = {},
   lfs,
   gitflow,
   sparse,
@@ -872,6 +874,7 @@ export default function Sidebar({
                   <span className="item-name">
                     {w.branch ?? (w.detached ? `detached ${w.sha?.slice(0, 7)}` : w.path)}
                   </span>
+                  {agentTasks[w.path] && <AgentChip task={agentTasks[w.path]} />}
                   <span className="track muted" title={w.lockReason ? `Locked: ${w.lockReason}` : undefined}>
                     {w.main ? 'main' : w.path.split('/').pop()}
                     {w.locked ? ' · locked' : ''}

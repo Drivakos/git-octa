@@ -237,3 +237,18 @@
 .pr-icon.draft {
   color: var(--muted);
 }
+/* The coding agent started on a worktree (AgentChip) */
+.agent-chip {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 0 6px;
+  border-radius: 9px;
+  font-size: 11px;
+  line-height: 17px;
+  color: var(--muted);
+  border: 1px solid var(--border);
+  margin-left: 6px;
+  white-space: nowrap;
+}

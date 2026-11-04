@@ -46,6 +46,8 @@ const env = {
   GITOCTA_CLAUDE_BIN: path.join(agents, win ? 'claude.cmd' : 'claude'),
   GITOCTA_CODEX_BIN: 'none',
   GITOCTA_CLI_TARGET: path.join(agents, 'bin', 'git-octa'),
+  // New Agent Task runs its start script with sh instead of opening a terminal window.
+  ...(win ? {} : { GITOCTA_AGENT_TERMINAL: '/bin/sh' }),
   // Error reports go to the test's stand-in for Sentry (Preferences > Privacy).
   GITOCTA_REPORT_DSN: 'http://testkey@127.0.0.1:9476/1',
   // Empty values turn off the built-in OAuth client, so the token path is tested.
@@ -106,6 +108,11 @@ fs.writeFileSync(
 const a = process.argv.slice(2), state = path.join(__dirname, 'claude.state');
 fs.appendFileSync(path.join(__dirname, 'claude.log'), a.join(' ') + '\\n');
 const has = fs.existsSync(state);
+// New Agent Task runs the agent with the task as its only argument: keep where and what.
+if (a[0] !== 'mcp') {
+  fs.appendFileSync(path.join(__dirname, 'tasks.log'), JSON.stringify({ cwd: process.cwd(), args: a }) + '\\n');
+  process.exit(0);
+}
 switch (a[0] + ' ' + a[1]) {
   case 'mcp get':
     if (!has) { process.stderr.write('No MCP server named git-octa\\n'); process.exit(1); }

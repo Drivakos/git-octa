@@ -146,6 +146,7 @@ export default function repoMenus(ctx) {
               { label: 'Open worktree', onClick: () => act.openWorktree(w.path) },
               { label: 'Open in a new tab', onClick: () => openInNewTab([w.path]) },
             ]),
+        ...(w.prunable ? [] : [{ label: 'Start a coding agent here…', onClick: () => act.agentInWorktree(w) }]),
         { label: 'Copy path', onClick: () => act.copy(w.path) },
         ...(w.main
           ? []

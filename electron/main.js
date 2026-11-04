@@ -844,6 +844,21 @@ app.whenReady().then(async () => {
     const launcher = await require('./cli').ensure(...launcherArgs());
     return launcher ? agents.add(id, launcher) : null;
   });
+  // Agent tasks (agent-tasks.js): an agent started in a terminal in a worktree.
+  handle('agents:tasks', () => require('./agent-tasks').list());
+  handle('agents:startTask', async (dir, agent, task, branch) => {
+    // Only a repository's top folder: the worktree the task was made in.
+    if ((await git.toplevel(dir).catch(() => null)) !== dir) throw new Error(`${dir} is not a repository's folder`);
+    return require('./agent-tasks').start({
+      dir,
+      agent,
+      task,
+      branch: typeof branch === 'string' ? branch : null,
+      which,
+      spawnDetached,
+    });
+  });
+  handle('agents:forgetTask', (dir) => require('./agent-tasks').forget(dir));
   handle('agents:repos', () =>
     Object.entries(settings.get().repos)
       .filter(([, r]) => r?.agents)

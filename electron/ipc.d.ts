@@ -72,6 +72,9 @@ export interface Invoke {
   'agents:status': [];
   'agents:add': [id: string];
   'agents:repos': [];
+  'agents:tasks': [];
+  'agents:startTask': [dir: string, agent: string, task: string, branch?: string | null];
+  'agents:forgetTask': [dir: string];
   'recent:list': [];
   'recent:remove': [dir: Dir];
   'avatar:github': [repo: Repo, email: string];

@@ -3,6 +3,7 @@ import { labelIds, laneColor, layoutGraph, ownedBy, pinnedChain, refOwners, with
 import { short, trackCounts } from '../util.js';
 import { formatDate } from '../datefmt.js';
 import Icon, { PATHS } from '../icons.jsx';
+import AgentChip from './AgentChip.jsx';
 import Avatar, { SvgAvatar } from './Avatar.jsx';
 import { dragSource, dropTarget } from '../dnd.js';
 import { usePersistedState } from '../storage.js';
@@ -565,6 +566,7 @@ export default function Graph({
   onCommitMenu,
   onStashMenu,
   onWipMenu,
+  wipAgent,
   onLabelMenu,
   onLabelCheckout,
   onLabelTrack,
@@ -963,6 +965,7 @@ export default function Graph({
                         )}
                         {wipCounts.conflicted > 0 && <span className="wc del">!{wipCounts.conflicted}</span>}
                       </span>
+                      {wipAgent && <AgentChip task={wipAgent} />}
                     </span>
                   ) : cols.message ? (
                     <span className="msg-text">

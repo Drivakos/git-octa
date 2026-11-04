@@ -1,9 +1,106 @@
+import * as agentApi from '../api.js';
 import { short } from '../util.js';
 
 // Worktrees.
 export default function worktreeActions(ctx) {
-  const { api, dialogs, openPath, refresh, refs, repo, repoPath, run, setBusy, status, toast } = ctx;
+  const { api, dialogs, loadAgentTasks, openPath, refresh, refs, repo, repoPath, run, setBusy, status, toast } = ctx;
+  // A branch and folder name from the task's first words.
+  const slug = (text) =>
+    text
+      .toLowerCase()
+      .split(/\s+/)
+      .slice(0, 5)
+      .join('-')
+      .replace(/[^a-z0-9-]+/g, '')
+      .replace(/-+/g, '-')
+      .replace(/^-|-$/g, '')
+      .slice(0, 40) || 'task';
+  // The installed agents, or null (with a toast) when there is none.
+  const installedAgents = async () => {
+    const found = (await agentApi.agentsStatus()).agents.filter((a) => a.found);
+    if (found.length) return found;
+    toast('Install Claude Code or Codex first. Preferences ▸ Coding Agents shows what Git Octa found.', 'error');
+    return null;
+  };
+  // Starts the agent in `dir` with the task, then shows it on the worktree.
+  const launch = async (dir, agent, task, branch) => {
+    const ok = await run(
+      'Starting the agent…',
+      () => agentApi.startAgentTask(dir, agent, task, branch),
+      (t) => `Started ${t.name} in ${dir}`,
+    );
+    if (ok) loadAgentTasks();
+    return ok;
+  };
   return {
+    // New Agent Task: a branch and worktree for the task, then the agent in a
+    // terminal there, with the task as its first prompt.
+    newAgentTask: async () => {
+      if (!status?.oid) {
+        toast('Make a commit first, then start an agent task', 'error');
+        return;
+      }
+      const found = await installedAgents();
+      if (!found) return;
+      const parent = repoPath.slice(0, repoPath.lastIndexOf('/'));
+      const r = await dialogs.prompt({
+        title: 'New agent task',
+        message: `The agent works on a new branch in a worktree of its own, so your working copy here stays as it is. It starts from ${status.branch ?? short(status.oid)}.`,
+        submitLabel: 'Start Task',
+        fields: [
+          { name: 'task', type: 'textarea', label: 'Task', rows: 4, placeholder: 'What should the agent do?' },
+          ...(found.length > 1
+            ? [
+                {
+                  name: 'agent',
+                  type: 'select',
+                  label: 'Agent',
+                  value: found[0].id,
+                  options: found.map((a) => ({ value: a.id, label: a.name })),
+                },
+              ]
+            : []),
+          { name: 'branch', label: 'Branch', placeholder: 'agent/ and the task’s first words' },
+          { name: 'dir', label: 'Folder', placeholder: `${parent}/${repo.name}- and the task’s first words` },
+        ],
+      });
+      const task = r?.task.trim();
+      if (!task) return;
+      const agent = r.agent || found[0].id;
+      const branch = r.branch.trim() || `agent/${slug(task)}`;
+      const dir = r.dir.trim() || `${parent}/${repo.name}-${slug(task)}`;
+      const made = await run(
+        'Creating worktree…',
+        () => api.git('addWorktree', dir, branch, true, status.oid),
+        `Created ${branch} in ${dir}`,
+      );
+      if (made) await launch(dir, agent, task, branch);
+    },
+    // A coding agent in an existing worktree.
+    agentInWorktree: async (w) => {
+      const found = await installedAgents();
+      if (!found) return;
+      const r = await dialogs.prompt({
+        title: `Start a coding agent in ${w.path.split('/').pop()}`,
+        submitLabel: 'Start Agent',
+        fields: [
+          { name: 'task', type: 'textarea', label: 'Task', rows: 4, placeholder: 'What should the agent do?' },
+          ...(found.length > 1
+            ? [
+                {
+                  name: 'agent',
+                  type: 'select',
+                  label: 'Agent',
+                  value: found[0].id,
+                  options: found.map((a) => ({ value: a.id, label: a.name })),
+                },
+              ]
+            : []),
+        ],
+      });
+      const task = r?.task.trim();
+      if (task) await launch(w.path, r.agent || found[0].id, task, w.branch ?? null);
+    },
     openWorktree: (p) => openPath(p),
     // With no branch or commit: a new branch from HEAD ("Add Worktree").
     createWorktree: async (branch, start = branch ? undefined : status?.oid) => {
@@ -85,6 +182,7 @@ export default function worktreeActions(ctx) {
         return;
       }
       toast(`Removed worktree ${w.path}`, 'success');
+      agentApi.forgetAgentTask(w.path).then(loadAgentTasks, () => {});
       if (deleteBranch && w.branch) {
         try {
           await api.git('deleteBranch', w.branch, false);

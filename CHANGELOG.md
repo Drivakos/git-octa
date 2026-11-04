@@ -33,6 +33,8 @@ Each version uses up to four headings: New, Improved, Fixed and Security.
 
 - The left panel has a Reflog section: everywhere your branch pointed, newest first, in plain words. Commits that are on no branch any more, after a reset or a deleted branch, are marked, and selecting one shows its changes with Create Branch to keep it. Right-click an entry to check it out, reset to it or show it in the graph.
 
+- New Agent Task, in the command palette, starts Claude Code or Codex on a task in a worktree of its own, on a new branch, so your working copy stays as it is. The agent opens in a terminal with your task as its first prompt. The worktree shows which agent works there, in the left panel and on its uncommitted changes row. To start an agent in a worktree you already have, right-click it in the Worktrees section and choose Start a coding agent here.
+
 ### Improved
 
 - Coding Agents is now one of the main Preferences pages, so you can set up your agents before opening a repository. It also lists every repository agents can use and what they may do there.

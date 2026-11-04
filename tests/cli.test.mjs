@@ -200,3 +200,108 @@ exit 2
     await assert.rejects(agents.status('cursor', '/x'), /Unknown agent/);
   });
 });
+
+// New Agent Task: the script the terminal runs, which terminal, and starting one.
+describe('agent tasks', () => {
+  const tasks = require(APP + '/electron/agent-tasks.js');
+
+  test('macOS and Linux: a shell script that goes to the worktree and passes the task from a file', () => {
+    const s = tasks.script('darwin', { dir: "/w/it's", bin: '/bin/claude', promptFile: '/t/task.txt' });
+    assert.equal(s.ext, '.command');
+    assert.match(
+      s.text,
+      /^#!\/bin\/sh\ncd '\/w\/it'\\''s' \|\| exit 1\n'\/bin\/claude' "\$\(cat '\/t\/task\.txt'\)"\n/,
+    );
+    assert.equal(tasks.script('linux', { dir: '/w', bin: '/b', promptFile: '/p' }).ext, '.sh');
+  });
+
+  test('Windows: a PowerShell script with single quotes doubled', () => {
+    const s = tasks.script('win32', { dir: "C:\\it's", bin: 'C:\\npm\\claude.cmd', promptFile: 'C:\\t\\task.txt' });
+    assert.equal(s.ext, '.ps1');
+    assert.equal(
+      s.text,
+      "Set-Location -LiteralPath 'C:\\it''s'\r\n& 'C:\\npm\\claude.cmd' (Get-Content -Raw -LiteralPath 'C:\\t\\task.txt')\r\n",
+    );
+  });
+
+  test('which terminal runs it on each system', async () => {
+    const only =
+      (...names) =>
+      async (bin) =>
+        names.includes(bin) ? `/usr/bin/${bin}` : null;
+    assert.deepEqual(await tasks.terminalCommand('darwin', '/w', '/t/s.command', only(), {}), ['open', '/t/s.command']);
+    assert.deepEqual(await tasks.terminalCommand('linux', '/w', '/t/s.sh', only('kitty', 'xterm'), {}), [
+      'kitty',
+      '--directory',
+      '/w',
+      'sh',
+      '/t/s.sh',
+    ]);
+    assert.deepEqual(await tasks.terminalCommand('linux', '/w', '/t/s.sh', only('foot'), { TERMINAL: 'foot' }), [
+      'foot',
+      '-e',
+      'sh',
+      '/t/s.sh',
+    ]);
+    assert.equal(await tasks.terminalCommand('linux', '/w', '/t/s.sh', only(), {}), null);
+    const ps = ['powershell.exe', '-NoExit', '-ExecutionPolicy', 'Bypass', '-File', 'C:\\t\\s.ps1'];
+    assert.deepEqual(await tasks.terminalCommand('win32', 'C:\\w', 'C:\\t\\s.ps1', only('wt'), {}), [
+      'wt',
+      '-d',
+      'C:\\w',
+      ...ps,
+    ]);
+    assert.deepEqual(await tasks.terminalCommand('win32', 'C:\\w', 'C:\\t\\s.ps1', only(), {}), ps);
+    assert.deepEqual(
+      await tasks.terminalCommand('linux', '/w', '/t/s.sh', only(), { GITOCTA_AGENT_TERMINAL: '/bin/sh' }),
+      ['/bin/sh', '/t/s.sh'],
+    );
+  });
+
+  test(
+    'start: runs the agent in the worktree with the task, word for word, and remembers it until forgotten',
+    { skip: process.platform === 'win32' && 'shell stand-ins' },
+    async () => {
+      const settings = require(APP + '/electron/settings.js');
+      settings.useDir(fs.mkdtempSync(path.join(tmp, 'data-')));
+      const dir = fs.realpathSync(fs.mkdtempSync(path.join(tmp, 'work-')));
+      const out = path.join(tmp, 'agent.out');
+      const bin = path.join(tmp, 'agent-stub');
+      fs.writeFileSync(bin, `#!/bin/sh\n{ pwd; printf '%s' "$1"; } > '${out}'\n`, { mode: 0o755 });
+      const saved = process.env.GITOCTA_CLAUDE_BIN;
+      process.env.GITOCTA_CLAUDE_BIN = bin;
+      try {
+        const task = `Fix the "login" bug\nand $(don't) run this`;
+        let ran;
+        const t = await tasks.start({
+          dir,
+          agent: 'claude',
+          task,
+          branch: 'agent/fix',
+          // On Linux, an xterm is "installed"; the script is its last argument.
+          which: async (b) => (b === 'xterm' ? '/usr/bin/xterm' : null),
+          spawnDetached: (file, args) => (ran = [file, ...args]),
+        });
+        assert.equal(ran[0], process.platform === 'darwin' ? 'open' : 'xterm');
+        // Run the script the terminal would, with no terminal attached.
+        execFileSync('sh', [ran.at(-1)], { stdio: ['ignore', 'ignore', 'inherit'] });
+        assert.equal(fs.readFileSync(out, 'utf8'), `${dir}\n${task}`);
+        assert.equal(t.name, 'Claude Code');
+        assert.equal(tasks.list()[dir].branch, 'agent/fix');
+        tasks.forget(dir);
+        assert.deepEqual(tasks.list(), {});
+        await assert.rejects(
+          tasks.start({ dir, agent: 'claude', task: '  ', which: async () => null, spawnDetached: () => {} }),
+          /Describe the task first/,
+        );
+        await assert.rejects(
+          tasks.start({ dir, agent: 'nope', task: 'x', which: async () => null, spawnDetached: () => {} }),
+          /Unknown agent/,
+        );
+      } finally {
+        if (saved === undefined) delete process.env.GITOCTA_CLAUDE_BIN;
+        else process.env.GITOCTA_CLAUDE_BIN = saved;
+      }
+    },
+  );
+});

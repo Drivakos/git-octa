@@ -608,6 +608,15 @@ export default function App() {
   // links. A link may also name a commit or branch, selected once the graph
   // has loaded (`reveal`).
   const [reveal, setReveal] = useState(null);
+  // Agent tasks (New Agent Task) by worktree folder, read again after each refresh.
+  const [agentTasks, setAgentTasks] = useState({});
+  const loadAgentTasks = useCallback(() => {
+    api
+      .agentTasks()
+      .then(setAgentTasks)
+      .catch(() => {});
+  }, []);
+  useEffect(loadAgentTasks, [data, loadAgentTasks]);
   const openTarget = async (t) => {
     if (t.link && !t.known) {
       const ok = await dialogs.confirm({
@@ -685,6 +694,7 @@ export default function App() {
     api: repoApi,
     // Select a commit in the graph, loading the graph down to it first.
     revealCommit: (sha) => setReveal({ path: repoPath, sha }),
+    loadAgentTasks,
     bumpHistory,
     cur,
     data,
@@ -1236,6 +1246,7 @@ export default function App() {
                 refView={refView}
                 submodules={data?.submodules}
                 worktrees={data?.worktrees}
+                agentTasks={agentTasks}
                 lfs={data?.lfs}
                 gitflow={data?.gitflow}
                 sparse={data?.sparse}
@@ -1402,6 +1413,7 @@ export default function App() {
                     onCommitMenu={menus.commit}
                     onStashMenu={menus.stash}
                     onWipMenu={menus.wip}
+                    wipAgent={agentTasks[repoPath]}
                     onLabelMenu={menus.label}
                     onRefDrop={menus.refDrop}
                     onLabelCheckout={labelCheckout}
