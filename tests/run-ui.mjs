@@ -1,4 +1,4 @@
-// Usage: node tests/run-ui.mjs [test.mjs] (default ui.e2e.mjs). Rebuilds the
+// Usage: node tests/run-ui.mjs [test.mjs] (default ui.e2e.mjs; a path outside tests/ works too). Rebuilds the
 // fixture, runs the app with isolated data and git config, then runs the test.
 // GITOCTA_APP_BIN runs a packaged build instead (e.g. release/linux-unpacked/git-octa).
 // Plain Node, so it runs the same on macOS, Linux and Windows.
@@ -172,10 +172,14 @@ const appProc = spawn(
 );
 
 // How the tests start a second Git Octa (`git-octa <path>` while one runs).
-const r = spawnSync(process.execPath, ['--no-warnings', path.join(T, test), '9339', F, path.join(S, 'shots'), '9471'], {
-  env: { ...env, OCTA_LAUNCH: JSON.stringify(launch), OCTA_USER_DATA: path.join(S, 'userdata') },
-  stdio: 'inherit',
-});
+const r = spawnSync(
+  process.execPath,
+  ['--no-warnings', path.resolve(T, test), '9339', F, path.join(S, 'shots'), '9471'],
+  {
+    env: { ...env, OCTA_LAUNCH: JSON.stringify(launch), OCTA_USER_DATA: path.join(S, 'userdata') },
+    stdio: 'inherit',
+  },
+);
 
 const exited = (p) => new Promise((res) => (p.exitCode !== null || p.signalCode ? res() : p.once('exit', res)));
 appProc.kill();
