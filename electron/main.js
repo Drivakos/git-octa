@@ -787,6 +787,42 @@ app.whenReady().then(async () => {
   handle('recent:remove', (p) => recent.remove(p));
   handle('app:home', () => os.homedir());
   handle('app:copy', (text) => clipboard.writeText(String(text)));
+  // Preferences ▸ Coding Agents: the agents' command line tools, adding the
+  // MCP server to them (installing the git-octa command first when it isn't
+  // there or is out of date), and the repositories agents may use.
+  const launcherArgs = () => {
+    const cli = require('./cli');
+    return /** @type {const} */ ([
+      cli.appCommand(process, app.getAppPath()),
+      cli.mcpCommand(process, app.getAppPath()),
+    ]);
+  };
+  handle('agents:status', async () => {
+    const cli = require('./cli');
+    const agents = require('./agents');
+    const launcher = cli.target(process.platform, process.env);
+    return {
+      launcher,
+      installed: cli.current(...launcherArgs()),
+      agents: await Promise.all(Object.keys(agents.AGENTS).map((id) => agents.status(id, launcher))),
+    };
+  });
+  handle('agents:add', async (id) => {
+    const agents = require('./agents');
+    if (!Object.hasOwn(agents.AGENTS, id)) throw new Error(`Unknown agent: ${id}`);
+    const launcher = await require('./cli').ensure(...launcherArgs());
+    return launcher ? agents.add(id, launcher) : null;
+  });
+  handle('agents:repos', () =>
+    Object.entries(settings.get().repos)
+      .filter(([, r]) => r?.agents)
+      .map(([dir, r]) => ({
+        path: dir,
+        write: !!r.agentsWrite,
+        remote: !!(r.agentsWrite && r.agentsRemote),
+        rewrite: !!(r.agentsWrite && r.agentsRewrite),
+      })),
+  );
   handle('avatar:github', (repo, email) => avatars.lookup(openRepos.has(repo) ? repo : null, email));
   // Pull requests and issues for the left panel (GitHub, Bitbucket Cloud and
   // Data Center); their credentials under Preferences > Integrations (kept

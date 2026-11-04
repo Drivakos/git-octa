@@ -85,6 +85,8 @@ function launcher(platform, command, mcp) {
 
 /** @param {NodeJS.Platform} platform @param {NodeJS.ProcessEnv} env @returns {string} */
 function target(platform, env) {
+  // The UI tests install it somewhere of their own.
+  if (env.GITOCTA_CLI_TARGET) return env.GITOCTA_CLI_TARGET;
   if (platform === 'darwin') return '/usr/local/bin/git-octa';
   if (platform === 'win32') {
     const local = env.LOCALAPPDATA || path.join(os.homedir(), 'AppData', 'Local');
@@ -169,4 +171,27 @@ async function install(command, mcp) {
   return { file, onPath };
 }
 
-module.exports = { appCommand, mcpCommand, launcher, target, install };
+/**
+ * Whether the installed command is this app's current launcher (an older one
+ * may not know `mcp`, or point at an app that has moved).
+ * @param {string[]} command @param {string[]} mcp @returns {boolean}
+ */
+function current(command, mcp) {
+  try {
+    return fs.readFileSync(target(process.platform, process.env), 'utf8') === launcher(process.platform, command, mcp);
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Installs the command unless the current launcher is already there. Returns
+ * its path, or null when the user cancelled the password prompt.
+ * @param {string[]} command @param {string[]} mcp @returns {Promise<string | null>}
+ */
+async function ensure(command, mcp) {
+  if (current(command, mcp)) return target(process.platform, process.env);
+  return (await install(command, mcp))?.file ?? null;
+}
+
+module.exports = { appCommand, mcpCommand, launcher, target, install, current, ensure };

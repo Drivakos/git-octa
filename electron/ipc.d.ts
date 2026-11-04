@@ -69,6 +69,9 @@ export interface Invoke {
   'app:openRepoInEditor': [repo: Repo];
   'app:home': [];
   'app:copy': [text: string];
+  'agents:status': [];
+  'agents:add': [id: string];
+  'agents:repos': [];
   'recent:list': [];
   'recent:remove': [dir: Dir];
   'avatar:github': [repo: Repo, email: string];

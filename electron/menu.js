@@ -37,7 +37,7 @@ function about() {
     type: 'info',
     title: `About ${app.name}`,
     message: `${app.name} ${app.getVersion()}`,
-    detail: `A small local Git GUI with the basics: commit graph, staging, branches, remotes, stashes.\n\nElectron ${process.versions.electron} · Chromium ${process.versions.chrome} · Node ${process.versions.node}\n\n${SITE} · ${HELP}`,
+    detail: `A free desktop Git client with a clear commit graph, a real merge editor, and safe Git access for your coding agents.\n\nElectron ${process.versions.electron} · Chromium ${process.versions.chrome} · Node ${process.versions.node}\n\n${SITE} · ${HELP}`,
     buttons: ['OK'],
   });
 }

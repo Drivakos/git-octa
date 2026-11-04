@@ -220,7 +220,7 @@ export default function Preferences({ section, setSection, onClose, repo, ui, ac
             {id === 'lfs' && repo && <Lfs lfs={lfs} act={act} repo={repo} />}
             {id === 'encoding' && repo && <Encoding repo={repo} act={act} />}
             {id === 'sparse' && repo && <Sparse sparse={sparse} act={act} />}
-            {id === 'agents' && repo && <Agents repo={repo} toast={toast} />}
+            {id === 'agents' && <Agents repo={repo} toast={toast} />}
           </div>
         )}
       </main>

@@ -87,6 +87,9 @@ export const recentList = () => unwrap(window.octa.recentList());
 export const recentRemove = (p) => unwrap(window.octa.recentRemove(p));
 export const homeDir = () => unwrap(window.octa.homeDir());
 export const copy = (text) => unwrap(window.octa.copy(text));
+export const agentsStatus = () => unwrap(window.octa.agentsStatus());
+export const addAgent = (id) => unwrap(window.octa.addAgent(id));
+export const agentRepos = () => unwrap(window.octa.agentRepos());
 export const githubAvatar = (repo, email) => unwrap(window.octa.githubAvatar(repo, email));
 // Preferences > Integrations, by provider id (see HostingProvider in electron/ipc.d.ts).
 export const hostingStatus = (provider) => unwrap(window.octa.hostingStatus(provider));

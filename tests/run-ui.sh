@@ -17,6 +17,9 @@ export GITOCTA_GITHUB_WEB=http://127.0.0.1:9473 GITOCTA_GITHUB_CLIENT_ID=octa-te
 # Bitbucket Cloud requests go to another mock; its saved API token answers git's
 # HTTPS prompts for the same local auth server.
 export GITOCTA_BITBUCKET_API=http://127.0.0.1:9474/2.0 GITOCTA_BITBUCKET_WEB=http://127.0.0.1:9474 GITOCTA_BITBUCKET_GIT=http://127.0.0.1:9471
+# Preferences > Coding Agents: stand-in agent tools (never the user's own
+# Claude Code or Codex config) and a git-octa command of the tests' own.
+export GITOCTA_CLAUDE_BIN=$S/agents/claude GITOCTA_CODEX_BIN=none GITOCTA_CLI_TARGET=$S/agents/bin/git-octa
 # Error reports go to the test's stand-in for Sentry (Preferences > Privacy).
 export GITOCTA_REPORT_DSN=http://testkey@127.0.0.1:9476/1
 # Empty values turn off the built-in OAuth client, so the token path is tested.
@@ -30,6 +33,22 @@ rm -rf $F $S/shots $S/userdata $GNUPGHOME $GITOCTA_SSH_DIR; mkdir -p $F $S/userd
   # -i.bak works with both GNU and BSD (macOS) sed.
   sed -i.bak 's/line 3$/line 3 EDITED/; s/line 27$/line 27 EDITED/' app.txt && rm app.txt.bak; echo untracked > notes.txt
   cd $F && git clone -q --bare demo private.git ) 2>/dev/null
+# The stand-in Claude Code: keeps the registered server command in a file and
+# answers `mcp get / add / remove` as the real one does.
+rm -rf $S/agents; mkdir -p $S/agents
+cat > $S/agents/claude <<STUB
+#!/bin/sh
+echo "\$@" >> $S/agents/claude.log
+case "\$1 \$2" in
+  "mcp get") [ -f $S/agents/claude.state ] || { echo "No MCP server named git-octa" >&2; exit 1; }
+    printf 'git-octa:\\n  Command: %s\\n  Args: mcp\\n' "\$(cat $S/agents/claude.state)"; exit 0 ;;
+  "mcp remove") rm -f $S/agents/claude.state; exit 0 ;;
+  "mcp add") [ -f $S/agents/claude.state ] && { echo "already exists" >&2; exit 1; }
+    while [ "\$1" != "--" ]; do shift; done; printf '%s' "\$2" > $S/agents/claude.state; exit 0 ;;
+esac
+exit 2
+STUB
+chmod +x $S/agents/claude
 echo "[\"$F/demo\"]" > $S/userdata/recent.json
 node $T/auth-git-server.mjs $F 9471 x-access-token:gho_octatest,x-bitbucket-api-token-auth:bb-test-token > $S/gitserver.log 2>&1 & GS=$!
 # The electron package exports its binary's path for this platform. On a fresh

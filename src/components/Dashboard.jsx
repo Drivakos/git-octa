@@ -5,7 +5,7 @@ import { relTime } from '../util.js';
 import logoDark from '../logo.png';
 import logoLight from '../logo-light.png';
 import { REDO_KEYS, keyLabel } from '../keys.js';
-import { BusyBar, Loader } from './Loading.jsx';
+import { Bar, BusyBar, Loader, Shape } from './Loading.jsx';
 import { Empty, NoMatches, NoRepos } from './Motion.jsx';
 
 // The new-tab page: a "Repositories" column with Open /
@@ -238,9 +238,14 @@ export default function Dashboard({
   }, []);
   useEffect(() => save('dashCollapsed', collapsed), [collapsed]);
   useEffect(() => save('dashWipSummary', wipSummary), [wipSummary]);
-  // Re-read after Preferences closes, so the AI and identity cards are current.
+  // Re-read after Preferences closes, so the AI, coding agents and identity cards are current.
   const [identityKnown, setIdentityKnown] = useState(true);
+  const [agentRepos, setAgentRepos] = useState(null);
   useEffect(() => {
+    api
+      .agentRepos()
+      .then((r) => setAgentRepos(r.length))
+      .catch(() => setAgentRepos(0));
     api
       .settingsGet()
       .then(setAi)
@@ -408,7 +413,10 @@ export default function Dashboard({
             <img className="brand-mark" src={logo === 'light' ? logoLight : logoDark} alt="" />
             <div>
               <h1>Git Octa</h1>
-              <p className="muted">A local Git client for public and private repositories.</p>
+              <p className="muted">
+                A free desktop Git client with a clear commit graph, a real merge editor, and safe Git access for your
+                coding agents.
+              </p>
             </div>
           </div>
           <h2>Repositories</h2>
@@ -560,6 +568,32 @@ export default function Dashboard({
               </button>
             </div>
           )}
+          <div className="dash-card" data-test="agents-card">
+            <div className="dash-card-title">
+              <Icon name="terminal" size={16} /> Coding agents
+            </div>
+            {agentRepos === null ? (
+              <Shape label="Loading the coding agents card">
+                <p className="sk-flow">
+                  <Bar w="92%" h={10} />
+                  <Bar w="70%" h={10} />
+                </p>
+              </Shape>
+            ) : agentRepos ? (
+              <p>
+                Coding agents can use {agentRepos === 1 ? '1 repository' : `${agentRepos} repositories`} through Git
+                Octa. Before they discard or rewrite anything, Git Octa saves a recovery point you can go back to.
+              </p>
+            ) : (
+              <p>
+                Let Claude Code, Codex and other agents use Git through Git Octa, only in the repositories you allow.
+                Before they discard or rewrite anything, Git Octa saves a recovery point you can go back to.
+              </p>
+            )}
+            <button className="btn-outline" onClick={() => onOpenPrefs('agents')}>
+              {agentRepos ? 'Coding agent settings' : 'Set up coding agents'}
+            </button>
+          </div>
           <div className="dash-card">
             <div className="dash-card-title">
               <Icon name="sparkles" size={16} /> AI commit messages

@@ -1,21 +1,20 @@
+import { useEffect, useState } from 'react';
 import * as api from '../../api.js';
-import { Shape } from '../Loading.jsx';
-import { Row, SkBox, SkButton, SkField, useRepoSettings } from './shared.jsx';
+import Icon from '../../icons.jsx';
+import { Shape, Spinner } from '../Loading.jsx';
+import { Row, SkBox, SkButton, SkField, SkLine, useRepoSettings } from './shared.jsx';
 
-// Preferences: the Coding Agents page.
-
-// The Coding Agents page: what agents may do in this repository through the
-// MCP server (`git-octa mcp`, electron/mcp.js).
-const MCP_SETUP = 'claude mcp add git-octa -- git-octa mcp';
+// Preferences: the Coding Agents page. Adding Git Octa's MCP server
+// (`git-octa mcp`, electron/mcp.js) to the agents on this computer, what agents
+// may do in the open repository, and which repositories they may use.
 
 const READ_HELP = 'Also covers its linked worktrees. Works while Git Octa is closed.';
 const WRITE_HELP = 'Stage whole files or single lines, commit, create and switch branches, stash and add worktrees.';
 const REMOTE_HELP =
   "Fetch, pull and push. Agents use the logins git finds on its own, such as a credential helper or an SSH agent, not the accounts you connected in Git Octa, and they're never asked for a password.";
 const REWRITE_HELP =
-  'Discard changes, reset, amend, rebase, abort a merge or rebase, and delete branches, tags and stashes. With remotes allowed too, force push, but only over commits that were on the branch before. Git Octa saves a recovery point first, kept for 30 days.';
-const SETUP_HELP =
-  "Agents start Git Octa's MCP server with the git-octa command: install it with Install Command Line Tool… in the Git Octa menu (File on Windows and Linux), again if you installed it before this version. Then add the server to the agent; for Claude Code, run this in a terminal.";
+  'Discard changes, reset, amend, rebase, abort a merge or rebase, and delete branches, tags and stashes. With remotes allowed too, force push, but only over commits that were on the branch before. Git Octa saves a recovery point first, kept for 30 days, under Recovery Points in the left panel.';
+const OTHER_HELP = 'For any other agent, add an MCP server that runs this command.';
 
 // `needs`: the levels a level builds on. Remotes and rewriting both build on
 // changing, not on each other.
@@ -43,40 +42,52 @@ const LEVELS = [
     test: 'agents-rewrite',
   },
 ];
+const AGENT_NAMES = ['Claude Code', 'Codex'];
 
 const Intro = () => (
   <p className="pref-intro">
-    Coding agents such as Claude Code or Codex can work with repositories through Git Octa: read the status, history,
-    diffs, blame and conflicts, and, if you let them, stage, commit and branch, push and pull, or discard and rewrite
-    history. They only reach the repositories you allow here.
+    Coding agents such as Claude Code or Codex can work with your repositories through Git Octa: read the status,
+    history, diffs, blame and conflicts, and, if you let them, stage, commit and branch, push and pull, or discard and
+    rewrite history. They only reach the repositories you allow.
   </p>
 );
 
-const AgentsSkeleton = () => (
-  <Shape label="Loading the agent settings">
-    <Intro />
-    {LEVELS.map((l) => (
+// What an agent's row says under its name.
+function agentHelp(a, installed) {
+  if (!a.found) return `${a.name} isn't on this computer, or Git Octa couldn't find it.`;
+  if (a.current) return `Git Octa is added to ${a.name}, for every folder.`;
+  const install = installed ? '' : ' This also installs the git-octa command, which may ask for your password.';
+  if (a.added) return `${a.name} has an older or moved Git Octa. Update points it at this one.${install}`;
+  return `Adds Git Octa to ${a.name}, for every folder.${install}`;
+}
+
+function AgentButton({ a, busy, onAdd }) {
+  if (!a.found) return <span className="muted small">Not found</span>;
+  if (a.current)
+    return (
+      <span className="agent-added" data-test={`agent-added-${a.id}`}>
+        <Icon name="check" size={14} /> Added
+      </span>
+    );
+  return (
+    <button className="btn-outline" disabled={busy} onClick={onAdd} data-test={`agent-add-${a.id}`}>
+      {busy && <Spinner small />}
+      {a.added ? 'Update' : `Add to ${a.name}`}
+    </button>
+  );
+}
+
+const levelsOf = (r) =>
+  ['read', r.write && 'change', r.remote && 'remotes', r.rewrite && 'discard and rewrite'].filter(Boolean).join(', ');
+
+function RepoSwitches({ repo, toast, onSaved }) {
+  const [s, save] = useRepoSettings(repo, toast);
+  if (!s)
+    return LEVELS.map((l) => (
       <Row key={l.key} label={l.label} help={l.help}>
         <SkBox />
       </Row>
-    ))}
-    <Row label="Set up an agent" help={SETUP_HELP}>
-      <div className="input-row">
-        <SkField grow />
-        <SkButton w={50} h={34} />
-      </div>
-    </Row>
-  </Shape>
-);
-
-export function Agents({ repo, toast }) {
-  const [s, save] = useRepoSettings(repo, toast);
-  if (!s) return <AgentsSkeleton />;
-  const copy = () =>
-    api
-      .copy(MCP_SETUP)
-      .then(() => toast('Command copied to clipboard', 'success'))
-      .catch((e) => toast(e.message, 'error'));
+    ));
   const allowed = (l) => l.needs.every((k) => s[k]);
   // Turning a level off turns off the levels built on it.
   const set = (key, on) =>
@@ -84,29 +95,127 @@ export function Agents({ repo, toast }) {
       on
         ? { [key]: true }
         : Object.fromEntries(LEVELS.filter((l) => l.key === key || l.needs.includes(key)).map((l) => [l.key, false])),
-    );
+    ).then(onSaved);
+  return LEVELS.map((l) => (
+    <Row key={l.key} label={l.label} help={l.help}>
+      <input
+        type="checkbox"
+        checked={!!(allowed(l) && s[l.key])}
+        disabled={!allowed(l)}
+        onChange={(e) => set(l.key, e.target.checked)}
+        data-test={l.test}
+      />
+    </Row>
+  ));
+}
+
+export function Agents({ repo, toast }) {
+  const [state, setState] = useState(null);
+  const [repos, setRepos] = useState(null);
+  const [busy, setBusy] = useState(null);
+  const loadRepos = () =>
+    api
+      .agentRepos()
+      .then(setRepos)
+      .catch(() => setRepos([]));
+  useEffect(() => {
+    let live = true;
+    api
+      .agentsStatus()
+      .then((s) => live && setState(s))
+      .catch((e) => live && setState({ error: e.message }));
+    loadRepos();
+    return () => {
+      live = false;
+    };
+  }, []);
+
+  const add = async (a) => {
+    setBusy(a.id);
+    try {
+      const next = await api.addAgent(a.id);
+      // null: the password prompt for installing the command was cancelled.
+      if (next) {
+        setState((s) => ({ ...s, installed: true, agents: s.agents.map((x) => (x.id === a.id ? next : x)) }));
+        toast(`Git Octa is added to ${a.name}. Start a new ${a.name} session to use it.`, 'success');
+      }
+    } catch (e) {
+      toast(e.message, 'error');
+    } finally {
+      setBusy(null);
+    }
+  };
+  const command = state?.launcher ? `${state.launcher} mcp` : '';
+  const copy = () =>
+    api
+      .copy(command)
+      .then(() => toast('Command copied to clipboard', 'success'))
+      .catch((e) => toast(e.message, 'error'));
+
   return (
     <>
       <Intro />
-      {LEVELS.map((l) => (
-        <Row key={l.key} label={l.label} help={l.help}>
-          <input
-            type="checkbox"
-            checked={!!(allowed(l) && s[l.key])}
-            disabled={!allowed(l)}
-            onChange={(e) => set(l.key, e.target.checked)}
-            data-test={l.test}
-          />
-        </Row>
-      ))}
-      <Row label="Set up an agent" help={SETUP_HELP}>
-        <div className="input-row">
-          <input readOnly value={MCP_SETUP} spellCheck={false} data-test="agents-setup" />
-          <button className="btn-outline" onClick={copy}>
-            Copy
-          </button>
-        </div>
-      </Row>
+      <h3 className="pref-sub">Set up your agents</h3>
+      {!state ? (
+        <Shape label="Looking for coding agents">
+          {AGENT_NAMES.map((name) => (
+            <Row key={name} label={name} help={<SkLine w={260} />}>
+              <SkButton w={130} h={28} />
+            </Row>
+          ))}
+          <Row label="Other agents" help={OTHER_HELP}>
+            <div className="input-row">
+              <SkField grow />
+              <SkButton w={50} h={34} />
+            </div>
+          </Row>
+        </Shape>
+      ) : state.error ? (
+        <p className="error-text">{state.error}</p>
+      ) : (
+        <>
+          {state.agents.map((a) => (
+            <Row key={a.id} label={a.name} help={agentHelp(a, state.installed)}>
+              <AgentButton a={a} busy={busy === a.id} onAdd={() => add(a)} />
+            </Row>
+          ))}
+          <Row label="Other agents" help={OTHER_HELP}>
+            <div className="input-row">
+              <input readOnly value={command} spellCheck={false} data-test="agents-setup" />
+              <button className="btn-outline" onClick={copy}>
+                Copy
+              </button>
+            </div>
+          </Row>
+        </>
+      )}
+
+      <h3 className="pref-sub">{repo ? `This repository: ${repo.name}` : 'This repository'}</h3>
+      {repo ? (
+        <RepoSwitches repo={repo} toast={toast} onSaved={loadRepos} />
+      ) : (
+        <p className="pref-intro">Open a repository to choose what coding agents may do in it.</p>
+      )}
+
+      <h3 className="pref-sub">Repositories agents can use</h3>
+      {!repos ? (
+        <Shape label="Loading the repositories">
+          <SkLine w={320} />
+        </Shape>
+      ) : repos.length ? (
+        <ul className="agent-repos" data-test="agent-repos">
+          {repos.map((r) => (
+            <li key={r.path}>
+              <span className="mono" title={r.path}>
+                {r.path}
+              </span>
+              <span className="muted small">{levelsOf(r)}</span>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p className="pref-intro">None yet. Open a repository and allow agents above.</p>
+      )}
     </>
   );
 }

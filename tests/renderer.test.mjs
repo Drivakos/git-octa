@@ -128,14 +128,15 @@ test('a refresh reads only its own repository, even when the tab changes halfway
           setRepo('/b');
           return { ok: true, data: { local: [{ name: 'main' }], remote: [] } };
         }
-        return { ok: true, data: op === 'log' ? [] : {} };
+        const lists = ['log', 'stashes', 'submodules', 'worktrees', 'recoveryPoints'];
+        return { ok: true, data: lists.includes(op) ? [] : {} };
       },
     },
   };
   try {
     setRepo('/a');
     const data = await loadRepoData('/a', 50, { hide: ['refs/heads/gone'], focus: ['refs/heads/main'] });
-    assert.equal(asked.length, 10);
+    assert.equal(asked.length, 11);
     assert.deepEqual(
       asked.filter((a) => !a.endsWith(':/a')),
       [],

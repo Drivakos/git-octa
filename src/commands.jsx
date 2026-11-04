@@ -306,6 +306,9 @@ export default function appCommands(ctx) {
       ...(closedTabs.current.length ? [C('Reopen Closed Tab', reopenTab, { keys: 'Ctrl+Shift+T' })] : []),
       C('Preferences', () => setPrefs('general'), { keys: 'Ctrl+,', keywords: 'settings options' }),
       C('AI Preferences', () => setPrefs('ai'), { keywords: 'api key openai anthropic claude gemini ollama' }),
+      C('Set Up Coding Agents', () => setPrefs('agents'), {
+        keywords: 'mcp claude code codex agent ai recovery points allow repository',
+      }),
       C('Switch Theme', null, { list: async () => themes, keywords: 'dark light' }),
       C(
         'Syntax Highlighting On/Off',

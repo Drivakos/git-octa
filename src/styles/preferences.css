@@ -259,6 +259,36 @@
   font-weight: 600;
   color: var(--text);
 }
+/* Preferences ▸ Coding Agents */
+.agent-added {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--green);
+}
+.agent-repos {
+  list-style: none;
+  margin: 0 0 14px;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-width: 900px;
+}
+.agent-repos li {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  min-width: 0;
+}
+.agent-repos .mono {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.agent-repos .small {
+  flex-shrink: 0;
+}
 .pref-intro {
   color: var(--text);
   margin: 0 0 14px;

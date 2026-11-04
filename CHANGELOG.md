@@ -21,9 +21,18 @@ Each version uses up to four headings: New, Improved, Fixed and Security.
 - Coding agents can now also fetch, pull and push, in the repositories where you turn on Preferences ▸ Coding Agents ▸ Let coding agents use remotes. They use the logins git finds on its own and are never asked for a password.
 - Coding agents can also discard changes, reset, amend, rebase, abort a merge or rebase, and delete branches, tags and stashes, where you turn on Let coding agents discard and rewrite. With both turned on, they can force push, but only over commits that were on the branch before. Before each of these, Git Octa saves a recovery point with every file as it was, untracked ones included, and keeps it for 30 days.
 - Recovery points now show in the left panel, under Stashes. Select one to see which of your files have changed or gone since, and to bring back single files, every file, or the branch itself the way it was before the agent acted. You can also start a branch from a commit it removed, or delete the point. Restoring first saves your current files as another recovery point, so you can change your mind.
+- Preferences ▸ Coding Agents adds Git Octa to Claude Code or Codex in one click, for every folder. It installs the git-octa command first if it's missing or out of date. For any other agent, it shows the command to copy.
+- The start page has a Coding agents card, which says how many repositories agents can use and opens their settings.
+- Set Up Coding Agents in the command palette.
+
+### Improved
+
+- Coding Agents is now one of the main Preferences pages, so you can set up your agents before opening a repository. It also lists every repository agents can use and what they may do there.
+- The start page and the About box now describe Git Octa the same way.
 
 ### Fixed
 
+- Setting up Claude Code from Preferences ▸ Coding Agents now adds Git Octa for every folder. The command it showed before added it only for the folder you ran it in.
 - In the conflict warning, the two branch names no longer run into each other when the sentence wraps them onto consecutive lines.
 
 ## 0.9.0 - 2026-11-02

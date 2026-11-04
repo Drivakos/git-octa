@@ -8,6 +8,7 @@ export const APP_SECTIONS = [
   ['ssh', 'SSH', 'shield'],
   ['integrations', 'Integrations', 'cloud'],
   ['ai', 'AI', 'sparkles'],
+  ['agents', 'Coding Agents', 'terminal'],
   ['tools', 'External Tools', 'wrench'],
   ['notifications', 'Notifications', 'bell'],
   ['privacy', 'Privacy', 'eye'],
@@ -25,5 +26,4 @@ export const REPO_SECTIONS = [
   ['conflicts', 'Conflict Warnings', 'warning'],
   ['lfs', 'LFS', 'file'],
   ['sparse', 'Sparse Checkout', 'layers'],
-  ['agents', 'Coding Agents', 'terminal'],
 ];

@@ -2,9 +2,11 @@
 
 # Git Octa
 
-A small local Git GUI (Electron + React) built on top of the `git` command
-line. It works with public and private repositories alike; credentials come from
-your SSH keys/agent, your git credential helper, or an in-app prompt.
+A free desktop Git client with a clear commit graph, a real merge editor, and
+safe Git access for your coding agents. It's built with Electron and React on
+top of the `git` command line, and works with public and private repositories
+alike; credentials come from your SSH keys/agent, your git credential helper,
+or an in-app prompt.
 
 ## Help
 
@@ -292,6 +294,13 @@ right.
   Google Gemini, Azure OpenAI, Ollama or any OpenAI-compatible URL. Requests
   go straight from the app to the provider; the key is encrypted with the OS
   keychain. Click the sparkles in the commit box
+- Coding agents (Claude Code, Codex or any MCP client) work with repositories
+  through `git-octa mcp`. Preferences ▸ Coding Agents adds Git Octa to Claude
+  Code or Codex in one click (installing the `git-octa` command if needed) and
+  sets, per repository, whether agents may read, change, use remotes, or
+  discard and rewrite. Before anything is discarded or rewritten, a recovery
+  point is saved; the left panel's Recovery Points restore files or put the
+  branch back
 - Command palette (Ctrl+Shift+P) and keyboard shortcuts; Ctrl+/ lists them
 - Updates from inside the app: the status bar offers a new release, downloads
   it and restarts into it (see [Updates](#updates))

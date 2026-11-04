@@ -2599,12 +2599,27 @@ ok(
     `${allow} && !${allow}.checked && ${change}.disabled && ${remote}.disabled && ${rewrite}.disabled`,
     'coding agents page',
   );
+  // Setup: the stand-in Claude Code (run-ui.sh) gets the tests' own git-octa command, by its full path.
+  const agentsDir = path.join(path.dirname(shotsDir), 'agents');
+  const launcherFile = path.join(agentsDir, 'bin', 'git-octa');
   await waitFor(
-    `document.querySelector('[data-test=agents-setup]').value === 'claude mcp add git-octa -- git-octa mcp'`,
-    'setup command',
+    `document.querySelector('[data-test=agent-add-claude]')?.textContent === 'Add to Claude Code' && $t('.pref-row', 'Codex')?.textContent.includes('Not found') && document.querySelector('[data-test=agents-setup]').value === ${JSON.stringify(`${launcherFile} mcp`)}`,
+    'agent setup rows',
+  );
+  await run(`$click('[data-test=agent-add-claude]')`);
+  await waitFor(`document.querySelector('[data-test=agent-added-claude]')`, 'added to Claude Code');
+  if (fs.readFileSync(path.join(agentsDir, 'claude.state'), 'utf8') !== launcherFile)
+    throw new Error('Claude Code got ' + fs.readFileSync(path.join(agentsDir, 'claude.state'), 'utf8'));
+  if (!fs.readFileSync(path.join(agentsDir, 'claude.log'), 'utf8').includes('mcp add --scope user git-octa --'))
+    throw new Error('not added for every folder');
+  if (!fs.existsSync(launcherFile)) throw new Error('the git-octa command was not installed');
+  await waitFor(
+    `!document.querySelector('[data-test=agent-repos]') && $t('.prefs-page', 'None yet')`,
+    'no repositories yet',
   );
   await run(`$click('[data-test=agents-allow]')`);
   await saved((p) => p.agents, 'reading');
+  await waitFor(`$t('[data-test=agent-repos] li', ${JSON.stringify(demo)})`, 'repository listed as allowed');
   const status = mcp('status');
   if (status.isError) throw new Error(`the MCP server refused the allowed repository: ${status.content[0].text}`);
   if (!JSON.parse(status.content[0].text).branch) throw new Error('the MCP server returned no status');

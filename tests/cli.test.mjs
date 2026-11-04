@@ -125,3 +125,75 @@ describe('launcher', () => {
     },
   );
 });
+
+// Preferences ▸ Coding Agents ▸ Add: stand-in agent tools that keep the
+// registered command in a file, refuse a second add like Claude Code does, and
+// print `mcp get` the way each real one does.
+describe('coding agent setup', { skip: process.platform === 'win32' && 'shell stand-ins' }, () => {
+  const agents = require(APP + '/electron/agents.js');
+  const stub = (id) => {
+    const state = path.join(tmp, `${id}.state`);
+    const log = path.join(tmp, `${id}.log`);
+    const file = path.join(tmp, id);
+    const get =
+      id === 'codex'
+        ? `printf '{"transport":{"type":"stdio","command":"%s","args":["mcp"]}}' "$(cat '${state}')"`
+        : `printf 'git-octa:\\n  Scope: User config\\n  Command: %s\\n  Args: mcp\\n' "$(cat '${state}')"`;
+    fs.writeFileSync(
+      file,
+      `#!/bin/sh
+echo "$@" >> '${log}'
+case "$1 $2" in
+  "mcp get") if [ -f '${state}' ]; then ${get}; exit 0; fi; echo "No MCP server named git-octa" >&2; exit 1 ;;
+  "mcp remove") rm -f '${state}'; exit 0 ;;
+  "mcp add")
+    ${id === 'claude' ? `if [ -f '${state}' ]; then echo "already exists in user config" >&2; exit 1; fi` : ':'}
+    while [ "$1" != "--" ]; do shift; done; shift; printf '%s' "$1" > '${state}'; exit 0 ;;
+esac
+exit 2
+`,
+      { mode: 0o755 },
+    );
+    return { file, log: () => fs.readFileSync(log, 'utf8').trim().split('\n') };
+  };
+  const claude = stub('claude');
+  const codex = stub('codex');
+  process.env.GITOCTA_CLAUDE_BIN = claude.file;
+  process.env.GITOCTA_CODEX_BIN = codex.file;
+  after(() => {
+    delete process.env.GITOCTA_CLAUDE_BIN;
+    delete process.env.GITOCTA_CODEX_BIN;
+  });
+
+  test('not added, then added for every folder with the launcher’s full path, again after the app moved', async () => {
+    const launcherFile = '/usr/local/bin/git-octa';
+    assert.deepEqual(await agents.status('claude', launcherFile), {
+      id: 'claude',
+      name: 'Claude Code',
+      found: true,
+      added: false,
+      current: false,
+    });
+    assert.equal((await agents.add('claude', launcherFile)).current, true);
+    assert.equal((await agents.add('codex', launcherFile)).current, true);
+    assert.ok(claude.log().includes(`mcp add --scope user git-octa -- ${launcherFile} mcp`));
+    assert.ok(codex.log().includes(`mcp add git-octa -- ${launcherFile} mcp`));
+    // A launcher elsewhere: added, but not this one; adding again replaces it.
+    const moved = '/opt/other/git-octa';
+    assert.equal((await agents.status('claude', moved)).current, false);
+    assert.equal((await agents.status('claude', moved)).added, true);
+    assert.equal((await agents.add('claude', moved)).current, true);
+    assert.ok(claude.log().includes('mcp remove git-octa --scope user'));
+  });
+
+  test('an agent that isn’t installed', async () => {
+    process.env.GITOCTA_CODEX_BIN = 'none';
+    try {
+      assert.equal((await agents.status('codex', '/x')).found, false);
+      await assert.rejects(agents.add('codex', '/x'), /Codex isn't installed/);
+    } finally {
+      process.env.GITOCTA_CODEX_BIN = codex.file;
+    }
+    await assert.rejects(agents.status('cursor', '/x'), /Unknown agent/);
+  });
+});
