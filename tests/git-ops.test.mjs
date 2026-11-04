@@ -1399,6 +1399,52 @@ test('commit signing: generate a GPG key (4096-bit, passphrase via stdin); SSH a
   }
 });
 
+test('lineHistory: the commits that changed some lines, through a rename, numbered as in the working copy or a commit', async () => {
+  const r = path.join(tmp, 'line-history');
+  await init(r);
+  const t = await toplevel(r);
+  const g = (...a) => require('node:child_process').execFileSync('git', a, { cwd: t, encoding: 'utf8' }).trim();
+  write(t, 'a.txt', 'one\ntwo\nthree\nfour\n');
+  await commitAll(t, 'Add a');
+  const first = g('rev-parse', 'HEAD');
+  write(t, 'a.txt', 'one\nTWO\nthree\nfour\n');
+  await commitAll(t, 'Shout two');
+  const second = g('rev-parse', 'HEAD');
+  write(t, 'a.txt', 'one\nTWO\nthree\nFOUR\n');
+  await commitAll(t, 'Shout four');
+  g('mv', 'a.txt', 'b.txt');
+  g('commit', '-qm', 'Rename');
+
+  const two = await ops.lineHistory(t, 'b.txt', 2, 2);
+  assert.deepEqual(
+    two.map((c) => [c.sha, c.subject, c.path]),
+    [
+      [second, 'Shout two', 'a.txt'],
+      [first, 'Add a', 'a.txt'],
+    ],
+  );
+  assert.match(two[0].patch, /^-two$/m);
+  assert.match(two[0].patch, /^\+TWO$/m);
+  assert.doesNotMatch(two[0].patch, /FOUR/);
+  // At a commit: its own line numbers.
+  assert.deepEqual(
+    (await ops.lineHistory(t, 'a.txt', 2, 2, first)).map((c) => c.sha),
+    [first],
+  );
+  // Uncommitted lines above shift the numbers; new lines alone have no history.
+  write(t, 'b.txt', 'zero\nhalf\none\nTWO\nthree\nFOUR\n');
+  assert.deepEqual(
+    (await ops.lineHistory(t, 'b.txt', 4, 4)).map((c) => c.sha),
+    [second, first],
+  );
+  assert.deepEqual(
+    (await ops.lineHistory(t, 'b.txt', 1, 4)).map((c) => c.sha),
+    [second, first],
+  );
+  await assert.rejects(ops.lineHistory(t, 'b.txt', 1, 2), /aren’t committed yet/);
+  await assert.rejects(ops.lineHistory(t, 'b.txt', 3, 2), /Invalid lines/);
+});
+
 test("reflog: where HEAD and a branch pointed, newest first, with git's note; a commit on no ref is lost; a branch name is checked", async () => {
   const r = path.join(tmp, 'reflog');
   await init(r);

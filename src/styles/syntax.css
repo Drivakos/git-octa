@@ -90,6 +90,35 @@
 .blame .block-start td {
   border-top: 1px solid var(--border-soft);
 }
+.blame td.ln.pick {
+  cursor: pointer;
+}
+.blame td.ln.pick:hover {
+  color: var(--text);
+}
+/* Lines picked in Blame, with Show History of These Lines. */
+.blame-pick {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 10px;
+  font-size: 12px;
+  background: var(--bg-bar);
+  border-bottom: 1px solid var(--border);
+}
+/* Line history: which lines, above the commits. */
+.history-scope {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 10px;
+  font-size: 12px;
+  border-bottom: 1px solid var(--border);
+  background: var(--bg-bar);
+}
 .blame-author {
   display: inline-block;
   max-width: 110px;

@@ -521,6 +521,28 @@ const TOOLS = [
     async (repo, a) => (await git.ops.fileHistory(repo, a.file)).slice(0, a.limit ?? 50),
   ),
   tool(
+    'line_history',
+    'Line history',
+    'The commits that changed some lines of a file, newest first, following them through moves and renames: sha, author, time, subject, the path at that commit and the patch of just those lines.',
+    {
+      file: FILE,
+      start: { type: 'integer', minimum: 1, description: 'First line.' },
+      end: { type: 'integer', minimum: 1, description: 'Last line. Default: start.' },
+      commit: {
+        ...COMMIT,
+        description: `${COMMIT.description} The lines are numbered as in this commit. Default: the working copy.`,
+      },
+      limit: LIMIT(20, 200),
+    },
+    ['file', 'start'],
+    async (repo, a) => {
+      const end = a.end ?? a.start;
+      if (end < a.start) throw new Error(`end ${end} is before start ${a.start}`);
+      const rev = a.commit ? await commitOf(repo, a.commit) : undefined;
+      return (await git.ops.lineHistory(repo, a.file, a.start, end, rev)).slice(0, a.limit ?? 20);
+    },
+  ),
+  tool(
     'search_commits',
     'Search commits',
     "Commits on any branch, newest first, that match the text (case-insensitive). By message (the default): the message or author contains it, or the sha starts with it. By change: an added or removed line contains it. By path: a changed file's path contains it.",

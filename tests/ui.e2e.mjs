@@ -275,6 +275,42 @@ await run(`$click('.mode-seg button', 'History')`);
 await waitFor(`$all('.history-item').length === 3 && document.querySelector('.history-diff .hunk')`, 'history view');
 await shot('04c-history');
 ok('Blame annotates 31 lines (incl. uncommitted) and History lists the 3 commits touching app.txt with diffs');
+{
+  // Line history: pick lines in Blame by their numbers, then Show History.
+  const lineNo = (n) => `$all('.blame td.ln.pick').find((td) => td.textContent === '${n}')`;
+  await run(`$click('.mode-seg button', 'Blame')`);
+  await waitFor(`$all('.blame tr').length === 31`, 'blame again');
+  await run(`${lineNo(31)}.click()`);
+  await waitFor(`$t('[data-test=blame-pick]', 'Line 31')`, 'line 31 picked');
+  await run(`$click('[data-test=blame-pick] button', 'Show History of This Line')`);
+  await waitFor(
+    `$t('[data-test=line-history]', 'Line 31') && $all('.history-item').length === 3 && $t('.history-diff .hunk', 'v3')`,
+    'the 3 commits that changed line 31',
+  );
+  await shot('04d-line-history');
+  // Line 3 has an uncommitted edit: lines 2–3 are line 2 at HEAD, which only the first commit wrote.
+  await run(`$click('.mode-seg button', 'Blame')`);
+  await waitFor(`$all('.blame tr').length === 31`, 'blame again');
+  await run(`${lineNo(2)}.click()`);
+  await run(`${lineNo(3)}.dispatchEvent(new MouseEvent('click', { bubbles: true, shiftKey: true }))`);
+  await waitFor(
+    `$t('[data-test=blame-pick]', 'Lines 2–3') && $all('.blame tr.picked').length === 2`,
+    'lines 2–3 picked',
+  );
+  await run(`$click('[data-test=blame-pick] button', 'Show History of These Lines')`);
+  await waitFor(
+    `$t('[data-test=line-history]', 'Lines 2–3') && $all('.history-item').length === 1 && $t('.history-item', 'Commit number 1')`,
+    'only the commit that wrote line 2',
+  );
+  await run(`$click('[data-test=line-history] button', 'Whole File')`);
+  await waitFor(
+    `!document.querySelector('[data-test=line-history]') && $all('.history-item').length === 3`,
+    'whole file again',
+  );
+  ok(
+    'Line history: pick lines in Blame, Show History lists only the commits that changed them, numbered as in the working copy',
+  );
+}
 await run(`$click('.mode-seg button', 'Diff View')`);
 await run(`document.querySelector('.view-btn[title="Hunk View"]').click()`);
 await waitFor(`$all('.hunk-actions button').length >= 2`, 'hunk buttons back');

@@ -510,6 +510,82 @@ module.exports = {
       });
   },
 
+  // The history of lines `start`..`end` (1-based, inclusive) of `file` as it
+  // is at commit `at`, or in the working copy when there is none, newest
+  // first: each commit that changed them, with the patch of just those lines
+  // and the file's path at that commit. git log -L follows the lines through
+  // moves and renames.
+  async lineHistory(repo, file, start, end, at) {
+    files([file]);
+    if (/[\n\r]/.test(file)) throw new Error(`Invalid path: ${file}`);
+    let [a, b] = [start, end].map(Number);
+    if (!Number.isInteger(a) || !Number.isInteger(b) || a < 1 || b < a)
+      throw new Error(`Invalid lines: ${start}–${end}`);
+    // git log -L reads the lines at HEAD: working copy lines map to HEAD's
+    // across uncommitted changes, leaving out the lines that are new.
+    if (!at) {
+      const diff = await git(
+        repo,
+        ['diff', '--no-color', '--no-ext-diff', '-U0', 'HEAD', '--', ...literal([file])],
+        textOf(repo),
+      ).catch(() => '');
+      const hunks = [...diff.matchAll(/^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@/gm)].map((m) => ({
+        oc: m[2] == null ? 1 : Number(m[2]),
+        ns: Number(m[3]),
+        nc: m[4] == null ? 1 : Number(m[4]),
+      }));
+      const toHead = (/** @type {number} */ n) => {
+        let shift = 0;
+        for (const h of hunks) {
+          if (h.nc && n >= h.ns && n < h.ns + h.nc) return null;
+          if (h.nc ? n < h.ns + h.nc : n <= h.ns) break;
+          shift += h.oc - h.nc;
+        }
+        return n + shift;
+      };
+      const kept = [];
+      for (let n = a; n <= b; n++) {
+        const h = toHead(n);
+        if (h != null) kept.push(h);
+      }
+      if (!kept.length) throw new Error(a === b ? 'This line isn’t committed yet' : 'These lines aren’t committed yet');
+      [a, b] = [kept[0], kept[kept.length - 1]];
+    }
+    const out = await git(
+      repo,
+      [
+        '-c',
+        'core.quotePath=false',
+        'log',
+        '--no-color',
+        '--max-count=200',
+        `-L${a},${b}:${file}`,
+        '--format=%x1e%H%x1f%an%x1f%ae%x1f%at%x1f%s',
+        ...(at ? [sha(at)] : []),
+      ],
+      textOf(repo),
+    );
+    return out
+      .split('\x1e')
+      .filter((r) => r.trim())
+      .map((rec) => {
+        const nl = rec.indexOf('\n');
+        const [hash, author, email, time, subject] = rec.slice(0, nl < 0 ? undefined : nl).split('\x1f');
+        const patch = nl < 0 ? '' : rec.slice(nl + 1).replace(/^\n+/, '');
+        // The path after the change, or before it for a deletion; quoted when it has odd characters.
+        const named = /^\+\+\+ b\/(.*)$/m.exec(patch)?.[1] ?? /^--- a\/(.*)$/m.exec(patch)?.[1];
+        let at = file;
+        if (named) {
+          try {
+            at = named.startsWith('"') ? JSON.parse(named) : named;
+          } catch {
+            at = file;
+          }
+        }
+        return { sha: hash, author, email, time: Number(time), subject, path: at, patch };
+      });
+  },
+
   // Line-by-line authorship. `rev` blames a commit; omitted, the working copy.
   async blame(repo, file, rev) {
     const out = await git(

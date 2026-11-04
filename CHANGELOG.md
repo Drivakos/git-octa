@@ -37,6 +37,8 @@ Each version uses up to four headings: New, Improved, Fixed and Security.
 
 - Commit search (Ctrl+F) can also search by Changes, to find the commits that added or removed a line with your text, or by Path, to find the commits that changed a file or folder by name, even one that no longer exists. Search Commits by Changes and Search Commits by Path are also in the command palette.
 
+- Line history: in Blame, click a line number (Shift-click to pick a range), then Show History of These Lines. History lists only the commits that changed those lines, following them when they moved or the file was renamed, with just their part of each diff. Coding agents can ask for it too.
+
 ### Improved
 
 - Coding Agents is now one of the main Preferences pages, so you can set up your agents before opening a repository. It also lists every repository agents can use and what they may do there.

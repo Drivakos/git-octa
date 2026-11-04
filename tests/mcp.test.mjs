@@ -161,6 +161,7 @@ describe('protocol', () => {
       'compare',
       'blame',
       'file_history',
+      'line_history',
       'search_commits',
       'merge_base',
       'branches',
@@ -356,13 +357,20 @@ describe('tools', () => {
     await assert.rejects(c.call('blame', { file: 'a.txt', start: 2, end: 1 }), /end 1 is before start 2/);
   });
 
-  test('file_history and search_commits', async () => {
+  test('file_history, line_history and search_commits', async () => {
     sh(r, 'checkout', '-q', 'feature');
     const history = await c.call('file_history', { file: 'a.txt' });
     assert.deepEqual(
       history.map((h) => h.sha),
       [second, first],
     );
+    const lines = await c.call('line_history', { file: 'b.txt', start: 1 });
+    assert.deepEqual(
+      lines.map((h) => [h.sha, h.path]),
+      [[second, 'b.txt']],
+    );
+    assert.match(lines[0].patch, /^\+bee$/m);
+    await assert.rejects(c.call('line_history', { file: 'b.txt', start: 2, end: 1 }), /end 1 is before start 2/);
     sh(r, 'checkout', '-q', 'main');
     const found = await c.call('search_commits', { query: 'BEE' });
     assert.deepEqual(

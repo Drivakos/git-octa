@@ -873,14 +873,19 @@ function DiffContent({ spec, view, refreshKey, act, hunkRefs, ignoreWs, lang, on
   );
 }
 
-function BlameContent({ spec, refreshKey, onSelectSha, lang }) {
+// Clicking a line number picks lines (Shift extends); Show History of These
+// Lines opens their history (`onLineHistory`, git log -L).
+function BlameContent({ spec, refreshKey, onSelectSha, onLineHistory, lang }) {
   const [data, setData] = useState(null);
   const [error, setError] = useState(null);
+  // Picked lines, 1-based: { from, to, anchor }.
+  const [pick, setPick] = useState(null);
+  const rev = spec.kind === 'commit' ? spec.sha : spec.kind === 'range' ? spec.to : undefined;
   useEffect(() => {
     let live = true;
     setData(null);
     setError(null);
-    const rev = spec.kind === 'commit' ? spec.sha : spec.kind === 'range' ? spec.to : undefined;
+    setPick(null);
     api
       .git('blame', spec.path, rev)
       .then((d) => live && setData(d))
@@ -888,7 +893,15 @@ function BlameContent({ spec, refreshKey, onSelectSha, lang }) {
     return () => {
       live = false;
     };
-  }, [spec, refreshKey]);
+  }, [spec, refreshKey, rev]);
+  const pickLine = (n, extend) =>
+    setPick((cur) =>
+      extend && cur
+        ? { from: Math.min(cur.anchor, n), to: Math.max(cur.anchor, n), anchor: cur.anchor }
+        : cur && cur.from === n && cur.to === n
+          ? null
+          : { from: n, to: n, anchor: n },
+    );
   const colored = useMemo(
     () =>
       data
@@ -906,54 +919,102 @@ function BlameContent({ spec, refreshKey, onSelectSha, lang }) {
       </p>
     );
   if (!data) return <BlameSkeleton />;
+  const picked = (i) => pick && i + 1 >= pick.from && i + 1 <= pick.to;
   return (
-    <table className="diff-table blame">
-      <LazyRows
-        rows={data.lines}
-        cols={3}
-        render={(l, i) => {
-          const c = data.commits[l.sha];
-          const first = i === 0 || data.lines[i - 1].sha !== l.sha;
-          const uncommitted = /^0+$/.test(l.sha);
-          return (
-            <tr key={i} className={first ? 'block-start' : ''}>
-              <td className="blame-gutter" style={{ borderLeftColor: `hsl(${hue(l.sha)} 55% 50%)` }}>
-                {first &&
-                  (uncommitted ? (
-                    <span className="muted">Not committed yet</span>
-                  ) : (
-                    <>
-                      <Avatar email={c.email} name={c.author} />
-                      <span className="blame-author">{c.author}</span>
-                      <button className="link mono" onClick={() => onSelectSha(l.sha)} title={c.summary}>
-                        {short(l.sha)}
-                      </button>
-                      <span className="muted">{relTime(c.time)}</span>
-                    </>
-                  ))}
-              </td>
-              <td className="ln">{i + 1}</td>
-              <td className="code">
-                <Code line={{ text: l.text, html: colored?.[i] }} />
-              </td>
-            </tr>
-          );
-        }}
-      />
-    </table>
+    <>
+      {pick && (
+        <div className="blame-pick" data-test="blame-pick">
+          <span>
+            {pick.from === pick.to ? `Line ${pick.from}` : `Lines ${pick.from}–${pick.to}`}
+            <span className="muted"> · Shift-click a line number to pick more</span>
+          </span>
+          <span className="grow" />
+          <button className="btn-outline" onClick={() => onLineHistory({ start: pick.from, end: pick.to, rev })}>
+            <Icon name="history" size={12} /> Show History of {pick.from === pick.to ? 'This Line' : 'These Lines'}
+          </button>
+          <button
+            className="icon-btn tiny"
+            title="Clear"
+            aria-label="Clear the picked lines"
+            onClick={() => setPick(null)}
+          >
+            <Icon name="close" size={12} />
+          </button>
+        </div>
+      )}
+      <table className="diff-table blame">
+        <LazyRows
+          rows={data.lines}
+          cols={3}
+          render={(l, i) => {
+            const c = data.commits[l.sha];
+            const first = i === 0 || data.lines[i - 1].sha !== l.sha;
+            const uncommitted = /^0+$/.test(l.sha);
+            return (
+              <tr key={i} className={`${first ? 'block-start' : ''} ${picked(i) ? 'picked' : ''}`}>
+                <td className="blame-gutter" style={{ borderLeftColor: `hsl(${hue(l.sha)} 55% 50%)` }}>
+                  {first &&
+                    (uncommitted ? (
+                      <span className="muted">Not committed yet</span>
+                    ) : (
+                      <>
+                        <Avatar email={c.email} name={c.author} />
+                        <span className="blame-author">{c.author}</span>
+                        <button className="link mono" onClick={() => onSelectSha(l.sha)} title={c.summary}>
+                          {short(l.sha)}
+                        </button>
+                        <span className="muted">{relTime(c.time)}</span>
+                      </>
+                    ))}
+                </td>
+                <td
+                  className="ln pick"
+                  title="Pick this line for its history (Shift: range)"
+                  onClick={(e) => pickLine(i + 1, e.shiftKey)}
+                >
+                  {i + 1}
+                </td>
+                <td className="code">
+                  <Code line={{ text: l.text, html: colored?.[i] }} />
+                </td>
+              </tr>
+            );
+          }}
+        />
+      </table>
+    </>
   );
 }
 
-function HistoryContent({ spec, view, act, ignoreWs, lang }) {
+// One commit's patch of some lines (line history), as the diff views show it.
+function PatchLines({ patch, view, lang }) {
+  const hunks = useMemo(
+    () => parseDiff(patch).flatMap((f) => f.hunks.map((h) => ({ h, lines: highlightHunk(numbered(h), lang) }))),
+    [patch, lang],
+  );
+  if (!hunks.length) return <p className="muted pad">No changes to these lines in this commit.</p>;
+  return hunks.map(({ h, lines }, i) => (
+    <div className="hunk" key={i}>
+      <div className="hunk-header">
+        <span className="mono">{h.header}</span>
+      </div>
+      {view === 'split' ? <SplitLines lines={lines} /> : <UnifiedLines lines={lines} />}
+    </div>
+  ));
+}
+
+// With `lines` ({ start, end, rev }), only the commits that changed those
+// lines, each with the patch of just those lines.
+function HistoryContent({ spec, view, act, ignoreWs, lang, lines, onWholeFile }) {
   const [list, setList] = useState(null);
   const [error, setError] = useState(null);
   const [picked, setPicked] = useState(null);
   useEffect(() => {
     let live = true;
     setList(null);
+    setError(null);
     setPicked(null);
-    api
-      .git('fileHistory', spec.path)
+    (lines ? api.git('lineHistory', spec.path, lines.start, lines.end, lines.rev) : api.git('fileHistory', spec.path))
       .then((l) => {
         if (!live) return;
         setList(l);
@@ -963,18 +1024,42 @@ function HistoryContent({ spec, view, act, ignoreWs, lang }) {
     return () => {
       live = false;
     };
-  }, [spec.path]);
+  }, [spec.path, lines]);
   const commitSpec = useMemo(
     () =>
       picked ? { kind: 'commit', sha: picked.sha, path: picked.path, orig: picked.orig, status: picked.status } : null,
     [picked],
   );
-  if (error) return <p className="error-text pad">{error}</p>;
+  const scope = lines && (
+    <div className="history-scope" data-test="line-history">
+      <Icon name="history" size={12} />
+      <span className="grow">
+        {lines.start === lines.end ? `Line ${lines.start}` : `Lines ${lines.start}–${lines.end}`}
+      </span>
+      <button className="link" onClick={onWholeFile}>
+        Whole File
+      </button>
+    </div>
+  );
+  if (error)
+    return (
+      <>
+        {scope}
+        <p className="error-text pad">{error}</p>
+      </>
+    );
   if (!list) return <HistorySkeleton view={view} />;
-  if (!list.length) return <p className="muted pad">This file has no commits yet.</p>;
+  if (!list.length)
+    return (
+      <>
+        {scope}
+        <p className="muted pad">{lines ? 'No commits changed these lines.' : 'This file has no commits yet.'}</p>
+      </>
+    );
   return (
     <div className="history">
       <div className="history-list">
+        {scope}
         {list.map((c) => (
           <button
             key={c.sha}
@@ -988,13 +1073,15 @@ function HistoryContent({ spec, view, act, ignoreWs, lang }) {
                 {c.author} · {relTime(c.time)} · <span className="mono">{short(c.sha)}</span>
               </span>
             </span>
-            <StatusIcon status={c.status} />
+            {c.status && <StatusIcon status={c.status} />}
           </button>
         ))}
       </div>
       <div className="history-diff">
         {commitSpec &&
-          (view === 'file' ? (
+          (lines && view !== 'file' ? (
+            <PatchLines patch={picked.patch} view={view} lang={lang} />
+          ) : view === 'file' ? (
             <FileContent spec={commitSpec} act={act} lang={lang} />
           ) : (
             <DiffContent spec={commitSpec} view={view} act={act} ignoreWs={ignoreWs} lang={lang} />
@@ -1046,6 +1133,8 @@ export default function DiffView({
   // or into the File View to edit the file (`edit`), without changing the
   // view the other diffs use.
   const [mode, setMode] = useState(spec.initialMode ?? 'diff');
+  // History of some lines, picked in Blame: { start, end, rev }.
+  const [lines, setLines] = useState(null);
   const [localView, setLocalView] = useState(spec.edit ? 'file' : null);
   useEffect(() => setLocalView(spec.edit ? 'file' : null), [spec]);
   const shownView = localView ?? view;
@@ -1057,6 +1146,7 @@ export default function DiffView({
   const hunkRefs = useRef([]);
   useEffect(() => {
     setMode(spec.initialMode ?? 'diff');
+    setLines(null);
     setHunkIndex(-1);
   }, [spec]);
 
@@ -1146,7 +1236,13 @@ export default function DiffView({
           <button className={mode === 'blame' ? 'on' : ''} onClick={() => setMode('blame')}>
             <Icon name="blame" size={12} /> Blame
           </button>
-          <button className={mode === 'history' ? 'on' : ''} onClick={() => setMode('history')}>
+          <button
+            className={mode === 'history' ? 'on' : ''}
+            onClick={() => {
+              setLines(null);
+              setMode('history');
+            }}
+          >
             <Icon name="history" size={12} /> History
           </button>
         </span>
@@ -1209,9 +1305,28 @@ export default function DiffView({
             onView={pickView}
           />
         )}
-        {mode === 'blame' && <BlameContent spec={spec} refreshKey={refreshKey} onSelectSha={onSelectSha} lang={lang} />}
+        {mode === 'blame' && (
+          <BlameContent
+            spec={spec}
+            refreshKey={refreshKey}
+            onSelectSha={onSelectSha}
+            onLineHistory={(l) => {
+              setLines(l);
+              setMode('history');
+            }}
+            lang={lang}
+          />
+        )}
         {mode === 'history' && (
-          <HistoryContent spec={spec} view={shownView} act={act} ignoreWs={ignoreWs} lang={lang} />
+          <HistoryContent
+            spec={spec}
+            view={shownView}
+            act={act}
+            ignoreWs={ignoreWs}
+            lang={lang}
+            lines={lines}
+            onWholeFile={() => setLines(null)}
+          />
         )}
       </div>
     </div>
