@@ -10,7 +10,11 @@ import { hue, initials } from '../util.js';
 // `initials`: Preferences > UI Customization, initials instead of photos.
 export const AvatarContext = createContext({ github: false, gravatar: false, initials: false, repo: null });
 
-const cache = new Map(); // `${source}\0${repo}\0${email}` -> Promise<string | null>
+// `${source}\0${repo}\0${email}` -> { promise: Promise<string | null>, failedAt }
+// A lookup that found nothing (a network error, GitHub refusing a burst) is
+// tried again once it is RETRY_MS old, the next time the picture is drawn.
+const cache = new Map();
+const RETRY_MS = 30_000;
 
 async function sha256(text) {
   const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text));
@@ -34,12 +38,17 @@ function lookup(source, email, repo) {
   const key = (email ?? '').trim().toLowerCase();
   if (!key) return Promise.resolve(null);
   const id = `${source}\0${source === 'github' ? (repo ?? '') : ''}\0${key}`;
-  if (!cache.has(id))
-    cache.set(
-      id,
-      sources[source](key, repo).catch(() => null),
-    );
-  return cache.get(id);
+  const hit = cache.get(id);
+  if (hit && !(hit.failedAt && Date.now() - hit.failedAt > RETRY_MS)) return hit.promise;
+  const entry = { failedAt: 0 };
+  entry.promise = sources[source](key, repo)
+    .catch(() => null)
+    .then((url) => {
+      if (!url) entry.failedAt = Date.now();
+      return url;
+    });
+  cache.set(id, entry);
+  return entry.promise;
 }
 
 export function useAvatarUrl(email) {

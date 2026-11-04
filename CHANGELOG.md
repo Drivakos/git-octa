@@ -35,6 +35,7 @@ Each version uses up to four headings: New, Improved, Fixed and Security.
 - Setting up Claude Code from Preferences ▸ Coding Agents now adds Git Octa for every folder. The command it showed before added it only for the folder you ran it in.
 - In the conflict warning, the two branch names no longer run into each other when the sentence wraps them onto consecutive lines.
 - A commit that names the same co-author more than once, as squashed commits often do, now shows them once.
+- A profile picture that fails to load, for example when the network drops for a moment, is tried again later instead of showing initials until you restart Git Octa.
 
 ## 0.9.0 - 2026-11-02
 

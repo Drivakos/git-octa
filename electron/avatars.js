@@ -15,7 +15,9 @@ const slugs = new Map(); // repo -> 'owner/name' | null
 
 async function repoSlug(repo) {
   if (!slugs.has(repo)) {
-    const remotes = await git.ops.remotes(repo).catch(() => []);
+    // Not kept when git fails, so the next lookup asks again.
+    const remotes = await git.ops.remotes(repo).catch(() => null);
+    if (!remotes) return null;
     slugs.set(repo, remotes.map((r) => hosting.slugOf(r.url)).find(Boolean) ?? null);
   }
   return slugs.get(repo);
