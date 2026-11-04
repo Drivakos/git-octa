@@ -87,7 +87,8 @@
       "enableNodeOptionsEnvironmentVariable": false,
       "enableNodeCliInspectArguments": false,
       "onlyLoadAppFromAsar": true,
-      "grantFileProtocolExtraPrivileges": false
+      "grantFileProtocolExtraPrivileges": false,
+      "enableEmbeddedAsarIntegrityValidation": true
     },
     "extraResources": [
       "LICENSE",

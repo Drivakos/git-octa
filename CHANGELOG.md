@@ -39,6 +39,10 @@ Each version uses up to four headings: New, Improved, Fixed and Security.
 - A commit that names the same co-author more than once, as squashed commits often do, now shows them once.
 - A profile picture that fails to load, for example when the network drops for a moment, is tried again later instead of showing initials until you restart Git Octa.
 
+### Security
+
+- Security improvements.
+
 ## 0.9.0 - 2026-11-02
 
 ### New
