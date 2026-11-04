@@ -65,6 +65,7 @@ import actionRunner from './actions/runner.js';
 import { explainGitError } from './git-errors.js';
 import { CreatePullRequestSkeleton, HostingPanelSkeleton, PreferencesSkeleton } from './components/PanelSkeletons.jsx';
 import ErrorBoundary from './components/ErrorBoundary.jsx';
+import { Dots } from './components/Loading.jsx';
 
 // Opened on demand, so they load in chunks of their own rather than at start-up.
 const CloneDialog = lazy(() => import('./components/CloneDialog.jsx'));
@@ -74,6 +75,25 @@ const hostingPanel = (name) => lazy(() => import('./components/HostingPanels.jsx
 const CreatePullRequest = hostingPanel('CreatePullRequest');
 const IssuePanel = hostingPanel('IssuePanel');
 const PullRequestPanel = hostingPanel('PullRequestPanel');
+
+// The commit search's modes (Ctrl+F).
+const SEARCH_BY = {
+  message: {
+    label: 'Message',
+    title: 'Messages, authors and SHAs',
+    placeholder: 'Search commits by message, author or SHA',
+  },
+  change: {
+    label: 'Changes',
+    title: 'Commits that added or removed a line with this text',
+    placeholder: 'Search commits whose changes add or remove this text',
+  },
+  path: {
+    label: 'Path',
+    title: 'Commits that changed a file whose path has this text',
+    placeholder: 'Search commits that changed a file or folder by name',
+  },
+};
 
 const ACTIONS = [
   commitActions,
@@ -969,18 +989,30 @@ export default function App() {
 
   // --- search -------------------------------------------------------------
 
-  const { search, setSearch, searchOpen, setSearchOpen, searchRef, searchMatches, searchHits, matchIndex, stepMatch } =
-    useCommitSearch({
-      data,
-      selection,
-      repoPath,
-      repoRef,
-      refViewRef,
-      refresh,
-      selectSha,
-      commitLoadingRef,
-      logLimitRef,
-    });
+  const {
+    search,
+    setSearch,
+    searchBy,
+    setSearchBy,
+    searching,
+    searchOpen,
+    setSearchOpen,
+    searchRef,
+    searchMatches,
+    searchHits,
+    matchIndex,
+    stepMatch,
+  } = useCommitSearch({
+    data,
+    selection,
+    repoPath,
+    repoRef,
+    refViewRef,
+    refresh,
+    selectSha,
+    commitLoadingRef,
+    logLimitRef,
+  });
   // An arrow key in the search box opened a file's diff, which hides the box:
   // focus goes back to it when the diff closes, to go on through the matches.
   const searchResumeRef = useRef(false);
@@ -1050,6 +1082,7 @@ export default function App() {
     updates,
     searchOpen,
     setSearch,
+    setSearchBy,
     setZoomState,
     activate,
     activeTab,
@@ -1319,7 +1352,7 @@ export default function App() {
                   <div className="search-bar">
                     <input
                       ref={searchRef}
-                      placeholder="Search commits by message, author or SHA"
+                      placeholder={SEARCH_BY[searchBy].placeholder}
                       value={search}
                       spellCheck={false}
                       onChange={(e) => setSearch(e.target.value)}
@@ -1346,8 +1379,30 @@ export default function App() {
                         }
                       }}
                     />
-                    <span className="muted small">
-                      {search.trim() ? `${matchIndex >= 0 ? matchIndex + 1 : 0} of ${searchMatches.length}` : ''}
+                    <span className="seg" role="group" aria-label="Search by" data-test="search-by">
+                      {Object.entries(SEARCH_BY).map(([by, m]) => (
+                        <button
+                          key={by}
+                          className={searchBy === by ? 'on' : ''}
+                          aria-pressed={searchBy === by}
+                          title={m.title}
+                          onClick={() => {
+                            setSearchBy(by);
+                            searchRef.current?.focus();
+                          }}
+                        >
+                          {m.label}
+                        </button>
+                      ))}
+                    </span>
+                    <span className="muted small search-count">
+                      {searching ? (
+                        <Dots />
+                      ) : search.trim() ? (
+                        `${matchIndex >= 0 ? matchIndex + 1 : 0} of ${searchMatches.length}`
+                      ) : (
+                        ''
+                      )}
                     </span>
                     <button className="icon-btn tiny" title="Previous (↑ or Shift+Enter)" onClick={() => stepMatch(-1)}>
                       ▲
@@ -1398,7 +1453,7 @@ export default function App() {
                     status={status}
                     selection={selection}
                     focus={focus}
-                    search={searchOpen ? search : ''}
+                    search={searchOpen && (searchBy === 'message' || searchHits) ? search : ''}
                     columns={columns}
                     onColumnsMenu={menus.columns}
                     stats={commitStats}

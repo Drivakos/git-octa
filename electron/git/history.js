@@ -585,18 +585,33 @@ module.exports = {
     return entries.map((e) => ({ ...e, lost: unreachable.has(e.sha) }));
   },
 
-  async searchCommits(repo, query, view = {}) {
+  // `by`: 'message' (the message, author or a sha prefix), 'change' (an added
+  // or removed line contains the text) or 'path' (a changed file's path
+  // contains it). Case is ignored.
+  async searchCommits(repo, query, view = {}, by = 'message') {
     const q = String(query ?? '').trim();
     if (!q || /[\0\n\r]/.test(q)) return [];
+    if (!['message', 'change', 'path'].includes(by)) throw new Error(`Unknown search: ${by}`);
     const { which } = await graphRevs(repo, view);
     const base = ['log', ...which, '--date-order', '--format=%H'];
-    const [all, byMessage, byAuthor] = await Promise.all([
-      git(repo, base),
-      git(repo, [...base, '-i', '--fixed-strings', `--grep=${q}`]),
-      git(repo, [...base, '-i', '--fixed-strings', `--author=${q}`]),
-    ]);
-    const hit = new Set([...byMessage.split('\n'), ...byAuthor.split('\n')].filter(Boolean));
-    const prefix = /^[0-9a-f]{4,64}$/i.test(q) ? q.toLowerCase() : null;
+    /** @type {string[][]} */
+    const searches =
+      by === 'change'
+        ? // -G takes an extended regular expression: the text is escaped to match as typed.
+          [[...base, '-i', `-G${q.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`]]
+        : by === 'path'
+          ? (() => {
+              const g = q.replace(/[*?[\]\\]/g, '\\$&');
+              // A file whose name contains it, or a file in a folder whose name does.
+              return [[...base, '--', `:(glob,icase)**/*${g}*`, `:(glob,icase)**/*${g}*/**`]];
+            })()
+          : [
+              [...base, '-i', '--fixed-strings', `--grep=${q}`],
+              [...base, '-i', '--fixed-strings', `--author=${q}`],
+            ];
+    const [all, ...found] = await Promise.all([git(repo, base), ...searches.map((a) => git(repo, a))]);
+    const hit = new Set(found.flatMap((o) => o.split('\n')).filter(Boolean));
+    const prefix = by === 'message' && /^[0-9a-f]{4,64}$/i.test(q) ? q.toLowerCase() : null;
     return all
       .split('\n')
       .filter(Boolean)

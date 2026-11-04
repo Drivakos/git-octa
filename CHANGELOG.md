@@ -35,6 +35,8 @@ Each version uses up to four headings: New, Improved, Fixed and Security.
 
 - New Agent Task, in the command palette, starts Claude Code or Codex on a task in a worktree of its own, on a new branch, so your working copy stays as it is. The agent opens in a terminal with your task as its first prompt. The worktree shows which agent works there, in the left panel and on its uncommitted changes row. To start an agent in a worktree you already have, right-click it in the Worktrees section and choose Start a coding agent here.
 
+- Commit search (Ctrl+F) can also search by Changes, to find the commits that added or removed a line with your text, or by Path, to find the commits that changed a file or folder by name, even one that no longer exists. Search Commits by Changes and Search Commits by Path are also in the command palette.
+
 ### Improved
 
 - Coding Agents is now one of the main Preferences pages, so you can set up your agents before opening a repository. It also lists every repository agents can use and what they may do there.

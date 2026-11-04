@@ -2388,7 +2388,7 @@ test('drag and drop: fast-forward a branch that is not checked out (non-fast-for
   }
 });
 
-test('tags (create, annotate, push, delete from remote), push URLs, File View text, editing with CRLF kept, create/delete files, ignore whitespace, folder patches, whole-history commit search, add a submodule', async () => {
+test('tags (create, annotate, push, delete from remote), push URLs, File View text, editing with CRLF kept, create/delete files, ignore whitespace, folder patches, whole-history commit search (messages, changes, paths), add a submodule', async () => {
   {
     // Everyday basics: tags, remotes, files, folders, search.
     const d = path.join(tmp, 'basics');
@@ -2476,6 +2476,14 @@ test('tags (create, annotate, push, delete from remote), push URLs, File View te
     );
     assert.deepEqual(await ops.searchCommits(d, second.slice(0, 8)), [{ sha: second, index: 0 }]);
     assert.deepEqual(await ops.searchCommits(d, 'no such text'), []);
+    // By change: an added or removed line has the text, matched as typed.
+    assert.deepEqual(await ops.searchCommits(d, 'TWO', {}, 'change'), [{ sha: first, index: 1 }]);
+    assert.deepEqual(await ops.searchCommits(d, 'needle', {}, 'change'), []);
+    assert.deepEqual(await ops.searchCommits(d, 'o.*e', {}, 'change'), []);
+    // By path: a changed file's path has the text.
+    assert.deepEqual(await ops.searchCommits(d, 'B.TXT', {}, 'path'), [{ sha: second, index: 0 }]);
+    assert.deepEqual(await ops.searchCommits(d, '*', {}, 'path'), []);
+    await assert.rejects(ops.searchCommits(d, 'x', {}, 'everything'), /Unknown search/);
 
     // A submodule from a local repository.
     Object.assign(process.env, {

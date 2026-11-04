@@ -523,11 +523,15 @@ const TOOLS = [
   tool(
     'search_commits',
     'Search commits',
-    'Commits on any branch whose message or author contains the text (case-insensitive), or whose sha starts with it, newest first.',
-    { query: { type: 'string', description: 'The text to look for.' }, limit: LIMIT(20, 200) },
+    "Commits on any branch, newest first, that match the text (case-insensitive). By message (the default): the message or author contains it, or the sha starts with it. By change: an added or removed line contains it. By path: a changed file's path contains it.",
+    {
+      query: { type: 'string', description: 'The text to look for.' },
+      by: { type: 'string', enum: ['message', 'change', 'path'], description: 'What to search. Default: message.' },
+      limit: LIMIT(20, 200),
+    },
     ['query'],
     async (repo, a) => {
-      const hits = (await git.ops.searchCommits(repo, a.query)).slice(0, a.limit ?? 20);
+      const hits = (await git.ops.searchCommits(repo, a.query, {}, a.by ?? 'message')).slice(0, a.limit ?? 20);
       if (!hits.length) return [];
       // Matches carry their row in the graph's order; the log in that order has their details.
       const rows = await git.ops.log(repo, hits[hits.length - 1].index + 1);

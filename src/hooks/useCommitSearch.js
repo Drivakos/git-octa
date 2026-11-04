@@ -15,7 +15,10 @@ export default function useCommitSearch({
 }) {
   const [searchOpen, setSearchOpen] = useState(false);
   const [search, setSearch] = useState('');
-  // Commit search over the whole history: { q, list: [{ sha, index }] }.
+  // What the text matches: 'message' (message, author or SHA), 'change' (an
+  // added or removed line) or 'path' (a changed file's path).
+  const [searchBy, setSearchBy] = useState('message');
+  // Commit search over the whole history: { q, by, list: [{ sha, index }] }.
   const [historyHits, setHistoryHits] = useState(null);
   const searchRef = useRef(null);
   useEffect(() => {
@@ -25,21 +28,21 @@ export default function useCommitSearch({
     const timer = setTimeout(() => {
       const { hide, focus } = refViewRef.current;
       api
-        .git('searchCommits', text, { hide, focus })
+        .git('searchCommits', text, { hide, focus }, searchBy)
         .then((list) => {
-          if (repoRef.current === repoPath) setHistoryHits({ q: text, list });
+          if (repoRef.current === repoPath) setHistoryHits({ q: text, by: searchBy, list });
         })
         .catch(() => {});
     }, 250);
     return () => clearTimeout(timer);
-  }, [search, searchOpen, repoPath, repoRef, refViewRef]);
+  }, [search, searchBy, searchOpen, repoPath, repoRef, refViewRef]);
   // Opening another repository clears the search.
   useEffect(() => setSearch(''), [repoPath]);
-  // The loaded commits match at once; then git searches the whole history
-  // (full messages, authors, sha).
+  // By message, the loaded commits match at once; then git searches the whole
+  // history (full messages, authors, sha). Changes and paths wait for git.
   const searchText = search.trim();
   const loadedMatches =
-    searchText && data
+    searchText && data && searchBy === 'message'
       ? data.graphLog
           .map((c, index) => ({ c, index }))
           .filter(
@@ -51,7 +54,10 @@ export default function useCommitSearch({
           )
           .map(({ c, index }) => ({ sha: c.sha, index }))
       : [];
-  const fromHistory = historyHits && historyHits.q === searchText ? historyHits.list : null;
+  const fromHistory =
+    historyHits && historyHits.q === searchText && historyHits.by === searchBy ? historyHits.list : null;
+  // Git is still searching changes or paths.
+  const searching = !!searchText && searchBy !== 'message' && !fromHistory;
   const searchMatches = fromHistory ?? loadedMatches;
   const searchHits = useMemo(() => (fromHistory ? new Set(fromHistory.map((m) => m.sha)) : null), [fromHistory]);
   const matchIndex = selection.type === 'commit' ? searchMatches.findIndex((c) => c.sha === selection.sha) : -1;
@@ -77,5 +83,18 @@ export default function useCommitSearch({
   useEffect(() => {
     if (onlySha && matchIndex === -1) stepMatch(1);
   }, [onlySha]); // eslint-disable-line react-hooks/exhaustive-deps
-  return { search, setSearch, searchOpen, setSearchOpen, searchRef, searchMatches, searchHits, matchIndex, stepMatch };
+  return {
+    search,
+    setSearch,
+    searchBy,
+    setSearchBy,
+    searching,
+    searchOpen,
+    setSearchOpen,
+    searchRef,
+    searchMatches,
+    searchHits,
+    matchIndex,
+    stepMatch,
+  };
 }

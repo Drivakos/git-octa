@@ -370,6 +370,16 @@ describe('tools', () => {
       [[second, 'add three and bee']],
     );
     assert.deepEqual(await c.call('search_commits', { query: 'nothing like this' }), []);
+    // By change and by path.
+    assert.deepEqual(
+      (await c.call('search_commits', { query: 'BEE', by: 'change' })).map((x) => x.sha),
+      [second],
+    );
+    assert.deepEqual(
+      (await c.call('search_commits', { query: 'b.txt', by: 'path' })).map((x) => x.sha),
+      [second],
+    );
+    await assert.rejects(c.call('search_commits', { query: 'x', by: 'all' }), /by/);
   });
 
   test('branches, worktrees, stashes', async () => {

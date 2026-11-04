@@ -495,6 +495,26 @@ ok(
   "Ctrl+F search dims non-matching commits and steps through 3 matches with Enter and the arrow keys; ← → step in and out of a match's files",
 );
 
+{
+  // By change: only "Polish login" added a line with "more", so it is selected at once.
+  await key('f', { ctrl: true });
+  await waitFor(`document.querySelector('.search-bar input')`, 'search bar');
+  await run(`$click('[data-test=search-by] button', 'Changes')`);
+  await run(`$type('.search-bar input', 'MORE')`);
+  await waitFor(
+    `/1 of 1/.test(document.querySelector('.search-bar').textContent) && $t('.commit-panel', 'Polish login')`,
+    'the commit that added the text',
+  );
+  await shot('06b-search-changes');
+  // By path: the two commits that changed login.txt.
+  await run(`$click('[data-test=search-by] button', 'Path')`);
+  await run(`$type('.search-bar input', 'LOGIN.txt')`);
+  await waitFor(`/ of 2/.test(document.querySelector('.search-bar').textContent)`, 'the commits that changed the file');
+  await run(`$click('[data-test=search-by] button', 'Message')`);
+  await key('Escape');
+  ok('Ctrl+F searches by the text a commit added or removed, and by the path of a file it changed');
+}
+
 await run(`document.querySelector('.tool-caret').click()`);
 await waitFor(`$t('.context-menu button', 'Pull (rebase)')`, 'pull menu');
 await shot('07-pull-menu');

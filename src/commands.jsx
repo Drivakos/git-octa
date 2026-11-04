@@ -54,6 +54,7 @@ export default function appCommands(ctx) {
     updates,
     searchOpen,
     setSearch,
+    setSearchBy,
     setZoomState,
     activate,
     activeTab,
@@ -425,10 +426,29 @@ export default function appCommands(ctx) {
         C(
           'Search Commits',
           () => {
+            setSearchBy('message');
             setSearchOpen(true);
             setTimeout(() => searchRef.current?.focus(), 0);
           },
           { keys: 'Ctrl+F' },
+        ),
+        C(
+          'Search Commits by Changes',
+          () => {
+            setSearchBy('change');
+            setSearchOpen(true);
+            setTimeout(() => searchRef.current?.focus(), 0);
+          },
+          { keywords: 'pickaxe code text added removed find' },
+        ),
+        C(
+          'Search Commits by Path',
+          () => {
+            setSearchBy('path');
+            setSearchOpen(true);
+            setTimeout(() => searchRef.current?.focus(), 0);
+          },
+          { keywords: 'file folder name find' },
         ),
         C('Undo', act.undo, { keys: 'Ctrl+Z' }),
         C('Redo', act.redo, { keys: REDO_KEYS }),
