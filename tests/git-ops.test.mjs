@@ -594,7 +594,7 @@ chain('pull, conflicts, rebase and history editing: two clones of one remote', (
       const { ignorePattern, coauthors } = await import(APP + '/src/util.js');
       assert.deepEqual(
         coauthors(
-          'fix it\n\nbody\n\nCo-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>\nco-authored-by:Ann Lee <ann@x.io>\nCo-authored-by: no email',
+          'fix it\n\nbody\n\nCo-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>\nco-authored-by:Ann Lee <ann@x.io>\nCo-authored-by: no email\nCo-Authored-By: Claude Opus 5.5 <NoReply@anthropic.com>',
         ),
         [
           { name: 'Claude Opus 5.5', email: 'noreply@anthropic.com' },

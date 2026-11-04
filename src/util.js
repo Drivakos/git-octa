@@ -55,11 +55,16 @@ export function stashName(message = '') {
 }
 
 // "Co-authored-by: Name <email>" trailers, read for the
-// commit panel's "Co-authors:" row.
+// commit panel's "Co-authors:" row. Each person once, by email: squashed
+// commits often repeat the same trailer.
 export function coauthors(message = '') {
-  return [...message.matchAll(/^co-authored-by:\s*([^\s<>]+(?:\s+[^\s<>]+)*)\s*<([^<>]+)>/gim)].map(
-    ([, name, email]) => ({ name, email }),
-  );
+  const seen = new Set();
+  return [...message.matchAll(/^co-authored-by:\s*([^\s<>]+(?:\s+[^\s<>]+)*)\s*<([^<>]+)>/gim)]
+    .map(([, name, email]) => ({ name, email }))
+    .filter(({ email }) => {
+      const key = email.trim().toLowerCase();
+      return !seen.has(key) && seen.add(key);
+    });
 }
 
 // "/Users/me/code/app" -> the text before the first folder, then each folder
