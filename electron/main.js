@@ -211,9 +211,11 @@ function queueOpens(targets) {
   showWindow();
 }
 queueOpens(launch.fromArgv(process.argv, process.cwd(), argvSkip));
+if (launch.outdatedLauncher(process.argv)) app.whenReady().then(() => menu.outdatedCommand());
 app.on('second-instance', (_e, argv, cwd) => {
   showWindow();
   queueOpens(launch.fromArgv(argv, cwd, argvSkip));
+  if (launch.outdatedLauncher(argv)) menu.outdatedCommand();
 });
 // macOS delivers links as an event, possibly before the app is ready.
 app.on('open-url', (e, url) => {

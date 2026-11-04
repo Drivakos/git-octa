@@ -56,6 +56,8 @@ function fromUrl(url, p = path) {
 function fromArgv(argv, cwd, skip) {
   /** @type {OpenTarget[]} */
   const out = [];
+  // `git-octa --json …` through a launcher too old to run it: its words aren't paths.
+  if (outdatedLauncher(argv)) return out;
   let skipped = 0;
   for (const arg of argv) {
     if (!arg || arg.startsWith('-')) continue;
@@ -80,4 +82,11 @@ function fromArgv(argv, cwd, skip) {
   return out;
 }
 
-module.exports = { PROTOCOL, fromUrl, fromArgv };
+/**
+ * Whether a command line came from a git-octa launcher written before
+ * `git-octa --json`, which passes it to the app instead of running the tool.
+ * @param {string[]} argv
+ */
+const outdatedLauncher = (argv) => argv.includes('--json');
+
+module.exports = { PROTOCOL, fromUrl, fromArgv, outdatedLauncher };

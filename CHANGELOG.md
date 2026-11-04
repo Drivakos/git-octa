@@ -27,7 +27,7 @@ Each version uses up to four headings: New, Improved, Fixed and Security.
 - The start page has a Coding agents card, which says how many repositories agents can use and opens their settings.
 - Set Up Coding Agents in the command palette.
 
-- Agents and scripts without MCP support can use Git Octa from a terminal: `git-octa --json status`, `git-octa --json log --limit 20` and the other tools print JSON, with the same permissions as in Preferences ▸ Coding Agents. `git-octa --json` lists them. Run Preferences ▸ Coding Agents ▸ Add again, or Install Command Line Tool, to update the git-octa command.
+- Agents and scripts without MCP support can use Git Octa from a terminal: `git-octa --json status`, `git-octa --json log --limit 20` and the other tools print JSON, with the same permissions as in Preferences ▸ Coding Agents. `git-octa --json` lists them. If your git-octa command is older than this, running `git-octa --json` opens Git Octa and offers to update the command, instead of trying to open its words as repositories.
 
 - Copy context for AI chat, in the menu of the uncommitted changes row and in the command palette, copies the branch, how far it is ahead or behind, the last ten commits and your uncommitted changes as one block to paste into any AI chat. New files are listed by name, without their contents.
 

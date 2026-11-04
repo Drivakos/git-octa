@@ -8,7 +8,7 @@ import { after, describe, test } from 'node:test';
 
 const APP = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
 const require = createRequire(import.meta.url);
-const { fromArgv, fromUrl } = require(APP + '/electron/launch.js');
+const { fromArgv, fromUrl, outdatedLauncher } = require(APP + '/electron/launch.js');
 
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'octa-launch-'));
 after(() => fs.rmSync(tmp, { recursive: true, force: true }));
@@ -57,6 +57,13 @@ describe('fromUrl', () => {
 });
 
 describe('fromArgv', () => {
+  test('an outdated launcher passing git-octa --json opens nothing', () => {
+    const argv = ['/bin/electron', '/app', '--json', 'log', '--limit', '20'];
+    assert.deepEqual(fromArgv(argv, tmp, 2), []);
+    assert.equal(outdatedLauncher(argv), true);
+    assert.equal(outdatedLauncher(['/bin/electron', '/app', '.']), false);
+  });
+
   test('skips the executable and options, resolves paths against the folder it ran in', () => {
     fs.mkdirSync(path.join(tmp, 'repo'));
     assert.deepEqual(fromArgv(['/bin/electron', '/app', '--inspect', '.', 'repo'], tmp, 2), [

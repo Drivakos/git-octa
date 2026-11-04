@@ -69,6 +69,20 @@ async function installCommand() {
   }
 }
 
+// `git-octa --json` reached the app: the installed launcher predates it.
+async function outdatedCommand() {
+  const { response } = await dialog.showMessageBox(win, {
+    type: 'info',
+    message: 'The git-octa command is out of date',
+    detail:
+      "It doesn't run `git-octa --json` yet, so it opened Git Octa instead. Update it, then run your command again.",
+    buttons: ['Update the Command', 'Cancel'],
+    defaultId: 0,
+    cancelId: 1,
+  });
+  if (response === 0) await installCommand();
+}
+
 function template() {
   const mac = process.platform === 'darwin';
   const repo = { enabled: state.repo };
@@ -229,6 +243,7 @@ function build() {
 }
 
 module.exports = {
+  outdatedCommand,
   init(window) {
     win = window;
     build();

@@ -1323,6 +1323,57 @@ await waitFor(`${activeTab}.includes('demo-three')`, 'confirmed link opens the r
 ok(
   'git-octa <path> and git-octa:// links open (or switch to) a tab; a link selects its commit, an unknown folder asks first',
 );
+// A git-octa launcher from before `git-octa --json` hands the words to the
+// app: it opens nothing and offers to update the command. The question is
+// answered (Cancel) in the main process, through the inspector run-ui.mjs starts.
+const mainEval = async (expression) => {
+  const [target] = await (await fetch('http://127.0.0.1:9340/json/list')).json();
+  const sock = new WebSocket(target.webSocketDebuggerUrl);
+  await new Promise((r) => sock.addEventListener('open', r));
+  const reply = new Promise((r) =>
+    sock.addEventListener('message', (m) => {
+      const msg = JSON.parse(m.data);
+      if (msg.id === 1) r(msg);
+    }),
+  );
+  sock.send(
+    JSON.stringify({
+      id: 1,
+      method: 'Runtime.evaluate',
+      params: { expression, awaitPromise: true, returnByValue: true },
+    }),
+  );
+  const { result } = await reply;
+  sock.close();
+  return result.result?.value;
+};
+if (!process.env.GITOCTA_APP_BIN) {
+  await mainEval(`(() => {
+    const { dialog } = process.mainModule.require('electron');
+    const real = dialog.showMessageBox;
+    globalThis.__asked = null;
+    dialog.showMessageBox = async (...a) => {
+      dialog.showMessageBox = real;
+      globalThis.__asked = (a.length > 1 ? a[1] : a[0]).message;
+      return { response: 1, checkboxChecked: false };
+    };
+  })()`);
+  const tabs = await run(`return $all('.tab').length`);
+  launch('--json', 'log', '--limit', '20');
+  for (let i = 0; !(await mainEval('globalThis.__asked')); i++) {
+    if (i > 100) throw new Error('no question about the outdated git-octa command');
+    await sleep(100);
+  }
+  if ((await mainEval('globalThis.__asked')) !== 'The git-octa command is out of date')
+    throw new Error('asked: ' + (await mainEval('globalThis.__asked')));
+  await sleep(500);
+  if (
+    (await run(`return $all('.tab').length`)) !== tabs ||
+    (await run(`return !!$t('.toast', 'Not a Git repository')`))
+  )
+    throw new Error('an outdated launcher’s --json words opened as repositories');
+  ok('git-octa --json through an outdated launcher opens nothing and offers to update the command');
+}
 
 // --- resizing panels and graph columns ------------------------------------------
 await run(
