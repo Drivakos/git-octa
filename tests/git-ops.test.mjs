@@ -38,9 +38,9 @@ const { combinedRange, planRebase, planMove } = await import(APP + '/src/multi.j
 
 process.env.GIT_AUTHOR_NAME = process.env.GIT_COMMITTER_NAME = 'Test User';
 process.env.GIT_AUTHOR_EMAIL = process.env.GIT_COMMITTER_EMAIL = 'test@example.com';
-process.env.GIT_CONFIG_GLOBAL = '/dev/null';
+process.env.GIT_CONFIG_GLOBAL = os.devNull;
 
-// GITOCTA_TEST_GIT=bundled runs every check, setup included, on the git
+// GITOCTA_TEST_GIT=bundled (git-ops.bundled.test.mjs) runs every check, setup included, on the git
 // bundled with Git Octa (fetch it first with `npm run fetch-git`).
 const GIT_MODE = process.env.GITOCTA_TEST_GIT ?? '';
 if (GIT_MODE === 'bundled') {
@@ -1352,7 +1352,7 @@ test('commit signing: generate a GPG key (4096-bit, passphrase via stdin); SSH a
   process.env.GIT_CONFIG_GLOBAL = globalCfg;
   await ops.setSigningConfig(sig, { signCommits: true, format: 'ssh' }, true);
   assert.match(read(tmp, 'gitconfig'), /gpgsign = true/);
-  process.env.GIT_CONFIG_GLOBAL = '/dev/null';
+  process.env.GIT_CONFIG_GLOBAL = os.devNull;
   const home = process.env.HOME;
   process.env.HOME = tmp;
   fs.mkdirSync(path.join(tmp, '.ssh'));

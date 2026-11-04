@@ -18,7 +18,7 @@ const env = {
   GIT_COMMITTER_NAME: 'Test User',
   GIT_AUTHOR_EMAIL: 'test@example.com',
   GIT_COMMITTER_EMAIL: 'test@example.com',
-  GIT_CONFIG_GLOBAL: '/dev/null',
+  GIT_CONFIG_GLOBAL: os.devNull,
 };
 // realpath: macOS's /var -> /private/var symlink would otherwise differ from the paths git reports.
 const tmp = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'octa-mcp-')));

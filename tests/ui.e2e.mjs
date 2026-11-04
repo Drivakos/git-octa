@@ -62,7 +62,7 @@ const waitFor = async (cond, what, timeout = 15000) => {
     await sleep(150);
   }
   await shot('FAILED-' + what.replace(/\W+/g, '-'));
-  // A hidden or covered window pauses animation frames (run-ui.sh asks Chromium not to).
+  // A hidden or covered window pauses animation frames (run-ui.mjs asks Chromium not to).
   const shown = await run('return document.visibilityState').catch(() => 'unknown');
   throw new Error(`Timed out waiting for: ${what} (page ${shown})`);
 };
@@ -134,7 +134,7 @@ const openIntegration = async (id) => {
   await run(`$click('[data-integration=${id}]')`);
   await waitFor(`document.querySelector('[data-integration=${id}].on')`, `integration page: ${id}`);
 };
-// The main process, through the inspector run-ui.sh starts it with: answers
+// The main process, through the inspector run-ui.mjs starts it with: answers
 // native dialogs, which the page can't reach.
 const mainEval = async (expression) => {
   const [target] = await (await fetch('http://127.0.0.1:9340/json/list')).json();
@@ -2621,7 +2621,7 @@ ok(
     `${allow} && !${allow}.checked && ${change}.disabled && ${remote}.disabled && ${rewrite}.disabled`,
     'coding agents page',
   );
-  // Setup: the stand-in Claude Code (run-ui.sh) gets the tests' own git-octa command, by its full path.
+  // Setup: the stand-in Claude Code (run-ui.mjs) gets the tests' own git-octa command, by its full path.
   const agentsDir = path.join(path.dirname(shotsDir), 'agents');
   const launcherFile = path.join(agentsDir, 'bin', 'git-octa');
   await waitFor(

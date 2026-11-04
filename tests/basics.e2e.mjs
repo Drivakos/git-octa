@@ -60,7 +60,7 @@ const waitFor = async (cond, what, timeout = 15000) => {
     await sleep(150);
   }
   await shot('FAILED-' + what.replace(/\W+/g, '-'));
-  // A hidden or covered window pauses animation frames (run-ui.sh asks Chromium not to).
+  // A hidden or covered window pauses animation frames (run-ui.mjs asks Chromium not to).
   const shown = await run('return document.visibilityState').catch(() => 'unknown');
   throw new Error(`Timed out waiting for: ${what} (page ${shown})`);
 };
@@ -94,7 +94,7 @@ await run(`
 `);
 
 // Everyday basics: tags, remotes, files, folders, search and more.
-// Run: bash tests/run-ui.sh basics.e2e.mjs
+// Run: node tests/run-ui.mjs basics.e2e.mjs
 const demo = path.join(fixture, 'demo');
 const main = gitc(demo, 'symbolic-ref', '--short', 'HEAD');
 const keyX = (k, { ctrl, shift, alt, code } = {}) =>
@@ -1291,7 +1291,7 @@ ok('status bar path: each folder opens or copies from its menu; only the reposit
 // --- opening from the command line and links -----------------------------------
 // A second Git Octa hands its arguments to the running one and quits.
 const launch = (...args) => {
-  const [bin, ...pre] = process.env.OCTA_LAUNCH.split(' ');
+  const [bin, ...pre] = JSON.parse(process.env.OCTA_LAUNCH);
   execFileSync(bin, [...pre, ...args], {
     cwd: fixture,
     env: { ...process.env, GITOCTA_USER_DATA: process.env.OCTA_USER_DATA },
