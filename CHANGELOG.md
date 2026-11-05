@@ -16,6 +16,8 @@ Each version uses up to four headings: New, Improved, Fixed and Security.
 
 ## Unreleased
 
+## 0.10.0 - 2026-11-05
+
 ### New
 
 - Coding agents can now also fetch, pull and push, in the repositories where you turn on Preferences ▸ Coding Agents ▸ Let coding agents use remotes. They use the logins git finds on its own and are never asked for a password.
