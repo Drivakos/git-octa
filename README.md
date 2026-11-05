@@ -107,7 +107,8 @@ Releases are published to
 [Drivakos/git-octa-releases](https://github.com/Drivakos/git-octa-releases),
 a repository that holds only the installers, which installed apps read
 anonymously for updates. The
-workflow's release job needs a `RELEASES_TOKEN` secret: a fine-grained token
+workflow's release job needs a `RELEASES_TOKEN` secret in the `production`
+environment: a fine-grained token
 with Contents: write on that repository only. To build and upload by hand
 instead, run `/release` in Claude Code on each OS
 ([.claude/commands/release.md](.claude/commands/release.md)): it builds that

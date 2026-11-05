@@ -92,7 +92,8 @@ why an OS's files are uploaded together or not at all.
   builds every OS and creates the draft in `git-octa-releases`, with the same
   title and notes as `/release`. If that release already exists, CI stops
   rather than mix its builds with the ones there. It needs the
-  `RELEASES_TOKEN` secret: a fine-grained token with Contents: write on that
+  `RELEASES_TOKEN` secret in the `production` environment: a fine-grained
+  token with Contents: write on that
   repository only. While CI is blocked, `/release` on each machine replaces
   it.
 
