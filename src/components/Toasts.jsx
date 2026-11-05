@@ -4,6 +4,8 @@ import { ErrorStamp, SuccessStamp } from './Motion.jsx';
 // Long messages (git output) show their first lines, with the rest a click away.
 function Toast({ t, onDismiss, onHold }) {
   const textRef = useRef(null);
+  // The first action is the main button; any others sit beside it, quieter.
+  const actions = t.actions ?? (t.action ? [t.action] : []);
   const [long, setLong] = useState(false);
   const [open, setOpen] = useState(false);
   useLayoutEffect(() => {
@@ -26,21 +28,22 @@ function Toast({ t, onDismiss, onHold }) {
         </pre>
       </div>
       {open && t.details && <pre className="toast-details">{t.details}</pre>}
-      {(long || open || t.count > 1 || t.details || t.action) && (
+      {(long || open || t.count > 1 || t.details || actions.length > 0) && (
         <div className="toast-foot">
           {t.count > 1 && <span className="toast-count">×{t.count}</span>}
-          {t.action && (
+          {actions.map((a, i) => (
             <button
-              className="toast-action"
+              key={a.label}
+              className={i === 0 ? 'toast-action' : 'toast-more'}
               onClick={(e) => {
                 e.stopPropagation();
                 onDismiss(t.id);
-                t.action.run();
+                a.run();
               }}
             >
-              {t.action.label}
+              {a.label}
             </button>
-          )}
+          ))}
           {(long || open || t.details) && (
             <button
               className="toast-more"

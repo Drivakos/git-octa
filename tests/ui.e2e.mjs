@@ -3042,6 +3042,47 @@ const keyAdded = async (host, name) => {
   await run(`$click('.modal .dialog-actions button', 'Cancel')`);
   // A development build can't install it, so the status bar links to the release page.
   await waitFor(`$t('[data-test=update]', 'Git Octa 99.0.0 is available')`, 'update in the status bar');
+  // It also gets a notification that stays up. Closing it only hides it until the next start.
+  await waitFor(
+    `$t('.toast', 'Git Octa 99.0.0 is available') && $t('.toast .toast-action', 'Download') && $t('.toast .toast-more', "Don't show again")`,
+    'update notification',
+  );
+  await shot('39a-update-notification');
+  await run(`$click('.toast', 'Git Octa 99.0.0 is available')`);
+  await waitFor(`!$t('.toast', 'Git Octa 99.0.0 is available')`, 'update notification closed');
+  assert((await run(`return localStorage.getItem('octa.updateNoticeSkipped')`)) === null, 'closing skips nothing');
+  // Don't show again skips that version only: the next one notifies again.
+  const newRelease = (tag) => ({ tag_name: tag, html_url: release.html_url });
+  const checkNow = async () => {
+    await key('P', { ctrl: true, shift: true });
+    await palette('check for updates');
+    await waitFor(`$t('.modal h3', 'Update available')`, 'update offered again');
+    await run(`$click('.modal .dialog-actions button', 'Cancel')`);
+  };
+  release = newRelease('v99.1.0');
+  await checkNow();
+  await waitFor(`$t('.toast', 'Git Octa 99.1.0 is available')`, 'newer update notification');
+  await run(`$click('.toast .toast-more', "Don't show again")`);
+  await waitFor(`!$t('.toast', 'Git Octa 99.1.0 is available')`, 'update notification skipped');
+  assert(
+    (await run(`return localStorage.getItem('octa.updateNoticeSkipped')`)) === '"99.1.0"',
+    'skipped version remembered',
+  );
+  release = newRelease('v99.2.0');
+  await checkNow();
+  await waitFor(`$t('.toast', 'Git Octa 99.2.0 is available')`, 'next version notifies again');
+  await run(`$click('.toast', 'Git Octa 99.2.0 is available')`);
+  // A skipped version (as on a later start) gets no notification, only the status bar.
+  await run(`localStorage.setItem('octa.updateNoticeSkipped', '"99.3.0"')`);
+  release = newRelease('v99.3.0');
+  await checkNow();
+  await waitFor(`$t('[data-test=update]', 'Git Octa 99.3.0 is available')`, 'status bar offers the skipped version');
+  await sleep(500);
+  assert(
+    !(await run(`return !!$t('.toast', 'Git Octa 99.3.0 is available')`)),
+    'no notification for a skipped version',
+  );
+  await run(`localStorage.removeItem('octa.updateNoticeSkipped')`);
   release = { tag_name: 'v0.5.0', html_url: release.html_url };
   await key('P', { ctrl: true, shift: true });
   await palette('check for updates');
@@ -3062,7 +3103,7 @@ const keyAdded = async (host, name) => {
   await run(`$click('[data-test=update]')`);
   await waitFor(`!document.querySelector('[data-test=update]')`, 'check error cleared after a retry');
   assert(
-    releaseAuth.length === 4 && releaseAuth.every((a) => a === null),
+    releaseAuth.length === 7 && releaseAuth.every((a) => a === null),
     'no token sent: ' + JSON.stringify(releaseAuth),
   );
   const startBranch = gitc(demo, 'branch', '--show-current');

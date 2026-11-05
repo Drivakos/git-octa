@@ -327,7 +327,7 @@ export default function App() {
   // --- feedback --------------------------------------------------------
 
   const { toasts, toast, dismissToast, holdToast, note } = useToasts(desktopNotifications);
-  const updates = useUpdates(toast);
+  const updates = useUpdates(toast, desktopNotifications);
   useReleaseNote(toast, desktopNotifications);
 
   // --- loading ---------------------------------------------------------
