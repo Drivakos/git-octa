@@ -126,7 +126,7 @@ async function worktreeFolder(roots, dir, home = os.homedir(), gitDirs = []) {
   );
 }
 
-// The client's name from initialize, for the question the app asks.
+// The client's name from initialize, for the question the app asks and the Agents log.
 let agentName = 'A coding agent';
 /** @param {string} name */
 const setAgentName = (name) => {
@@ -171,4 +171,4 @@ async function guarded(repo, label, keep, fn) {
   }
 }
 
-module.exports = { userData, access, worktreeFolder, approve, guarded, setAgentName };
+module.exports = { userData, access, worktreeFolder, approve, guarded, setAgentName, agentName: () => agentName };

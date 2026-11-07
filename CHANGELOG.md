@@ -16,6 +16,10 @@ Each version uses up to four headings: New, Improved, Fixed and Security.
 
 ## Unreleased
 
+### New
+
+- Activity Log ▸ Agents lists every step coding agents took through Git Octa, in any repository: which agent, what it did and the git commands it ran, including the steps it wasn't allowed to take. Unlike the rest of the Activity Log, it's kept across restarts. Steps that only read show with Show read-only tools.
+
 ### Improved
 
 - When a new version of Git Octa is out, a notification says so each time you start the app, with a button to update. Closing it hides it until the next start; Don't show again stops it for that version, and the next version shows it again. The status bar still shows the update either way. With system notifications on, it also shows on your desktop while Git Octa is in the background.

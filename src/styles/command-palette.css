@@ -168,6 +168,14 @@
   margin: 2px 0 4px 2ch;
   color: var(--text-dim);
 }
+.activity-command {
+  display: block;
+  margin-left: 2ch;
+  color: var(--text-dim);
+}
+.activity-command.failed {
+  color: var(--red);
+}
 .activity-ms {
   color: var(--accent);
   white-space: nowrap;

@@ -43,6 +43,7 @@ export interface Invoke {
   git: [op: keyof Ops, repo: Repo, ...args: unknown[]];
   'git:cancel': [];
   'activity:list': [];
+  'agents:log': [];
   'repo:pickDir': [title: string];
   'repo:open': [dir: Dir];
   /** Repositories asked for on the command line or by a git-octa:// link. */
@@ -171,6 +172,8 @@ export interface Events {
   'askpass:prompt': [id: number, prompt: string, connected: { command: string } | null];
   'git:network': [count: number];
   'activity:changed': [];
+  /** A coding agent added to agent-activity.jsonl (agents:log). */
+  'agents:logChanged': [];
   'updates:state': [state: UpdateState];
   /** Repositories are waiting in app:takeOpens. */
   'app:open': [];

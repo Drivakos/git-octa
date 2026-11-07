@@ -2790,6 +2790,30 @@ ok(
   ok(
     'Coding Agents: Preferences allows reading, then changes; only then does the MCP server read or change the repository',
   );
+
+  // Activity Log ▸ Agents: the calls above, from the MCP server's process,
+  // with the commands they ran; refused calls fail; reads only when asked.
+  await run(`$click('.statusbar .sb-btn[aria-label="Activity Log"]')`);
+  await run(`$click('[data-test=activity-agents]')`);
+  await waitFor(
+    `$all('[data-test=agent-log-row]').some((r) => r.textContent.includes('Delete a branch') && r.textContent.includes('branch -D agent-e2e'))`,
+    'the agent deleting the branch, with its git command',
+  );
+  await waitFor(
+    `$all('[data-test=agent-log-row].failed').some((r) => r.textContent.includes("didn't allow deleting branch agent-e2e"))`,
+    "the delete the user didn't allow, failed",
+  );
+  if (await run(`return $all('[data-test=agent-log-row]').some((r) => r.textContent.includes(': Status'))`))
+    throw new Error('read-only tool calls are hidden by default');
+  await run(`$click('.activity-reads input')`);
+  await waitFor(`$all('[data-test=agent-log-row]').some((r) => r.textContent.includes(': Status'))`, 'reads shown');
+  await shot('37c-activity-agents');
+  await run(`$click('.activity-reads input')`);
+  await run(`$click('.activity .dialog-actions button', 'Close')`);
+  await waitFor(`!document.querySelector('.activity')`, 'activity log closed');
+  ok(
+    'Activity Log ▸ Agents: what coding agents did through Git Octa, with the git commands, refusals and reads on request',
+  );
 }
 
 // The Clone dialog's list of the connected account's repositories on `host`.

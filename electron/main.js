@@ -672,6 +672,21 @@ app.whenReady().then(async () => {
       emit('activity:changed');
     }, 300);
   });
+  // Activity Log ▸ Agents: what coding agents did, from the file the MCP
+  // server appends to (agent-log.js). Watched once the log first asks.
+  let stopAgentLogWatch = null;
+  let agentLogTimer = null;
+  handle('agents:log', () => {
+    const agentLog = require('./agent-log');
+    stopAgentLogWatch ??= agentLog.watch(app.getPath('userData'), () => {
+      agentLogTimer ??= setTimeout(() => {
+        agentLogTimer = null;
+        emit('agents:logChanged');
+      }, 300);
+    });
+    return agentLog.read(app.getPath('userData'));
+  });
+  app.on('will-quit', () => stopAgentLogWatch?.());
   handle('repo:pickDir', async (title) => {
     const r = await dialog.showOpenDialog(win, { title, properties: ['openDirectory', 'createDirectory'] });
     return r.canceled ? null : r.filePaths[0];

@@ -2,9 +2,12 @@
 // What every MCP tool is made of: how it is declared (tool, writeTool,
 // remoteTool, rewriteTool: what it needs and how clients should treat it),
 // the argument schemas the tools share, their helpers, and runTool, which
-// checks a call and runs it.
+// checks a call, runs it and adds it to Activity Log ▸ Agents (agent-log.js).
+const path = require('node:path');
 const git = require('../git');
-const { access } = require('./access');
+const activity = require('../activity');
+const agentLog = require('../agent-log');
+const { access, agentName, userData } = require('./access');
 
 // Characters in one tool result. Longer ones are cut, saying so.
 const MAX_TEXT = 100_000;
@@ -84,7 +87,7 @@ const LIMIT = (/** @type {number} */ fallback, /** @type {number} */ max) => ({
  * @typedef {{ name: string, title: string, description: string,
  *   inputSchema: { type: 'object', properties: Record<string, any>, required: string[], additionalProperties: false },
  *   annotations: { readOnlyHint: boolean, destructiveHint?: boolean, openWorldHint: boolean },
- *   needs: ('write' | 'remote' | 'rewrite')[],
+ *   needs: import('../agent-access').Level[],
  *   run: (repo: string, args: Record<string, any>, prefs: Record<string, any>) => Promise<unknown> }} Tool
  */
 
@@ -156,11 +159,38 @@ function text(value) {
   return s.length > MAX_TEXT ? `${s.slice(0, MAX_TEXT)}\n… cut at ${MAX_TEXT} of ${s.length} characters` : s;
 }
 
-/** Checks the arguments and the user's permission, then runs the tool. @param {Tool} t @param {any} args */
+/**
+ * Checks the arguments and the user's permission, then runs the tool, and
+ * logs the call with the commands it ran, also when it fails or is refused.
+ * @param {Tool} t @param {any} args
+ */
 async function runTool(t, args) {
-  check(t, args);
-  const { repo, prefs } = await access(args.repo, t.needs);
-  return t.run(repo, args, prefs);
+  const time = Date.now();
+  /** @type {any[]} */
+  const commands = [];
+  let repo = path.resolve(typeof args?.repo === 'string' && args.repo ? args.repo : process.cwd());
+  let error = null;
+  try {
+    check(t, args);
+    const allowed = await access(args.repo, t.needs);
+    repo = allowed.repo;
+    return await activity.capture(commands, () => t.run(allowed.repo, args, allowed.prefs));
+  } catch (e) {
+    error = activity.brief(e instanceof Error ? e.message : e);
+    throw e;
+  } finally {
+    agentLog.record(userData(), {
+      time,
+      agent: agentName(),
+      tool: t.name,
+      title: t.title,
+      repo,
+      read: t.annotations.readOnlyHint,
+      ms: Date.now() - time,
+      error,
+      commands: commands.map((c) => ({ text: c.text, read: c.read, ms: c.ms, error: c.error })),
+    });
+  }
 }
 
 module.exports = {

@@ -3,6 +3,7 @@
 // update check. Kept in memory for this session only. Credentials in command
 // lines and URLs are masked; request bodies and command input are never kept.
 const path = require('node:path');
+const { AsyncLocalStorage } = require('node:async_hooks');
 
 // Reads come in bursts on every refresh, so they have their own limit and
 // never push out the commands that change something.
@@ -11,6 +12,8 @@ const entries = [];
 const counts = { read: 0, other: 0 };
 let nextId = 1;
 let listener = () => {};
+// The list capture() fills while its function runs.
+const capturing = new AsyncLocalStorage();
 const onChange = (fn) => {
   listener = fn;
 };
@@ -35,6 +38,7 @@ function add(entry) {
   };
   const bucket = e.read ? 'read' : 'other';
   entries.push(e);
+  capturing.getStore()?.push(e);
   if (++counts[bucket] > MAX[bucket]) {
     entries.splice(
       entries.findIndex((x) => x.read === e.read),
@@ -56,6 +60,14 @@ function add(entry) {
 }
 
 const list = () => entries.map((e) => ({ ...e }));
+
+/**
+ * Runs `fn`, adding to `into` every entry logged while it runs, also in work
+ * it started (the MCP server keeps a tool call's commands this way). The
+ * entries are the log's own, so they show how each one ended.
+ * @template T @param {object[]} into @param {() => Promise<T>} fn @returns {Promise<T>}
+ */
+const capture = (into, fn) => capturing.run(into, fn);
 
 // Config keys whose values are secrets (`-c http.extraHeader=Authorization: …`).
 const SECRET_KEY = /auth|token|password|passwd|secret|header|cookie|credential/i;
@@ -102,4 +114,4 @@ async function request(url, init = {}, { read = false } = {}) {
   }
 }
 
-module.exports = { add, list, onChange, commandLine, request };
+module.exports = { add, list, onChange, capture, brief, commandLine, request };

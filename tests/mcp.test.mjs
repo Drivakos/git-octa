@@ -1013,6 +1013,77 @@ describe('asking the user first', () => {
   });
 });
 
+describe('Activity Log ▸ Agents', () => {
+  const agentLog = require(APP + '/electron/agent-log.js');
+  let r, c;
+  before(async () => {
+    r = repo('agent-log');
+    write(r, 'a.txt', 'a\n');
+    sh(r, 'add', '.');
+    sh(r, 'commit', '-qm', 'first');
+    saveSettings({ [r]: { agents: true, agentsWrite: true } });
+    c = connect(r);
+    await c.send('initialize', { protocolVersion: '2025-06-18', clientInfo: { name: 'logger', title: 'Log Agent' } });
+  });
+  after(() => c.close());
+  const mine = () => agentLog.read(data).filter((e) => e.agent === 'Log Agent');
+
+  test('each call is kept with its agent, repository and the commands it ran', async () => {
+    write(r, 'b.txt', 'b\n');
+    await c.call('stage', { files: ['b.txt'] });
+    await c.call('status');
+    await assert.rejects(c.call('delete_branch', { branch: 'main' }), /discard and rewrite/);
+    const [stage, status, refused] = mine();
+    assert.deepEqual(
+      [stage.tool, stage.title, stage.repo, stage.read, stage.error],
+      ['stage', 'Stage files', r, false, null],
+    );
+    assert.ok(stage.commands.some((x) => /\badd\b.*b\.txt/.test(x.text) && !x.read && !x.error));
+    assert.equal(status.read, true);
+    assert.match(refused.error, /Let coding agents discard and rewrite/);
+    assert.deepEqual(refused.commands, []);
+    // Arguments and results are never kept.
+    assert.ok(!JSON.stringify(mine()).includes('"files"'));
+  });
+
+  test('a refused repository is logged at the folder asked for', async () => {
+    const other = repo('agent-log-other');
+    await assert.rejects(c.call('status', { repo: other }), /doesn't let coding agents read/);
+    assert.equal(mine().at(-1).repo, other);
+  });
+
+  test('past its size the log moves aside, and reading skips broken lines', () => {
+    const dir = fs.mkdtempSync(path.join(tmp, 'log-'));
+    const entry = (n) => ({
+      time: n,
+      agent: 'a',
+      tool: 't',
+      title: 'T',
+      repo: '/r',
+      read: false,
+      ms: 1,
+      error: null,
+      commands: [],
+    });
+    // About 120 bytes each: the file moves aside once it holds two.
+    for (let n = 1; n <= 4; n++) agentLog.record(dir, entry(n), 150);
+    fs.appendFileSync(path.join(dir, agentLog.NAME), '{"cut short\n');
+    assert.deepEqual(
+      agentLog.read(dir).map((e) => e.time),
+      [1, 2, 3, 4],
+    );
+    agentLog.record(dir, entry(5), 150);
+    assert.deepEqual(
+      agentLog.read(dir).map((e) => e.time),
+      [3, 4, 5],
+    );
+    assert.deepEqual(
+      agentLog.read(dir, 1).map((e) => [e.id, e.time]),
+      [[0, 5]],
+    );
+  });
+});
+
 describe('git-octa --json: one tool from the command line', () => {
   let r;
   before(() => {

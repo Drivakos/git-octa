@@ -14,12 +14,12 @@
 // or rewrite agentsRewrite, each saving a recovery point first (recovery.js).
 // While settings.agents.askFirst is on (the default), those first ask the
 // user in the running app (agent-approval.js), and refuse when it's closed.
-// The commands it runs aren't in the app's Activity Log, which lives in the
-// app's process. `git-octa --json <tool>` runs one tool the same way (mcp/cli.js).
+// Every call goes in Activity Log ▸ Agents (agent-log.js). `git-octa --json
+// <tool>` runs one tool the same way (mcp/cli.js).
 //
 // This file is the protocol and the entry point; the rest is under mcp/:
 //   access.js    who may do what, asking first, recovery points
-//   tool.js      how a tool is declared, checked and run
+//   tool.js      how a tool is declared, checked, run and logged
 //   tools/       the tools: read, write, remote, rewrite
 //   cli.js       git-octa --json
 

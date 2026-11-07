@@ -66,6 +66,7 @@ export const at = (repo) => ({ ...self, ...repoCalls(() => repo) });
 export const gitIn = (repo, op, ...args) => unwrap(window.octa.git(op, repo, ...args));
 export const cancelGit = () => unwrap(window.octa.cancelGit());
 export const activityList = () => unwrap(window.octa.activityList());
+export const agentLog = () => unwrap(window.octa.agentLog());
 export const pickDir = (title) => unwrap(window.octa.pickDir(title));
 export const openRepo = (dir) => unwrap(window.octa.openRepo(dir));
 export const takeOpens = () => unwrap(window.octa.takeOpens());
