@@ -5,6 +5,24 @@ const ops = require('./ops');
 const { git } = require('./run');
 const { files, inside, insideReal, name } = require('./validate');
 
+// Git's rule for a submodule name, which names its folder under .git/modules:
+// not empty, not absolute, no '..' part. Git ignores entries that break it.
+const validName = (n) =>
+  typeof n === 'string' && n !== '' && !path.isAbsolute(n) && !/^[a-z]:/i.test(n) && !n.split(/[\\/]/).includes('..');
+
+// The submodule's copy under .git/modules, if its real folder is in there:
+// .gitmodules comes from the repository, and a committed link on the way
+// must not point the delete somewhere else.
+async function modulesCopy(repo, subName) {
+  if (!validName(subName)) return null;
+  const base = path.resolve(repo, (await git(repo, ['rev-parse', '--git-path', 'modules'])).trim());
+  const realBase = await fs.realpath(base).catch(() => null);
+  const target = path.join(base, subName);
+  const parent = realBase && (await fs.realpath(path.dirname(target)).catch(() => null));
+  if (!parent || (parent !== realBase && !parent.startsWith(realBase + path.sep))) return null;
+  return path.join(parent, path.basename(target));
+}
+
 module.exports = {
   // Submodules: { path, sha, state: 'ok' | 'uninitialized' | 'changed' | 'conflict' }
   async submodules(repo) {
@@ -42,7 +60,7 @@ module.exports = {
       const m = /^submodule\.(.+)\.(path|url) (.*)$/.exec(line);
       if (m) (entries[m[1]] ??= {})[m[2]] = m[3];
     }
-    const [subName, entry] = Object.entries(entries).find(([, e]) => e.path === p) ?? [p, {}];
+    const [subName, entry] = Object.entries(entries).find(([n, e]) => e.path === p && validName(n)) ?? [p, {}];
     const treeSha = async (args) =>
       (/\b160000 commit ([0-9a-f]+)\t/.exec(await git(repo, args, { okCodes: [0, 128] })) ?? [])[1] ?? null;
     const recorded = await treeSha(['ls-tree', 'HEAD', '--', p]);
@@ -121,9 +139,8 @@ module.exports = {
     const info = await ops.submoduleInfo(repo, sub);
     await git(repo, ['rm', '-q', '-f', '--', info.path]);
     await git(repo, ['config', '--remove-section', `submodule.${info.name}`], { okCodes: [0, 128] });
-    const modules = (await git(repo, ['rev-parse', '--git-path', `modules/${info.name}`])).trim();
-    const full = path.resolve(repo, modules);
-    if (full.includes(`${path.sep}modules${path.sep}`)) await fs.rm(full, { recursive: true, force: true });
+    const copy = await modulesCopy(repo, info.name);
+    if (copy) await fs.rm(copy, { recursive: true, force: true });
     if (commit)
       await git(repo, [
         'commit',

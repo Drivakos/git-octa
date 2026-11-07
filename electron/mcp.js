@@ -146,12 +146,14 @@ async function access(dir, needs) {
  * (`../app-feature`). Anywhere else, committed files could be checked out
  * into a folder that something runs, such as ~/.config/git (a git config) or
  * ~/bin. A root that is the home folder, or holds it, only allows the folders
- * next to it.
+ * next to it. Never inside `gitDirs`, whatever their folders are called: a
+ * bare main repository's hooks/ would run the files checked out there.
  * @param {string[]} roots the repository and its main worktree
  * @param {string} dir an absolute path
  * @param {string} [home]
+ * @param {string[]} [gitDirs] the repository's git folders
  */
-async function worktreeFolder(roots, dir, home = os.homedir()) {
+async function worktreeFolder(roots, dir, home = os.homedir(), gitDirs = []) {
   // The nearest folder on disk, links resolved, then the part still to make.
   let base = dir;
   const rest = [];
@@ -167,6 +169,11 @@ async function worktreeFolder(roots, dir, home = os.homedir()) {
   }
   if (!rest.length) throw new Error(`${dir} already exists. Choose a new folder for the worktree.`);
   const target = path.join(base, ...rest);
+  for (const g of gitDirs) {
+    const inGit = path.relative(await fs.promises.realpath(g).catch(() => g), target);
+    if (inGit !== '..' && !inGit.startsWith(`..${path.sep}`) && !path.isAbsolute(inGit))
+      throw new Error(`Git Octa doesn't add a worktree inside the repository's git folder: ${dir}`);
+  }
   const realHome = await fs.promises.realpath(home).catch(() => home);
   for (const root of roots) {
     const real = await fs.promises.realpath(root);
@@ -735,8 +742,15 @@ const TOOLS = [
     },
     ['path', 'branch'],
     async (repo, a) => {
-      const main = (await git.ops.worktrees(repo))[0]?.path;
-      const dir = await worktreeFolder(main ? [repo, main] : [repo], path.resolve(process.cwd(), a.path));
+      // A bare main repository is a git folder, not a working tree.
+      const [first] = await git.ops.worktrees(repo);
+      const main = first && !first.bare ? first.path : null;
+      const dir = await worktreeFolder(
+        main ? [repo, main] : [repo],
+        path.resolve(process.cwd(), a.path),
+        undefined,
+        await git.gitDirs(repo),
+      );
       const start = a.create && a.start ? await commitOf(repo, a.start) : undefined;
       await git.ops.addWorktree(repo, dir, a.branch, !!a.create, start);
       const top = await git.toplevel(dir);

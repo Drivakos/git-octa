@@ -80,6 +80,7 @@ module.exports = {
   GIT_MINIMUM,
   toplevel: repo.toplevel,
   gitDir: repo.gitDir,
+  gitDirs: repo.gitDirs,
   init: repo.init,
   createRepo: repo.createRepo,
   fillLicense: repo.fillLicense,

@@ -628,6 +628,16 @@ describe('worktreeFolder: where an agent may add a worktree', () => {
     assert.equal(await at(path.join(base, 'app-wt'), [repo], repo), path.join(base, 'app-wt'));
   });
 
+  test('never inside the git folders it is given, whatever they are called', async () => {
+    const gitFolder = path.join(base, 'app-git');
+    fs.mkdirSync(gitFolder);
+    await assert.rejects(
+      worktreeFolder([gitFolder], path.join(gitFolder, 'hooks'), home, [gitFolder]),
+      /inside the repository's git folder/,
+    );
+    assert.equal(await worktreeFolder([repo], path.join(repo, 'wt2'), home, [gitFolder]), path.join(repo, 'wt2'));
+  });
+
   test('a linked worktree also counts its main repository as a root', async () => {
     const linked = path.join(base, 'app-feature-tree');
     fs.mkdirSync(linked);
@@ -636,6 +646,45 @@ describe('worktreeFolder: where an agent may add a worktree', () => {
       await at(path.join(base, 'app-feature-tree-2'), [linked, repo]),
       path.join(base, 'app-feature-tree-2'),
     );
+  });
+});
+
+describe('add_worktree beside a bare main repository', () => {
+  let bare, main, c;
+  const ran = path.join(tmp, 'bare-hook-ran');
+  before(() => {
+    // A branch whose files would be hooks if checked out into hooks/.
+    const src = repo('bare-src');
+    write(src, 'post-checkout', `#!/bin/sh\necho ran > '${ran}'\n`);
+    fs.chmodSync(path.join(src, 'post-checkout'), 0o755);
+    sh(src, 'add', '.');
+    sh(src, 'commit', '-qm', 'hooks');
+    // Empty template: no hooks/ folder, so `worktree add` could create one.
+    bare = path.join(tmp, 'bare-layout', '.bare');
+    sh(tmp, 'clone', '-q', '--bare', '--template=', src, bare);
+    main = path.join(tmp, 'bare-layout', 'main');
+    sh(bare, 'worktree', 'add', '-q', '-b', 'work', main, 'main');
+    main = sh(main, 'rev-parse', '--show-toplevel');
+    saveSettings({ [main]: { agents: true, agentsWrite: true } });
+    c = connect(main);
+  });
+  after(() => c.close());
+
+  test('never inside the bare repository, whatever the folder is called', async () => {
+    for (const where of ['hooks', 'modules', path.join('refs', 'heads', 'x'), path.join('worktrees', 'x')])
+      await assert.rejects(
+        c.call('add_worktree', { path: path.join(bare, where), branch: 'main' }),
+        /inside the repository's git folder/,
+        where,
+      );
+    assert.equal(fs.existsSync(path.join(bare, 'hooks')), false);
+    assert.equal(fs.existsSync(ran), false, 'no hook ran');
+  });
+
+  test('next to the linked worktree still works', async () => {
+    const made = await c.call('add_worktree', { path: '../main-feature', branch: 'agent/f', create: true });
+    assert.equal(made.branch, 'agent/f');
+    assert.equal(fs.existsSync(ran), false);
   });
 });
 

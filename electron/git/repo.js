@@ -14,6 +14,8 @@ async function toplevel(dir) {
   } catch (e) {
     // The app offers "Trust this folder" for this one.
     if (/dubious ownership/.test(e.message)) throw e;
+    if (/cannot use bare repository/.test(e.message))
+      throw new Error(`${dir} is inside a bare repository, which Git Octa doesn't open.`, { cause: e });
     throw new Error(`Not a Git repository: ${dir}`, { cause: e });
   }
 }
@@ -28,6 +30,13 @@ async function trustFolder(dir) {
 
 async function gitDir(repo) {
   return (await git(repo, ['rev-parse', '--absolute-git-dir'])).trim();
+}
+
+// The repository's git folders, absolute: the shared one (refs, hooks,
+// config; a bare main repository is all of it) and this worktree's own.
+async function gitDirs(repo) {
+  const out = await git(repo, ['rev-parse', '--path-format=absolute', '--git-common-dir', '--absolute-git-dir']);
+  return [...new Set(out.split('\n').filter(Boolean))];
 }
 
 async function init(dir) {
@@ -264,6 +273,7 @@ const pullQuiet = (dir) => git(dir, ['pull', '--ff-only'], quietRun());
 module.exports = {
   toplevel,
   gitDir,
+  gitDirs,
   init,
   fillLicense,
   createRepo,

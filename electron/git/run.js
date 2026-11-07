@@ -262,7 +262,7 @@ function run(cmd, cwd, args, { input, okCodes = [0], env, raw, decode, timeout, 
     const entry = { child, group, timeout, isNetwork };
     const log = activity.add({
       kind: 'command',
-      text: activity.commandLine(cmd, args, PARSE_SAFE_KV),
+      text: activity.commandLine(cmd, args, SAFE_KV),
       repo: cwd,
       read: path.basename(cmd).startsWith('git') && isReadCommand(args),
     });
@@ -459,10 +459,14 @@ const PARSE_SAFE_KV = new Set([
   'diff.mnemonicPrefix=false',
   'color.ui=false',
 ]);
-const PARSE_SAFE = [...PARSE_SAFE_KV].flatMap((kv) => ['-c', kv]);
+// Git uses a bare repository only when told to, never one it finds on its own:
+// a clone can commit a folder laid out as a bare repository whose config names
+// programs to run (core.fsmonitor). .git folders and worktrees still work.
+const SAFE_KV = new Set(['safe.bareRepository=explicit', ...PARSE_SAFE_KV]);
+const SAFE = [...SAFE_KV].flatMap((kv) => ['-c', kv]);
 const git = async (cwd, args, opts) => {
   if (makesCommits(args)) await requireIdentity(cwd);
-  return run(gitBin, cwd, [...PARSE_SAFE, ...args], { ...opts, env: { ...gitEnv, ...opts?.env } });
+  return run(gitBin, cwd, [...SAFE, ...args], { ...opts, env: { ...gitEnv, ...opts?.env } });
 };
 
 // Without user.name and user.email git makes them up from the OS account and
@@ -482,7 +486,7 @@ const makesCommits = (args) => {
 async function requireIdentity(cwd) {
   try {
     for (const v of ['GIT_AUTHOR_IDENT', 'GIT_COMMITTER_IDENT'])
-      await run(gitBin, cwd, ['-c', 'user.useConfigOnly=true', 'var', v], { env: gitEnv });
+      await run(gitBin, cwd, [...SAFE, '-c', 'user.useConfigOnly=true', 'var', v], { env: gitEnv });
   } catch {
     throw new Error(IDENTITY_UNKNOWN);
   }

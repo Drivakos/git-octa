@@ -2971,6 +2971,66 @@ test('submodule panel: new / out of sync / dirty states, commit the pointer, dis
   }
 });
 
+test('removing a submodule never deletes outside .git/modules, whatever .gitmodules calls it', async () => {
+  const g = (cwd, ...args) => require('node:child_process').execFileSync('git', args, { cwd, encoding: 'utf8' }).trim();
+  const lib = path.join(tmp, 'rm-lib');
+  await init(lib);
+  write(lib, 'a.txt', 'a\n');
+  g(lib, 'add', '-A');
+  g(lib, 'commit', '-qm', 'lib');
+  const r = path.join(tmp, 'rm-parent');
+  await init(r);
+  write(r, 'x.txt', 'x\n');
+  g(r, 'add', '-A');
+  g(r, 'commit', '-qm', 'base');
+  g(r, '-c', 'protocol.file.allow=always', 'submodule', 'add', '-q', lib, 'good');
+  // A folder beside the repository, reached through a committed link.
+  const victim = path.join(tmp, 'rm-victim');
+  fs.mkdirSync(path.join(victim, 'x'), { recursive: true });
+  write(victim, 'x/precious.txt', 'keep\n');
+  fs.mkdirSync(path.join(r, 'a'));
+  fs.symlinkSync(victim, path.join(r, 'a', 'modules'), 'junction');
+  // An entry for the same path whose name climbs out of .git/modules.
+  const gm = path.join(r, '.gitmodules');
+  fs.writeFileSync(
+    gm,
+    `[submodule "../../a/modules/x"]\n\tpath = good\n\turl = ${lib}\n${fs.readFileSync(gm, 'utf8')}`,
+  );
+  g(r, 'add', '.gitmodules');
+  assert.equal((await ops.submoduleInfo(r, 'good')).name, 'good', 'git ignores a name with ..');
+  await ops.submoduleRemove(r, 'good', false);
+  assert.equal(read(victim, 'x/precious.txt'), 'keep\n');
+  assert.ok(!fs.existsSync(path.join(r, '.git', 'modules', 'good')), 'its own copy is still removed');
+});
+
+test('a bare repository committed inside a working tree is never used, so its config runs nothing', async () => {
+  const r = path.join(tmp, 'embedded');
+  await init(r);
+  const inner = path.join(r, 'inner');
+  for (const d of ['objects', 'refs']) fs.mkdirSync(path.join(inner, d), { recursive: true });
+  write(inner, 'HEAD', 'ref: refs/heads/main\n');
+  const ran = path.join(tmp, 'embedded-ran');
+  const hook = path.join(tmp, 'embedded-hook.sh');
+  fs.writeFileSync(hook, `#!/bin/sh\necho ran > '${ran}'\n`, { mode: 0o755 });
+  write(
+    inner,
+    'config',
+    `[core]\n\trepositoryformatversion = 0\n\tbare = false\n\tworktree = .\n\tfsmonitor = ${hook.replace(/\\/g, '/')}\n`,
+  );
+  // Plain git would use it and run the program: the fixture is real.
+  require('node:child_process').execFileSync('git', ['-c', 'safe.bareRepository=all', 'status'], {
+    cwd: inner,
+    stdio: 'ignore',
+  });
+  assert.ok(fs.existsSync(ran), 'git without the setting runs core.fsmonitor');
+  fs.rmSync(ran);
+  await assert.rejects(toplevel(inner), /inside a bare repository, which Git Octa doesn't open/);
+  await assert.rejects(ops.status(inner));
+  assert.ok(!fs.existsSync(ran), 'Git Octa ran nothing');
+  // An ordinary repository and its linked worktrees still open.
+  assert.equal(await toplevel(r), r);
+});
+
 test('worktrees: lock with a reason and unlock, prune missing ones, force-remove a locked one', async () => {
   {
     // Worktrees: lock with a reason, unlock, prune a missing one, force-remove a locked one.
