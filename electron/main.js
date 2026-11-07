@@ -859,16 +859,13 @@ app.whenReady().then(async () => {
     });
   });
   handle('agents:forgetTask', (dir) => require('./agent-tasks').forget(dir));
-  handle('agents:repos', () =>
-    Object.entries(settings.get().repos)
-      .filter(([, r]) => r?.agents)
-      .map(([dir, r]) => ({
-        path: dir,
-        write: !!r.agentsWrite,
-        remote: !!(r.agentsWrite && r.agentsRemote),
-        rewrite: !!(r.agentsWrite && r.agentsRewrite),
-      })),
-  );
+  handle('agents:repos', () => {
+    const { agentAccess } = require('./agent-access');
+    return Object.entries(settings.get().repos)
+      .map(([dir, r]) => ({ path: dir, ...agentAccess(r) }))
+      .filter((r) => r.read)
+      .map(({ read, ...r }) => r); // eslint-disable-line no-unused-vars
+  });
   handle('avatar:github', (repo, email) => avatars.lookup(openRepos.has(repo) ? repo : null, email));
   // Pull requests and issues for the left panel (GitHub, Bitbucket Cloud and
   // Data Center); their credentials under Preferences > Integrations (kept

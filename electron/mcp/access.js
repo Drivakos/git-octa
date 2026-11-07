@@ -1,6 +1,6 @@
 // @ts-check
 // Who may do what through the MCP server: the repositories the user allowed
-// (settings.repos), where an agent may add a worktree, and the question the
+// (agent-access.js), where an agent may add a worktree, and the question the
 // app asks before a tool discards or rewrites (agent-approval.js), with a
 // recovery point saved before it goes ahead (git/recovery.js).
 const fs = require('node:fs');
@@ -10,19 +10,8 @@ const git = require('../git');
 const engine = require('../engine');
 const settings = require('../settings');
 const approval = require('../agent-approval');
+const { LEVELS, agentAccess } = require('../agent-access');
 const { productName } = require('../../package.json');
-
-// What each kind of tool needs on top of reading: the setting, what it lets
-// agents do, and its label in Preferences ▸ Coding Agents.
-const LEVELS = {
-  write: { key: 'agentsWrite', what: 'change', label: 'Let coding agents change this repository' },
-  remote: { key: 'agentsRemote', what: 'fetch, pull or push in', label: 'Let coding agents use remotes' },
-  rewrite: {
-    key: 'agentsRewrite',
-    what: 'discard changes or rewrite history in',
-    label: 'Let coding agents discard and rewrite',
-  },
-};
 
 /**
  * Where the app keeps its settings: GITOCTA_USER_DATA (as in main.js), else
@@ -44,7 +33,7 @@ function userData(env = process.env, platform = process.platform, home = os.home
  * The repository `dir` is in, if the user lets agents read it and do what
  * `needs` names (keys of LEVELS), and its preferences. Settings are read
  * again on every call: the user may have allowed it since.
- * @param {unknown} dir @param {(keyof LEVELS)[]} needs
+ * @param {unknown} dir @param {import('../agent-access').Level[]} needs
  * @returns {Promise<{ repo: string, prefs: Record<string, any> }>}
  */
 async function access(dir, needs) {
@@ -62,9 +51,10 @@ async function access(dir, needs) {
     throw new Error(
       `Git Octa doesn't let coding agents read ${top}. To allow it, ${where} Let coding agents read this repository.`,
     );
+  const may = agentAccess(repos[allowed]);
   for (const need of needs) {
-    const { key, what, label } = LEVELS[need];
-    if (repos[allowed][key]) continue;
+    if (may[need]) continue;
+    const { what, label } = LEVELS[need];
     throw new Error(
       need === 'write'
         ? `Git Octa lets coding agents read ${top} but not change it. To allow changes, ${where} ${label}.`

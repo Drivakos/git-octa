@@ -8,6 +8,10 @@ import { RAIL, fitPanels } from '../src/layout.js';
 import { pathCrumbs, reflogAction } from '../src/util.js';
 import { patchSummary } from '../src/diff.js';
 import { keepUnchanged, loadRepoData, sameCommits } from '../src/repo-data.js';
+import { AGENT_LEVELS } from '../src/agent-levels.js';
+import { createRequire } from 'node:module';
+
+const require = createRequire(import.meta.url);
 
 test('shortcut labels: Ctrl+… on Windows and Linux, ⌥⇧⌘ symbols on macOS', () => {
   assert.equal(keyLabel('Ctrl+Shift+P', false), 'Ctrl+Shift+P');
@@ -162,4 +166,18 @@ test('reflog entries in plain words; anything unknown as git wrote it', () => {
   assert.equal(reflogAction('rebase (pick): Add login'), 'Rebase pick: Add login');
   assert.equal(reflogAction('pull --rebase origin main: Fast-forward'), 'Pull: Fast-forward');
   assert.equal(reflogAction('branch: Created from HEAD'), 'branch: Created from HEAD');
+});
+
+test('coding agents: Preferences shows the levels the MCP server enforces', () => {
+  const { LEVELS, agentAccess } = require('../electron/agent-access.js');
+  const byKey = Object.fromEntries(Object.values(LEVELS).map((l) => [l.key, l]));
+  for (const level of AGENT_LEVELS.slice(1)) {
+    assert.equal(byKey[level.key]?.label, level.label, level.key);
+    // Allowed with only what it builds on, and refused without any of that.
+    const name = Object.keys(LEVELS).find((k) => LEVELS[k].key === level.key);
+    const only = Object.fromEntries([...level.needs, level.key].map((k) => [k, true]));
+    assert.equal(agentAccess(only)[name], true, level.key);
+    for (const need of level.needs) assert.equal(agentAccess({ ...only, [need]: false })[name], false, level.key);
+  }
+  assert.equal(AGENT_LEVELS.length, Object.keys(LEVELS).length + 1);
 });

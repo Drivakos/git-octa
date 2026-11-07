@@ -3,48 +3,17 @@ import * as api from '../../api.js';
 import Icon from '../../icons.jsx';
 import { Shape, Spinner } from '../Loading.jsx';
 import { Row, SkBox, SkButton, SkField, SkLine, useRepoSettings } from './shared.jsx';
+import { AGENT_LEVELS as LEVELS } from '../../agent-levels.js';
 
 // Preferences: the Coding Agents page. Adding Git Octa's MCP server
 // (`git-octa mcp`, electron/mcp.js) to the agents on this computer, what agents
 // may do in the open repository, and which repositories they may use.
 
-const READ_HELP = 'Also covers its linked worktrees. Works while Git Octa is closed.';
-const WRITE_HELP = 'Stage whole files or single lines, commit, create and switch branches, stash and add worktrees.';
-const REMOTE_HELP =
-  "Fetch, pull and push. Agents use the logins git finds on its own, such as a credential helper or an SSH agent, not the accounts you connected in Git Octa, and they're never asked for a password.";
-const REWRITE_HELP =
-  'Discard changes, reset, amend, rebase, abort a merge or rebase, and delete branches, tags and stashes. With remotes allowed too, force push, but only over commits that were on the branch before. Git Octa saves a recovery point first, kept under Recovery Points in the left panel until you delete it.';
 const ASK_HELP =
   "Before an agent discards or rewrites anything, in any repository, Git Octa asks you in its window: Allow or Don't Allow. While Git Octa is closed, agents can't discard or rewrite. Turn this off to let them go ahead without asking; they still save a recovery point first.";
 const OTHER_HELP =
   'For any other agent, add an MCP server that runs this command. Agents without MCP can run git-octa --json in a terminal instead, which lists the commands they can use.';
 
-// `needs`: the levels a level builds on. Remotes and rewriting both build on
-// changing, not on each other.
-const LEVELS = [
-  { key: 'agents', needs: [], label: 'Let coding agents read this repository', help: READ_HELP, test: 'agents-allow' },
-  {
-    key: 'agentsWrite',
-    needs: ['agents'],
-    label: 'Let coding agents change this repository',
-    help: WRITE_HELP,
-    test: 'agents-write',
-  },
-  {
-    key: 'agentsRemote',
-    needs: ['agents', 'agentsWrite'],
-    label: 'Let coding agents use remotes',
-    help: REMOTE_HELP,
-    test: 'agents-remote',
-  },
-  {
-    key: 'agentsRewrite',
-    needs: ['agents', 'agentsWrite'],
-    label: 'Let coding agents discard and rewrite',
-    help: REWRITE_HELP,
-    test: 'agents-rewrite',
-  },
-];
 const AGENT_NAMES = ['Claude Code', 'Codex'];
 
 const Intro = () => (
