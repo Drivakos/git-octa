@@ -81,12 +81,17 @@ const useDir = (folder) => {
   reload();
 };
 
-function update(patch) {
-  const next = merge(get(), patch);
+function save(next) {
   writeJson('settings.json', next);
   cached = next;
   return structuredClone(next);
 }
+
+const update = (patch) => save(merge(get(), patch));
+
+// Sets one top-level setting to `value` as it is, in one write, where
+// update() would merge an object into what is there (a map losing an entry).
+const replace = (key, value) => save({ ...get(), [key]: value });
 
 // --- API keys --------------------------------------------------------------
 
@@ -127,4 +132,4 @@ function setKey(provider, key) {
 // Which providers have a key saved (never the keys themselves).
 const keyStatus = () => Object.fromEntries(Object.keys(readJson('secrets.json', {})).map((p) => [p, true]));
 
-module.exports = { get, update, reload, useDir, getKey, setKey, keyStatus, keyStorage };
+module.exports = { get, update, replace, reload, useDir, getKey, setKey, keyStatus, keyStorage };

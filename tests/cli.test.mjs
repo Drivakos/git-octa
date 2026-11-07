@@ -205,22 +205,35 @@ exit 2
 describe('agent tasks', () => {
   const tasks = require(APP + '/electron/agent-tasks.js');
 
-  test('macOS and Linux: a shell script that goes to the worktree and passes the task from a file', () => {
-    const s = tasks.script('darwin', { dir: "/w/it's", bin: '/bin/claude', promptFile: '/t/task.txt' });
+  test('macOS and Linux: a shell script that reads the task from a file, removes its folder and goes to the worktree', () => {
+    const s = tasks.script('darwin', { dir: "/w/it's", bin: '/bin/claude', promptFile: '/t/task.txt', folder: '/t' });
     assert.equal(s.ext, '.command');
-    assert.match(
+    assert.ok(
+      s.text.startsWith(
+        `#!/bin/sh\ntask="$(cat '/t/task.txt')"\nrm -rf '/t'\ncd '/w/it'\\''s' || exit 1\n'/bin/claude' "$task"\n`,
+      ),
       s.text,
-      /^#!\/bin\/sh\ncd '\/w\/it'\\''s' \|\| exit 1\n'\/bin\/claude' "\$\(cat '\/t\/task\.txt'\)"\n/,
     );
-    assert.equal(tasks.script('linux', { dir: '/w', bin: '/b', promptFile: '/p' }).ext, '.sh');
+    assert.equal(tasks.script('linux', { dir: '/w', bin: '/b', promptFile: '/p', folder: '/t' }).ext, '.sh');
   });
 
   test('Windows: a PowerShell script with single quotes doubled', () => {
-    const s = tasks.script('win32', { dir: "C:\\it's", bin: 'C:\\npm\\claude.cmd', promptFile: 'C:\\t\\task.txt' });
+    const s = tasks.script('win32', {
+      dir: "C:\\it's",
+      bin: 'C:\\npm\\claude.cmd',
+      promptFile: 'C:\\t\\task.txt',
+      folder: 'C:\\t',
+    });
     assert.equal(s.ext, '.ps1');
     assert.equal(
       s.text,
-      "Set-Location -LiteralPath 'C:\\it''s'\r\n& 'C:\\npm\\claude.cmd' (Get-Content -Raw -LiteralPath 'C:\\t\\task.txt')\r\n",
+      [
+        "$task = Get-Content -Raw -LiteralPath 'C:\\t\\task.txt'",
+        "Remove-Item -LiteralPath 'C:\\t' -Recurse -Force -ErrorAction SilentlyContinue",
+        "Set-Location -LiteralPath 'C:\\it''s'",
+        "& 'C:\\npm\\claude.cmd' $task",
+        '',
+      ].join('\r\n'),
     );
   });
 
@@ -286,6 +299,8 @@ describe('agent tasks', () => {
         // Run the script the terminal would, with no terminal attached.
         execFileSync('sh', [ran.at(-1)], { stdio: ['ignore', 'ignore', 'inherit'] });
         assert.equal(fs.readFileSync(out, 'utf8'), `${dir}\n${task}`);
+        // The script took its folder with it.
+        assert.equal(fs.existsSync(path.dirname(ran.at(-1))), false);
         assert.equal(t.name, 'Claude Code');
         assert.equal(tasks.list()[dir].branch, 'agent/fix');
         tasks.forget(dir);
@@ -298,6 +313,22 @@ describe('agent tasks', () => {
           tasks.start({ dir, agent: 'nope', task: 'x', which: async () => null, spawnDetached: () => {} }),
           /Unknown agent/,
         );
+        // When the terminal can't start, the script's folder goes too.
+        const folders = () => fs.readdirSync(os.tmpdir()).filter((f) => f.startsWith('git-octa-task-')).length;
+        const before = folders();
+        await assert.rejects(
+          tasks.start({
+            dir,
+            agent: 'claude',
+            task: 'x',
+            which: async (b) => (b === 'xterm' ? '/usr/bin/xterm' : null),
+            spawnDetached: () => {
+              throw new Error('spawn failed');
+            },
+          }),
+          /spawn failed/,
+        );
+        assert.equal(folders(), before);
       } finally {
         if (saved === undefined) delete process.env.GITOCTA_CLAUDE_BIN;
         else process.env.GITOCTA_CLAUDE_BIN = saved;

@@ -7,8 +7,9 @@
 // terminal is open.
 //
 // The terminal runs a small script Git Octa writes to a temporary folder: it
-// goes to the worktree, runs the agent with the task read from a file next to
-// it (so no quoting can change it), then leaves a shell open there.
+// reads the task from a file next to it (so no quoting can change it),
+// removes that folder, goes to the worktree, runs the agent with the task,
+// then leaves a shell open there.
 //   macOS    a .command file, opened with `open`: Terminal, or the app the
 //            user picked for .command files
 //   Linux    a .sh file, run by the first terminal found that takes a command
@@ -25,17 +26,20 @@ const shQuote = (/** @type {string} */ s) => `'${s.replace(/'/g, `'\\''`)}'`;
 const psQuote = (/** @type {string} */ s) => `'${s.replace(/'/g, "''")}'`;
 
 /**
- * The script that runs `bin` in `dir` with the prompt in `promptFile`.
- * @param {NodeJS.Platform} platform @param {{ dir: string, bin: string, promptFile: string }} o
+ * The script that runs `bin` in `dir` with the prompt in `promptFile`, after
+ * removing `folder`, where both files are (a running script can be removed).
+ * @param {NodeJS.Platform} platform @param {{ dir: string, bin: string, promptFile: string, folder: string }} o
  * @returns {{ ext: string, text: string }}
  */
-function script(platform, { dir, bin, promptFile }) {
+function script(platform, { dir, bin, promptFile, folder }) {
   if (platform === 'win32')
     return {
       ext: '.ps1',
       text: [
+        `$task = Get-Content -Raw -LiteralPath ${psQuote(promptFile)}`,
+        `Remove-Item -LiteralPath ${psQuote(folder)} -Recurse -Force -ErrorAction SilentlyContinue`,
         `Set-Location -LiteralPath ${psQuote(dir)}`,
-        `& ${psQuote(bin)} (Get-Content -Raw -LiteralPath ${psQuote(promptFile)})`,
+        `& ${psQuote(bin)} $task`,
         '',
       ].join('\r\n'),
     };
@@ -43,8 +47,10 @@ function script(platform, { dir, bin, promptFile }) {
     ext: platform === 'darwin' ? '.command' : '.sh',
     text: [
       '#!/bin/sh',
+      `task="$(cat ${shQuote(promptFile)})"`,
+      `rm -rf ${shQuote(folder)}`,
       `cd ${shQuote(dir)} || exit 1`,
-      `${shQuote(bin)} "$(cat ${shQuote(promptFile)})"`,
+      `${shQuote(bin)} "$task"`,
       // A shell in the worktree once the agent quits, when there is someone to use it.
       'if [ -t 0 ]; then exec "${SHELL:-/bin/sh}" -l; fi',
       '',
@@ -101,9 +107,7 @@ function forget(dir) {
   const all = settings.get().agentTasks ?? {};
   if (!(dir in all)) return;
   delete all[dir];
-  // update() merges objects, so the whole map is replaced through its parent.
-  settings.update({ agentTasks: null });
-  settings.update({ agentTasks: all });
+  settings.replace('agentTasks', all);
 }
 
 /**
@@ -124,15 +128,21 @@ async function start({ dir, agent, task, branch = null, which, spawnDetached }) 
   const { name } = agents.AGENTS[agent];
   if (!bin) throw new Error(`${name} isn't installed, or Git Octa couldn't find it`);
   const folder = await fs.promises.mkdtemp(path.join(os.tmpdir(), 'git-octa-task-'));
-  const promptFile = path.join(folder, 'task.txt');
-  await fs.promises.writeFile(promptFile, text);
-  const s = script(process.platform, { dir, bin, promptFile });
-  const file = path.join(folder, `start-${agent}${s.ext}`);
-  await fs.promises.writeFile(file, s.text, { mode: 0o755 });
-  const command = await terminalCommand(process.platform, dir, file, which);
-  if (!command) throw new Error('No terminal found to run the agent in. Set the TERMINAL environment variable.');
-  const [program, ...args] = command;
-  spawnDetached(program, args, dir);
+  try {
+    const promptFile = path.join(folder, 'task.txt');
+    await fs.promises.writeFile(promptFile, text);
+    const s = script(process.platform, { dir, bin, promptFile, folder });
+    const file = path.join(folder, `start-${agent}${s.ext}`);
+    await fs.promises.writeFile(file, s.text, { mode: 0o755 });
+    const command = await terminalCommand(process.platform, dir, file, which);
+    if (!command) throw new Error('No terminal found to run the agent in. Set the TERMINAL environment variable.');
+    const [program, ...args] = command;
+    spawnDetached(program, args, dir);
+  } catch (e) {
+    // The script removes the folder once it runs; nothing will run it now.
+    await fs.promises.rm(folder, { recursive: true, force: true });
+    throw e;
+  }
   /** @type {AgentTask} */
   const entry = { agent, name, task: text.slice(0, 500), branch, started: Date.now() };
   settings.update({ agentTasks: { [dir]: entry } });
