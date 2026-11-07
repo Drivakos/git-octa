@@ -1,6 +1,6 @@
 // Stashes.
 const { git } = require('./run');
-const { popStash, stashPushed } = require('./shared');
+const { moved, popStash, stashPushed } = require('./shared');
 const { files, literal, sha, stashRef } = require('./validate');
 
 module.exports = {
@@ -99,6 +99,15 @@ module.exports = {
     const entry = (await stashEntries(repo))[index];
     await git(repo, ['stash', 'drop', stashRef(ref)]);
     return entry && { ...entry, index };
+  },
+
+  // Drop the stash with this sha, wherever it is in the list now: stashes
+  // made since it was picked move it down.
+  async stashDropSha(repo, stash) {
+    const index = (await stashEntries(repo)).findIndex((e) => e.oid === sha(stash));
+    if (index < 0) throw moved('That stash', stash, '');
+    await git(repo, ['stash', 'drop', `stash@{${index}}`]);
+    return { index };
   },
 
   // A dropped stash back in its place in the list, with its message.

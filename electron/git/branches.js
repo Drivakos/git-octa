@@ -5,7 +5,7 @@ const path = require('node:path');
 const ops = require('./ops');
 const { gitDir } = require('./repo');
 const { git } = require('./run');
-const { autostashHint, popStash, shq, signHint, stashPushed } = require('./shared');
+const { autostashHint, moved, popStash, shq, signHint, stashPushed } = require('./shared');
 const { name, sha } = require('./validate');
 
 module.exports = {
@@ -68,8 +68,17 @@ module.exports = {
     return git(repo, ['branch', '-m', name(oldName), name(newName)]);
   },
 
-  deleteBranch(repo, branch, force) {
-    return git(repo, ['branch', force ? '-D' : '-d', name(branch)]);
+  // `expected`: delete it only while it still points there, for a delete the
+  // user agreed to a while ago (a coding agent's, after asking).
+  async deleteBranch(repo, branch, force, expected) {
+    name(branch);
+    if (expected !== undefined) {
+      const now = (
+        await git(repo, ['rev-parse', '-q', '--verify', `refs/heads/${branch}`], { okCodes: [0, 1] })
+      ).trim();
+      if (now !== sha(expected)) throw moved(`Branch ${branch}`, expected, now);
+    }
+    return git(repo, ['branch', force ? '-D' : '-d', branch]);
   },
 
   // `squash` (Preferences > Commit > Merge Behavior): stage the branch's
@@ -255,9 +264,18 @@ module.exports = {
 
   // Resolves with the tag's object (the tag object of an annotated tag), which
   // restoreTag puts back as it was, message and signature included.
-  async deleteTag(repo, tag) {
+  // `expected` (the tag's object or the commit it points to): delete it only
+  // while it is still that, as deleteBranch.
+  async deleteTag(repo, tag, expected) {
     const oid = (await git(repo, ['rev-parse', '--verify', `refs/tags/${name(tag)}`])).trim();
-    await git(repo, ['tag', '-d', tag]);
+    if (expected === undefined) {
+      await git(repo, ['tag', '-d', tag]);
+      return oid;
+    }
+    const commit = (await git(repo, ['rev-parse', '--verify', `${oid}^{}`])).trim();
+    if (oid !== sha(expected) && commit !== expected) throw moved(`Tag ${tag}`, expected, commit);
+    // Fails if the tag changed since it was read.
+    await git(repo, ['update-ref', '-d', `refs/tags/${tag}`, oid]);
     return oid;
   },
 

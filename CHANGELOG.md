@@ -20,6 +20,10 @@ Each version uses up to four headings: New, Improved, Fixed and Security.
 
 - When a new version of Git Octa is out, a notification says so each time you start the app, with a button to update. Closing it hides it until the next start; Don't show again stops it for that version, and the next version shows it again. The status bar still shows the update either way. With system notifications on, it also shows on your desktop while Git Octa is in the background.
 
+### Fixed
+
+- When you took a while to allow a coding agent to delete a branch, tag or stash, and it changed in the meantime, the agent could delete the changed one, or a different stash. Now nothing is deleted when a branch or tag changed, and the stash you were asked about is the one that goes.
+
 ### Security
 
 - Security improvements.

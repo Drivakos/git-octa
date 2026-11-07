@@ -971,6 +971,46 @@ describe('asking the user first', () => {
     });
     assert.equal(await gone, true);
   });
+  test('a delete the user allows after a while leaves alone what changed meanwhile', async () => {
+    const rev = (x) => sh(r, 'rev-parse', x);
+    let meanwhile = () => {};
+    server?.stop();
+    server = await approval.serve(data, async () => {
+      meanwhile();
+      return true;
+    });
+    sh(r, 'commit', '-qam', 'second', '--allow-empty');
+    sh(r, 'branch', 'topic', 'HEAD~1');
+    sh(r, 'tag', '-a', 'v1', '-m', 'one', 'HEAD~1');
+
+    // The branch and the tag move while the user is asked: nothing is deleted.
+    meanwhile = () => sh(r, 'branch', '-f', 'topic', 'HEAD');
+    await assert.rejects(
+      c.call('delete_branch', { branch: 'topic' }),
+      /Branch topic changed from .* so nothing was deleted/,
+    );
+    assert.equal(rev('topic'), rev('HEAD'));
+    meanwhile = () => sh(r, 'tag', '-f', '-a', 'v1', '-m', 'moved', 'HEAD');
+    await assert.rejects(c.call('delete_tag', { tag: 'v1' }), /Tag v1 changed from .* so nothing was deleted/);
+    assert.equal(rev('v1^{}'), rev('HEAD'));
+
+    // A stash made meanwhile is stash@{0} now; the one asked about goes.
+    write(r, 'a.txt', 'asked about\n');
+    sh(r, 'stash', '-q');
+    const asked = rev('stash@{0}');
+    meanwhile = () => {
+      write(r, 'a.txt', 'made meanwhile\n');
+      sh(r, 'stash', '-q');
+    };
+    assert.equal((await c.call('drop_stash')).sha, asked);
+    assert.deepEqual(
+      (await c.call('stashes')).map((x) => x.name),
+      [sh(r, 'stash', 'list', '--format=%gs').replace(/^On [^:]+: /, '')],
+    );
+    assert.notEqual(rev('stash@{0}'), asked);
+    sh(r, 'stash', 'drop', '-q');
+    meanwhile = () => {};
+  });
 });
 
 describe('git-octa --json: one tool from the command line', () => {

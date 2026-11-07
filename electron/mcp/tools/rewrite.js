@@ -1,6 +1,8 @@
 // @ts-check
 // Tools that discard or rewrite (agentsRewrite). Each asks the user first
-// while that setting is on and saves a recovery point (guarded).
+// while that setting is on and saves a recovery point (guarded). The user may
+// take minutes to answer, so a delete names what it was asked about (a sha)
+// and refuses when that changed in the meantime, as force_push's lease does.
 const git = require('../../git');
 const { guarded } = require('../access');
 const { commitOf, headCommit, COMMIT, FILES, ALL, filesOf, rewriteTool, SAVES } = require('../tool');
@@ -115,7 +117,7 @@ module.exports = [
       if (!b) throw new Error(`No local branch named ${a.branch}`);
       if (b.current) throw new Error(`${a.branch} is checked out. Switch to another branch first.`);
       return guarded(repo, `deleting branch ${a.branch} at ${b.sha.slice(0, 8)}`, [b.sha], async () => {
-        await git.ops.deleteBranch(repo, a.branch, true);
+        await git.ops.deleteBranch(repo, a.branch, true, b.sha);
         return { deleted: a.branch, sha: b.sha };
       });
     },
@@ -130,7 +132,7 @@ module.exports = [
       const t = (await git.ops.refs(repo)).tags.find((x) => x.name === a.tag);
       if (!t) throw new Error(`No tag named ${a.tag}`);
       return guarded(repo, `deleting tag ${a.tag} at ${t.sha.slice(0, 8)}`, [t.sha], async () => {
-        const object = await git.ops.deleteTag(repo, a.tag);
+        const object = await git.ops.deleteTag(repo, a.tag, t.sha);
         return { deleted: a.tag, sha: t.sha, object };
       });
     },
@@ -146,7 +148,7 @@ module.exports = [
       const s = (await git.ops.stashes(repo)).find((x) => x.ref === ref);
       if (!s) throw new Error(`No stash ${ref}`);
       return guarded(repo, `dropping ${ref} (${s.sha.slice(0, 8)})`, [s.sha], async () => {
-        await git.ops.stashDrop(repo, ref);
+        await git.ops.stashDropSha(repo, s.sha);
         return { dropped: ref, sha: s.sha };
       });
     },

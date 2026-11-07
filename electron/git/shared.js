@@ -250,8 +250,20 @@ const unifiedArg = (context) => `-U${Math.max(0, Math.min(Number(context) || 3, 
 // Files shown whole in the File View and edited in the app.
 const FILE_TEXT_LIMIT = 2 * 1024 * 1024;
 
+// The error when what a delete was agreed for changed since: `what` was at
+// `expected` and is now at `now` ('' when it's gone). Nothing was deleted.
+function moved(what, expected, now) {
+  const short = (/** @type {string} */ s) => s.slice(0, 8);
+  return new Error(
+    now
+      ? `${what} changed from ${short(expected)} to ${short(now)} since it was checked, so nothing was deleted.`
+      : `${what} is gone since it was checked, so nothing was deleted.`,
+  );
+}
+
 module.exports = {
   TERMINAL_TOOLS,
+  moved,
   options,
   setOptions,
   quietRun,
