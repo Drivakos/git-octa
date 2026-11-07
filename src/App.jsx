@@ -119,6 +119,15 @@ const ACTIONS = [
 
 const MENUS = [refMenus, commitMenus, fileMenus, repoMenus, hostingMenus];
 
+// Adds `more` to `into`. A name two modules define would quietly replace the
+// first, so it throws, as main does for git operations (electron/git.js).
+function addOnce(into, more, what) {
+  for (const [name, value] of Object.entries(more)) {
+    if (Object.hasOwn(into, name)) throw new Error(`${what} ${name} is defined twice`);
+    into[name] = value;
+  }
+}
+
 export default function App() {
   const dialogs = useDialogs();
   const [recent, setRecent] = useState([]);
@@ -783,7 +792,7 @@ export default function App() {
     wipBody,
     wipMessage,
   };
-  for (const actions of ACTIONS) Object.assign(act, actions(ctx));
+  for (const actions of ACTIONS) addOnce(act, actions(ctx), 'Action');
 
   const { resolveDeleted, openMergeTool, editConflict } = act;
 
@@ -1219,7 +1228,7 @@ export default function App() {
     tabs,
     tabState,
   };
-  for (const build of MENUS) Object.assign(menus, build(menuCtx));
+  for (const build of MENUS) addOnce(menus, build(menuCtx), 'Menu');
 
   // The left panel shrinks to an icon strip while a file is open.
   const userCompact = (!!diff && !sidebarOpen) || sidebarCollapsed;
