@@ -65,6 +65,8 @@ test('editor: a file changed on disk since editing started asks to overwrite or 
     await run(`$click('.file-view-bar button', 'Edit This File')`);
     await waitFor(`document.querySelector('[data-test=file-editor]')`, 'editor for staging');
     await run(`$type('[data-test=file-editor]', 'unsaved\\n')`);
+    // A status refresh can redraw the list between typing and clicking.
+    await waitFor(row, 'README.md unstaged');
     await run(`${row}.querySelector('.file-action.green').click()`);
     await waitFor(`$t('.modal .dialog-msg', 'edits that are not saved yet')`, 'save before staging asked');
     await choose('Stage the saved version');
@@ -73,6 +75,8 @@ test('editor: a file changed on disk since editing started asks to overwrite or 
     gitc(demo, 'reset', '-q', '--', 'README.md');
     await refreshNow();
     await openEditor('saved by staging\n');
+    // A status refresh can redraw the list between typing and clicking.
+    await waitFor(row, 'README.md unstaged');
     await run(`${row}.querySelector('.file-action.green').click()`);
     await choose('Save and stage');
     await until(() => !(gitc(demo, 'show', ':README.md') !== 'saved by staging'), 'README.md saved, then staged', 6000);
