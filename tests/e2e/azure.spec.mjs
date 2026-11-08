@@ -273,15 +273,14 @@ test('Azure DevOps: Pull Requests section without an Issues section, the pull re
 
   await run(`$ctx($t('.side-item', '#1 Add login page'))`);
   const menu = await run(`return $all('.context-menu .menu-item').map((b) => b.textContent)`);
-  // The last item should read "Checkout feature/login": hosting-actions.spec.mjs
-  // has the expected failure for the menu's wording.
   assert(
-    JSON.stringify(menu.slice(0, 3)) ===
+    JSON.stringify(menu) ===
       JSON.stringify([
         'View pull request #1 on Azure DevOps',
         'Copy link for pull request #1',
         'Go to feature/login in graph',
-      ]) && menu[3]?.endsWith('heckout feature/login'),
+        'Checkout feature/login',
+      ]),
     'azure pull request menu: ' + menu,
   );
   await h.clickMenu('View pull request #1 on Azure DevOps');

@@ -907,6 +907,7 @@ export default function App() {
     data,
     editConflict,
     favorites,
+    hosting,
     isDeleteConflict,
     menuBelow,
     openInNewTab,

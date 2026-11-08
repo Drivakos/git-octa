@@ -161,13 +161,9 @@ test('GitHub: the pull request menu opens it in the browser, copies its link, fi
     'head selected',
   );
 
-  // Checkout: the branch from the remote it is on (origin).
+  // Checkout: the branch from the remote it is on (origin), with no remote to add.
   await run(`$ctx($t('.side-item', '#1 Try the experiment'))`);
-  await waitFor(
-    `$all('.context-menu .menu-item').some((b) => b.textContent.endsWith('checkout pr-topic') || b.textContent === 'Checkout pr-topic')`,
-    'checkout item',
-  );
-  await run(`$all('.context-menu .menu-item').find((b) => /heckout pr-topic$/.test(b.textContent)).click()`);
+  await h.clickMenu('Checkout pr-topic');
   await waitFor(`$t('.toast, .sb-note', 'Created pr-topic tracking origin/pr-topic')`, 'pull request checked out');
   assert(gitc(demo, 'branch', '--show-current') === 'pr-topic', 'on pr-topic');
   assert(gitc(demo, 'remote') === 'origin', 'no remote added for the repository itself: ' + gitc(demo, 'remote'));
@@ -187,18 +183,6 @@ test('GitHub: the pull request menu opens it in the browser, copies its link, fi
   gitc(demo, 'branch', '-q', '-D', 'pr-topic', 'fork-topic');
   gitc(demo, 'remote', 'remove', 'bob');
   await h.refreshNow();
-});
-
-// App bug: src/App.jsx builds the menus' context without `hosting`, so
-// src/menus/hosting.js never finds the pull request's remote and offers
-// "Add remote and checkout" even for a branch of the repository itself (the
-// action, which has `hosting`, then checks it out from origin).
-test('GitHub: the menu of a pull request from the repository itself offers Checkout, not Add remote', async () => {
-  test.fail(true, 'App bug: the menus get no hosting state, so every pull request says "Add remote and checkout"');
-  await run(`$ctx($t('.side-item', '#1 Try the experiment'))`);
-  const items = await menuItems();
-  await key('Escape');
-  assert(items.includes('Checkout pr-topic'), 'menu: ' + items);
 });
 
 test('GitHub: the issue menu and the panels open the browser and copy links', async () => {
