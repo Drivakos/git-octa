@@ -10,6 +10,11 @@ const security = require('./security');
 /** @type {BrowserWindow | null} */
 let win = null;
 
+// The UI tests run the app out of the way (GITOCTA_TEST_BACKGROUND): its
+// window is shown, so the page keeps rendering, but never takes the focus,
+// can't be seen or clicked, and on macOS the app has no Dock icon.
+const background = !!process.env.GITOCTA_TEST_BACKGROUND;
+
 const get = () => win;
 // The parent for a dialog. Electron's dialogs take a missing window too,
 // though its types don't say so.
@@ -22,6 +27,7 @@ function create() {
     minWidth: 1000,
     minHeight: 600,
     title: 'Git Octa',
+    show: !background,
     icon: path.join(__dirname, '..', 'assets', 'icon.png'),
     backgroundColor: '#13181a',
     webPreferences: {
@@ -32,6 +38,12 @@ function create() {
     },
   });
   const w = win;
+  if (background) {
+    if (process.platform === 'darwin') app.setActivationPolicy('accessory');
+    w.setOpacity(0);
+    w.setIgnoreMouseEvents(true);
+    w.showInactive();
+  }
   w.webContents.setWindowOpenHandler(({ url }) => {
     if (/^(https?:\/\/|mailto:)/.test(url)) shell.openExternal(url);
     return { action: 'deny' };
@@ -91,6 +103,7 @@ function create() {
 
 function show() {
   if (!win || win.isDestroyed()) return;
+  if (background) return win.showInactive();
   if (win.isMinimized()) win.restore();
   win.show();
   win.focus();

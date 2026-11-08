@@ -82,8 +82,9 @@ jobs:
           name: ui-test-output
           retention-days: 7
           path: |
-            tests/.out/shots/
-            tests/.out/electron.log
+            tests/.out/report/
+            tests/.out/e2e/*/shots/
+            tests/.out/e2e/*/electron.log
 
   build:
     needs: test

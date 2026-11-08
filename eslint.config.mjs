@@ -52,7 +52,7 @@ export default [
   },
   // Tests, build scripts and config files run on Node.
   {
-    files: ['tests/**/*.mjs', 'scripts/**/*.mjs', '*.config.js'],
+    files: ['tests/**/*.mjs', 'scripts/**/*.mjs', '*.config.js', '*.config.mjs'],
     languageOptions: { globals: globals.node },
   },
   prettier,

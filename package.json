@@ -19,8 +19,8 @@
     "test:renderer": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --test tests/renderer.test.mjs tests/graph.test.mjs tests/merge.test.mjs tests/diff.test.mjs tests/ui-prefs.test.mjs tests/selection.test.mjs",
     "test:tabs": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --test tests/tabgroups.test.mjs",
     "test:git:bundled": "node scripts/fetch-git.mjs && node --test tests/git-ops.bundled.test.mjs",
-    "test:ui": "vite build && node tests/run-ui.mjs && node tests/run-ui.mjs basics.e2e.mjs",
-    "perf:commit": "vite build && node tests/run-ui.mjs perf-commit.mjs",
+    "test:ui": "vite build && playwright test",
+    "perf:commit": "vite build && node tests/run-perf.mjs perf-commit.mjs",
     "lint": "eslint . --max-warnings 0",
     "typecheck": "tsc -p jsconfig.json",
     "format": "prettier --write \"**/*.{js,jsx,mjs,css}\"",
@@ -43,6 +43,7 @@
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
+    "@playwright/test": "^1.64.0",
     "@vitejs/plugin-react": "^6.1.2",
     "dompurify": "^3.4.16",
     "electron": "^44.7.0",

@@ -193,9 +193,11 @@ and the GitLab application ID (see [GitLab](#gitlab)) in `electron/hosting/gitla
 before building, because an installed app doesn't see `GITOCTA_GITHUB_CLIENT_ID`,
 `GITOCTA_BITBUCKET_CLIENT_ID` or `GITOCTA_GITLAB_CLIENT_ID`.
 
-To run the UI suite against a packaged build instead of the dev Electron:
+To run the UI suite against a packaged build instead of the dev Electron, build
+one that accepts `--inspect`, which Playwright needs (release builds turn it off):
 
 ```bash
+npx electron-builder --linux dir -c.electronFuses.enableNodeCliInspectArguments=true
 GITOCTA_APP_BIN=release/linux-unpacked/git-octa npm run test:ui
 ```
 
@@ -562,8 +564,10 @@ the token covers them.
 npm test               # every suite
 npm run test:git       # git layer, graph layout and diff parsing (temp repos)
 npm run test:renderer  # the interface's pure helpers: graph layout, merge editor, diffs and more
-npm run test:ui        # builds, launches the app and drives it over DevTools
+npm run test:ui        # builds, then runs the UI tests (Playwright, tests/e2e/)
 ```
+
+The UI tests' windows are invisible and never take the focus, so the computer stays usable while they run. `E2E_SHOW=1 npm run test:ui` shows them.
 
 The git suite uses `node:test`. Run one test by name; steps that build on each
 other are grouped in a chain, so name the chain to run them:
@@ -585,7 +589,19 @@ typecheck` checks the handlers in `electron/handlers/`, the preload bridge and `
 against it, and the git suite checks that every channel has a handler and
 that every operation the renderer names exists.
 
-The UI suite builds a demo repo and a password-protected local git server under
-`tests/.out/`. It runs the app with its own data folder, global git config, GPG
-home and SSH key folder there, so your settings, keys and saved credentials are
-never touched.
+The UI tests are Playwright specs in `tests/e2e/`, one file per feature. Each
+file starts its own Git Octa on a fresh demo repository with a
+password-protected local git server, under `tests/.out/e2e/<file>/`, with its
+own data folder, global git config, GPG home and SSH key folder there, so your
+settings, keys and saved credentials are never touched. The tests in a file run
+in order and share that app; a failure stops only its own file. A file fails
+too when the page logged an error or warning.
+
+```bash
+npx playwright test tests/e2e/stash.spec.mjs     # one feature (after npm run build)
+npx playwright test -g "interactive rebase"      # tests by name
+```
+
+`tests/e2e/harness.mjs` holds the helpers the tests use (`run` and `waitFor`
+evaluate in the page, `mainEval` in the main process, which answers native
+dialogs). Screenshots and the app's log for each file are in its folder.
