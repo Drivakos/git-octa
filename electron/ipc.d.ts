@@ -98,6 +98,10 @@ export interface Invoke {
   'dash:editor': [dir: Dir];
   'settings:get': [];
   'settings:update': [patch: object];
+  /** The interface's preferences (settings.json `ui`), by key. */
+  'ui:get': [];
+  /** Replaces the given keys' values; null removes a key. */
+  'ui:set': [patch: Record<string, unknown>];
   'settings:repo': [repo: Repo];
   'settings:setRepo': [repo: Repo, value: object];
   'gitexe:get': [];

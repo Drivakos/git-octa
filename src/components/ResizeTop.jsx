@@ -1,25 +1,15 @@
 import { useState } from 'react';
+import { load, save } from '../storage.js';
 
-// Heights (px) the user dragged panel sections to, by section id, kept per
-// viewer. Storage can be unavailable, so never rely on it.
+// Heights (px) the user dragged panel sections to, by section id.
 export function useSizes(key) {
-  const [sizes, setSizes] = useState(() => {
-    try {
-      return JSON.parse(localStorage.getItem(`octa.${key}`)) ?? {};
-    } catch {
-      return {};
-    }
-  });
+  const [sizes, setSizes] = useState(() => load(key, {}));
   const setSize = (id, h) =>
     setSizes((s) => {
       const next = { ...s };
       if (h == null) delete next[id];
       else next[id] = h;
-      try {
-        localStorage.setItem(`octa.${key}`, JSON.stringify(next));
-      } catch {
-        /* ignore */
-      }
+      save(key, next);
       return next;
     });
   return [sizes, setSize];

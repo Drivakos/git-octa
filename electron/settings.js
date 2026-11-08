@@ -49,6 +49,10 @@ const DEFAULTS = {
   // the MCP server (mcp.js); the others let them change it, use its remotes,
   // and discard and rewrite (each needs agentsWrite).
   repos: {},
+  // The interface's own preferences (theme, columns, panel widths, tabs,
+  // views...), by key, as the page saved them (src/storage.js). The page
+  // reads them once at start and writes them back as they change.
+  ui: {},
 };
 
 let dir = null;
@@ -93,6 +97,18 @@ const update = (patch) => save(merge(get(), patch));
 // update() would merge an object into what is there (a map losing an entry).
 const replace = (key, value) => save({ ...get(), [key]: value });
 
+// The interface's preferences: each key in `patch` replaces that key's value
+// whole (null removes it), unlike update(), which merges objects.
+/** @param {Record<string, unknown>} patch */
+function setUi(patch) {
+  const ui = { ...get().ui };
+  for (const [key, value] of Object.entries(patch)) {
+    if (value === null || value === undefined) delete ui[key];
+    else ui[key] = value;
+  }
+  return replace('ui', ui);
+}
+
 // --- API keys --------------------------------------------------------------
 
 // On Linux without a keyring (no gnome-keyring / kwallet) Electron falls back
@@ -132,4 +148,4 @@ function setKey(provider, key) {
 // Which providers have a key saved (never the keys themselves).
 const keyStatus = () => Object.fromEntries(Object.keys(readJson('secrets.json', {})).map((p) => [p, true]));
 
-module.exports = { get, update, replace, reload, useDir, getKey, setKey, keyStatus, keyStorage };
+module.exports = { get, update, replace, setUi, reload, useDir, getKey, setKey, keyStatus, keyStorage };

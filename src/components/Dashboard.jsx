@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import * as api from '../api.js';
 import Icon from '../icons.jsx';
+import { load, save } from '../storage.js';
 import { relTime } from '../util.js';
 import logoDark from '../logo.png';
 import logoLight from '../logo-light.png';
@@ -37,21 +38,6 @@ const providerNames = (providers) => {
   return names.length
     ? `${names.join(', ')} or an OpenAI-compatible service`
     : 'OpenAI, Anthropic, Google Gemini and other services';
-};
-
-const load = (key, fallback) => {
-  try {
-    return JSON.parse(localStorage.getItem(`octa.${key}`)) ?? fallback;
-  } catch {
-    return fallback;
-  }
-};
-const save = (key, value) => {
-  try {
-    localStorage.setItem(`octa.${key}`, JSON.stringify(value));
-  } catch {
-    /* ignore */
-  }
 };
 
 function Status({ s, summary }) {

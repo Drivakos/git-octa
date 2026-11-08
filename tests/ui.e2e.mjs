@@ -1140,7 +1140,8 @@ await run(`$ctx($t('.tab', 'private-clone')); return true`);
 await run(`$click('.context-menu .menu-item', 'Add tab to group')`);
 await run(`$click('.context-menu.nested .menu-item', 'Work')`);
 await waitFor(`$all('.tab.grouped').length === 2`, 'second tab joins the group');
-const savedTabs = await run(`return JSON.parse(localStorage.getItem('octa.tabs'))`);
+await waitFor(`(await window.octa.uiPrefs()).data.tabs?.groups?.length === 1`, 'tab groups saved');
+const savedTabs = await run(`return (await window.octa.uiPrefs()).data.tabs`);
 if (
   JSON.stringify(savedTabs.groups) !== JSON.stringify([{ title: 'Work', color: 'green', collapsed: false }]) ||
   JSON.stringify(savedTabs.tabGroups) !== '[0,0]'
@@ -2358,10 +2359,7 @@ ok(
   await openPrefs('Notifications');
   await waitFor(`document.querySelector('[data-test=desktop-notifications]')`, 'notifications page');
   await run(`document.querySelector('[data-test=desktop-notifications]').click()`);
-  await waitFor(
-    `localStorage.getItem('octa.desktopNotifications') === 'true' || JSON.parse(localStorage.getItem('octa.desktopNotifications') ?? 'false') === true`,
-    'notifications saved',
-  );
+  await waitFor(`(await window.octa.uiPrefs()).data.desktopNotifications === true`, 'notifications saved');
   await run(`$click('.pref-exit')`);
   // The tool.txt diff is still open behind Preferences; clicking it again would close it.
   await run(`if (!$t('.file-row.active', 'tool.txt')) $click('.file-row', 'tool.txt')`);
@@ -3074,7 +3072,11 @@ const keyAdded = async (host, name) => {
   await shot('39a-update-notification');
   await run(`$click('.toast', 'Git Octa 99.0.0 is available')`);
   await waitFor(`!$t('.toast', 'Git Octa 99.0.0 is available')`, 'update notification closed');
-  assert((await run(`return localStorage.getItem('octa.updateNoticeSkipped')`)) === null, 'closing skips nothing');
+  await sleep(500);
+  assert(
+    (await run(`return (await window.octa.uiPrefs()).data.updateNoticeSkipped ?? null`)) === null,
+    'closing skips nothing',
+  );
   // Don't show again skips that version only: the next one notifies again.
   const newRelease = (tag) => ({ tag_name: tag, html_url: release.html_url });
   const checkNow = async () => {
@@ -3088,17 +3090,20 @@ const keyAdded = async (host, name) => {
   await waitFor(`$t('.toast', 'Git Octa 99.1.0 is available')`, 'newer update notification');
   await run(`$click('.toast .toast-more', "Don't show again")`);
   await waitFor(`!$t('.toast', 'Git Octa 99.1.0 is available')`, 'update notification skipped');
-  assert(
-    (await run(`return localStorage.getItem('octa.updateNoticeSkipped')`)) === '"99.1.0"',
-    'skipped version remembered',
+  await waitFor(
+    `(await window.octa.uiPrefs()).data.updateNoticeSkipped === '99.1.0'`,
+    'skipped version remembered in the settings',
   );
   release = newRelease('v99.2.0');
   await checkNow();
   await waitFor(`$t('.toast', 'Git Octa 99.2.0 is available')`, 'next version notifies again');
   await run(`$click('.toast', 'Git Octa 99.2.0 is available')`);
-  // A skipped version (as on a later start) gets no notification, only the status bar.
-  await run(`localStorage.setItem('octa.updateNoticeSkipped', '"99.3.0"')`);
+  // A skipped version gets no notification again, only the status bar.
   release = newRelease('v99.3.0');
+  await checkNow();
+  await waitFor(`$t('.toast', 'Git Octa 99.3.0 is available')`, 'notification for 99.3.0');
+  await run(`$click('.toast .toast-more', "Don't show again")`);
+  await waitFor(`!$t('.toast', 'Git Octa 99.3.0 is available')`, '99.3.0 skipped');
   await checkNow();
   await waitFor(`$t('[data-test=update]', 'Git Octa 99.3.0 is available')`, 'status bar offers the skipped version');
   await sleep(500);
@@ -3106,7 +3111,6 @@ const keyAdded = async (host, name) => {
     !(await run(`return !!$t('.toast', 'Git Octa 99.3.0 is available')`)),
     'no notification for a skipped version',
   );
-  await run(`localStorage.removeItem('octa.updateNoticeSkipped')`);
   release = { tag_name: 'v0.5.0', html_url: release.html_url };
   await key('P', { ctrl: true, shift: true });
   await palette('check for updates');
@@ -3127,7 +3131,7 @@ const keyAdded = async (host, name) => {
   await run(`$click('[data-test=update]')`);
   await waitFor(`!document.querySelector('[data-test=update]')`, 'check error cleared after a retry');
   assert(
-    releaseAuth.length === 7 && releaseAuth.every((a) => a === null),
+    releaseAuth.length === 8 && releaseAuth.every((a) => a === null),
     'no token sent: ' + JSON.stringify(releaseAuth),
   );
   const startBranch = gitc(demo, 'branch', '--show-current');

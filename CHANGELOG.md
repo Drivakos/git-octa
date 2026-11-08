@@ -22,6 +22,7 @@ Each version uses up to four headings: New, Improved, Fixed and Security.
 
 ### Improved
 
+- Interface preferences, such as the theme, columns, panel sizes and open tabs, are now saved in Git Octa's settings file with all its other settings. Yours are carried over the first time you start this version.
 - When a new version of Git Octa is out, a notification says so each time you start the app, with a button to update. Closing it hides it until the next start; Don't show again stops it for that version, and the next version shows it again. The status bar still shows the update either way. With system notifications on, it also shows on your desktop while Git Octa is in the background.
 
 ### Fixed

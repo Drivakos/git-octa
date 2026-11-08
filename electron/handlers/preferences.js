@@ -1,5 +1,6 @@
 // @ts-check
-// Preferences: the sections the page may write, external tools and fonts,
+// Preferences: the interface's own preferences, the sections the page may
+// write, external tools and fonts,
 // profiles, SSH keys, the git executable, commit signing and the global git
 // config.
 const { dialog } = require('electron');
@@ -54,7 +55,21 @@ function allowedPatch(patch) {
   return allowed;
 }
 
+// The interface's preferences: keys are short names (or `refView:<path>`).
+const UI_KEY_MAX = 4096;
+/** @param {unknown} patch */
+function uiPatch(patch) {
+  if (!patch || typeof patch !== 'object' || Array.isArray(patch)) throw new Error('Invalid preferences');
+  for (const key of Object.keys(patch))
+    if (!key || key.length > UI_KEY_MAX || /[\0\r\n]/.test(key)) throw new Error(`Invalid preference: ${key}`);
+  return /** @type {Record<string, unknown>} */ (patch);
+}
+
 function register() {
+  handle('ui:get', () => settings.get().ui);
+  handle('ui:set', (patch) => {
+    settings.setUi(uiPatch(patch));
+  });
   handle('settings:get', () => prefs());
   handle('settings:update', (patch) => {
     settings.update(allowedPatch(patch));

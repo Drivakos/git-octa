@@ -16,7 +16,7 @@
     "test": "npm run test:git && npm run test:hosting && npm run test:tabs && npm run test:renderer && npm run test:updates && npm run test:launch && npm run test:cli && npm run test:mcp && npm run test:security && npm run test:reporting && npm run test:changelog && npm run test:ui",
     "test:git": "node --test tests/git-ops.test.mjs",
     "test:hosting": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --test tests/hosting.test.mjs",
-    "test:renderer": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --test tests/renderer.test.mjs tests/graph.test.mjs tests/merge.test.mjs tests/diff.test.mjs",
+    "test:renderer": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --test tests/renderer.test.mjs tests/graph.test.mjs tests/merge.test.mjs tests/diff.test.mjs tests/ui-prefs.test.mjs",
     "test:tabs": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --test tests/tabgroups.test.mjs",
     "test:git:bundled": "node scripts/fetch-git.mjs && node --test tests/git-ops.bundled.test.mjs",
     "test:ui": "vite build && node tests/run-ui.mjs && node tests/run-ui.mjs basics.e2e.mjs",

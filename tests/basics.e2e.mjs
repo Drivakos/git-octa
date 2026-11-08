@@ -1414,8 +1414,7 @@ await run(
   `document.querySelector('.graph-header .c-graph .splitter').dispatchEvent(new MouseEvent('dblclick', { bubbles: true }))`,
 );
 await waitFor(`${widthOf('.graph-row .graph-cell')} === ${graph0}`, 'Graph column reset');
-if (!(await run(`return JSON.parse(localStorage.getItem('octa.panelWidths')).left === ${left0 + 60}`)))
-  throw new Error('panel widths are not saved');
+await waitFor(`(await window.octa.uiPrefs()).data.panelWidths?.left === ${left0 + 60}`, 'panel widths saved');
 await run(
   `$all('.split-left, .split-right, .graph-header .c-refs .splitter').forEach((h) => h.dispatchEvent(new MouseEvent('dblclick', { bubbles: true })))`,
 );
