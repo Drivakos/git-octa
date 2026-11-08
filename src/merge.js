@@ -17,18 +17,22 @@ export function parseDiff3(text) {
   let common = [];
   let chunk = null;
   let side = null;
+  // The conflict's lines as written, markers included, in case it never closes.
+  let raw = [];
   for (const line of lines(text)) {
     const l = bare(line);
+    if (chunk) raw.push(line);
     if (!chunk && OPEN.test(l)) {
-      if (common.length) segments.push({ common });
-      common = [];
       chunk = { a: [], base: [], b: [] };
       side = 'a';
+      raw = [line];
     } else if (chunk && side === 'a' && BASE.test(l)) {
       side = 'base';
     } else if (chunk && side !== 'b' && SPLIT.test(l)) {
       side = 'b';
     } else if (chunk && side === 'b' && CLOSE.test(l)) {
+      if (common.length) segments.push({ common });
+      common = [];
       segments.push(chunk);
       chunk = null;
     } else if (chunk) {
@@ -37,7 +41,8 @@ export function parseDiff3(text) {
       common.push(line);
     }
   }
-  if (chunk) common = [...common, ...chunk.a]; // unterminated marker: treat as text
+  // A conflict that never closes is plain text, markers and all.
+  if (chunk) common = [...common, ...raw];
   if (common.length) segments.push({ common });
   return segments;
 }

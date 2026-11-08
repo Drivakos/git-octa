@@ -552,9 +552,10 @@ the token covers them.
 ## Tests
 
 ```bash
-npm test          # both suites
-npm run test:git  # git layer, graph layout and diff parsing (temp repos)
-npm run test:ui   # builds, launches the app and drives it over DevTools
+npm test               # every suite
+npm run test:git       # git layer, graph layout and diff parsing (temp repos)
+npm run test:renderer  # the interface's pure helpers: graph layout, merge editor, diffs and more
+npm run test:ui        # builds, launches the app and drives it over DevTools
 ```
 
 The git suite uses `node:test`. Run one test by name; steps that build on each

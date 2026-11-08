@@ -26,6 +26,7 @@ Each version uses up to four headings: New, Improved, Fixed and Security.
 
 ### Fixed
 
+- The merge editor no longer drops lines when a conflicted file also has a conflict marker that is never closed, such as a line starting with `<<<<<<<` in a document. Those lines are now kept as they are.
 - When you took a while to allow a coding agent to delete a branch, tag or stash, and it changed in the meantime, the agent could delete the changed one, or a different stash. Now nothing is deleted when a branch or tag changed, and the stash you were asked about is the one that goes.
 
 ### Security
