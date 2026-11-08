@@ -1,7 +1,7 @@
 // Thin wrapper around the `git` binary (the bundled one or the system's).
 // Every operation the UI can trigger lives in `ops`; nothing else is
 // reachable from the renderer. The operations are split by domain under
-// electron/git/; this file puts them together and is what main.js loads.
+// electron/git/; this file puts them together and is what the main process loads.
 const ops = require('./git/ops');
 const {
   cancel,

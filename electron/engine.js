@@ -1,6 +1,6 @@
 // @ts-check
-// The settings that change how git runs, applied to the git layer. main.js
-// applies them at start-up and when they change; the MCP server (mcp.js) at
+// The settings that change how git runs, applied to the git layer. The app
+// applies them at start-up and when they change (main.js, handlers/); the MCP server (mcp.js) at
 // start-up, from the same settings file.
 const git = require('./git');
 

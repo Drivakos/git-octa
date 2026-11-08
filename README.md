@@ -534,7 +534,13 @@ the token covers them.
 
 ## Layout
 
-- `electron/main.js` – window, IPC, repository watcher
+- `electron/main.js` – start-up: sets up git and the credential helper, registers the handlers, opens the window
+- `electron/window.js` – the window (crash and hang recovery, messages to the page); `electron/open-repos.js` – the
+  repositories open in tabs and the `.git` watcher
+- `electron/handlers/` – the page's IPC channels, one file per area (git, repositories, preferences, hosting, agents,
+  dashboard, AI, reports…); `channel.js` checks every sender and wraps results
+- `electron/external-tools.js` (terminals, editors), `electron/profiles.js`, `electron/ssh-keys.js`,
+  `electron/git-executable.js`, `electron/fonts.js` – what the Preferences pages run
 - `electron/ai.js` – AI providers and prompts; `electron/settings.js` – settings and encrypted API keys
 - `electron/git.js` – every git operation the UI can run (argument-validated, no shell), put together from
   `electron/git/`: one module per domain (history, working copy, commits, branches, remotes, stash…), plus
@@ -574,7 +580,7 @@ npm run typecheck  # the IPC contract
 ```
 
 `electron/ipc.d.ts` lists every IPC channel and its arguments. `npm run
-typecheck` checks main.js's handlers, the preload bridge and `src/api.js`
+typecheck` checks the handlers in `electron/handlers/`, the preload bridge and `src/api.js`
 against it, and the git suite checks that every channel has a handler and
 that every operation the renderer names exists.
 

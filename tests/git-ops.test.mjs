@@ -3223,9 +3223,14 @@ test('every operation the renderer calls exists', () => {
   );
 });
 
-test('every IPC channel in electron/ipc.d.ts is handled in main.js, and no other', () => {
+test('every IPC channel in electron/ipc.d.ts is handled in electron/handlers/, and no other', () => {
   const contract = fs.readFileSync(path.join(APP, 'electron/ipc.d.ts'), 'utf8');
-  const main = fs.readFileSync(path.join(APP, 'electron/main.js'), 'utf8');
+  const dir = path.join(APP, 'electron/handlers');
+  const main = fs
+    .readdirSync(dir)
+    .filter((f) => f.endsWith('.js'))
+    .map((f) => fs.readFileSync(path.join(dir, f), 'utf8'))
+    .join('\n');
   const keys = (name) => {
     const body = new RegExp(`export interface ${name} \\{([^}]*)\\}`).exec(contract)[1];
     return [...body.matchAll(/^\s*'?([\w:]+)'?:/gm)].map((m) => m[1]).sort();

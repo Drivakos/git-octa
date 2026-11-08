@@ -40,7 +40,7 @@ What happens at release time ([scripts/changelog.mjs](scripts/changelog.mjs)):
 
 - **Support email:** users write to `help@gitocta.com`.
   - Help ▸ Contact Support and Request a Feature open an email draft with the version and OS filled in ([electron/menu.js](electron/menu.js)).
-  - The app's window may only open `https:` and `mailto:` links ([electron/main.js](electron/main.js)).
+  - The app's window may only open `https:` and `mailto:` links ([electron/window.js](electron/window.js)).
 - **No private repository links:** while the source repository is private, no link users see may point at it. Releases are public in `Drivakos/git-octa-releases`.
 - **The user docs** are at `https://gitocta.com/docs` (`src/app/docs/page.tsx` in the website repository). When a change alters what users see (labels, menus, shortcuts, settings), update that page too.
 - **Re-capturing the screenshots:** run `npm run build` here, then `npm run screenshots` in the website repository (`scripts/screenshots/docs.mjs` and `capture.mjs`).

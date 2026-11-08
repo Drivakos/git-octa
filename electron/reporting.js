@@ -12,7 +12,7 @@
 // exactly what goes. Reports go through activity.request, so each one is
 // listed in the Activity Log.
 //
-// Plain node: main.js passes in what it needs from Electron (configure), so
+// Plain node: handlers/reports.js passes in what it needs from Electron (configure), so
 // tests/reporting.test.mjs runs it without the app.
 const crypto = require('node:crypto');
 const fs = require('node:fs');
@@ -189,7 +189,7 @@ function capture(input) {
 }
 
 /**
- * An error from a page request (main.js handle()), when it is one to report:
+ * An error from a page request (handlers/channel.js handle()), when it is one to report:
  * a network git command that failed (run.js tags those) or a bug.
  * @param {string} op what the page asked for: the git operation or the channel
  * @param {any} error

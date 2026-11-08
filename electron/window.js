@@ -1,0 +1,114 @@
+// @ts-check
+// The app's window: creating it, recovering when its page crashes or hangs,
+// bringing it forward, and messages to its page.
+const { app, BrowserWindow, dialog, shell } = require('electron');
+const path = require('node:path');
+const menu = require('./menu');
+const reporting = require('./reporting');
+const security = require('./security');
+
+/** @type {BrowserWindow | null} */
+let win = null;
+
+const get = () => win;
+// The parent for a dialog. Electron's dialogs take a missing window too,
+// though its types don't say so.
+const dialogParent = () => /** @type {BrowserWindow} */ (win);
+
+function create() {
+  win = new BrowserWindow({
+    width: 1440,
+    height: 900,
+    minWidth: 1000,
+    minHeight: 600,
+    title: 'Git Octa',
+    icon: path.join(__dirname, '..', 'assets', 'icon.png'),
+    backgroundColor: '#13181a',
+    webPreferences: {
+      preload: path.join(__dirname, 'preload.js'),
+      contextIsolation: true,
+      nodeIntegration: false,
+      sandbox: true,
+    },
+  });
+  const w = win;
+  w.webContents.setWindowOpenHandler(({ url }) => {
+    if (/^(https?:\/\/|mailto:)/.test(url)) shell.openExternal(url);
+    return { action: 'deny' };
+  });
+  w.webContents.on('will-navigate', (e) => e.preventDefault());
+  if (process.env.GITOCTA_DEBUG) {
+    w.webContents.on('console-message', (e) => console.log(`[renderer:${e.level}] ${e.message}`));
+  }
+  // The page crashed or stopped answering: say so and offer a reload, rather
+  // than leave an empty or frozen window. Open tabs come back with the page.
+  let restarting = false;
+  w.webContents.on('render-process-gone', async (_e, { reason }) => {
+    if (restarting || reason === 'clean-exit' || w.isDestroyed()) return;
+    reporting.report({ kind: 'crash', message: `The window stopped working (${reason})` });
+    const { response } = await dialog.showMessageBox(w, {
+      type: 'error',
+      message: "Git Octa's window stopped working",
+      detail: `Reload it to carry on where you were (${reason}).`,
+      buttons: ['Reload', 'Quit'],
+      defaultId: 0,
+      cancelId: 1,
+    });
+    if (response === 0 && !w.isDestroyed()) w.reload();
+    else app.quit();
+  });
+  // Closed by itself when the page starts answering again.
+  /** @type {AbortController | null} */
+  let hang = null;
+  w.on('unresponsive', async () => {
+    if (hang || w.isDestroyed()) return;
+    hang = new AbortController();
+    const { response } = await dialog.showMessageBox(w, {
+      type: 'warning',
+      message: 'Git Octa is not responding',
+      detail: 'It may be busy with a large repository or diff. Wait for it, or reload the window.',
+      buttons: ['Wait', 'Reload'],
+      defaultId: 0,
+      cancelId: 0,
+      signal: hang.signal,
+    });
+    hang = null;
+    if (response !== 1 || w.isDestroyed()) return;
+    // A hung page can't reload itself: end its process first.
+    restarting = true;
+    w.webContents.forcefullyCrashRenderer();
+    w.reload();
+    w.webContents.once('did-finish-load', () => (restarting = false));
+  });
+  w.on('responsive', () => hang?.abort());
+  menu.init(w);
+  w.loadURL(security.PAGE_URL);
+  w.on('closed', () => {
+    win = null;
+  });
+  return w;
+}
+
+function show() {
+  if (!win || win.isDestroyed()) return;
+  if (win.isMinimized()) win.restore();
+  win.show();
+  win.focus();
+}
+
+/** @param {string} title */
+function setTitle(title) {
+  win?.setTitle(title);
+}
+
+/**
+ * Messages to the renderer, typed by ipc.d.ts.
+ * @template {keyof import('./ipc').Events} K
+ * @param {K} channel
+ * @param {import('./ipc').Events[K]} args
+ */
+function emit(channel, ...args) {
+  win?.webContents.send(channel, ...args);
+}
+
+module.exports = { create, get, dialogParent, show, setTitle, emit };

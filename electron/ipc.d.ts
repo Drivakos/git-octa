@@ -1,6 +1,6 @@
 // The IPC contract between the renderer and the main process: each channel
-// and the arguments it carries. main.js's handlers, the preload bridge and
-// src/api.js are checked against it with `npm run typecheck`.
+// and the arguments it carries. The handlers in electron/handlers/, the
+// preload bridge and src/api.js are checked against it with `npm run typecheck`.
 import type { Ops } from './git/ops';
 import type { clone } from './git/repo';
 
@@ -10,7 +10,7 @@ type Dir = string;
 /** The Init dialog. With `hosted`, the repository is created on that host
  * first (in `owner`: a GitHub account, a Bitbucket workspace or a Data Center
  * project; `project` is a Bitbucket Cloud project key).
- * main.js checks every field, so all are optional here. */
+ * handlers/repos.js checks every field, so all are optional here. */
 export interface CreateOptions {
   name?: string;
   parent?: Dir;
@@ -38,7 +38,7 @@ export type HostingCredentials =
   | { url: string; token: string }
   | { org: string; token: string };
 
-/** ipcRenderer.invoke → handle() in main.js. */
+/** ipcRenderer.invoke → handle() in electron/handlers/. */
 export interface Invoke {
   git: [op: keyof Ops, repo: Repo, ...args: unknown[]];
   'git:cancel': [];
@@ -150,7 +150,7 @@ export interface ReportOffer {
   ask: boolean;
 }
 
-/** ipcRenderer.send → ipcMain.on() in main.js (no reply). */
+/** ipcRenderer.send → listen() in electron/handlers/ (no reply). */
 export interface Send {
   'menu:state': [state: object];
   /** `useConnected`: send the connected account's answer the user agreed to. */
