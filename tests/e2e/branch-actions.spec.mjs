@@ -184,8 +184,7 @@ test('Set Upstream, then Pull fast-forward when possible from the branch menu', 
 });
 
 test('Push to a chosen remote from the branch menu', async () => {
-  await x.menu(x.item('ff-me'), 'Push ff-me to');
-  await x.clickSubmenu('backup');
+  await x.submenu(x.item('ff-me'), 'Push ff-me to', 'backup');
   await toast('Pushed ff-me to backup/ff-me', 'pushed to backup');
   check(gitc(backup, 'rev-parse', 'refs/heads/ff-me') === sha('ff-me'), 'backup has no ff-me');
   check(gitc(origin, 'branch', '--list', 'ff-me') === '', 'pushed to origin too');

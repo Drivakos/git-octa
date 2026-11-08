@@ -46,24 +46,20 @@ test('Create tag at HEAD from the Tags heading, then Copy tag name', async () =>
 });
 
 test('Push a tag to one remote, then to All remotes', async () => {
-  await x.menu(x.named('rel-1'), 'Push tag to remote');
-  await x.clickSubmenu('origin');
+  await x.submenu(x.named('rel-1'), 'Push tag to remote', 'origin');
   await toast('Pushed rel-1 to origin', 'pushed to origin');
   check(hasTag(origin, 'rel-1') && !hasTag(backup, 'rel-1'), 'pushed to origin only');
-  await x.menu(x.named('rel-1'), 'Push tag to remote');
-  await x.clickSubmenu('All remotes');
+  await x.submenu(x.named('rel-1'), 'Push tag to remote', 'All remotes');
   await toast('Pushed rel-1 to 2 remotes', 'pushed to all');
   check(hasTag(origin, 'rel-1') && hasTag(backup, 'rel-1'), 'not on both remotes');
 });
 
 test('Delete a tag from one remote, then from all remotes', async () => {
-  await x.menu(x.named('rel-1'), 'Delete tag from remote');
-  await x.clickSubmenu('Delete rel-1 from origin');
+  await x.submenu(x.named('rel-1'), 'Delete tag from remote', 'Delete rel-1 from origin');
   await confirm('Delete tag from remote', 'Delete');
   await toast('Deleted rel-1 from origin', 'deleted from origin');
   check(!hasTag(origin, 'rel-1') && hasTag(backup, 'rel-1') && hasTag(demo, 'rel-1'), 'deleted from origin only');
-  await x.menu(x.named('rel-1'), 'Delete tag from remote');
-  await x.clickSubmenu('Delete rel-1 from all remotes');
+  await x.submenu(x.named('rel-1'), 'Delete tag from remote', 'Delete rel-1 from all remotes');
   await confirm('Delete tag from remote', 'Delete');
   await toast('Deleted rel-1 from all remotes', 'deleted from all');
   check(!hasTag(backup, 'rel-1') && hasTag(demo, 'rel-1'), 'deleted from all remotes');

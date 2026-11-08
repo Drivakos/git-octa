@@ -15,9 +15,10 @@ const commit = (name) => {
   gitc(demo, 'commit', '-qm', name);
 };
 const subjects = `$all('.rebase-row .rebase-subject, .rebase-row .rebase-message').map((e) => e.textContent || e.value)`;
+// By its subject exactly: a row's text also has its SHA, and a1 to a4 are hex.
 const setAction = (subject, action) =>
   run(
-    `$select($all('.rebase-row').find((r) => r.textContent.includes(${JSON.stringify(subject)})).querySelector('select'), ${JSON.stringify(action)})`,
+    `$select($all('.rebase-row').find((r) => { const e = r.querySelector('.rebase-subject, .rebase-message'); return (e?.textContent || e?.value) === ${JSON.stringify(subject)}; }).querySelector('select'), ${JSON.stringify(action)})`,
   );
 
 // A clean working copy on a branch of its own: bisect and rebase check out other commits.

@@ -98,11 +98,22 @@ export function actionHelpers(h) {
   x.subjects = (n, rev = 'HEAD') => h.gitc(h.demo, 'log', `-${n}`, '--format=%s', rev);
   // The current branch, '' when detached.
   x.current = () => h.gitc(h.demo, 'branch', '--show-current');
-  // Clicks `item` of the open submenu.
-  x.clickSubmenu = async (item) => {
-    const sel = `$all('.context-menu.nested .menu-item').find((b) => b.textContent.trim() === ${JSON.stringify(item)})`;
-    await waitFor(sel, `submenu item ${item}`);
-    await run(`${sel}.click()`);
+  // Opens `target`'s menu, then its `item` submenu, and clicks `sub` there.
+  // The whole sequence is retried with a fresh menu: under load a refresh can
+  // rebuild the menu between the clicks and leave the submenu closed.
+  x.submenu = async (target, item, sub) => {
+    const sel = `$all('.context-menu.nested .menu-item').find((b) => b.textContent.trim() === ${JSON.stringify(sub)})`;
+    await waitFor(target, `menu target for ${item}`);
+    for (let i = 0; ; i++) {
+      try {
+        await h.closeMenu();
+        await h.clickUntil(`$ctx(${target})`, h.menuItem(item), `menu offers ${item}`, 5);
+        await run(`${h.menuItem(item)}?.click()`);
+        return await waitFor(`(() => { const b = ${sel}; b?.click(); return !!b; })()`, `submenu item ${sub}`, 3000);
+      } catch (e) {
+        if (i === 4) throw e;
+      }
+    }
   };
   // A bare clone of the demo in the fixture, added as remote `name` and fetched.
   x.addRemote = (name) => {

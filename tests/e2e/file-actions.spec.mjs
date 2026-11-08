@@ -16,7 +16,8 @@ const ORIGINAL = {
   'docs/guide.md': '# Guide\n',
 };
 
-const read = (f) => fs.readFileSync(path.join(demo, f), 'utf8');
+// null while the file is missing, e.g. while Undo is still putting it back.
+const read = (f) => (fs.existsSync(path.join(demo, f)) ? fs.readFileSync(path.join(demo, f), 'utf8') : null);
 const write = (f, text) => fs.writeFileSync(path.join(demo, f), text);
 const exists = (f) => fs.existsSync(path.join(demo, f));
 const clipboard = () => h.app.evaluate(({ clipboard: c }) => c.readText());
@@ -57,10 +58,10 @@ test('Discard Hunk takes only that hunk out of the working copy; Undo puts it ba
   );
   await waitFor(`$t('.modal .dialog-msg', 'Discard this hunk from the working copy?')`, 'discard hunk dialog');
   await button('Discard');
-  await h.until(() => !read('app.txt').includes('line 3 EDITED'), 'first hunk discarded');
+  await h.until(() => read('app.txt')?.includes('line 3 EDITED') === false, 'first hunk discarded');
   if (!read('app.txt').includes('line 27 EDITED')) throw new Error('the second hunk was discarded too');
   await h.undo('discard this hunk');
-  await h.until(() => read('app.txt').includes('line 3 EDITED'), 'hunk back after Undo');
+  await h.until(() => read('app.txt')?.includes('line 3 EDITED'), 'hunk back after Undo');
   await h.key('Escape');
 });
 
