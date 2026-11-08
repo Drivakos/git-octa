@@ -565,9 +565,12 @@ npm test               # every suite
 npm run test:git       # git layer, graph layout and diff parsing (temp repos)
 npm run test:renderer  # the interface's pure helpers: graph layout, merge editor, diffs and more
 npm run test:ui        # builds, then runs the UI tests (Playwright, tests/e2e/)
+npm run test:coverage  # every suite, then what they ran of electron/ and src/
 ```
 
 The UI tests' windows are invisible and never take the focus, so the computer stays usable while they run. `E2E_SHOW=1 npm run test:ui` shows them.
+
+`npm run test:coverage` counts the main process and the interface, whose bundle is built unminified with source maps for it. It prints the least covered files and writes `tests/.out/coverage/index.html` (line by line) and `uncovered-functions.json`. `node scripts/coverage.mjs` prints the last run's report again.
 
 The git suite uses `node:test`. Run one test by name; steps that build on each
 other are grouped in a chain, so name the chain to run them:

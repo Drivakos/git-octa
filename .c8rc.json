@@ -1,0 +1,6 @@
+{
+  "include": ["electron/**", "src/**", "dist/**"],
+  "reporter": ["json"],
+  "reportsDir": "tests/.out/coverage",
+  "tempDirectory": "tests/.out/coverage/raw"
+}

@@ -15,6 +15,7 @@ import path from 'node:path';
 import zlib from 'node:zlib';
 import { execFileSync } from 'node:child_process';
 import { createRequire } from 'node:module';
+import { pathToFileURL } from 'node:url';
 import { test, _electron as electron } from '@playwright/test';
 import { createFixture, port } from './fixture.mjs';
 
@@ -22,6 +23,9 @@ export { port };
 
 const APP = path.resolve(import.meta.dirname, '..', '..');
 const OUT = path.join(APP, 'tests', '.out', 'e2e');
+const COVERAGE = process.env.GITOCTA_COVERAGE;
+// Where the app serves dist/ (electron/security.js).
+const PAGE_ORIGIN = 'app://git-octa/';
 
 export const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 export const gitc = (cwd, ...a) => execFileSync('git', a, { cwd, encoding: 'utf8' }).trim();
@@ -131,6 +135,15 @@ export function useApp({ open = true } = {}) {
     });
     h.page.on('pageerror', (e) => h.errors.push(e.stack ?? String(e)));
     await h.page.waitForLoadState('domcontentloaded');
+    // Coverage runs (playwright.config.mjs): the interface's own coverage
+    // too, from a reload so it counts start-up as well.
+    if (COVERAGE) {
+      h.coverage = await h.page.context().newCDPSession(h.page);
+      await h.coverage.send('Profiler.enable');
+      await h.coverage.send('Profiler.startPreciseCoverage', { callCount: true, detailed: true });
+      await h.page.reload();
+      await h.page.waitForLoadState('domcontentloaded');
+    }
     // The real mouse pointer must not hover the test window (a hovered toast
     // stays up); the tests' own events reach the page all the same.
     await h.app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]?.setIgnoreMouseEvents(true));
@@ -163,12 +176,28 @@ export function useApp({ open = true } = {}) {
   });
 
   test.afterAll(async () => {
-    await h.app?.close().catch(() => {});
-    if (savedEnv) {
-      for (const k of Object.keys(process.env)) if (!(k in savedEnv)) delete process.env[k];
-      Object.assign(process.env, savedEnv);
+    try {
+      if (h.coverage) {
+        // In the format Node writes, so c8 reports it with the main process's.
+        const { result } = await h.coverage.send('Profiler.takePreciseCoverage');
+        fs.writeFileSync(
+          path.join(COVERAGE, `coverage-renderer-${process.pid}-${Date.now()}.json`),
+          JSON.stringify({
+            result: result
+              .filter((s) => s.url.startsWith(PAGE_ORIGIN))
+              .map((s) => ({ ...s, url: pathToFileURL(path.join(APP, 'dist', s.url.slice(PAGE_ORIGIN.length))).href })),
+          }),
+        );
+      }
+    } finally {
+      // Always, or the servers outlive the run and answer the next one's ports.
+      await h.app?.close().catch(() => {});
+      if (savedEnv) {
+        for (const k of Object.keys(process.env)) if (!(k in savedEnv)) delete process.env[k];
+        Object.assign(process.env, savedEnv);
+      }
+      await h.stop?.();
     }
-    await h.stop?.();
     const real = h.errors.filter((e) => !NOT_OURS.test(e));
     if (real.length) throw new Error('renderer errors or warnings:\n' + real.join('\n'));
   });

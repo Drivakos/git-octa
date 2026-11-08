@@ -13,7 +13,8 @@ const win = process.platform === 'win32';
 // GitHub on 9473, Bitbucket Cloud 9474, Bitbucket Data Center 9475, GitLab and
 // the error-report endpoint 9476, GitHub Enterprise Server 9477. Each
 // parallel worker adds its own offset, so workers never share a port.
-export const PORT_OFFSET = Number(process.env.TEST_PARALLEL_INDEX ?? 0) * 20;
+// E2E_PORT_OFFSET moves them all, for test runs side by side (e.g. 1000).
+export const PORT_OFFSET = Number(process.env.E2E_PORT_OFFSET ?? 0) + Number(process.env.TEST_PARALLEL_INDEX ?? 0) * 20;
 export const port = (n) => n + PORT_OFFSET;
 
 // The environment the app runs with. Hosting APIs point at the tests' own
@@ -62,6 +63,8 @@ function testEnv(root) {
     GITOCTA_DEBUG: '1',
     // Windows stay invisible and never take the focus; E2E_SHOW=1 shows them.
     GITOCTA_TEST_BACKGROUND: process.env.E2E_SHOW ? '' : '1',
+    // Coverage runs (playwright.config.mjs): the app reports its coverage to c8.
+    ...(process.env.GITOCTA_COVERAGE ? { NODE_V8_COVERAGE: process.env.GITOCTA_COVERAGE } : {}),
   };
   delete env.GITHUB_TOKEN;
   return env;
