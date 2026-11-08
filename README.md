@@ -552,7 +552,8 @@ the token covers them.
   `bitbucket-dc.js` (Data Center) and `azure.js` (Azure DevOps), each with its API calls, sign-in and
   HTTPS credentials; `shared.js` has what they share (the browser sign-in, remote URL parsing)
 - `src/` – React UI (`App.jsx` holds the shared state and wires the pieces below; `graph.js` lays out lanes)
-- `src/hooks/` – state with its effects: the open repository's data, tabs, theme, toasts, GitHub, auto-fetch, search, keyboard shortcuts
+- `src/hooks/` – state with its effects, one area each: the interface's preferences (`usePreferences`), the selection and open diff (`useSelection`), the open repository's data, tabs, theme, toasts, hosting, auto-fetch, search, keyboard shortcuts
+- `src/storage.js` – the interface's preferences, saved in `settings.json` through the main process; `src/selection.js` – the graph's selection rules
 - `src/actions/` – git actions by domain, `src/menus/` – context menus, `src/commands.jsx` – the command palette and shortcut handlers; all built from a `ctx` that `App.jsx` passes on each render
 
 ## Tests
