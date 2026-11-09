@@ -80,6 +80,7 @@ export function formatPattern(sec, pattern) {
         return ampm.toUpperCase();
       case 'a':
         return ampm.toLowerCase();
+      /* c8 ignore next 2: every token the pattern matches has its case */
       default:
         return t;
     }

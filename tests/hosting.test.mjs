@@ -1371,3 +1371,337 @@ describe('GitHub Enterprise Server', () => {
     }
   });
 });
+
+// What each provider says when its API refuses, limits or fails, and the
+// sign-in and refresh paths that only an expired or revoked login takes.
+describe('when a host refuses', () => {
+  const seen = [];
+  let routes = {};
+  // Every request without a route gets this.
+  let fallback = [404, { message: 'Not Found' }];
+  const server = http.createServer(async (req, res) => {
+    let raw = '';
+    for await (const chunk of req) raw += chunk;
+    const url = new URL(req.url, 'http://x');
+    seen.push({ method: req.method, path: url.pathname, url: req.url, auth: req.headers.authorization, raw });
+    let out = routes[`${req.method} ${url.pathname}`];
+    if (typeof out === 'function') out = out(url, raw);
+    const [status, body, headers = {}] =
+      out === undefined ? fallback : Array.isArray(out) && typeof out[0] === 'number' ? out : [200, out];
+    res.writeHead(status, { 'content-type': 'application/json', connection: 'close', ...headers });
+    res.end(typeof body === 'string' ? body : JSON.stringify(body));
+  });
+  before(() => new Promise((r) => server.listen(PORT, '127.0.0.1', r)));
+  after(() => new Promise((r) => server.close(r)));
+  const reset = (next = {}, otherwise = [404, { message: 'Not Found' }]) => {
+    routes = next;
+    fallback = otherwise;
+    seen.length = 0;
+  };
+  const refuses = async (call, status, body, pattern, headers) => {
+    reset({}, [status, body, headers]);
+    await assert.rejects(call(), pattern);
+  };
+
+  test('Azure DevOps: unreadable saved login, odd URLs, forbidden, rate limited, a conflict, no issues', async () => {
+    azure.useStore(memory('{not json').store);
+    assert.equal(await azure.user(), null);
+    // A path segment that isn't valid percent-encoding is kept as it is.
+    assert.equal(azure.slugOf('git@ssh.dev.azure.com:v3/ada/100%/app'), 'ada/100%/app');
+    azure.useStore(memory(JSON.stringify({ org: 'ada', token: 'azp' })).store);
+    const lists = () => azure.lists('ada/web/app');
+    await refuses(lists, 403, { message: 'TF401027: You need Read' }, /TF401027: You need Read/);
+    await refuses(lists, 403, {}, /The Azure DevOps token cannot do this\. Check its scopes\./);
+    await refuses(lists, 429, {}, /Azure DevOps rate limit reached/);
+    await refuses(lists, 500, 'oops', /Azure DevOps: 500/);
+    const AZ = '/az/ada/web/_apis/git/repositories/app';
+    reset(
+      {
+        [`GET ${AZ}/pullrequests/7`]: {
+          pullRequestId: 7,
+          title: 'x',
+          status: 'active',
+          mergeStatus: 'conflicts',
+          createdBy: {},
+          sourceRefName: 'refs/heads/a',
+          targetRefName: 'refs/heads/main',
+        },
+      },
+      [200, { value: [] }],
+    );
+    const pr = await azure.actions.pullRequest({ slug: 'ada/web/app' }, 7);
+    assert.equal(pr.mergeable, false);
+    assert.equal(pr.mergeableState, 'dirty');
+    assert.throws(() => azure.actions.issue(), /Azure DevOps keeps work items in Azure Boards/);
+  });
+
+  test('Bitbucket Cloud: unreadable login, refresh on 401, an expired login, forbidden, rate limited', async () => {
+    bitbucket.useStore(memory('{not json').store);
+    assert.equal(await bitbucket.user(), null);
+    const { box, store } = memory(
+      JSON.stringify({ kind: 'oauth', access: 'old', refresh: 'r1', expires: Date.now() + 3600e3 }),
+    );
+    bitbucket.useStore(store);
+    let calls = 0;
+    reset({
+      'POST /site/oauth2/access_token': { access_token: 'new', refresh_token: 'r2', expires_in: 7200 },
+      'GET /2.0/user': () => (++calls === 1 ? [401, { error: { message: 'expired' } }] : { nickname: 'ada' }),
+    });
+    assert.equal(await bitbucket.user(), 'ada');
+    assert.equal(JSON.parse(box.value).access, 'new');
+    assert.equal(seen.at(-1).auth, 'Bearer new');
+    // The refresh itself refused: connect again.
+    box.value = JSON.stringify({ kind: 'oauth', access: 'old', refresh: 'r2', expires: Date.now() - 1 });
+    bitbucket.resetToken();
+    reset({ 'POST /site/oauth2/access_token': [400, { error: 'invalid_grant' }] });
+    await assert.rejects(bitbucket.lists('ada/demo'), /The Bitbucket login expired\. Connect again/);
+    bitbucket.useStore(memory(JSON.stringify({ kind: 'token', email: 'a@b.c', token: 't' })).store);
+    const lists = () => bitbucket.lists('ada/demo');
+    await refuses(lists, 403, {}, /The Bitbucket credentials cannot do this\. Check the token’s scopes\./);
+    await refuses(lists, 429, {}, /Bitbucket API rate limit reached/);
+    assert.throws(() => bitbucket.actions.issue(), /Bitbucket Cloud has no issues/);
+    bitbucket.useStore(memory().store);
+    await refuses(
+      () => bitbucket.actions.merge({ slug: 'ada/demo' }, 1, { method: 'merge', title: 't', message: '' }),
+      403,
+      {},
+      /Connect Bitbucket in Preferences > Integrations to do this\./,
+    );
+  });
+
+  test('Bitbucket Cloud: a merge answered with a task is waited for', async () => {
+    bitbucket.useStore(memory(JSON.stringify({ kind: 'token', email: 'a@b.c', token: 't' })).store);
+    const PR = '/2.0/repositories/ada/demo/pullrequests/1';
+    const task = `http://127.0.0.1:${PORT}/2.0/tasks/1`;
+    let polls = 0;
+    reset({
+      [`GET ${PR}`]: { id: 1, destination: { branch: { merge_strategies: ['merge_commit'] } } },
+      [`POST ${PR}/merge`]: [202, { links: { self: { href: task } } }],
+      'GET /2.0/tasks/1': () =>
+        ++polls < 2 ? { task_status: 'PENDING' } : { task_status: 'SUCCESS', merge_result: { id: 1, state: 'MERGED' } },
+    });
+    const merge = () =>
+      bitbucket.actions.merge({ slug: 'ada/demo' }, 1, { method: 'merge', title: 'Merge', message: '' });
+    assert.deepEqual(await merge(), { id: 1, state: 'MERGED' });
+    routes['GET /2.0/tasks/1'] = { task_status: 'FAILED' };
+    await assert.rejects(merge(), /Bitbucket could not merge the pull request/);
+    // A task without an address to poll.
+    routes[`POST ${PR}/merge`] = [202, {}];
+    await assert.rejects(merge(), /Bitbucket is still merging the pull request\. Refresh in a moment\./);
+  });
+
+  test('Bitbucket Data Center: addresses that are not URLs, pages, reviews, SSH keys refused, no issues', async () => {
+    dc.useStore(memory(JSON.stringify({ url: `http://127.0.0.1:${PORT}/dc`, username: 'ada', token: 'pat' })).store);
+    assert.equal(dc.slugOf('::not a url::'), null);
+    const R = '/dc/rest/api/1.0/projects/WEB/repos/demo';
+    const pr = {
+      id: 3,
+      title: 'Add',
+      state: 'OPEN',
+      author: { user: { name: 'ada', displayName: 'Ada' } },
+      fromRef: {
+        displayId: 'feature',
+        latestCommit: 'a'.repeat(40),
+        repository: { slug: 'demo', project: { key: 'WEB' } },
+      },
+      toRef: { displayId: 'main', repository: { slug: 'demo', project: { key: 'WEB' } } },
+      reviewers: [],
+      links: { self: [{ href: 'http://x/pr/3' }] },
+    };
+    reset(
+      {
+        [`GET ${R}/pull-requests`]: (url) =>
+          url.searchParams.get('start') === '0'
+            ? { values: [pr], isLastPage: false, nextPageStart: 1 }
+            : { values: [{ ...pr, id: 4 }], isLastPage: true },
+        [`GET ${R}/pull-requests/3`]: pr,
+        [`GET ${R}/pull-requests/3/activities`]: {
+          isLastPage: true,
+          values: [
+            { id: 1, action: 'APPROVED', user: { name: 'bob' }, createdDate: 1e12 },
+            { id: 2, action: 'REVIEWED', user: { name: 'cy' }, createdDate: 1e12 },
+          ],
+        },
+        'POST /dc/rest/ssh/1.0/keys': [401, { errors: [{ message: 'no' }] }],
+      },
+      [200, { values: [], isLastPage: true }],
+    );
+    const { pulls } = await dc.lists('WEB/demo');
+    assert.deepEqual(
+      pulls.map((p) => p.number),
+      [3, 4],
+    );
+    const details = await dc.actions.pullRequest({ slug: 'WEB/demo' }, 3);
+    assert.deepEqual(
+      details.reviews.map((r) => [r.user.login, r.state]),
+      [
+        ['bob', 'APPROVED'],
+        ['cy', 'CHANGES_REQUESTED'],
+      ],
+    );
+    await assert.rejects(
+      dc.addSshKey({ key: 'ssh-ed25519 AAAA x', title: 't' }),
+      /did not let the token add an SSH key/,
+    );
+    assert.throws(() => dc.actions.issue(), /Bitbucket Data Center has no issues/);
+    dc.resetToken();
+    assert.equal(dc.slugOf(`http://127.0.0.1:${PORT}/dc/scm/web/demo.git`), 'WEB/demo');
+  });
+
+  test('GitHub: unreadable saved logins, a refused merge, rate limits, SSH keys failing, the GitHub CLI', async () => {
+    // Not JSON: a pasted token, used as it is.
+    github.useStore(memory('{pasted').store);
+    reset({ 'GET /user': { login: 'ada' } });
+    assert.equal(await github.user(), 'ada');
+    assert.equal(seen.at(-1).auth, 'Bearer {pasted');
+    ghe.useStore(memory('{not json').store);
+    assert.equal((await ghe.status()).login, null);
+    github.useStore(memory('gho_x').store);
+    await refuses(
+      () => github.actions.merge({ slug: 'ada/demo' }, 1, { method: 'merge' }),
+      405,
+      { message: 'Pull Request is not mergeable' },
+      /Pull Request is not mergeable/,
+    );
+    await refuses(
+      () => github.actions.merge({ slug: 'ada/demo' }, 1, { method: 'merge' }),
+      405,
+      'not json',
+      /GitHub refused the request\./,
+    );
+    await refuses(() => github.lists('ada/demo'), 403, {}, /GitHub API rate limit reached\. Try again later\./, {
+      'x-ratelimit-remaining': '0',
+    });
+    await refuses(() => github.addSshKey({ key: 'ssh-ed25519 AAAA x', title: 't' }), 500, { message: 'boom' }, /boom/);
+    // No saved token and none in the environment: the GitHub CLI's (a stand-in first on PATH).
+    const saved = { GITHUB_TOKEN: process.env.GITHUB_TOKEN, GH_TOKEN: process.env.GH_TOKEN, PATH: process.env.PATH };
+    const fs = await import('node:fs');
+    const os = await import('node:os');
+    const bin = fs.mkdtempSync(path.join(os.tmpdir(), 'gh-'));
+    fs.writeFileSync(path.join(bin, 'gh'), '#!/bin/sh\necho gho_from_cli\n', { mode: 0o755 });
+    delete process.env.GITHUB_TOKEN;
+    delete process.env.GH_TOKEN;
+    process.env.PATH = `${bin}${path.delimiter}${saved.PATH}`;
+    try {
+      github.useStore(memory().store);
+      await refuses(() => github.lists('ada/demo'), 403, {}, /GitHub API rate limit reached/, {
+        'x-ratelimit-remaining': '0',
+      });
+      assert.equal(seen.at(-1).auth, 'Bearer gho_from_cli');
+    } finally {
+      Object.assign(process.env, { GITHUB_TOKEN: saved.GITHUB_TOKEN, PATH: saved.PATH });
+      if (saved.GH_TOKEN !== undefined) process.env.GH_TOKEN = saved.GH_TOKEN;
+      fs.rmSync(bin, { recursive: true, force: true });
+      github.useStore(memory().store);
+    }
+  });
+
+  test('GitLab: error shapes, refresh on 401, an expired login, not connected, rate limited, older servers, SSH keys', async () => {
+    const GL = '/gl/api/v4';
+    const { box, store } = memory(
+      JSON.stringify({ kind: 'oauth', access: 'old', refresh: 'r1', expires: Date.now() + 3600e3 }),
+    );
+    gitlab.useStore(store);
+    let calls = 0;
+    reset({
+      'POST /gl/oauth/token': { access_token: 'new', refresh_token: 'r2', expires_in: 7200 },
+      [`GET ${GL}/user`]: () => (++calls === 1 ? [401, { message: '401 Unauthorized' }] : { username: 'ada' }),
+    });
+    assert.equal(await gitlab.user(), 'ada');
+    assert.equal(JSON.parse(box.value).access, 'new');
+    box.value = JSON.stringify({ kind: 'oauth', access: 'old', refresh: 'r2', expires: Date.now() - 1 });
+    gitlab.resetToken();
+    reset({ 'POST /gl/oauth/token': [400, { error: 'invalid_grant' }] });
+    await assert.rejects(gitlab.lists('team/app'), /The GitLab login expired\. Connect again/);
+    // Not connected.
+    gitlab.useStore(memory().store);
+    const lists = () => gitlab.lists('team/app');
+    await refuses(lists, 401, {}, /Connect GitLab in Preferences > Integrations to do this\./);
+    await refuses(lists, 404, {}, /Project not found\. If it is private, connect GitLab/);
+    // A token.
+    gitlab.useStore(memory(JSON.stringify({ kind: 'token', token: 'glpat' })).store);
+    await refuses(lists, 401, {}, /GitLab rejected the token/);
+    await refuses(lists, 404, {}, /Project not found on GitLab, or the token cannot read it\./);
+    await refuses(lists, 429, {}, /GitLab API rate limit reached/);
+    await refuses(lists, 400, { message: ['is invalid', 'is too long'] }, /is invalid is too long/);
+    await refuses(lists, 400, { message: { title: ['is missing'], base: 'x' } }, /title is missing; base x/);
+    assert.match((await gitlab.status()).error, /title is missing/);
+    // A server before 15.7 has /changes instead of /diffs.
+    const MR = `${GL}/projects/team%2Fapp/merge_requests/5`;
+    reset(
+      {
+        [MR]: undefined,
+        [`GET ${MR}`]: {
+          iid: 5,
+          title: 'x',
+          state: 'opened',
+          author: { username: 'ada' },
+          source_branch: 'a',
+          target_branch: 'main',
+          web_url: 'http://x',
+        },
+        [`GET ${MR}/diffs`]: [404, { message: '404 Not Found' }],
+        [`GET ${MR}/changes`]: { changes: [{ new_path: 'a.txt', old_path: 'a.txt', new_file: true }] },
+      },
+      [200, []],
+    );
+    const mr = await gitlab.actions.pullRequest({ slug: 'team/app' }, 5);
+    assert.deepEqual(
+      mr.files.map((f) => [f.path, f.status]),
+      [['a.txt', 'added']],
+    );
+    const key = { key: 'ssh-ed25519 AAAA x', title: 't' };
+    await refuses(
+      () => gitlab.addSshKey(key),
+      403,
+      {},
+      /The GitLab token cannot add SSH keys\. It needs the api scope\./,
+    );
+    await refuses(
+      () => gitlab.addSshKey(key),
+      400,
+      { message: { key: ['has already been taken'] } },
+      /key has already been taken/,
+    );
+    // Connect with a token for gitlab.com, and an empty one.
+    reset({ [`GET ${GL}/user`]: { username: 'ada' } });
+    gitlab.useStore(memory().store);
+    assert.equal((await gitlab.setToken({ token: ' glpat-2 ' })).login, 'ada');
+    assert.throws(() => gitlab.setToken({ token: '  ' }), /Paste a GitLab personal access token/);
+  });
+
+  test('sign-in callbacks: other paths are not found, and a refused or failed sign-in says why', async () => {
+    reset();
+    for (const [query, pattern] of [
+      ['error=access_denied', /GitLab access was denied\./],
+      ['error=server_error&error_description=Try+later', /Try later/],
+      ['', /GitLab did not authorize Git Octa\./],
+    ]) {
+      const start = await gitlab.connectStart();
+      const state = new URL(start.uri).searchParams.get('state');
+      const refused = assert.rejects(gitlab.connectWait(), pattern);
+      const other = await fetch(`http://127.0.0.1:${CALLBACK}/favicon.ico`);
+      assert.equal(other.status, 404);
+      await fetch(`http://127.0.0.1:${CALLBACK}/callback?state=${state}${query ? `&${query}` : ''}`);
+      await refused;
+    }
+    // GitHub's own loopback server, with a client secret.
+    process.env.GITOCTA_GITHUB_CLIENT_SECRET = 'gh-secret';
+    try {
+      github.useStore(memory().store);
+      const start = await github.connectStart();
+      const redirect = new URL(new URL(start.uri).searchParams.get('redirect_uri'));
+      const cancelled = github.connectWait();
+      assert.equal((await fetch(`${redirect.origin}/favicon.ico`)).status, 404);
+      github.connectCancel();
+      assert.equal(await cancelled, null);
+    } finally {
+      delete process.env.GITOCTA_GITHUB_CLIENT_SECRET;
+    }
+    // Cancelled before the browser comes back.
+    await gitlab.connectStart();
+    const waiting = gitlab.connectWait();
+    gitlab.connectCancel();
+    assert.equal(await waiting, null);
+  });
+});

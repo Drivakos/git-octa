@@ -28,6 +28,9 @@ const {
   gitVersion,
   versionAtLeast,
   linkSystemConfig,
+  trustFolder,
+  setGlobalConfig,
+  repoSummary,
 } = require(APP + '/electron/git.js');
 const { layoutGraph, withStashes, pinnedChain, refOwners, labelIds, ownedBy } = await import(APP + '/src/graph.js');
 const { parseDiff, hunkPatch, linesPatch, revertPatch } = await import(APP + '/src/diff.js');
@@ -3843,4 +3846,407 @@ test('each git command gets its own credential prompt key, revoked when it ends;
   } finally {
     setAskpass(null);
   }
+});
+
+// The failure paths: what each operation does when git refuses, a step after
+// an automatic stash fails, or the repository is in an unusual state.
+describe('when things go wrong', () => {
+  const g = (cwd, ...a) => sh('git', ['-C', cwd, ...a]);
+  let n = 0;
+  const repo = async (files = { 'f.txt': 'one\n' }) => {
+    const r = path.join(tmp, `wrong-${n++}`);
+    await init(r);
+    await g(r, 'symbolic-ref', 'HEAD', 'refs/heads/main');
+    for (const [f, c] of Object.entries(files)) write(r, f, c);
+    await commitAll(r, 'first');
+    return r;
+  };
+  const head = (r, rev = 'HEAD') => g(r, 'rev-parse', rev).then((s) => s.trim());
+  // A stand-in git that fails `match` (a regex on its arguments) with `message`.
+  const failing = (name, match, message) => {
+    const real = path.join(tmp, `${name}-real`);
+    const file = path.join(tmp, name);
+    return findGits().then(([{ path: bin }]) => {
+      fs.writeFileSync(
+        file,
+        `#!/bin/sh\ncase "$*" in\n  ${match}) echo '${message}' >&2; exit 1 ;;\nesac\nexec '${bin}' "$@"\n`,
+        { mode: 0o755 },
+      );
+      return { file, real };
+    });
+  };
+  const usingGit = async (file, fn) => {
+    setGitPath(file);
+    try {
+      return await fn();
+    } finally {
+      setGitPath(GIT_MODE);
+    }
+  };
+  const posix = process.platform !== 'win32';
+
+  test('merge into another branch that cannot be checked out puts the local changes back', async () => {
+    const r = await repo();
+    write(r, 'f.txt', 'local\n');
+    await assert.rejects(ops.mergeInto(r, 'main', 'nope', false));
+    assert.equal(read(r, 'f.txt'), 'local\n');
+    assert.equal((await g(r, 'stash', 'list')).trim(), '');
+  });
+
+  test('merge into another branch with something that is not a commit goes back and puts the changes back', async () => {
+    const r = await repo();
+    await g(r, 'branch', 'other');
+    write(r, 'f.txt', 'local\n');
+    await assert.rejects(ops.mergeInto(r, 'no-such-ref', 'other', false));
+    assert.equal((await g(r, 'branch', '--show-current')).trim(), 'main');
+    assert.equal(read(r, 'f.txt'), 'local\n');
+  });
+
+  test('rewording a commit with a merge after it is refused', async () => {
+    const r = await repo();
+    const first = await head(r);
+    await g(r, 'switch', '-qc', 'side');
+    write(r, 's.txt', 's\n');
+    await commitAll(r, 'side');
+    await g(r, 'switch', '-q', 'main');
+    write(r, 'm.txt', 'm\n');
+    await commitAll(r, 'main');
+    await g(r, 'merge', '-q', '--no-edit', 'side');
+    write(r, 'later.txt', 'x\n');
+    await commitAll(r, 'later');
+    const second = (await g(r, 'rev-list', '--reverse', 'HEAD')).split('\n')[1];
+    assert.notEqual(second, first);
+    await assert.rejects(ops.rewordCommit(r, second, 'new'), /There are merge commits after this one/);
+  });
+
+  test('the AI context names an operation in progress; there is no merge message outside a merge', async () => {
+    const r = await repo();
+    assert.equal(await ops.mergeMessage(r), '');
+    await g(r, 'switch', '-qc', 'side');
+    write(r, 'f.txt', 'side\n');
+    await commitAll(r, 'side');
+    await g(r, 'switch', '-q', 'main');
+    write(r, 'f.txt', 'main\n');
+    await commitAll(r, 'main');
+    await assert.rejects(g(r, 'merge', 'side'));
+    const ctx = await ops.llmContext(r);
+    assert.match(JSON.stringify(ctx), /In progress: merge of side/);
+  });
+
+  test('files in another encoding: written back byte for byte, or refused when they cannot be', async () => {
+    const r = await repo({ 'latin.txt': 'x\n' });
+    setEncoding(r, 'windows-1252');
+    try {
+      await ops.saveFile(r, 'latin.txt', 'café\n');
+      assert.deepEqual([...fs.readFileSync(path.join(r, 'latin.txt'))], [...Buffer.from('caf\xe9\n', 'latin1')]);
+      await assert.rejects(ops.saveFile(r, 'latin.txt', '中\n'), /"中" can't be written in windows-1252/);
+      setEncoding(r, 'x-no-such-encoding');
+      await assert.rejects(ops.saveFile(r, 'latin.txt', 'a\n'), /Saving files isn't possible in x-no-such-encoding/);
+      // An encoding the decoder doesn't know reads as UTF-8.
+      write(r, 'latin.txt', 'plain\n');
+      assert.match(await ops.blame(r, 'latin.txt').then(JSON.stringify), /plain|x/);
+    } finally {
+      setEncoding(r, '');
+    }
+  });
+
+  test('Gitflow: finishing a release needs both branches; changes that clash afterwards stay in the stash', async () => {
+    const r = await repo();
+    await ops.gitflowInit(r, { master: 'main', develop: 'develop' });
+    const cfg = await ops.gitflowConfig(r);
+    await ops.gitflowStart(r, 'release', '2.0');
+    await g(r, 'branch', '-D', cfg.master);
+    await assert.rejects(ops.gitflowFinish(r, 'release', '2.0'), new RegExp(`${cfg.master} branch is required`));
+    await g(r, 'branch', cfg.master, cfg.develop);
+    // A change on the release that a local edit clashes with once finished.
+    write(r, 'f.txt', 'release\n');
+    await commitAll(r, 'release change');
+    await g(r, 'switch', '-q', cfg.develop);
+    write(r, 'f.txt', 'local edit\n');
+    await assert.rejects(
+      ops.gitflowFinish(r, 'release', '2.0'),
+      /Finished, but reapplying your uncommitted changes caused conflicts/,
+    );
+  });
+
+  test(
+    'base detection without %(is-base) (git before 2.48) falls back to the default branch',
+    { skip: !posix && 'shell stand-in' },
+    async () => {
+      const r = await repo();
+      await g(r, 'switch', '-qc', 'topic');
+      write(r, 't.txt', 't\n');
+      await commitAll(r, 'topic');
+      await g(r, 'reset', '-q', '--soft', 'HEAD~1');
+      await commitAll(r, 'topic again');
+      const { file } = await failing('git-no-is-base', '*is-base*', 'fatal: unknown field name: is-base');
+      const cc = await usingGit(file, () => ops.conflictCheck(r, []));
+      assert.equal(cc.base.name, 'main');
+    },
+  );
+
+  test('a branch with unrelated history has nothing to compare against', async () => {
+    const r = await repo();
+    await g(r, 'switch', '-qc', 'topic');
+    const orphan = (await g(r, 'commit-tree', '-m', 'unrelated', '4b825dc642cb6eb9a060e54bf8d69288fbee4904')).trim();
+    await g(r, 'reset', '-q', '--hard', orphan);
+    const cc = await ops.conflictCheck(r, []);
+    assert.equal(cc.base.name, 'main');
+    assert.deepEqual(cc.conflicts, []);
+    assert.match(cc.error, /unrelated|refusing|merge/i);
+  });
+
+  test('focus branches: a pull request base on another remote, and a local branch with no upstream', async () => {
+    const r = await repo();
+    for (const remote of ['origin', 'upstream']) {
+      await g(r, 'remote', 'add', remote, `https://example.com/${remote}.git`);
+      await g(r, 'update-ref', `refs/remotes/${remote}/main`, 'HEAD');
+      await g(r, 'update-ref', `refs/remotes/${remote}/dev`, 'HEAD');
+    }
+    await g(r, 'switch', '-qc', 'topic');
+    await g(r, 'branch', '-u', 'upstream/main');
+    let refs = await ops.autoFocusBranches(r, 'dev');
+    assert.ok(refs.includes('refs/remotes/upstream/dev'), refs.join(' '));
+    // No upstream: the PR base from the first remote that has it.
+    await g(r, 'branch', '--unset-upstream');
+    await g(r, 'update-ref', '-d', 'refs/remotes/upstream/dev');
+    refs = await ops.autoFocusBranches(r, 'dev');
+    assert.ok(refs.includes('refs/remotes/origin/dev'), refs.join(' '));
+    assert.ok(refs.includes('refs/heads/topic'), refs.join(' '));
+    // A local base without an upstream stands for itself.
+    await g(r, 'branch', 'side');
+    refs = await ops.autoFocusBranches(r, 'side');
+    assert.ok(refs.includes('refs/heads/side'), refs.join(' '));
+  });
+
+  test('a range of commits: renamed files, and one file across the range', async () => {
+    const r = await repo({ 'old.txt': 'one\ntwo\nthree\n' });
+    const from = await head(r);
+    await g(r, 'mv', 'old.txt', 'new.txt');
+    await commitAll(r, 'rename');
+    const files = await ops.rangeFiles(r, from, await head(r));
+    assert.deepEqual(files, [{ status: 'R', path: 'new.txt', orig: 'old.txt' }]);
+    const diff = await ops.rangeFileDiff(r, null, await head(r), 'new.txt');
+    assert.match(diff, /\+one/);
+  });
+
+  test(
+    'line history of a file whose name git quotes: the name read back, or the one asked for when it has octal escapes',
+    { skip: !posix && 'tabs and control characters in names' },
+    async () => {
+      // Renamed since: each commit names the file as it was then.
+      const r = await repo({ 'tab\tname.txt': 'a\nb\n' });
+      write(r, 'tab\tname.txt', 'a\nB\n');
+      await commitAll(r, 'change');
+      await g(r, 'mv', 'tab\tname.txt', 'plain.txt');
+      write(r, 'plain.txt', 'a\nC\n');
+      await commitAll(r, 'rename');
+      const list = await ops.lineHistory(r, 'plain.txt', 2, 2);
+      assert.deepEqual(
+        list.map((c) => c.path),
+        ['plain.txt', 'tab\tname.txt', 'tab\tname.txt'],
+      );
+      // Octal escapes can't be read back: the name asked for.
+      const name = 'odd\x01name.txt';
+      const o = await repo({ [name]: 'a\nb\n' });
+      write(o, name, 'a\nB\n');
+      await commitAll(o, 'change');
+      assert.ok((await ops.lineHistory(o, name, 2, 2)).every((c) => c.path === name));
+    },
+  );
+
+  test("a recovery point when the index can't be copied fails", { skip: !posix && 'index as a folder' }, async () => {
+    const r = await repo();
+    const index = path.join(r, '.git', 'index');
+    const saved = fs.readFileSync(index);
+    fs.rmSync(index);
+    fs.mkdirSync(index);
+    try {
+      await assert.rejects(ops.recoveryPoint(r, 'test'));
+    } finally {
+      fs.rmSync(index, { recursive: true });
+      fs.writeFileSync(index, saved);
+    }
+  });
+
+  test('creating a GPG key with a program that fails says so', { skip: !posix && 'shell stand-in' }, async () => {
+    const r = await repo();
+    const bad = path.join(tmp, 'gpg-fails');
+    fs.writeFileSync(bad, '#!/bin/sh\necho "gpg: agent unavailable" >&2\nexit 2\n', { mode: 0o755 });
+    await g(r, 'config', 'gpg.program', bad);
+    await assert.rejects(ops.gpgGenerateKey(r, ''), /Couldn't create the GPG key\n\n.*agent unavailable/s);
+  });
+
+  test(
+    'a stash list that cannot be written again says where the stashes are',
+    { skip: !posix && 'shell stand-in' },
+    async () => {
+      const r = await repo();
+      write(r, 'f.txt', 'a\n');
+      await g(r, 'stash', 'push', '-qm', 'first');
+      write(r, 'f.txt', 'b\n');
+      await g(r, 'stash', 'push', '-qm', 'second');
+      const { file } = await failing('git-no-store', '*stash\\ store*', 'fatal: cannot store');
+      await assert.rejects(
+        usingGit(file, () => ops.stashRename(r, 'stash@{0}', 'renamed')),
+        /The stashes are safe as commits [0-9a-f]{10}, [0-9a-f]{10}; "git stash store <commit>" brings one back/,
+      );
+    },
+  );
+
+  test('working copy: a file that cannot be created, unstaging before the first commit, discarding with nothing tracked', async () => {
+    const r = await repo();
+    if (posix && process.getuid?.() !== 0) {
+      fs.mkdirSync(path.join(r, 'locked'), { mode: 0o500 });
+      try {
+        await assert.rejects(ops.createFile(r, 'locked/new.txt'), { code: 'EACCES' });
+      } finally {
+        fs.chmodSync(path.join(r, 'locked'), 0o700);
+      }
+    }
+    const empty = path.join(tmp, `wrong-${n++}`);
+    await init(empty);
+    await g(empty, 'symbolic-ref', 'HEAD', 'refs/heads/main');
+    write(empty, 'a.txt', 'a\n');
+    await g(empty, 'add', 'a.txt');
+    await ops.unstageAll(empty);
+    assert.equal((await g(empty, 'diff', '--cached', '--name-only')).trim(), '');
+    await ops.discardAll(empty);
+    assert.equal(fs.existsSync(path.join(empty, 'a.txt')), false);
+  });
+
+  test('trust a folder, unset a global setting, and count conflicts in the dashboard summary', async () => {
+    const config = path.join(tmp, 'trust.gitconfig');
+    fs.writeFileSync(config, '[user]\n\tname = Someone\n');
+    const saved = process.env.GIT_CONFIG_GLOBAL;
+    process.env.GIT_CONFIG_GLOBAL = config;
+    try {
+      await assert.rejects(trustFolder('relative/dir'), /Invalid folder/);
+      await assert.rejects(trustFolder(path.join(tmp, 'a\nb')), /Invalid folder/);
+      await assert.rejects(trustFolder(config), /is not a folder/);
+      await trustFolder(tmp);
+      assert.match(
+        fs.readFileSync(config, 'utf8'),
+        new RegExp(`directory = ${tmp.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`),
+      );
+      await setGlobalConfig('user.name', '');
+      assert.doesNotMatch(fs.readFileSync(config, 'utf8'), /Someone/);
+    } finally {
+      process.env.GIT_CONFIG_GLOBAL = saved;
+    }
+    const r = await repo();
+    await g(r, 'switch', '-qc', 'side');
+    write(r, 'f.txt', 'side\n');
+    await commitAll(r, 'side');
+    await g(r, 'switch', '-q', 'main');
+    write(r, 'f.txt', 'main\n');
+    await commitAll(r, 'main');
+    await assert.rejects(g(r, 'merge', 'side'));
+    const s = await repoSummary(r);
+    assert.equal(s.conflicts, 1);
+  });
+
+  test('a new repository whose first commit a hook refuses says so', { skip: !posix && 'shell hook' }, async () => {
+    const hooks = path.join(tmp, 'refusing-hooks');
+    fs.mkdirSync(hooks, { recursive: true });
+    fs.writeFileSync(path.join(hooks, 'pre-commit'), '#!/bin/sh\necho no >&2\nexit 1\n', { mode: 0o755 });
+    const config = path.join(tmp, 'hooks.gitconfig');
+    fs.writeFileSync(config, `[core]\n\thooksPath = ${hooks}\n`);
+    const saved = process.env.GIT_CONFIG_GLOBAL;
+    process.env.GIT_CONFIG_GLOBAL = config;
+    try {
+      const out = await createRepo(path.join(tmp, `wrong-${n++}`), { gitignore: 'node_modules\n' });
+      assert.match(out.warning, /^The repository was created, but the initial commit failed: /);
+    } finally {
+      process.env.GIT_CONFIG_GLOBAL = saved;
+    }
+  });
+
+  test('updating submodules is skipped in a repository without any', async () => {
+    const r = await repo();
+    setOptions({ submodules: true });
+    try {
+      await keepSubmodulesUpdated(r, 'pull');
+    } finally {
+      setOptions({ submodules: false });
+    }
+  });
+
+  test('cherry pick with local changes in the way: stashed, then put back or kept', async () => {
+    const r = await repo();
+    await g(r, 'switch', '-qc', 'side');
+    write(r, 'f.txt', 'side\n');
+    await commitAll(r, 'side');
+    const side = await head(r);
+    await g(r, 'switch', '-q', 'main');
+    // The pick changes the line the local edit changes: done, but the edit clashes.
+    write(r, 'f.txt', 'local\n');
+    await assert.rejects(ops.cherryPick(r, side), /Done, but reapplying your uncommitted changes caused conflicts/);
+    await g(r, 'reset', '-q', '--hard', 'HEAD~1');
+    // The pick itself conflicts: it stops with the changes left in the stash.
+    write(r, 'f.txt', 'main\n');
+    await commitAll(r, 'main change');
+    write(r, 'f.txt', 'local again\n');
+    await assert.rejects(
+      ops.cherryPick(r, side),
+      /Your uncommitted changes were stashed as "Auto stash before cherry pick/,
+    );
+  });
+
+  test(
+    'cherry pick that fails for another reason after stashing puts the changes back',
+    { skip: !posix && 'shell stand-in' },
+    async () => {
+      const r = await repo();
+      await g(r, 'switch', '-qc', 'side');
+      write(r, 's.txt', 's\n');
+      await commitAll(r, 'side');
+      const side = await head(r);
+      await g(r, 'switch', '-q', 'main');
+      write(r, 'f.txt', 'local\n');
+      const { file } = await failing(
+        'git-blocked-pick',
+        '*cherry-pick*',
+        'error: Your local changes to the following files would be overwritten by merge:',
+      );
+      await assert.rejects(
+        usingGit(file, () => ops.cherryPick(r, side)),
+        /would be overwritten/,
+      );
+      assert.equal(read(r, 'f.txt'), 'local\n');
+      assert.equal((await g(r, 'stash', 'list')).trim(), '');
+    },
+  );
+
+  test(
+    "a regroup whose changes git can't apply says to try another order",
+    { skip: !posix && 'shell stand-in' },
+    async () => {
+      const r = await repo();
+      write(r, 'f.txt', 'two\n');
+      await commitAll(r, 'second');
+      write(r, 'g.txt', 'g\n');
+      await commitAll(r, 'third');
+      const [newest, oldest] = (await g(r, 'rev-list', '-2', 'HEAD')).trim().split('\n');
+      const plan = await ops.regroupPlan(r, newest, oldest);
+      const { file } = await failing('git-no-apply', '*apply\\ --cached*', 'error: patch does not apply');
+      await assert.rejects(
+        usingGit(file, () =>
+          ops.regroupApply(r, {
+            head: plan.head,
+            newest,
+            oldest,
+            commits: [{ message: 'all', units: plan.units.map((u) => u.id) }],
+          }),
+        ),
+        /The changes couldn't be put together in this order; try another order or Reset\.\n\nerror: patch does not apply/,
+      );
+    },
+  );
+
+  test('a Gitflow branch name git refuses', async () => {
+    const r = await repo();
+    await ops.gitflowInit(r, { master: 'main', develop: 'develop' });
+    await assert.rejects(ops.gitflowStart(r, 'feature', 'a..b'), /"feature\/a\.\.b" is not a valid feature name/);
+  });
 });

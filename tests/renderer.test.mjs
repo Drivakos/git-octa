@@ -181,3 +181,65 @@ test('coding agents: Preferences shows the levels the MCP server enforces', () =
   }
   assert.equal(AGENT_LEVELS.length, Object.keys(LEVELS).length + 1);
 });
+
+test('date formats: every token, and a locale the system lacks falls back to its own style', async () => {
+  const { formatPattern, formatDate, setDateConfig, localeName } = await import('../src/datefmt.js');
+  setDateConfig({ locale: 'en-US' });
+  // 2026-03-05 07:09:04 local time.
+  const sec = new Date(2026, 2, 5, 7, 9, 4).getTime() / 1000;
+  assert.equal(formatPattern(sec, 'YY M D H m s'), '26 3 5 7 9 4');
+  assert.equal(formatPattern(sec, 'MMM dddd [at] h:mm a'), 'Mar Thursday at 7:09 am');
+  assert.equal(formatPattern(sec, 'ddd hh:mm:ss A'), 'Thu 07:09:04 AM');
+  setDateConfig({ locale: 'not a locale!' });
+  try {
+    assert.equal(formatDate(sec, 'date'), new Date(sec * 1000).toLocaleString());
+  } finally {
+    setDateConfig({ locale: '' });
+  }
+  assert.equal(localeName('en-GB'), 'British English');
+  assert.equal(localeName('???'), '???');
+});
+
+test('file sizes in megabytes; merges in the way of a squash or a move', async () => {
+  const { fileSize } = await import('../src/util.js');
+  assert.equal(fileSize(5 * 1024 ** 2), '5.0 MB');
+  const { planRebase, planMove } = await import('../src/multi.js');
+  const branch = [
+    { sha: 'c', merge: false },
+    { sha: 'm', merge: true },
+    { sha: 'a', merge: false },
+  ];
+  assert.throws(
+    () => planRebase(branch, new Set(['a']), 'drop'),
+    /There are merge commits between the selection and HEAD/,
+  );
+  assert.throws(() => planMove(branch, new Set(['a']), 'up'), /There are merge commits between the selection and HEAD/);
+});
+
+test('highlighting: a language the highlighter lacks leaves the lines plain', async () => {
+  const { loadHighlighter, highlightLines } = await import('../src/highlight.js');
+  await loadHighlighter();
+  assert.equal(highlightLines(['let a = 1;'], 'no-such-language'), null);
+});
+
+test('filters: every property of pull requests and issues, and no:', async () => {
+  const { matches } = await import('../src/hosting.js');
+  const pr = {
+    number: 4,
+    title: 'Login',
+    author: 'ada',
+    assignees: [],
+    reviewers: ['bob'],
+    labels: [],
+    head: { ref: 'feature/login' },
+    base: { ref: 'main' },
+    draft: false,
+  };
+  assert.ok(matches(pr, 'involves:bob head:feature/login no:assignee no:label'));
+  assert.ok(!matches(pr, 'no:review-requested'));
+  assert.ok(!matches(pr, 'no:milestone'));
+  const issue = { number: 7, title: 'Crash', author: 'cy', assignees: [], labels: ['bug'], milestone: null };
+  assert.ok(matches(issue, 'author:cy label:bug no:assignee no:milestone', 'issue'));
+  assert.ok(!matches(issue, 'no:label', 'issue'));
+  assert.ok(!matches(issue, 'milestone:v1', 'issue'));
+});

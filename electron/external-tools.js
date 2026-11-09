@@ -45,11 +45,11 @@ const installed = async (bin) => (await which(bin)) !== null;
 function spawnDetached(file, args, cwd) {
   const child =
     process.platform === 'win32' && /\.(cmd|bat)$/i.test(file)
-      ? spawn(
+      ? /* c8 ignore start: Windows */ spawn(
           process.env.ComSpec || 'cmd.exe',
           ['/d', '/s', '/c', `"${[file, ...args].map((a) => `"${String(a).replace(/"/g, '')}"`).join(' ')}"`],
           { cwd, detached: true, stdio: 'ignore', windowsVerbatimArguments: true, windowsHide: true },
-        )
+        ) /* c8 ignore stop */
       : spawn(file, args, { cwd, detached: true, stdio: 'ignore' });
   child.on('error', () => {});
   child.unref();
@@ -172,6 +172,7 @@ async function openTerminal(dir) {
     spawnDetached(file, args, dir);
     return terminal[0];
   }
+  /* c8 ignore next: Linux; macOS always has Terminal */
   throw new Error('No terminal emulator found. Set the TERMINAL environment variable.');
 }
 
@@ -193,4 +194,5 @@ module.exports = {
   run,
   openTerminal,
   openFolderInEditor,
+  TERMINALS_BY_PLATFORM,
 };

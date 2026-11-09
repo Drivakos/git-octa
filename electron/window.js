@@ -104,6 +104,7 @@ function create() {
 function show() {
   if (!win || win.isDestroyed()) return;
   if (background) return win.showInactive();
+  /* c8 ignore next 3: the tests keep the window in the background */
   if (win.isMinimized()) win.restore();
   win.show();
   win.focus();

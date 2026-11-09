@@ -572,12 +572,13 @@ module.exports = {
         const nl = rec.indexOf('\n');
         const [hash, author, email, time, subject] = rec.slice(0, nl < 0 ? undefined : nl).split('\x1f');
         const patch = nl < 0 ? '' : rec.slice(nl + 1).replace(/^\n+/, '');
-        // The path after the change, or before it for a deletion; quoted when it has odd characters.
-        const named = /^\+\+\+ b\/(.*)$/m.exec(patch)?.[1] ?? /^--- a\/(.*)$/m.exec(patch)?.[1];
+        // The path after the change, or before it for a deletion. git quotes a
+        // name with odd characters whole ("b/a\tb"); octal escapes aren't JSON.
+        const named = /^\+\+\+ ("?)b\/(.*)\1$/m.exec(patch) ?? /^--- ("?)a\/(.*)\1$/m.exec(patch);
         let at = file;
         if (named) {
           try {
-            at = named.startsWith('"') ? JSON.parse(named) : named;
+            at = named[1] ? JSON.parse(`"${named[2]}"`) : named[2];
           } catch {
             at = file;
           }

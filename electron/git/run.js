@@ -201,6 +201,7 @@ function stop(entry, error) {
         spawnSync('taskkill', ['/pid', String(child.pid), '/T', '/F'], { windowsHide: true });
       else process.kill(entry.group ? -child.pid : child.pid, signal);
     } catch {
+      /* c8 ignore next 2: the process ended between the check above and the kill */
       child.kill(signal);
     }
   };
@@ -333,6 +334,7 @@ function run(cmd, cwd, args, { input, okCodes = [0], env, raw, decode, timeout, 
         done(error);
         reject(error);
       } catch (e) {
+        /* c8 ignore next 3: defensive; reading the output never throws today */
         done(e);
         reject(e);
       }
@@ -363,6 +365,7 @@ function bundledEnv(dir) {
   // sign-in windows of its own: git asks Git Octa (GIT_ASKPASS) instead. Not
   // credential.interactive, which would stop git asking too.
   const GCM_INTERACTIVE = 'never';
+  /* c8 ignore start: the bundled git's layout on Windows */
   if (process.platform === 'win32') {
     const sub = ['clangarm64', 'mingw64'].find((s) => existsSync(path.join(dir, s))) ?? 'mingw64';
     const key = Object.keys(process.env).find((k) => k.toUpperCase() === 'PATH') ?? 'PATH';
@@ -372,6 +375,7 @@ function bundledEnv(dir) {
       .join(path.delimiter);
     return { GCM_INTERACTIVE, GIT_EXEC_PATH: path.join(dir, sub, 'libexec', 'git-core'), [key]: PATH };
   }
+  /* c8 ignore stop */
   const env = {
     GCM_INTERACTIVE,
     GIT_EXEC_PATH: path.join(dir, 'libexec', 'git-core'),
@@ -379,10 +383,12 @@ function bundledEnv(dir) {
     GIT_CONFIG_SYSTEM: path.join(dir, 'etc', 'gitconfig'),
     GIT_TEMPLATE_DIR: path.join(dir, 'share', 'git-core', 'templates'),
   };
+  /* c8 ignore start: Linux */
   if (process.platform === 'linux') {
     env.PREFIX = dir;
     if (!process.env.GIT_SSL_CAINFO) env.GIT_SSL_CAINFO = path.join(dir, 'ssl', 'cacert.pem');
   }
+  /* c8 ignore stop */
   return env;
 }
 
@@ -432,10 +438,12 @@ async function linkSystemConfig(dir) {
 // The bundled git on Windows puts its own MSYS ssh first on PATH, which can't
 // reach the Windows OpenSSH agent (or 1Password's); use Windows' ssh instead
 // when it's installed.
+/* c8 ignore start: Windows */
 function windowsOpenSsh() {
   const ssh = path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'OpenSSH', 'ssh.exe');
   return existsSync(ssh) ? ssh : null;
 }
+/* c8 ignore stop */
 
 // Preferences > Experimental > Git Executable: which git binary runs every
 // command. 'bundled' is the git shipped with Git Octa (the first `git` on PATH

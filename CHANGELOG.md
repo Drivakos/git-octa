@@ -28,6 +28,8 @@ Each version uses up to four headings: New, Improved, Fixed and Security.
 ### Fixed
 
 - A pull request's right-click menu now says Checkout for a branch of the repository itself, instead of always offering to add a remote first. Pull requests from forks still offer to add the fork as a remote.
+- Removing a locked worktree now asks whether to remove it anyway, instead of only showing git's error.
+- Line history now names the file as it was at each commit when an earlier name had a tab, quote or backslash in it, instead of showing the current name.
 - The merge editor no longer drops lines when a conflicted file also has a conflict marker that is never closed, such as a line starting with `<<<<<<<` in a document. Those lines are now kept as they are.
 - When you took a while to allow a coding agent to delete a branch, tag or stash, and it changed in the meantime, the agent could delete the changed one, or a different stash. Now nothing is deleted when a branch or tag changed, and the stash you were asked about is the one that goes.
 

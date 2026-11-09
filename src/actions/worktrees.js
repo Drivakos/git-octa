@@ -157,12 +157,13 @@ export default function worktreeActions(ctx) {
         removed = true;
       } catch (e) {
         setBusy(null);
-        if (!/contains modified or untracked files|is dirty|is locked/.test(e.message)) {
+        // git: "cannot remove a locked working tree, lock reason: …".
+        const locked = /locked working tree|is locked/.test(e.message);
+        if (!locked && !/contains modified or untracked files|is dirty/.test(e.message)) {
           toast(e.message, 'error');
           refresh();
           return;
         }
-        const locked = /is locked/.test(e.message);
         if (
           await dialogs.confirm({
             title: locked ? 'Worktree is locked' : 'Worktree has changes',

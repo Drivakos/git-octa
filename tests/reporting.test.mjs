@@ -189,3 +189,38 @@ describe('the report', () => {
     assert.equal(reporting.parseDsn('not a dsn'), null);
   });
 });
+
+describe('errors no page request waits on', () => {
+  test('sent at once while Choose what to send is off, otherwise queued to ask about', async () => {
+    let notified = 0;
+    reporting.configure({ notify: () => notified++ });
+    settings = { ...settings, enabled: true, choose: false };
+    reporting.report({ kind: 'main', message: 'TypeError: x is undefined', stack: 'at f (/Users/ada/x.js:1:1)' });
+    await new Promise((r) => setImmediate(r));
+    assert.equal(requests.length, 1);
+    assert.equal(notified, 0);
+    settings = { ...settings, choose: true };
+    reporting.report({ kind: 'crash', message: 'The window stopped working (killed)' });
+    assert.equal(notified, 1);
+    assert.deepEqual(
+      reporting.takePending().map((p) => p.message),
+      ['The window stopped working (killed)'],
+    );
+    assert.deepEqual(reporting.takePending(), []);
+    // Off: nothing to send or ask.
+    settings = { ...settings, enabled: false };
+    reporting.report({ kind: 'main', message: 'RangeError: y' });
+    assert.equal(notified, 1);
+  });
+
+  test('the recent commands name the git command, even with only options', async () => {
+    const activity = require(APP + '/electron/activity.js');
+    activity.add({ kind: 'git', text: 'git --version' });
+    activity.add({ kind: 'git', text: 'git -c core.quotepath=off status --porcelain' });
+    settings = { ...settings, enabled: true, fields: { activity: true } };
+    const { id } = reporting.fromRequest('fetchRemote', fetchError());
+    const field = (await reporting.preview(id)).fields.find((f) => f.key === 'activity');
+    assert.match(field.value, /^git: running$/m);
+    assert.match(field.value, /^git status: running$/m);
+  });
+});

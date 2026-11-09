@@ -133,13 +133,13 @@ function template() {
         item('Open in File Manager', 'fileManager', 'Alt+O', repo),
         ...(mac
           ? []
-          : [
+          : /* c8 ignore start: Windows and Linux */ [
               sep,
               shown('&Preferences…', 'preferences', 'Ctrl+,'),
               { label: 'Install Command &Line Tool…', click: installCommand },
               sep,
               { label: 'E&xit', accelerator: 'Ctrl+Q', click: () => app.quit() },
-            ]),
+            ]) /* c8 ignore stop */,
       ],
     },
     {

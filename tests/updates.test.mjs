@@ -90,3 +90,7 @@ describe('checkForUpdates', () => {
     assert.deepEqual(second, first);
   });
 });
+
+test('installable: a system without an updater never installs', () => {
+  assert.equal(installable({ packaged: true, platform: 'aix', exeDir: '/x', resources: '/x' }), false);
+});

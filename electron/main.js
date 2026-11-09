@@ -100,6 +100,7 @@ app.whenReady().then(async () => {
   const win = window.create();
   updates.start({
     onState: (s) => window.emit('updates:state', s),
+    /* c8 ignore next: packaged builds only */
     enabled: () => settings.get().general.checkUpdates !== false,
   });
   // Settings, keys or recent repositories that couldn't be read were moved

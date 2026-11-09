@@ -107,6 +107,23 @@ test('Init on GitHub: account and organizations, private repository created, clo
     if (gitc(path.join(fixture, 'made-on-github'), 'rev-parse', '--abbrev-ref', '@{upstream}') !== 'origin/main')
       throw new Error('upstream set');
 
+    // Created and cloned, but the first push fails: said, with the repository open.
+    await h.failGit('push', 'fatal: unable to access the remote');
+    await openInit();
+    await run(`document.querySelector('[data-test=init-github]').click()`);
+    await waitFor(`document.querySelector('[data-test=init-owner]')?.value === 'ada'`, 'GitHub accounts again');
+    await run(`
+      $type('[data-test=init-name]', 'push-fails');
+      $type($t('.modal .field', 'Clone into').querySelector('input'), ${JSON.stringify(fixture)});
+    `);
+    await waitFor(`!document.querySelector('[data-test=init-create]').disabled`, 'create and clone again');
+    await run(`$click('[data-test=init-create]')`);
+    await waitFor(
+      `$t('.toast, .sb-note', 'Created ada/push-fails, but pushing the first commit failed: fatal: unable to access the remote')`,
+      'push failure said',
+    );
+    await waitFor(`$t('.tab.active .tab-name', 'push-fails')`, 'the repository is open anyway');
+
     await run(`await window.octa.hostingSetToken('github', '')`);
     gh.close();
     await run(`$all('.tab').find((t) => t.querySelector('.tab-name').textContent === 'demo').click()`);

@@ -336,3 +336,108 @@ describe('agent tasks', () => {
     },
   );
 });
+
+// Install Command Line Tool… where the folder needs an administrator: macOS
+// asks for the password through osascript (a stand-in here, first on PATH).
+describe(
+  'installing where only an administrator may write',
+  { skip: (process.platform !== 'darwin' || process.getuid?.() === 0) && 'macOS, as a user' },
+  () => {
+    const { install } = require(APP + '/electron/cli.js');
+    const locked = path.join(tmp, 'locked');
+    const bin = path.join(tmp, 'osascript-bin');
+    const saved = { PATH: process.env.PATH, target: process.env.GITOCTA_CLI_TARGET };
+    const stub = (body) => fs.writeFileSync(path.join(bin, 'osascript'), `#!/bin/sh\n${body}\n`, { mode: 0o755 });
+    const withTarget = async (fn) => {
+      fs.mkdirSync(locked, { recursive: true });
+      fs.mkdirSync(bin, { recursive: true });
+      fs.chmodSync(locked, 0o500);
+      process.env.PATH = `${bin}${path.delimiter}${saved.PATH}`;
+      process.env.GITOCTA_CLI_TARGET = path.join(locked, 'git-octa');
+      try {
+        await fn();
+      } finally {
+        fs.chmodSync(locked, 0o700);
+        process.env.PATH = saved.PATH;
+        if (saved.target === undefined) delete process.env.GITOCTA_CLI_TARGET;
+        else process.env.GITOCTA_CLI_TARGET = saved.target;
+      }
+    };
+
+    test('installs through the administrator prompt', () =>
+      withTarget(async () => {
+        // osascript passes the script's argv: the temp file, its folder and the target.
+        const seen = path.join(tmp, 'admin-install');
+        stub(`shift 6; cp "$1" '${seen}.script'; printf '%s\\n' "$1" "$2" "$3" > '${seen}.args'`);
+        const r = await install(['/Applications/Git Octa.app/Contents/MacOS/Git Octa'], ['x', 'mcp']);
+        assert.equal(r.file, process.env.GITOCTA_CLI_TARGET);
+        assert.match(fs.readFileSync(`${seen}.script`, 'utf8'), /^#!\/bin\/sh/);
+        const [temp, folder, dest] = fs.readFileSync(`${seen}.args`, 'utf8').trim().split('\n');
+        assert.deepEqual([folder, dest], [locked, r.file]);
+        // The temp copy is removed afterwards.
+        assert.equal(fs.existsSync(temp), false);
+      }));
+
+    test('cancelling the prompt installs nothing; another failure is an error', () =>
+      withTarget(async () => {
+        stub('echo "execution error: User canceled. (-128)" >&2; exit 1');
+        assert.equal(await install(['/x'], ['x', 'mcp']), null);
+        stub('echo "execution error: something else (-1)" >&2; exit 1');
+        await assert.rejects(install(['/x'], ['x', 'mcp']), /something else/);
+      }));
+  },
+);
+
+test(
+  'an install that fails for another reason is an error',
+  { skip: process.platform === 'win32' && 'posix paths' },
+  async () => {
+    const { install } = require(APP + '/electron/cli.js');
+    const file = path.join(tmp, 'a-file');
+    fs.writeFileSync(file, '');
+    const saved = process.env.GITOCTA_CLI_TARGET;
+    process.env.GITOCTA_CLI_TARGET = path.join(file, 'git-octa');
+    try {
+      await assert.rejects(install(['/x'], ['x', 'mcp']), { code: 'EEXIST' });
+    } finally {
+      if (saved === undefined) delete process.env.GITOCTA_CLI_TARGET;
+      else process.env.GITOCTA_CLI_TARGET = saved;
+    }
+  },
+);
+
+test('the terminals each system offers open in the folder', () => {
+  const { TERMINALS_BY_PLATFORM } = require(APP + '/electron/external-tools.js');
+  for (const [platform, list] of Object.entries(TERMINALS_BY_PLATFORM))
+    for (const [id, label, argv] of list) {
+      const args = argv('/w');
+      assert.ok(label && args[0], `${platform} ${id}`);
+      // A few start in the current folder: the caller runs them there.
+      if (!['xterm', 'pwsh', 'powershell', 'cmd'].includes(id))
+        assert.ok(
+          args.some((a) => a.includes('/w')),
+          id,
+        );
+    }
+});
+
+test('agent tasks: each Linux terminal runs the script in the worktree', async () => {
+  const tasks = require(APP + '/electron/agent-tasks.js');
+  const ids = ['konsole', 'gnome-terminal', 'xfce4-terminal', 'alacritty', 'kitty', 'wezterm', 'foot', 'xterm'];
+  for (const id of ids) {
+    const argv = await tasks.terminalCommand(
+      'linux',
+      '/w',
+      '/t/s.sh',
+      async (b) => (b === id ? `/usr/bin/${b}` : null),
+      {},
+    );
+    assert.equal(argv[0], id);
+    assert.equal(argv.at(-1), '/t/s.sh');
+    if (id !== 'xterm')
+      assert.ok(
+        argv.some((a) => a.includes('/w')),
+        id,
+      );
+  }
+});

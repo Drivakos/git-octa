@@ -114,6 +114,7 @@ if (($p -split ';') -notcontains $d) {
   [Environment]::SetEnvironmentVariable('GITOCTA_PATH_CHANGED', $null, 'User')
 }`;
 
+/* c8 ignore start: Windows */
 /** @param {string} dir */
 async function addToUserPath(dir) {
   await execFileP('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', ADD_TO_PATH], {
@@ -121,6 +122,7 @@ async function addToUserPath(dir) {
     windowsHide: true,
   });
 }
+/* c8 ignore stop */
 
 /** @param {string} text @param {string} file */
 async function writeAsAdmin(text, file) {
@@ -169,10 +171,12 @@ async function install(command, mcp) {
       throw err;
     }
   }
+  /* c8 ignore start: Windows */
   if (process.platform === 'win32') {
     await addToUserPath(dir);
     return { file, onPath: true };
   }
+  /* c8 ignore stop */
   const onPath = (process.env.PATH ?? '').split(path.delimiter).includes(dir);
   return { file, onPath };
 }

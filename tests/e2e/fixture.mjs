@@ -11,8 +11,9 @@ const win = process.platform === 'win32';
 
 // The ports the tests' servers listen on: the git server on 9471, mock
 // GitHub on 9473, Bitbucket Cloud 9474, Bitbucket Data Center 9475, GitLab and
-// the error-report endpoint 9476, GitHub Enterprise Server 9477, Azure DevOps 9478. Each
-// parallel worker adds its own offset, so workers never share a port.
+// the error-report endpoint 9476, GitHub Enterprise Server 9477, Azure DevOps
+// 9478, gitlab.com 9479 and its sign-in callback 9480. Each parallel worker
+// adds its own offset, so workers never share a port.
 // E2E_PORT_OFFSET moves them all, for test runs side by side (e.g. 1000).
 export const PORT_OFFSET = Number(process.env.E2E_PORT_OFFSET ?? 0) + Number(process.env.TEST_PARALLEL_INDEX ?? 0) * 20;
 export const port = (n) => n + PORT_OFFSET;

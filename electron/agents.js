@@ -73,10 +73,12 @@ function exec(bin, args, timeout = 30000) {
 // login shell, which reads the same startup files a terminal does.
 /** @param {string} bin @returns {Promise<string | null>} */
 async function fromShell(bin) {
+  /* c8 ignore start: Windows */
   if (win) {
     const { code, out } = await exec('where.exe', [bin], 5000);
     return code === 0 ? (out.split(/\r?\n/).find((l) => l.trim()) ?? '').trim() || null : null;
-  }
+  } /* c8 ignore stop */
+
   const shell = process.env.SHELL || '/bin/sh';
   const { code, out } = await exec(shell, ['-ilc', `command -v ${bin}`], 5000);
   if (code !== 0) return null;

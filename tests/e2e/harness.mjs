@@ -88,8 +88,10 @@ const NOT_OURS = /Electron Security Warning|DevTools|^Failed to load resource/;
  * (tests that expect one remove it from `h.errors`). The tests in the file run
  * in order. With `open` (the default) the demo repository is open in a tab
  * when the first test starts; without it the app is on its dashboard.
+ * `setup(fixture)` runs before the app starts; it may return `{ env, args }`
+ * for the app's environment and Electron's arguments (before the app's own).
  */
-export function useApp({ open = true } = {}) {
+export function useApp({ open = true, setup } = {}) {
   test.describe.configure({ mode: 'serial' });
   /** Filled in before the first test. */
   const h = { errors: [], sleep, gitc, png };
@@ -104,6 +106,8 @@ export function useApp({ open = true } = {}) {
       path.basename(testInfo.file).replace(/\.spec\.mjs$/, '') +
       (testInfo.repeatEachIndex ? `-${testInfo.repeatEachIndex}` : '');
     const fx = createFixture(path.join(OUT, name));
+    const extra = (await setup?.(fx)) ?? {};
+    Object.assign(fx.env, extra.env);
     Object.assign(h, fx);
     // The tests' own git commands use the fixture's identity and global config too.
     savedEnv = { ...process.env };
@@ -115,6 +119,7 @@ export function useApp({ open = true } = {}) {
     h.app = await electron.launch({
       executablePath: launchCmd[0],
       args: [
+        ...(extra.args ?? []),
         ...launchCmd.slice(1),
         // Keep the window rendering while other windows cover it: Chromium
         // otherwise pauses animation frames there.
@@ -277,6 +282,21 @@ export function useApp({ open = true } = {}) {
   // An expression evaluated in the main process (process.mainModule.require
   // reaches its modules): answers native dialogs, which the page can't reach.
   h.mainEval = (expression) => h.app.evaluate(async (_electron, expr) => (0, eval)(expr), expression);
+  // The app's own main-process modules, as electron/main.js requires them.
+  const MAIN_REQUIRE = `process.mainModule.require('module').createRequire(${JSON.stringify(path.join(APP, 'electron', 'main.js'))})`;
+  // The next `times` calls of git operation `op` fail with `message`, as if
+  // git had refused: the page's handling of that failure runs for real.
+  h.failGit = (op, message, times = 1) =>
+    h.mainEval(`(() => {
+      const { ops } = ${MAIN_REQUIRE}('./git');
+      const real = ops[${JSON.stringify(op)}];
+      let left = ${times};
+      ops[${JSON.stringify(op)}] = async (...a) => {
+        if (left-- <= 0) return real(...a);
+        if (left === 0) ops[${JSON.stringify(op)}] = real;
+        throw new Error(${JSON.stringify(message)});
+      };
+    })()`);
   // The next question box (showMessageBox) gets button `response`; its
   // options are kept for questionAsked().
   h.answerNextQuestion = (response) =>

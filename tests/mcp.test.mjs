@@ -823,6 +823,18 @@ describe('remote and rewrite tools', () => {
     sh(r, 'checkout', '-q', 'main');
   });
 
+  test('rebase without a conflict ends with the new status', async () => {
+    sh(r, 'checkout', '-qb', 'clean-topic', 'main~1');
+    write(r, 'clean.txt', 'clean\n');
+    sh(r, 'add', 'clean.txt');
+    sh(r, 'commit', '-qm', 'clean topic');
+    const status = await c.call('rebase', { onto: 'main' });
+    assert.equal(status.operation, null);
+    assert.equal(status.branch, 'clean-topic');
+    assert.equal(head(r, 'HEAD~1'), head(r, 'main'));
+    sh(r, 'checkout', '-q', 'main');
+  });
+
   test('delete_branch, delete_tag and drop_stash keep what they remove', async () => {
     const tip = head(r, 'topic');
     await assert.rejects(c.call('delete_branch', { branch: 'main' }), /main is checked out/);
@@ -1170,5 +1182,61 @@ describe('git-octa --json: one tool from the command line', () => {
     const staged = await json(r, 'stage', '--files', 'b.txt');
     assert.equal(staged.code, 0, JSON.stringify(staged.out));
     assert.equal(sh(r, 'diff', '--cached', '--name-only'), 'b.txt');
+  });
+});
+
+describe('the server on paths agents rarely take', () => {
+  const mcp = require(APP + '/electron/mcp.js');
+  const { diffs, MAX_TEXT } = require(APP + '/electron/mcp/tool.js');
+
+  test('initialize leaves out the icons when their files are missing', async () => {
+    const real = fs.readFileSync;
+    fs.readFileSync = (file, ...rest) => {
+      if (/icon(-light)?-64\.png$/.test(String(file))) throw new Error('ENOENT');
+      return real(file, ...rest);
+    };
+    try {
+      const out = await mcp.handle({ jsonrpc: '2.0', id: 1, method: 'initialize', params: {} });
+      assert.deepEqual(out.result.serverInfo.icons ?? [], []);
+    } finally {
+      fs.readFileSync = real;
+    }
+  });
+
+  test('replies to requests it never sent are ignored; anything else without a method is invalid', async () => {
+    assert.equal(await mcp.handle({ jsonrpc: '2.0', id: 9, result: {} }), null);
+    assert.equal(await mcp.handle({ jsonrpc: '2.0', id: 9, error: { code: 1, message: 'x' } }), null);
+    for (const msg of [{ jsonrpc: '2.0', id: 9 }, 'text', null])
+      assert.equal((await mcp.handle(msg)).error.code, -32600);
+  });
+
+  test('diffs past the text limit end with how many files were left out', async () => {
+    const out = await diffs(
+      [{ path: 'a' }, { path: 'b' }, { path: 'c' }],
+      async (f) => `${f.path}:${'x'.repeat(MAX_TEXT)}`,
+    );
+    assert.ok(out.startsWith('a:'));
+    assert.match(out, /\n… 2 more files not shown; ask for one with `file`\.\n$/);
+  });
+
+  test('--json: a boolean argument takes true or false, and nothing else', async () => {
+    const out = { text: '', write: (t) => (out.text += t) };
+    assert.equal(await mcp.cli(['log', '--all=maybe'], out), 2);
+    assert.match(out.text, /--all must be true or false/);
+    // A valid one gets past the arguments (then the folder isn't one agents may read).
+    const ok = { text: '', write: (t) => (ok.text += t) };
+    await mcp.cli(['log', '--all=false', '--limit', '1'], ok);
+    assert.doesNotMatch(ok.text, /must be/);
+  });
+
+  test('a server that cannot start prints why and exits with 1', async () => {
+    const child = spawn(process.execPath, [path.join(APP, 'electron', 'mcp.js'), '--', '--json', 'status'], {
+      env: { ...serverEnv, GITOCTA_USER_DATA: data, TMPDIR: path.join(tmp, 'no-such-tmp') },
+    });
+    let err = '';
+    child.stderr.on('data', (d) => (err += d));
+    const code = await new Promise((r) => child.on('exit', r));
+    assert.equal(code, 1);
+    assert.match(err, /ENOENT/);
   });
 });

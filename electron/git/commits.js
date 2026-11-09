@@ -249,12 +249,14 @@ module.exports = {
         })
       ).trim();
     }
+    /* c8 ignore start: a safety check; the plan's changes always rebuild the original tree */
     if (
       (await git(repo, ['rev-parse', `${parent}^{tree}`])).trim() !==
       (await git(repo, ['rev-parse', `${newest}^{tree}`])).trim()
     ) {
       throw new Error("The regrouped commits don't add up to the original change, so nothing was changed.");
     }
+    /* c8 ignore stop */
     // Later commits keep their trees, authors and messages on the new base.
     for (const c of r.after) {
       const [tree, an, ae, ad] = (
