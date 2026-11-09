@@ -105,6 +105,7 @@ export function useApp({ open = true, setup } = {}) {
     const name =
       path.basename(testInfo.file).replace(/\.spec\.mjs$/, '') +
       (testInfo.repeatEachIndex ? `-${testInfo.repeatEachIndex}` : '');
+    h.spec = name;
     const fx = createFixture(path.join(OUT, name));
     const extra = (await setup?.(fx)) ?? {};
     Object.assign(fx.env, extra.env);
@@ -205,7 +206,7 @@ export function useApp({ open = true, setup } = {}) {
     // In the format Node writes, so c8 reports it with the main process's.
     const { result } = await h.coverage.send('Profiler.takePreciseCoverage');
     fs.writeFileSync(
-      path.join(COVERAGE, `coverage-renderer-${process.pid}-${Date.now()}-${saved++}.json`),
+      path.join(COVERAGE, `coverage-renderer-${h.spec}-${process.pid}-${Date.now()}-${saved++}.json`),
       JSON.stringify({
         result: result
           .filter((s) => s.url.startsWith(PAGE_ORIGIN))

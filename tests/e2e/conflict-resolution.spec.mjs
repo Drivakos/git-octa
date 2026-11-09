@@ -246,3 +246,54 @@ test('conflicted rebase: Skip Commit leaves the conflicting commit out', async (
   if (read('README.md') !== 'main readme before the skip\n') throw new Error('README.md: ' + read('README.md'));
   gitc(demo, 'switch', '-q', main);
 });
+
+test('a binary file in conflict: take a side', async () => {
+  diverge(
+    't-binary',
+    () => fs.writeFileSync(path.join(demo, 'pic.bin'), Buffer.from([0, 1, 2, 3])),
+    () => fs.writeFileSync(path.join(demo, 'pic.bin'), Buffer.from([0, 9, 9, 9])),
+  );
+  await mergeConflict('t-binary', ['pic.bin']);
+  await conflictMenu('pic.bin', 'Open in merge editor');
+  await waitFor(
+    `$t('.modal h3', 'Resolve conflict') && $t('.modal', 'a binary file')`,
+    'binary conflict asks for a side',
+  );
+  await run(`$all('.modal .dialog-actions button').find((b) => b.textContent.startsWith('Take current')).click()`);
+  await h.until(() => !unmerged(), 'resolved');
+  if (fs.readFileSync(path.join(demo, 'pic.bin'))[1] !== 9) throw new Error('ours not kept');
+  await commitMerge();
+});
+
+test("merge editor: parts that can't be read, conflicts left when saving, the merge tool from the editor", async () => {
+  const base = read('app.txt');
+  diverge(
+    't-left',
+    () => write('app.txt', base.replace(/^line 5$/m, 'line 5 B')),
+    () => write('app.txt', base.replace(/^line 5$/m, 'line 5 A')),
+  );
+  await mergeConflict('t-left', ['app.txt']);
+  await h.failGit('conflictParts', 'fatal: the conflict could not be read');
+  await conflictMenu('app.txt', 'Open in merge editor');
+  await toast('fatal: the conflict could not be read');
+
+  await conflictMenu('app.txt', 'Open in merge editor');
+  await waitFor(`document.querySelector('.merge-output')`, 'merge editor');
+  // Saving with conflicts left asks first: keep editing, then save the markers.
+  const ctrlS = `document.querySelector('.merge-output').dispatchEvent(new KeyboardEvent('keydown', { key: 's', ctrlKey: true, bubbles: true }))`;
+  await run(
+    `const o = document.querySelector('.merge-output'); o.scrollTop = 40; o.dispatchEvent(new Event('scroll'))`,
+  );
+  await run(ctrlS);
+  await waitFor(`$t('.modal .warn-text', 'Some conflicts are still unresolved')`, 'asked about the markers');
+  await run(`$click('.modal button', 'Keep editing')`);
+  await run(ctrlS);
+  await run(`$click('.modal button', 'Save with conflict markers')`);
+  await h.until(() => read('app.txt').includes('<<<<<<<'), 'saved with markers');
+  // The merge tool, from the editor.
+  await conflictMenu('app.txt', 'Open in merge editor');
+  await waitFor(`$t('.modal button', 'Open in merge tool')`, 'merge tool button');
+  await run(`$click('.modal button', 'Open in merge tool')`);
+  await h.until(() => !unmerged(), 'the merge tool resolved it');
+  await commitMerge();
+});

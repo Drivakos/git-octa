@@ -1358,7 +1358,11 @@ describe('GitHub Enterprise Server', () => {
       });
       const c = await ghe.actions.comment({ slug: 'ada/demo' }, 5, 'Thanks');
       assert.deepEqual([c.id, c.body, c.user], [9, 'Thanks', { login: 'ada', avatar: null }]);
-      assert.ok(!seen.some((x) => !x.path.startsWith('/api/v3/')), 'every call under /api/v3');
+      // This server's calls (another suite's sign-in may still be polling the same port).
+      assert.ok(
+        !seen.filter((x) => x.auth === 'Bearer ghe-pat').some((x) => !x.path.startsWith('/api/v3/')),
+        'every call under /api/v3',
+      );
 
       routes['GET /api/v3/user'] = [401, { message: 'Bad credentials' }];
       ghe.resetToken();
