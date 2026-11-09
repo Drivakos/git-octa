@@ -220,3 +220,104 @@ test('palette: open a recent repository, then close its tab', async () => {
   await command('Close Tab');
   await waitFor(`$all('.tab').length === ${before} - 1`, 'tab closed');
 });
+
+test('palette: reset to a commit, delete or check out a branch from a list, clean up recovery points', async () => {
+  const target = x.sha('HEAD~1');
+  await x.hasRow(x.subjects(1));
+  await x.clickRow(x.subjects(2).split('\n')[1]);
+  await command(`Reset ${h.main} to`);
+  await waitFor(`$t('.palette-item', 'Soft: changes stay staged')`, 'reset kinds');
+  await run(`$all('.palette-item').find((i) => i.textContent.includes('Soft:')).click()`);
+  await waitFor(`$t('.modal button', 'Reset soft')`, 'reset asks first');
+  await run(`$click('.modal button', 'Reset soft')`);
+  await h.until(() => x.sha('HEAD') === target, 'soft reset');
+  h.gitc(h.demo, 'reset', '-q', '--soft', 'ORIG_HEAD');
+  await h.refreshNow();
+
+  await command('Delete Branch');
+  await waitFor(`$t('.palette-item', 'experiment')`, 'branches to delete');
+  await run(`$all('.palette-item').find((i) => i.textContent.includes('experiment')).click()`);
+  await waitFor(`document.querySelector('.modal')`, 'delete asks first');
+  await settle();
+
+  x.addRemote('origin');
+  await h.refreshNow();
+  await waitFor(x.item('origin/experiment'), 'remote branches read');
+  await command('Checkout');
+  await waitFor(`document.querySelector('.palette-item')`, 'branches listed');
+  await waitFor(`$t('.palette-item', 'origin/experiment')`, 'remote branch listed');
+  await run(`$all('.palette-item').find((i) => i.textContent.includes('origin/experiment')).click()`);
+  await waitFor(
+    `document.querySelector('.modal') || !$t('.tb-big', ${JSON.stringify(h.main)})`,
+    'remote branch checked out or asked about',
+  );
+  await settle();
+  h.gitc(h.demo, 'switch', '-q', h.main);
+  await h.refreshNow();
+
+  await h.mainEval(`(async () => {
+    const req = process.mainModule.require('module').createRequire(${JSON.stringify(`${process.cwd()}/electron/main.js`)});
+    await req('./git').ops.recoveryPoint(${JSON.stringify(h.demo)}, 'palette test');
+  })()`);
+  await h.refreshNow();
+  await waitFor(`$t('.side-title', 'Recovery Points')`, 'recovery point read');
+  await command('Clean Up Recovery Points');
+  await waitFor(`document.querySelector('.modal')`, 'clean up dialog');
+  await settle();
+});
+
+test('Tabs List offers recently closed tabs; the arrows go from the head commit to the changes', async () => {
+  // Another repository opened, then its tab closed.
+  const other = `${h.fixture}/closed-one`;
+  h.gitc(h.fixture, 'init', '-q', other);
+  h.launch(other);
+  await waitFor(`$t('.modal h3', 'Open') || $t('.tab.active .tab-name', 'closed-one')`, 'asked or opened');
+  if (await run(`return !!$t('.modal h3', 'Open')`)) await run(`$click('.modal .dialog-actions button', 'Open')`);
+  await waitFor(`$t('.tab.active .tab-name', 'closed-one')`, 'other repository open');
+  await command('Close Tab');
+  await waitFor(`!$t('.tab .tab-name', 'closed-one')`, 'its tab closed');
+  await command('Tabs List');
+  await waitFor(`$t('.palette-item', 'Closed Recently')`, 'closed tab offered');
+  await run(`$all('.palette-item').find((i) => i.textContent.includes('Closed Recently')).click()`);
+  await waitFor(`$t('.tab.active .tab-name', 'closed-one')`, 'reopened');
+  await run(`$click('.tab .tab-name', 'demo')`);
+  await waitFor(`$t('.tab.active .tab-name', 'demo')`, 'back on demo');
+
+  await x.hasRow(x.subjects(1));
+  await x.clickRow(x.subjects(1));
+  await h.key('ArrowUp');
+  await waitFor(`document.querySelector('.graph-row.wip.selected, .wip-panel')`, 'the changes shown');
+  // Ctrl+D with no file open says how to use it.
+  await h.key('d', { ctrl: true });
+  await x.toast('Open a changed file first', 'how to use Ctrl+D');
+});
+
+test('Check for Updates: the latest version, a release page, an update to download, one ready to install', async () => {
+  const check = async (answer) => {
+    await h.stubMain('./updates', 'check', answer);
+    await menuCommand('checkUpdates');
+  };
+  await check({ current: '1.0.0', latest: '1.0.0', available: false });
+  await x.toast('Git Octa 1.0.0 is the latest version', 'latest');
+  await check({ current: '1.0.0', latest: '2.0.0', available: true, installable: false, url: 'https://example.com/r' });
+  await waitFor(`$t('.modal h3', 'Update available')`, 'update offered');
+  await run(`$click('.modal button', 'Download')`);
+  await h.until(async () => (await h.opened()).includes('https://example.com/r'), 'release page opened');
+  await check({ current: '1.0.0', latest: '2.0.0', available: true, installable: true });
+  await waitFor(`$t('.modal h3', 'Update available')`, 'installable update offered');
+  await run(`$click('.modal button', 'Download and Install')`);
+  // The download itself fails here (no update in the updater): said so.
+  await x.toast('update', 'download answered');
+  await settle();
+  // A check that fails says why.
+  await h.failMain('./updates', 'check', 'offline');
+  await menuCommand('checkUpdates');
+  await x.toast("Couldn't check for updates: offline", 'check failed');
+  // Downloaded already: Restart installs it.
+  await h.mainEval(
+    `process.mainModule.require('module').createRequire(${JSON.stringify(`${process.cwd()}/electron/main.js`)})('./window').get().webContents.send('updates:state', { status: 'ready', version: '2.0.0' })`,
+  );
+  await check({ current: '1.0.0', latest: '2.0.0', available: true, installable: true });
+  await waitFor(`$t('.modal h3', 'Update ready')`, 'restart offered');
+  await settle();
+});

@@ -325,6 +325,20 @@ export function useApp({ open = true, setup } = {}) {
         throw new Error(${JSON.stringify(message)});
       };
     })()`);
+  // The next `times` calls of a main-process function answer `value` instead.
+  h.stubMain = (module, name, value, times = 1) =>
+    h.mainEval(`(() => {
+      const keys = ${JSON.stringify(name.split('.'))};
+      const owner = keys.slice(0, -1).reduce((o, k) => o[k], ${MAIN_REQUIRE}(${JSON.stringify(module)}));
+      const key = keys.at(-1);
+      const real = owner[key];
+      let left = ${times};
+      owner[key] = async (...a) => {
+        if (left-- <= 0) return real.apply(owner, a);
+        if (left === 0) owner[key] = real;
+        return ${JSON.stringify(value)};
+      };
+    })()`);
   h.failGit = (op, message, times = 1) =>
     h.mainEval(`(() => {
       const { ops } = ${MAIN_REQUIRE}('./git');
