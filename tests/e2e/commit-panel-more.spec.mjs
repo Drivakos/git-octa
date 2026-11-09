@@ -124,8 +124,12 @@ test('a stash: apply, pop and drop from its panel', async () => {
   await h.refreshNow();
   const open = async (n) => {
     await waitFor(`$t('.side-item', 'panel stash ${n}')`, `stash ${n} listed`);
-    await run(`$t('.side-item', 'panel stash ${n}').click()`);
-    await waitFor(`document.querySelector('.stash-actions')`, 'stash panel');
+    // A refresh may redraw the row as it is clicked: click until the panel shows.
+    await h.clickUntil(
+      `$t('.side-item', 'panel stash ${n}').click()`,
+      `$t('.commit-panel, .panel', 'panel stash ${n}') && document.querySelector('.stash-actions')`,
+      'stash panel',
+    );
   };
   await open(3);
   await run(`$click('.stash-actions button', 'Apply')`);
