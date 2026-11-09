@@ -275,6 +275,57 @@ test('GitHub: a comment or state change the host refuses says so; an issue lists
   await panelButton('pr-panel', 'Close');
 });
 
+test("GitHub: a merge or review the host refuses, the head branch chip and Checkout, and a pull request that can't be created", async () => {
+  const toast = (text) => waitFor(`$t('.toast, .sb-note', ${JSON.stringify(text)})`, text);
+  await run(`$all('.toast').forEach((t) => t.click())`);
+  if (!(await run(`return !!${prPanel}`))) await run(`$t('.side-item', '#1 Try the experiment').click()`);
+  await waitFor(`${prPanel}?.textContent.includes('Merge Pull Request')`, 'merge form');
+  await run(`$type('[data-test=pr-panel] input[placeholder="Merge commit summary"]', 'Merge it')`);
+  await run(`$type('[data-test=pr-panel] textarea[placeholder="Extra details (optional)"]', 'Details')`);
+  await h.failMain('./hosting/github', 'actions.merge', 'Merging is blocked');
+  await run(
+    `$all('[data-test=pr-panel] .gh-block button.green').find((b) => /Merge|Squash|Rebase/.test(b.textContent)).click()`,
+  );
+  await toast('Merging is blocked');
+  await run(`$type($t('[data-test=pr-panel] .gh-block', 'Submit a Review').querySelector('textarea'), 'Needs work')`);
+  await h.failMain('./hosting/github', 'actions.review', 'Reviews are closed');
+  await run(`$click('[data-test=pr-panel] button', 'Submit Review')`);
+  await toast('Reviews are closed');
+  // The head branch: a click shows its commit (when in the graph), a double-click checks it out.
+  await run(`document.querySelector('[data-test=pr-panel] .ref-chip').click()`);
+  await run(`$t('.side-item', '#1 Try the experiment').click()`);
+  await waitFor(`${prPanel}`, 'pull request again');
+  await run(
+    `document.querySelector('[data-test=pr-panel] .ref-chip').dispatchEvent(new MouseEvent('dblclick', { bubbles: true }))`,
+  );
+  await until(() => gitc(demo, 'branch', '--show-current') === 'pr-topic', 'checked out from the chip');
+  gitc(demo, 'switch', '-q', main);
+  await h.refreshNow();
+  if (!(await run(`return !!${prPanel}`))) await run(`$t('.side-item', '#1 Try the experiment').click()`);
+  await waitFor(`$t('[data-test=pr-panel] button', 'Checkout pr-topic')`, 'Checkout button');
+  await run(`$click('[data-test=pr-panel] button', 'Checkout pr-topic')`);
+  await until(() => gitc(demo, 'branch', '--show-current') === 'pr-topic', 'checked out from the button');
+  gitc(demo, 'switch', '-q', main);
+  await h.refreshNow();
+  await panelButton('pr-panel', 'Close');
+
+  // A new pull request: its fields, Escape, and a create the host refuses.
+  await openSection('Pull Requests');
+  await run(`${section('Pull Requests')}.querySelector('.side-head button[title="Create Pull Request"]').click()`);
+  await waitFor(`document.querySelector('[data-test=pr-title]')`, 'new pull request panel');
+  await h.key('Escape');
+  await waitFor(`!document.querySelector('[data-test=pr-title]')`, 'Escape closes it');
+  await run(`${section('Pull Requests')}.querySelector('.side-head button[title="Create Pull Request"]').click()`);
+  await waitFor(`document.querySelector('[data-test=pr-title]')`, 'new pull request panel again');
+  await run(`$select('[data-test=pr-from-branch]', 'pr-topic')`);
+  await run(`$type('[data-test=pr-title]', 'Try it')`);
+  await run(`$type($all('textarea').at(-1), 'Body')`);
+  await h.failMain('./hosting/github', 'actions.createPullRequest', 'Pull requests are disabled');
+  await run(`$all('button.green').find((b) => b.textContent.includes('Create Pull Request')).click()`);
+  await toast('Pull requests are disabled');
+  await run(`$all('button').find((b) => b.textContent.trim() === 'Cancel').click()`);
+});
+
 test('Saved filters: Edit renames and changes the query, a taken name is refused, Move up and Move down reorder them', async () => {
   const filterRow = (name) =>
     `$all('.side-item.group').find((g) => g.querySelector('.item-name')?.textContent === ${JSON.stringify(name)})`;
