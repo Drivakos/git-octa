@@ -286,6 +286,21 @@ export function useApp({ open = true, setup } = {}) {
   const MAIN_REQUIRE = `process.mainModule.require('module').createRequire(${JSON.stringify(path.join(APP, 'electron', 'main.js'))})`;
   // The next `times` calls of git operation `op` fail with `message`, as if
   // git had refused: the page's handling of that failure runs for real.
+  // The same for any main-process function: `name` is a path in the module,
+  // e.g. failMain('./hosting/github', 'actions.comment', 'Not allowed').
+  h.failMain = (module, name, message, times = 1) =>
+    h.mainEval(`(() => {
+      const keys = ${JSON.stringify(name.split('.'))};
+      const owner = keys.slice(0, -1).reduce((o, k) => o[k], ${MAIN_REQUIRE}(${JSON.stringify(module)}));
+      const key = keys.at(-1);
+      const real = owner[key];
+      let left = ${times};
+      owner[key] = async (...a) => {
+        if (left-- <= 0) return real.apply(owner, a);
+        if (left === 0) owner[key] = real;
+        throw new Error(${JSON.stringify(message)});
+      };
+    })()`);
   h.failGit = (op, message, times = 1) =>
     h.mainEval(`(() => {
       const { ops } = ${MAIN_REQUIRE}('./git');

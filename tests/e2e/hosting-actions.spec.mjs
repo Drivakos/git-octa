@@ -227,6 +227,54 @@ test('GitHub: the issue menu and the panels open the browser and copy links', as
   await waitFor(`!${prPanel}`, 'pull request panel closed');
 });
 
+test('GitHub: a comment or state change the host refuses says so; an issue lists its branches and makes one', async () => {
+  const toast = (text) => waitFor(`$t('.toast, .sb-note', ${JSON.stringify(text)})`, text);
+  const comment = async (panel, text) => {
+    await run(`$type('[data-test=${panel}] .gh-add-comment textarea', ${JSON.stringify(text)})`);
+    await run(`document.querySelector('[data-test=${panel}] .gh-add-comment button').click()`);
+  };
+  // A branch named after the issue, as Start a Branch for This Issue names it.
+  gitc(demo, 'branch', '4-login-fails', 'experiment');
+  await h.refreshNow();
+  await run(`$t('.side-item', '#4 Login fails').click()`);
+  await waitFor(`$t('[data-test=issue-panel]', 'Created by bob')`, 'issue view');
+  await h.failMain('./hosting/github', 'actions.comment', 'Comment refused');
+  await comment('issue-panel', 'Me too');
+  await toast('Comment refused');
+  await h.failMain('./hosting/github', 'actions.setState', 'Closing refused');
+  await run(`$click('[data-test=issue-panel] button', 'Close issue')`);
+  await toast('Closing refused');
+  // Its branches: a click shows the commit, a double-click checks it out.
+  const linked = `$t('[data-test=issue-panel] .gh-check.link', '4-login-fails')`;
+  await waitFor(linked, 'the issue lists its branch');
+  await run(`${linked}.dispatchEvent(new MouseEvent('dblclick', { bubbles: true }))`);
+  await until(() => gitc(demo, 'branch', '--show-current') === '4-login-fails', 'checked out');
+  gitc(demo, 'switch', '-q', main);
+  await h.refreshNow();
+  const openIssue = async () => {
+    if (!(await run(`return !!document.querySelector('[data-test=issue-panel]')`)))
+      await run(`$t('.side-item', '#4 Login fails').click()`);
+    await waitFor(linked, 'the issue lists its branch');
+  };
+  await openIssue();
+  await run(`${linked}.click()`);
+  await waitFor(`!document.querySelector('[data-test=issue-panel]')`, 'its commit shown instead');
+  await openIssue();
+  await run(`$type($t('[data-test=issue-panel] .gh-block', 'Branch name').querySelector('input'), '4-another-try')`);
+  await run(`$click('[data-test=issue-panel] button', 'Create branch')`);
+  await until(() => gitc(demo, 'branch', '--list', '4-another-try') !== '', 'branch created');
+
+  await run(`$t('.side-item', '#1 Try the experiment').click()`);
+  await waitFor(`${prPanel}?.textContent.includes('ada wants to merge')`, 'pull request view');
+  await h.failMain('./hosting/github', 'actions.comment', 'PR comment refused');
+  await comment('pr-panel', 'Looks good');
+  await toast('PR comment refused');
+  await h.failMain('./hosting/github', 'actions.setState', 'PR closing refused');
+  await run(`$click('[data-test=pr-panel] button', 'Close pull request')`);
+  await toast('PR closing refused');
+  await panelButton('pr-panel', 'Close');
+});
+
 test('Saved filters: Edit renames and changes the query, a taken name is refused, Move up and Move down reorder them', async () => {
   const filterRow = (name) =>
     `$all('.side-item.group').find((g) => g.querySelector('.item-name')?.textContent === ${JSON.stringify(name)})`;
