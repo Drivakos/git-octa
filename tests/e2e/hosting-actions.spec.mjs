@@ -321,7 +321,9 @@ test("GitHub: a merge or review the host refuses, the head branch chip and Check
   await run(`$type('[data-test=pr-title]', 'Try it')`);
   await run(`$type($all('textarea').at(-1), 'Body')`);
   await h.failMain('./hosting/github', 'actions.createPullRequest', 'Pull requests are disabled');
-  await run(`$all('button.green').find((b) => b.textContent.includes('Create Pull Request')).click()`);
+  const create = `$all('button.green').find((b) => b.textContent.includes('Create Pull Request'))`;
+  await waitFor(`!${create}.disabled`, 'ready to create');
+  await run(`${create}.click()`);
   await toast('Pull requests are disabled');
   await run(`$all('button').find((b) => b.textContent.trim() === 'Cancel').click()`);
 });
