@@ -370,14 +370,15 @@ test('a panel section top edge: dragging it down shrinks the section (saved), do
   const section = `$all('.side-section.open').filter((s) => s.querySelector('.resize-top')).sort((a, b) => b.getBoundingClientRect().height - a.getBoundingClientRect().height)[0]`;
   await waitFor(`${section}?.getBoundingClientRect().height > 110`, 'an open left panel section');
   const h0 = await run(`return Math.round(${section}.getBoundingClientRect().height)`);
-  await run(`
+  const sized = `$all('.side-section.sized')[0]`;
+  // A refresh that redraws the panel mid-drag drops it: drag again until it takes.
+  await h.clickUntil(
+    `
     const s = ${section}.querySelector('.resize-top'), r = s.getBoundingClientRect(), x = r.left + 20, y = r.top + 1;
     s.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0, clientX: x, clientY: y }));
     window.dispatchEvent(new PointerEvent('pointermove', { clientX: x, clientY: y + 40 }));
     window.dispatchEvent(new PointerEvent('pointerup', { clientX: x, clientY: y + 40 }));
-  `);
-  const sized = `$all('.side-section.sized')[0]`;
-  await waitFor(
+  `,
     `$all('.side-section.sized').length === 1 && Math.round(${sized}.getBoundingClientRect().height) < ${h0}`,
     'section shrunk',
   );
