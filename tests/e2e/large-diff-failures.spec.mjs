@@ -90,7 +90,7 @@ test('a panel that fails to load shows a message with Close and Reload Window in
       fs.renameSync(`${chunk}.hidden`, chunk);
     }
     const loaded = await run(`return performance.timeOrigin`);
-    await run(`$click('.error-panel button', 'Reload Window')`);
+    await h.clickToReload(`$click('.error-panel button', 'Reload Window')`);
     // The page's helpers went with the reload: plain DOM from here.
     await waitFor(
       `performance.timeOrigin !== ${loaded} && document.querySelector('.graph-scroll .graph-row') && !document.querySelector('.error-panel')`,

@@ -227,7 +227,7 @@ test('error screen: a panel that fails to render says so; Try Again, Close and R
   await run(`$click('.pref-exit')`);
   await h.openPrefs('External Tools');
   await waitFor(failed, 'error screen for the reload');
-  await run(`$click('.error-panel button', 'Reload Window')`);
+  await h.clickToReload(`$click('.error-panel button', 'Reload Window')`);
   await h.until(async () => !(await run(`return !!window.$all`).catch(() => false)), 'page reloaded');
   await h.page.waitForLoadState('domcontentloaded');
   await h.installHelpers();

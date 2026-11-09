@@ -182,18 +182,7 @@ export function useApp({ open = true, setup } = {}) {
 
   test.afterAll(async () => {
     try {
-      if (h.coverage) {
-        // In the format Node writes, so c8 reports it with the main process's.
-        const { result } = await h.coverage.send('Profiler.takePreciseCoverage');
-        fs.writeFileSync(
-          path.join(COVERAGE, `coverage-renderer-${process.pid}-${Date.now()}.json`),
-          JSON.stringify({
-            result: result
-              .filter((s) => s.url.startsWith(PAGE_ORIGIN))
-              .map((s) => ({ ...s, url: pathToFileURL(path.join(APP, 'dist', s.url.slice(PAGE_ORIGIN.length))).href })),
-          }),
-        );
-      }
+      await h.saveCoverage();
     } finally {
       // Always, or the servers outlive the run and answer the next one's ports.
       await h.app?.close().catch(() => {});
@@ -207,6 +196,40 @@ export function useApp({ open = true, setup } = {}) {
     if (real.length) throw new Error('renderer errors or warnings:\n' + real.join('\n'));
   });
 
+  // Coverage runs: what the page ran so far, written for c8 (taking it resets
+  // the counts). A reload discards the page's scripts with their counts, so
+  // tests call this right before one.
+  let saved = 0;
+  h.saveCoverage = async () => {
+    if (!h.coverage) return;
+    // In the format Node writes, so c8 reports it with the main process's.
+    const { result } = await h.coverage.send('Profiler.takePreciseCoverage');
+    fs.writeFileSync(
+      path.join(COVERAGE, `coverage-renderer-${process.pid}-${Date.now()}-${saved++}.json`),
+      JSON.stringify({
+        result: result
+          .filter((s) => s.url.startsWith(PAGE_ORIGIN))
+          .map((s) => ({ ...s, url: pathToFileURL(path.join(APP, 'dist', s.url.slice(PAGE_ORIGIN.length))).href })),
+      }),
+    );
+  };
+  // Runs `click` (page code that makes the window reload), keeping what the
+  // page ran up to and including the click: the reload waits for it.
+  h.clickToReload = async (click) => {
+    await h.mainEval(`(() => {
+      const wc = ${MAIN_REQUIRE}('./window').get().webContents;
+      globalThis.__reloadAsked = false;
+      wc.reload = () => (globalThis.__reloadAsked = true);
+    })()`);
+    await h.run(click);
+    await h.until(() => h.mainEval('globalThis.__reloadAsked'), 'reload asked for');
+    await h.saveCoverage();
+    await h.mainEval(`(() => {
+      const wc = ${MAIN_REQUIRE}('./window').get().webContents;
+      delete wc.reload;
+      wc.reload();
+    })()`);
+  };
   // Runs `body` (statements, `return` for a value) in the page.
   h.run = async (body) => h.page.evaluate(`(async () => { ${body} })()`);
   // The helpers again, after the page reloaded.

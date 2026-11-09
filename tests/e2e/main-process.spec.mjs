@@ -292,6 +292,7 @@ test('the updater of a packaged build: check, download with progress, install, a
 
 // Last: these reload the page.
 test('a hung window offers to wait or reload; a crashed one to reload or quit', async () => {
+  await h.saveCoverage();
   const out = await main(`
     const { dialog, app } = electron;
     const win = req('./window').get();
