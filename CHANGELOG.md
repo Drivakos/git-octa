@@ -32,6 +32,7 @@ Each version uses up to four headings: New, Improved, Fixed and Security.
 - Line history now names the file as it was at each commit when an earlier name had a tab, quote or backslash in it, instead of showing the current name.
 - The merge editor no longer drops lines when a conflicted file also has a conflict marker that is never closed, such as a line starting with `<<<<<<<` in a document. Those lines are now kept as they are.
 - When you took a while to allow a coding agent to delete a branch, tag or stash, and it changed in the meantime, the agent could delete the changed one, or a different stash. Now nothing is deleted when a branch or tag changed, and the stash you were asked about is the one that goes.
+- Deleting a remote branch that was already deleted on the server, for example when its pull request was merged, no longer fails. The branch is removed from the Remote section instead.
 
 ### Security
 

@@ -2523,6 +2523,14 @@ test('tags (create, annotate, push, delete from remote), push URLs, File View te
     await ops.deleteRemoteTag(d, 'origin', 'light');
     assert.doesNotMatch(g('ls-remote', '--tags', 'origin'), /refs\/tags\/light/);
 
+    // A remote branch already deleted on the server (say after its pull request
+    // merged): deleting it succeeds and drops the stale remote-tracking ref.
+    g('push', '-q', 'origin', 'HEAD:refs/heads/gone');
+    g('fetch', '-q', 'origin');
+    g('--git-dir', origin, 'branch', '-D', 'gone');
+    await ops.deleteRemoteBranch(d, 'origin', 'gone');
+    assert.doesNotMatch(g('for-each-ref', 'refs/remotes/origin'), /origin\/gone/);
+
     // A separate push URL, and back.
     await ops.setRemotePushUrl(d, 'origin', '/elsewhere.git');
     assert.deepEqual((await ops.remotes(d))[0], { name: 'origin', url: origin, pushUrl: '/elsewhere.git' });

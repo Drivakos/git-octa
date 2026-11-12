@@ -53,8 +53,16 @@ module.exports = {
     return git(repo, ['fetch', '--unshallow']);
   },
 
-  deleteRemoteBranch(repo, remote, branch) {
-    return git(repo, ['push', name(remote), '--delete', name(branch)]);
+  // A branch already gone from the server (say deleted when its pull request
+  // merged) counts as deleted: only the stale remote-tracking ref is removed.
+  async deleteRemoteBranch(repo, remote, branch) {
+    try {
+      return await git(repo, ['push', name(remote), '--delete', name(branch)]);
+    } catch (e) {
+      if (!/remote ref does not exist/i.test(e.message)) throw e;
+      await git(repo, ['update-ref', '-d', `refs/remotes/${name(remote)}/${name(branch)}`]);
+      return '';
+    }
   },
 
   // Fetch each remote in turn, like `git fetch --all` (which skips remotes
