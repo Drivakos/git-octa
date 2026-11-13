@@ -212,13 +212,20 @@ test('palette: search commits by message, changes and path', async () => {
 
 test('palette: open a recent repository, then close its tab', async () => {
   await command('Open Repository');
-  await waitFor(`document.querySelector('.palette-item')`, 'repositories listed');
+  // The repository list, not the command list it replaces.
+  await waitFor(`$t('.palette-item', 'Browse for a repository')`, 'repositories listed');
   await run(`$enter(document.querySelector('.palette-input input'))`);
+  // Opening is async and ends on the repository's tab: let it finish, or on a
+  // slow machine it switches back after Ctrl+T and Close Tab closes it.
+  await waitFor(`!document.querySelector('.palette-backdrop') && !$t('.statusbar', 'Opening…')`, 'repository opened');
   await key('t', { ctrl: true });
   await waitFor(`$all('.tab').length >= 2`, 'another tab');
   const before = await run(`return $all('.tab').length`);
   await command('Close Tab');
   await waitFor(`$all('.tab').length === ${before} - 1`, 'tab closed');
+  // Back to the repository: the tab next to the closed one may be another.
+  await run(`$all('.tab').find((t) => t.querySelector('.tab-name').textContent === 'demo').click()`);
+  await waitFor(`document.querySelector('.tab.active .tab-name')?.textContent === 'demo'`, 'demo tab active');
 });
 
 test('palette: reset to a commit, delete or check out a branch from a list, clean up recovery points', async () => {

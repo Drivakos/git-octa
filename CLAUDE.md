@@ -15,6 +15,15 @@ An Electron + React Git client. The main process is in `electron/`, the interfac
 - **Every loading state gets its own skeleton.** Any section or component that waits for data shows a skeleton of itself, never a bare spinner or "Loading…". Build it from the component's own classes, with `Bar` placeholders where the content goes and real text for fixed labels, wrapped in `Shape` ([src/components/Loading.jsx](src/components/Loading.jsx)). Keep it next to its component. If the component is lazy-loaded, put the skeleton in a file the app already loads (e.g. [src/components/PanelSkeletons.jsx](src/components/PanelSkeletons.jsx)). `Dots` marks background work in the status bar, the one place with no edge to run a bar along; `BusyBar` marks it everywhere else, along the edge of whatever is loading or inline where there is only room for a short strip; `Spinner` marks the button you just pressed; and `Loader` is a line of text with a `BusyBar` under it. Work that reports a percentage uses `ProgressRing` ([src/components/Motion.jsx](src/components/Motion.jsx)) instead of any of them.
 - **Reuse icons.** Use an existing icon from [src/icons.jsx](src/icons.jsx) wherever one fits, and the same icon for the same meaning everywhere (e.g. `chevron` for anything that folds). Add a new path only when nothing there fits.
 
+## Git workflow
+
+GitHub Flow: every change reaches `main` through a squash-merged pull request ([CONTRIBUTING.md](CONTRIBUTING.md#how-a-change-lands)).
+
+- **Never commit to `main`**, releases included. Start each change on a branch from an up-to-date `main`, named `<type>/<short-slug>` (`feat`, `fix`, `refactor`, `test`, `docs`, `chore`, `ci`). One change per branch.
+- **Commit messages** follow `type(scope): summary`, then the why.
+- **Pushing and pull requests:** push a branch and open its pull request only when asked. The pull request title is the commit that lands on `main`, so write it in the same form.
+- **CI** ([.github/workflows/ci.yml](.github/workflows/ci.yml)) runs on every pull request and push to `main`; release tags run it again before building ([.github/workflows/build.yml](.github/workflows/build.yml)).
+
 ## Before committing
 
 - Run the UI end-to-end tests before each commit. Before a release, also run both git suites.

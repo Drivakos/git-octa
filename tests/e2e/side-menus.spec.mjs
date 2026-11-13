@@ -185,11 +185,11 @@ test('a submodule: update it, open it, edit it, copy its path', async () => {
 test('favorites in the repository picker open their repository', async () => {
   // Star the submodule's repository on the dashboard.
   await h.key('t', { ctrl: true });
-  await waitFor(`document.querySelector('button.star')`, 'dashboard');
-  // Not the open repository: its entry in the picker can't be picked.
-  await run(
-    `$all('button.star:not(.on)').find((b) => !b.closest('li').querySelector('.recent-open').title.endsWith('/demo')).click()`,
-  );
+  // Not the open repository: its entry in the picker can't be picked. The
+  // recent list fills in after the dashboard shows, so wait for that entry.
+  const star = `$all('button.star:not(.on)').find((b) => !b.closest('li').querySelector('.recent-open').title.endsWith('/demo'))`;
+  await waitFor(star, 'another repository on the dashboard');
+  await run(`${star}.click()`);
   await waitFor(`document.querySelector('button.star.on')`, 'starred');
   await run(`$click('.tab .tab-name', 'demo')`);
   await waitFor(`$t('.tab.active .tab-name', 'demo')`, 'back on demo');

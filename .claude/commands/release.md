@@ -30,8 +30,9 @@ Linux ─── /release ┘     (each OS appends its own files)                
                                installed apps: check at launch + every minute, download on click
 ```
 
-1. The first machine runs the tests, bumps `package.json`, tags `vX.Y.Z` and
-   pushes. Every machine builds that tag.
+1. The first machine runs the tests, bumps `package.json` in a pull request,
+   and once it's merged tags `vX.Y.Z` on `main` and pushes the tag. Every
+   machine builds that tag.
 2. Each machine adds its installers and its `latest*.yml` to one draft.
    Drafts are invisible to installed apps.
 3. Once all three `latest*.yml` are on the draft, it is published as the
@@ -116,7 +117,9 @@ why an OS's files are uploaded together or not at all.
   2. Run the release tests: `npm run test:git`, `npm run test:git:bundled`
      and `npm run test:ui`. On macOS, run the git suites with
      `TMPDIR=$(cd "$TMPDIR" && pwd -P)`.
-  3. If `package.json` isn't at `$V` yet:
+  3. If `package.json` isn't at `$V` yet, the bump goes through a pull
+     request like any change (never a commit on `main`):
+     `git switch -c release/$TAG`, then
      `npm version $V --no-git-tag-version`, then commit `package.json`,
      `package-lock.json` and `CHANGELOG.md` as `chore(release): $V`.
      `npm version` stops before bumping when `CHANGELOG.md` has nothing
@@ -125,7 +128,11 @@ why an OS's files are uploaded together or not at all.
      writes the website's `src/data/changelog.json`
      (`scripts/changelog.mjs`). Leave that file uncommitted: step 6 writes
      it again and pushes it once the release is published.
-  4. `git tag $TAG` and `git push origin main $TAG`.
+     Push the branch, open its pull request titled `chore(release): $V`,
+     and stop: ask the user to squash-merge it once CI passes. Then
+     `git switch main && git pull --ff-only` and check `package.json` is
+     at `$V`.
+  4. `git tag $TAG` on that merged commit and `git push origin $TAG`.
 - **`$TAG` exists** (another machine made it): `git checkout $TAG`. Build
   from the tag, never from a later commit.
 

@@ -24,6 +24,24 @@ If the app says "Electron failed to install correctly", run
 `node node_modules/electron/install.js` once. The [README](README.md) explains
 the layout and every test suite.
 
+## How a change lands
+
+Every change, the maintainer's included, goes through a pull request.
+`main` is always releasable.
+
+```
+branch from main ─► pull request ─► CI passes ─► squash-merge ─► main
+```
+
+1. **Branch from an up-to-date `main`**, named `<type>/<short-slug>`, with
+   the issue number when there is one: `fix/123-stash-drop`,
+   `feat/background-transparency`. Types: `feat`, `fix`, `refactor`,
+   `test`, `docs`, `chore`, `ci`.
+2. **Title the pull request like a commit**: `type(scope): summary`, e.g.
+   `fix(remotes): deleting a remote branch already gone succeeds`. Pull
+   requests are squash-merged, so the title becomes the one commit on `main`.
+3. **CI must pass.** It runs the same checks as below on every pull request.
+
 ## Before you open a pull request
 
 ```bash
@@ -42,8 +60,8 @@ npm test           # every suite, including the UI end-to-end tests
   in `src/icons.jsx` before adding one.
 - **Every OS:** Git Octa runs on macOS, Windows and Linux. Paths, shells,
   keyboard shortcuts and file permissions must work on all three.
-- **Commit messages:** a short summary line, then the why. Don't hard-wrap the
-  body: one line per paragraph.
+- **Commit messages:** `type(scope): summary`, then the why. Don't hard-wrap
+  the body: one line per paragraph.
 - **Nothing private:** no tokens, keys, personal data or local paths in code,
   tests or commits. Don't name other Git clients.
 

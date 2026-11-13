@@ -76,6 +76,10 @@ for (const [mode, item, after] of [
     await x.redo(`reset to ${short(target)}`);
     await h.until(() => sha('HEAD') === target, `redo reset ${mode}`);
     check(status() === after.status, `redo reset ${mode}: ${status()}`);
+    // Back through Undo, not git: the next mode's reset has the same label, and
+    // an entry left at the top of the history would be undone in its place.
+    await h.undo(`reset to ${short(target)}`);
+    await h.until(() => sha('HEAD') === top && status() === '', `undo reset ${mode} again`);
     gitc(demo, 'reset', '-q', '--hard', top);
     gitc(demo, 'clean', '-qfd');
     await h.refreshNow();
