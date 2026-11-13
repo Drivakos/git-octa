@@ -279,6 +279,9 @@ test('Bitbucket Cloud (API token): pull requests with filters and no issues (the
       await run(`return !window.hacked && !${prPanel}.querySelector('script, [onerror]')`),
       'description sanitized',
     );
+    // Chromium reports the payload's onerror against the page's policy as soon as
+    // it parses the description, even in an inert document; it never runs.
+    h.expectErrors(/^Executing inline event handler violates the following Content Security Policy/);
     assert(
       await run(
         `return ${prPanel}.textContent.includes('ada wants to merge feature/login into ${main}') && $t('.gh-reviewer', 'bob')?.textContent.includes('approved') && ${prPanel}.textContent.includes('2 commits · 1 file changed · +2')`,

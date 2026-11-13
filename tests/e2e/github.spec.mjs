@@ -376,6 +376,9 @@ test('Pull Requests and GitHub Issues: default filters with counts; pull request
           && [...md.querySelectorAll('a')].every((a) => a.target === '_blank' && a.rel === 'noreferrer')`),
       'description sanitized',
     );
+    // Chromium reports the payload's onerror against the page's policy as soon as
+    // it parses the description, even in an inert document; it never runs.
+    h.expectErrors(/^Executing inline event handler violates the following Content Security Policy/);
     assert(
       await run(
         `return ${prPanel}.textContent.includes('ada wants to merge feature/login into ${main}') && $t('.gh-reviewer', 'bob')?.textContent.includes('approved')`,
