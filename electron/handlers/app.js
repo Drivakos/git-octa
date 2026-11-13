@@ -10,6 +10,10 @@ const { handle, listen } = require('./channel');
 
 function register() {
   handle('app:version', () => app.getVersion());
+  handle('app:relaunch', () => {
+    app.relaunch();
+    app.exit(0);
+  });
   handle('app:checkUpdates', () => updates.check());
   handle('app:updateState', () => updates.getState());
   handle('app:downloadUpdate', () => updates.download());

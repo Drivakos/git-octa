@@ -6,6 +6,7 @@ const path = require('node:path');
 const menu = require('./menu');
 const reporting = require('./reporting');
 const security = require('./security');
+const settings = require('./settings');
 
 /** @type {BrowserWindow | null} */
 let win = null;
@@ -15,12 +16,22 @@ let win = null;
 // can't be seen or clicked, and on macOS the app has no Dock icon.
 const background = !!process.env.GITOCTA_TEST_BACKGROUND;
 
+// Preferences ▸ UI Customization ▸ Background transparency (a percentage)
+// lets the desktop show through the page's backgrounds. It can only be set
+// when the window is created, so a change takes a relaunch. Electron makes a
+// window see-through on Windows only without the system title bar, so the
+// window stays opaque there. The page learns it is see-through from this
+// argument (preload.js).
+const TRANSPARENT_ARG = '--octa-transparent';
+const seeThrough = () => process.platform !== 'win32' && Number(settings.get().ui.transparency) > 0;
+
 const get = () => win;
 // The parent for a dialog. Electron's dialogs take a missing window too,
 // though its types don't say so.
 const dialogParent = () => /** @type {BrowserWindow} */ (win);
 
 function create() {
+  const transparent = seeThrough();
   win = new BrowserWindow({
     width: 1440,
     height: 900,
@@ -29,9 +40,11 @@ function create() {
     title: 'Git Octa',
     show: !background,
     icon: path.join(__dirname, '..', 'assets', 'icon.png'),
-    backgroundColor: '#13181a',
+    backgroundColor: transparent ? '#00000000' : '#13181a',
+    transparent,
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'),
+      additionalArguments: transparent ? [TRANSPARENT_ARG] : [],
       contextIsolation: true,
       nodeIntegration: false,
       sandbox: true,
