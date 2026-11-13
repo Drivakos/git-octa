@@ -56,6 +56,8 @@ export interface Invoke {
   'repo:close': [repo: Repo];
   'app:terminal': [repo: Repo];
   'app:version': [];
+  /** Quits and starts the app again (Background transparency takes a relaunch). */
+  'app:relaunch': [];
   'app:checkUpdates': [];
   'app:updateState': [];
   'app:downloadUpdate': [];

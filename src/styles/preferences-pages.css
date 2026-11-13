@@ -104,6 +104,23 @@
   flex: none;
   width: 300px;
 }
+.range-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.pref-control .range-row input[type='range'] {
+  flex: none;
+  width: 220px;
+  height: auto;
+  accent-color: var(--accent);
+}
+.range-value {
+  min-width: 3.5ch;
+  font-size: 12px;
+  color: var(--text-dim);
+  font-variant-numeric: tabular-nums;
+}
 .mono-help {
   font-family: var(--mono);
 }

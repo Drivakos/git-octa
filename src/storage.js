@@ -12,13 +12,14 @@ const WRITE_DELAY = 300;
 
 const same = (a, b) => a === b || JSON.stringify(a) === JSON.stringify(b);
 
-function flush() {
+// Writes the changes not saved yet; resolves once they are.
+export function flush() {
   clearTimeout(timer);
   timer = null;
-  if (!Object.keys(pending).length) return;
+  if (!Object.keys(pending).length) return Promise.resolve();
   const patch = pending;
   pending = {};
-  window.octa.setUiPrefs(patch).catch(() => {});
+  return window.octa.setUiPrefs(patch).catch(() => {});
 }
 
 // Up to 0.10 these preferences were kept in the page's localStorage, as

@@ -46,6 +46,11 @@ const octa = {
   savePatch: (text, name) => invoke('app:savePatch', text, name),
   pickPatch: () => invoke('app:pickPatch'),
   setZoom: (factor) => webFrame.setZoomFactor(factor),
+  // Background transparency: whether this window was created see-through,
+  // and whether this OS can have it at all (window.js).
+  transparentWindow: process.argv.includes('--octa-transparent'),
+  canBeTransparent: process.platform !== 'win32',
+  relaunch: () => invoke('app:relaunch'),
   recentList: () => invoke('recent:list'),
   recentRemove: (p) => invoke('recent:remove', p),
   homeDir: () => invoke('app:home'),

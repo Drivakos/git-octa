@@ -218,6 +218,49 @@
   color-scheme: light;
 }
 
+/* Background transparency: the window was created see-through
+   (electron/window.js) and the page's surfaces let the desktop show through
+   by --surface-alpha. Menus, dialogs and fields stay solid, and so do
+   panels that float over others and sticky headers (the *-solid colours),
+   or what's under them would show. The colours repeat each theme's, since a
+   variable can't be mixed from itself. */
+:root.see-through {
+  --bg: color-mix(in srgb, #13181a var(--surface-alpha), transparent);
+  --bg-graph: color-mix(in srgb, #13181a var(--surface-alpha), transparent);
+  --bg-panel: color-mix(in srgb, #1b2124 var(--surface-alpha), transparent);
+  --bg-bar: color-mix(in srgb, #1f2629 var(--surface-alpha), transparent);
+  --bg-tab: color-mix(in srgb, #0e1213 var(--surface-alpha), transparent);
+  --bg-subhead: color-mix(in srgb, #181e21 var(--surface-alpha), transparent);
+  --bg-code: color-mix(in srgb, #111618 var(--surface-alpha), transparent);
+  --bg-code-empty: color-mix(in srgb, #0f1315 var(--surface-alpha), transparent);
+  --bg-solid: #13181a;
+  --bg-panel-solid: #1b2124;
+  --bg-bar-solid: #1f2629;
+}
+:root.see-through[data-theme='light'] {
+  --bg: color-mix(in srgb, #f7f9f9 var(--surface-alpha), transparent);
+  --bg-graph: color-mix(in srgb, #f7f9f9 var(--surface-alpha), transparent);
+  --bg-panel: color-mix(in srgb, #eef2f2 var(--surface-alpha), transparent);
+  --bg-bar: color-mix(in srgb, #f4f7f7 var(--surface-alpha), transparent);
+  --bg-tab: color-mix(in srgb, #e3e9e9 var(--surface-alpha), transparent);
+  --bg-subhead: color-mix(in srgb, #e6ecec var(--surface-alpha), transparent);
+  --bg-code: color-mix(in srgb, #fff var(--surface-alpha), transparent);
+  --bg-code-empty: color-mix(in srgb, #eef2f2 var(--surface-alpha), transparent);
+  --bg-solid: #f7f9f9;
+  --bg-panel-solid: #eef2f2;
+  --bg-bar-solid: #f4f7f7;
+}
+/* Each surface paints its own see-through colour; one under another would
+   add up. */
+:root.see-through body {
+  background: transparent;
+}
+/* Preferences covers the repository or dashboard; with a see-through
+   background those would show through it, so they're hidden meanwhile. */
+:root.see-through .app:has(> .prefs) > :is(.toolbar, .main, .dash) {
+  visibility: hidden;
+}
+
 * {
   box-sizing: border-box;
 }

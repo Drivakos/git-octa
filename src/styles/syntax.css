@@ -106,7 +106,7 @@
   gap: 8px;
   padding: 6px 10px;
   font-size: 12px;
-  background: var(--bg-bar);
+  background: var(--bg-bar-solid, var(--bg-bar));
   border-bottom: 1px solid var(--border);
 }
 /* Line history: which lines, above the commits. */

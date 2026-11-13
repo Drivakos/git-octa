@@ -1,5 +1,7 @@
 import { DEFAULT_COLUMNS } from '../Graph.jsx';
 import { formatDate, LOCALES, localeName } from '../../datefmt.js';
+import { MAX_TRANSPARENCY } from '../../hooks/usePreferences.js';
+import { flush } from '../../storage.js';
 import { Check, Row, SavedInput, box } from './shared.jsx';
 
 // Preferences: the UI Customization page.
@@ -10,6 +12,43 @@ const DATE_FIELDS = [
   ['dateTime', 'Date/Time Format', 'DD/MM/YYYY @ h:mm A'],
   ['verbose', 'Long date format', 'D MMMM YYYY h:mm A'],
 ];
+
+// The window is only see-through when it was created so (electron/window.js):
+// turning transparency on or off takes a relaunch, changing its amount doesn't.
+function Transparency({ ui }) {
+  const needsRelaunch = ui.transparency > 0 !== !!window.octa.transparentWindow;
+  const relaunch = async () => {
+    await flush();
+    window.octa.relaunch();
+  };
+  return (
+    <Row
+      label="Background transparency"
+      help="Lets the desktop show through the window's background, like a terminal. Text, menus and dialogs stay solid. On Linux this needs a desktop with compositing."
+    >
+      <div className="input-row range-row">
+        <input
+          type="range"
+          min={0}
+          max={MAX_TRANSPARENCY}
+          step={5}
+          value={ui.transparency}
+          onChange={(e) => ui.setTransparency(Number(e.target.value))}
+          aria-label="Background transparency"
+          data-test="transparency"
+        />
+        <span className="range-value" data-test="transparency-value">
+          {ui.transparency}%
+        </span>
+        {needsRelaunch && (
+          <button className="btn-outline" onClick={relaunch} data-test="transparency-relaunch">
+            Relaunch to apply
+          </button>
+        )}
+      </div>
+    </Row>
+  );
+}
 
 export function Ui({ ui }) {
   const now = Date.now() / 1000;
@@ -143,6 +182,7 @@ export function Ui({ ui }) {
         {box(ui.graphHover.fadedRefs, (v) => ui.setGraphHover({ fadedRefs: v }), 'faded-refs')}
       </Row>
       <Row label="Show the left panel">{box(!ui.sidebarCollapsed, (v) => ui.setSidebarCollapsed(!v))}</Row>
+      {window.octa.canBeTransparent && <Transparency ui={ui} />}
       <Row label="Zoom">
         <select value={ui.zoom} onChange={(e) => ui.setZoom(Number(e.target.value))}>
           {[0.8, 0.9, 1, 1.1, 1.2, 1.3, 1.5].map((z) => (

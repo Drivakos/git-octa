@@ -5,6 +5,10 @@ import { setEol } from '../eol.js';
 import { usePersistedState } from '../storage.js';
 import useTheme from './useTheme.js';
 
+// Background transparency stops here, so the interface stays readable.
+export const MAX_TRANSPARENCY = 70;
+const clampTransparency = (t) => Math.round(Math.min(MAX_TRANSPARENCY, Math.max(0, Number(t) || 0)));
+
 // The interface's preferences, saved in settings.json (storage.js), and what
 // applies them to the page: code font and size, line endings, spellcheck,
 // zoom, date formats and the theme. Preferences > UI Customization, Editor,
@@ -76,6 +80,9 @@ export default function usePreferences() {
     lazy: true,
   });
   const [zoom, setZoomState] = usePersistedState('zoom', 1);
+  // Background transparency, a percentage. The window can only show it when
+  // it was created see-through, which takes a relaunch (electron/window.js).
+  const [transparency, setTransparency] = usePersistedState('transparency', 0);
   const { theme, setTheme, logo, setLogo, logoVariant } = useTheme();
 
   useEffect(() => {
@@ -95,6 +102,12 @@ export default function usePreferences() {
   useEffect(() => {
     window.octa.setZoom(zoom);
   }, [zoom]);
+  useEffect(() => {
+    const root = document.documentElement;
+    const on = !!window.octa.transparentWindow;
+    root.classList.toggle('see-through', on);
+    if (on) root.style.setProperty('--surface-alpha', `${100 - clampTransparency(transparency)}%`);
+  }, [transparency]);
   const setZoom = (z) => setZoomState(Math.round(Math.min(2, Math.max(0.5, z)) * 10) / 10);
 
   return {
@@ -153,6 +166,8 @@ export default function usePreferences() {
     setCommitLoading,
     zoom,
     setZoom,
+    transparency,
+    setTransparency: (t) => setTransparency(clampTransparency(t)),
     setZoomState,
     theme,
     setTheme,

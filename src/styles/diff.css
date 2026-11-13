@@ -49,7 +49,7 @@
   align-items: center;
   gap: 8px;
   padding: 4px 8px;
-  background: var(--bg-bar);
+  background: var(--bg-bar-solid, var(--bg-bar));
   color: var(--muted);
   position: sticky;
   top: 0;
