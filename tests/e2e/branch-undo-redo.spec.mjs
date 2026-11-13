@@ -105,6 +105,12 @@ test('rename, fast-forward and delete one or several branches: each undone and r
     await x.menu(x.item('ff-target'), 'Merge ff-target into ' + h.main);
   });
   await h.until(() => x.sha('HEAD') === x.sha('ff-target'), 'fast-forwarded');
+  // The app adds the fast-forward to its history just after git is done: until
+  // then Undo still names the rename.
+  await waitFor(
+    `!$tool('Undo').querySelector('button').title.startsWith('Undo rename made-here')`,
+    'fast-forward in the history',
+  );
   const label = await run(
     `return $tool('Undo').querySelector('button').title.replace(/^Undo /, '').replace(/ \\(.*\\)$/, '')`,
   );

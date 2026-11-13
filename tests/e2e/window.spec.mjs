@@ -2,7 +2,9 @@
 import { test } from '@playwright/test';
 import { useApp } from './harness.mjs';
 
-const h = useApp();
+// A fake camera and microphone, so a machine without them (CI) still reaches
+// the permission check instead of failing with "no device" first.
+const h = useApp({ setup: () => ({ args: ['--use-fake-device-for-media-stream'] }) });
 const { run, waitFor, key, shot } = h;
 const { send } = h;
 

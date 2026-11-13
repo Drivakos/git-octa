@@ -233,6 +233,9 @@ test('the updater of a packaged build: check, download with progress, install, a
     const packaged = Object.getOwnPropertyDescriptor(app, 'isPackaged') ?? Object.getOwnPropertyDescriptor(Object.getPrototypeOf(app), 'isPackaged');
     Object.defineProperty(app, 'isPackaged', { get: () => true, configurable: true });
     process.env.GITOCTA_UPDATE_FEED = 'http://127.0.0.1:9/feed';
+    // On Linux only an AppImage (or a deb or rpm) installs its own updates.
+    const appImage = process.env.APPIMAGE;
+    if (process.platform === 'linux') process.env.APPIMAGE = '/opt/Git Octa.AppImage';
     // Fresh copies of the module, so each starts with no update in sight.
     const fresh = () => {
       delete req.cache[req.resolve('./updates')];
@@ -268,6 +271,8 @@ test('the updater of a packaged build: check, download with progress, install, a
     } finally {
       global.setTimeout = realTimeout;
       delete process.env.GITOCTA_UPDATE_FEED;
+      if (appImage === undefined) delete process.env.APPIMAGE;
+      else process.env.APPIMAGE = appImage;
       if (before) req.cache[id] = before;
       else delete req.cache[id];
       if (packaged) Object.defineProperty(app, 'isPackaged', packaged);
