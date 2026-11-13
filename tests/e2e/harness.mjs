@@ -95,6 +95,8 @@ export function useApp({ open = true, setup } = {}) {
   test.describe.configure({ mode: 'serial' });
   /** Filled in before the first test. */
   const h = { errors: [], sleep, gitc, png };
+  // Removes the renderer messages a test expects (those matching `re`).
+  h.expectErrors = (re) => h.errors.splice(0, h.errors.length, ...h.errors.filter((e) => !re.test(e)));
   let savedEnv = null;
 
   // Playwright requires the {} even with no fixtures.
