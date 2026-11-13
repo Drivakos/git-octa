@@ -34,7 +34,8 @@ async function generate() {
   try {
     await execFileP('ssh-keygen', ['-q', '-t', 'ed25519', '-N', '', '-C', email, '-f', file], { encoding: 'utf8' });
   } catch (e) {
-    throw new Error(`Couldn't generate the key: ${String(e.stderr ?? '').trim() || e.message}`, { cause: e });
+    const why = e instanceof Error ? ('stderr' in e && String(e.stderr ?? '').trim()) || e.message : String(e);
+    throw new Error(`Couldn't generate the key: ${why}`, { cause: e });
   }
   return use({ useAgent: false, privateKey: file, publicKey: `${file}.pub` });
 }

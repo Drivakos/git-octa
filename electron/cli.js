@@ -18,7 +18,7 @@ const { execFile } = require('node:child_process');
 const { promisify } = require('node:util');
 
 const execFileP = promisify(execFile);
-const shellQuote = (s) => `'${s.replace(/'/g, `'\\''`)}'`;
+const shellQuote = (/** @type {string} */ s) => `'${s.replace(/'/g, `'\\''`)}'`;
 
 /**
  * The command that starts this app: the executable (the AppImage file, not

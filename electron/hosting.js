@@ -140,6 +140,11 @@ async function createRepo(id, opts) {
 // Preferences > SSH: add a public key to the connected account.
 const addSshKey = (id, key, title) => provider(id).addSshKey({ key, title });
 
+// github.com always has these: make() leaves them out only for GitHub Enterprise Server.
+const githubCom = /** @type {typeof github & Required<Pick<typeof github, 'initTemplates' | 'templateTexts'>>} */ (
+  github
+);
+
 module.exports = {
   list,
   call,
@@ -158,7 +163,7 @@ module.exports = {
   // GitHub only: pull request templates, the Init form's templates, and
   // commit avatars.
   templates: github.templates,
-  initTemplates: github.initTemplates,
-  templateTexts: github.templateTexts,
+  initTemplates: githubCom.initTemplates,
+  templateTexts: githubCom.templateTexts,
   slugOf: github.slugOf,
 };

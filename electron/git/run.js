@@ -184,6 +184,7 @@ const isReadCommand = (args) => {
 // prompt, so they can't time out; the user cancels them instead.
 const running = new Set();
 let networkListener = () => {};
+/** @param {(count: number) => void} fn gets how many network commands can be cancelled. */
 const onNetworkChange = (fn) => {
   networkListener = fn;
 };

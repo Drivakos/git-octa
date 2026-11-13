@@ -91,7 +91,7 @@ async function fromShell(bin) {
   );
 }
 
-const isFile = (p) => {
+const isFile = (/** @type {string} */ p) => {
   try {
     return fs.statSync(p).isFile();
   } catch {
@@ -133,7 +133,7 @@ async function registered(id, bin) {
   // Claude Code prints "Command: …" and "Args: …" lines (it has no JSON output).
   const { code, out } = await exec(bin, ['mcp', 'get', NAME]);
   if (code !== 0) return null;
-  const line = (key) => new RegExp(`^\\s*${key}:[ \\t]*(.*)$`, 'm').exec(out)?.[1].trim() ?? '';
+  const line = (/** @type {string} */ key) => new RegExp(`^\\s*${key}:[ \\t]*(.*)$`, 'm').exec(out)?.[1].trim() ?? '';
   const command = line('Command');
   return command ? [command, ...line('Args').split(/\s+/).filter(Boolean)] : [];
 }

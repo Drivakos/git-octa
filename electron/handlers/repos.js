@@ -75,7 +75,7 @@ function register() {
       branch: opts?.branch,
       flags: opts?.flags,
       submodules: !!opts?.submodules,
-      sparse: Array.isArray(opts?.sparse) ? opts.sparse : null,
+      sparse: Array.isArray(opts?.sparse) ? opts.sparse : undefined,
       sparseCone: opts?.sparseCone !== false,
       blobless: !!opts?.blobless,
     });
