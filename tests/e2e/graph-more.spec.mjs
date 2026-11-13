@@ -11,7 +11,6 @@ import { actionHelpers } from './action-helpers.mjs';
 const h = useApp();
 const { run, waitFor } = h;
 const x = actionHelpers(h);
-const { check } = x;
 let demo;
 const keydown = (target, key, mods = '') =>
   run(`${target}.dispatchEvent(new KeyboardEvent('keydown', { key: ${JSON.stringify(key)}, bubbles: true, ${mods} }))`);
@@ -80,18 +79,23 @@ test('older commits load as the graph scrolls to its end', async () => {
   execFileSync('git', ['fast-import', '--quiet'], { cwd: demo, input: lines.join('\n') });
   gitc(demo, 'switch', '-q', 'long');
   await h.openPrefs('General');
-  const initial = `$t('.pref-row', 'commits')?.querySelector('input[type=number]')`;
+  const initial = `document.querySelector('[data-test=initial-commits]')`;
   await waitFor(initial, 'commit count setting');
-  await run(`const i = ${initial}; $type(i, '500'); $enter(i); i.blur()`);
-  await run(`document.querySelector('.prefs-close, [aria-label="Close preferences"]')?.click()`);
-  await h.key('Escape');
+  // The box saves when it loses focus (React's onBlur listens for focusout).
+  await run(`const i = ${initial}; $type(i, '500'); i.dispatchEvent(new FocusEvent('focusout', { bubbles: true }))`);
+  await run(`$click('.pref-exit')`);
+  await waitFor(`!document.querySelector('.prefs')`, 'preferences closed');
   await h.refreshNow();
-  await waitFor(`$all('.graph-scroll .graph-row').length > 0`, 'graph');
-  const count = () => run(`return document.querySelector('.graph-scroll').scrollHeight`);
-  const before = await count();
-  await run(
+  // The graph is 30px a commit. Wait for the first 500 of the long branch, not
+  // the graph from before the switch: scrolling only loads more once the limit
+  // is reached.
+  const height = `(document.querySelector('.graph-scroll > div')?.offsetHeight ?? 0)`;
+  await waitFor(`${height} >= 500 * 30 && ${height} < 600 * 30`, 'the first 500 commits');
+  // Scrolled to the end, older commits load. A scroll during a refresh is
+  // ignored, so scroll again until they do.
+  await h.clickUntil(
     `const g = document.querySelector('.graph-scroll'); g.scrollTop = g.scrollHeight; g.dispatchEvent(new Event('scroll'))`,
+    `${height} >= 600 * 30`,
+    'more commits loaded',
   );
-  await h.until(async () => (await count()) > before, 'more commits loaded');
-  check(true, '');
 });
