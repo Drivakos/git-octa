@@ -105,7 +105,9 @@ test('rename, fast-forward and delete one or several branches: each undone and r
     await x.menu(x.item('ff-target'), 'Merge ff-target into ' + h.main);
   });
   await h.until(() => x.sha('HEAD') === x.sha('ff-target'), 'fast-forwarded');
-  const label = await run(`return $tool('Undo').querySelector('button').title.replace(/^Undo /, '').replace(/ \\(.*\\)$/, '')`);
+  const label = await run(
+    `return $tool('Undo').querySelector('button').title.replace(/^Undo /, '').replace(/ \\(.*\\)$/, '')`,
+  );
   await undoRedo(
     label,
     () => x.sha('HEAD') === before,
