@@ -6,8 +6,7 @@
   "compilerOptions": {
     "allowJs": true,
     "checkJs": false,
-    // TypeScript 7 turns strict on by default; the checked files are typed for the contract, not for strict mode.
-    "strict": false,
+    "strict": true,
     "noEmit": true,
     "target": "es2023",
     "module": "preserve",

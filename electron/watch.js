@@ -26,6 +26,10 @@ const watchTargets = (dir, platform = process.platform) =>
         [dir, false],
       ];
 
+/**
+ * @param {string} dir
+ * @param {(scope: 'status' | 'full') => void} onChange 'status': only the index changed.
+ */
 function watchGitDir(dir, onChange, platform = process.platform) {
   let timer = null;
   let full = false;

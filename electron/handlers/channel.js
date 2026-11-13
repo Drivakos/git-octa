@@ -28,7 +28,7 @@ function handle(channel, fn) {
       } catch {
         // reporting never stands in the way of the error itself
       }
-      return { ok: false, error: e?.message || String(e), ...(report ? { report } : {}) };
+      return { ok: false, error: (e instanceof Error && e.message) || String(e), ...(report ? { report } : {}) };
     }
   });
 }
