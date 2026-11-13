@@ -16,6 +16,8 @@ Each version uses up to four headings: New, Improved, Fixed and Security.
 
 ## Unreleased
 
+## 0.11.0 - 2026-11-13
+
 ### New
 
 - Activity Log ▸ Agents lists every step coding agents took through Git Octa, in any repository: which agent, what it did and the git commands it ran, including the steps it wasn't allowed to take. Unlike the rest of the Activity Log, it's kept across restarts. Steps that only read show with Show read-only tools.
