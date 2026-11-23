@@ -3323,15 +3323,20 @@ test('Check for Updates: compares versions with the latest GitHub release, anony
       available: true,
     });
     assert.deepEqual(
-      seen,
-      [{ url: '/repos/Drivakos/git-octa-releases/releases/latest', auth: undefined }],
+      seen.map((s) => s.url).sort(),
+      ['/repos/Drivakos/git-octa-releases/releases/latest', '/repos/Drivakos/git-octa/releases/latest'],
+      'both repositories are asked',
+    );
+    assert.ok(
+      seen.every((s) => s.auth === undefined),
       'no token is sent',
     );
     assert.equal((await checkForUpdates('0.10.0')).available, false);
     // Only an https release page is opened.
     reply = { status: 200, body: { tag_name: 'v1.0.0', html_url: 'javascript:alert(1)' } };
-    assert.equal((await checkForUpdates('0.5.0')).url, 'https://github.com/Drivakos/git-octa-releases/releases');
-    // A missing, private or empty releases repository is an error, not "up to date".
+    // (Both repositories answer alike here, so the source repository wins the tie.)
+    assert.equal((await checkForUpdates('0.5.0')).url, 'https://github.com/Drivakos/git-octa/releases');
+    // Missing, private or empty repositories are an error, not "up to date".
     reply = { status: 404, body: { message: 'Not Found' } };
     await assert.rejects(checkForUpdates('0.5.0'), /No published release found at .*git-octa-releases/);
     reply = { status: 500, body: {} };

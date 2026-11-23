@@ -63,6 +63,8 @@ test('Pull Requests and GitHub Issues: default filters with counts; pull request
         res.writeHead(status, { 'content-type': 'application/json' });
         res.end(body === undefined ? '' : JSON.stringify(body));
       };
+      // The source repository has no public release (it may still be private).
+      if (req.url === '/repos/Drivakos/git-octa/releases/latest') return json(404, { message: 'Not Found' });
       if (req.url === '/repos/Drivakos/git-octa-releases/releases/latest') {
         releaseAuth.push(req.headers.authorization ?? null);
         return release ? json(200, release) : json(404, { message: 'Not Found' });

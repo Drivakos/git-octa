@@ -17,10 +17,16 @@ Stop and report at the first failing step. Never pass `--clobber` to
 
 ## How releases and updates work
 
-Installed apps ask GitHub anonymously for the newest release of the public
-`Drivakos/git-octa-releases`, never of the source repository
-`Drivakos/git-octa`, whatever its visibility. Installers are published only
-there, and that repository holds only releases: no source code.
+Installed apps ask GitHub anonymously for the newest release of both the
+public `Drivakos/git-octa-releases` and the source repository
+`Drivakos/git-octa`, and offer the higher version (the source repository wins
+a tie). A repository that is private, empty or gone is skipped while the
+other answers. While `git-octa` is private its releases can't be read, so
+installers are published only to `git-octa-releases`, which holds only
+releases: no source code. Once `git-octa` is public, each release goes to both
+until few installs are left on builds that read `git-octa-releases` alone
+(every build before the one that added the second repository). Never delete or
+make private `git-octa-releases` while those are in use.
 
 ```
 Mac  ── /release ──┐
@@ -45,7 +51,8 @@ Linux ─── /release ┘     (each OS appends its own files)                
 electron-builder writes it into the app as `Resources/app-update.yml`
 (`repo: git-octa-releases`). It writes this only for formats that can update
 themselves (dmg/zip, NSIS, AppImage, deb, rpm), never for `--dir` builds.
-`REPO` in `electron/updates.js` must match it.
+`REPOS` in `electron/updates.js` lists where the app looks, and
+`git-octa-releases` there must match it.
 
 | OS      | Feed file          | Installed by the updater      | Link to the release page only |
 | ------- | ------------------ | ----------------------------- | ----------------------------- |
@@ -64,13 +71,14 @@ why an OS's files are uploaded together or not at all.
   "Check for updates automatically" is on. Help > Check for Updates… checks
   at any time. Development (unpackaged) builds never check on their own.
 - **Self-updating installs** (Mac, Windows installer, AppImage, deb, rpm):
-  electron-updater reads the releases feed of `git-octa-releases` and
-  that OS's `latest*.yml`. It compares the versions, and the status bar
+  the app asks both repositories for their latest release, points
+  electron-updater at the one with the higher version, and that reads that
+  OS's `latest*.yml`. It compares the versions, and the status bar
   shows "Update to X". Nothing downloads until the user clicks. Then it reads
   "Restart to update to X", which quits, installs and reopens the app. The deb
   and rpm ask for an administrator password.
 - **Other installs** (Windows zip, Linux tar.gz): the app asks
-  `api.github.com/repos/Drivakos/git-octa-releases/releases/latest` and
+  `api.github.com/repos/<repository>/releases/latest` of both and
   shows "Git Octa X is available", which opens the release page.
 - **Failures:** a failed check shows "Couldn't check for updates" in red in
   the status bar, with the reason in its tooltip. Clicking it tries again. A

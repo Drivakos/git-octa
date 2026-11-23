@@ -295,6 +295,68 @@ test('the updater of a packaged build: check, download with progress, install, a
   );
 });
 
+test('the updater of a packaged build reads the feed of whichever repository has the newest release', async () => {
+  const out = await main(`
+    const { app } = electron;
+    const EventEmitter = req('events');
+    const fake = new EventEmitter();
+    fake.calls = [];
+    fake.setFeedURL = (o) => fake.calls.push(o.owner + '/' + o.repo);
+    fake.checkForUpdates = async () => ({ isUpdateAvailable: true, updateInfo: { version: '99.0.0' } });
+    const id = req.resolve('electron-updater');
+    const before = req.cache[id];
+    req.cache[id] = { id, filename: id, loaded: true, exports: { autoUpdater: fake } };
+    const packaged = Object.getOwnPropertyDescriptor(app, 'isPackaged') ?? Object.getOwnPropertyDescriptor(Object.getPrototypeOf(app), 'isPackaged');
+    Object.defineProperty(app, 'isPackaged', { get: () => true, configurable: true });
+    const appImage = process.env.APPIMAGE;
+    if (process.platform === 'linux') process.env.APPIMAGE = '/opt/Git Octa.AppImage';
+    const api = process.env.GITOCTA_GITHUB_API;
+    const feedEnv = process.env.GITOCTA_UPDATE_FEED;
+    delete process.env.GITOCTA_UPDATE_FEED;
+    let tags = {};
+    const server = req('http').createServer((r, res) => {
+      const repo = r.url.split('/').slice(2, 4).join('/');
+      if (!tags[repo]) return res.writeHead(404).end('{}');
+      res.writeHead(200, { 'content-type': 'application/json' });
+      res.end(JSON.stringify({ tag_name: tags[repo], html_url: 'https://github.com/' + repo + '/releases/tag/' + tags[repo] }));
+    });
+    await new Promise((r) => server.listen(0, '127.0.0.1', r));
+    process.env.GITOCTA_GITHUB_API = 'http://127.0.0.1:' + server.address().port;
+    const fresh = () => {
+      delete req.cache[req.resolve('./updates')];
+      return req('./updates');
+    };
+    try {
+      let updates = fresh();
+      // Only the releases-only repository has one: today's situation.
+      tags = { 'Drivakos/git-octa-releases': 'v99.0.0' };
+      const first = await updates.check();
+      // Releases then move to the source repository.
+      tags = { 'Drivakos/git-octa': 'v99.1.0', 'Drivakos/git-octa-releases': 'v99.0.0' };
+      const second = await updates.check();
+      const third = await updates.check();
+      return { first: first.url, second: second.url, third: third.url, calls: fake.calls };
+    } finally {
+      server.close();
+      process.env.GITOCTA_GITHUB_API = api;
+      if (feedEnv !== undefined) process.env.GITOCTA_UPDATE_FEED = feedEnv;
+      if (appImage === undefined) delete process.env.APPIMAGE;
+      else process.env.APPIMAGE = appImage;
+      if (before) req.cache[id] = before;
+      else delete req.cache[id];
+      if (packaged) Object.defineProperty(app, 'isPackaged', packaged);
+      else delete app.isPackaged;
+    }
+  `);
+  check(out.first === 'https://github.com/Drivakos/git-octa-releases/releases/tag/v99.0.0', JSON.stringify(out));
+  check(out.second === 'https://github.com/Drivakos/git-octa/releases/tag/v99.0.0', JSON.stringify(out));
+  // The feed is set when the repository changes, not on every check.
+  check(
+    JSON.stringify(out.calls) === JSON.stringify(['Drivakos/git-octa-releases', 'Drivakos/git-octa']),
+    JSON.stringify(out.calls),
+  );
+});
+
 // Last: these reload the page.
 test('a hung window offers to wait or reload; a crashed one to reload or quit', async () => {
   await h.saveCoverage();
