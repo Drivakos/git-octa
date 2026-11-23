@@ -17,10 +17,10 @@ Stop and report at the first failing step. Never pass `--clobber` to
 
 ## How releases and updates work
 
-The source repository `Drivakos/git-octa` is private, and installed apps ask
-GitHub anonymously, so they can't read its releases. Installers are
-published to the public `Drivakos/git-octa-releases` instead. That repository
-holds only releases: no source code.
+Installed apps ask GitHub anonymously for the newest release of the public
+`Drivakos/git-octa-releases`, never of the source repository
+`Drivakos/git-octa`, whatever its visibility. Installers are published only
+there, and that repository holds only releases: no source code.
 
 ```
 Mac  ── /release ──┐
@@ -87,8 +87,9 @@ why an OS's files are uploaded together or not at all.
   fails with a 404.
 - **Versions only go up.** An app offers a release only when its version is
   higher than the app's own.
-- Apps from 0.8.1 or earlier look in the private repository, so they never
-  see an update. They need one manual install of 0.8.2 or later.
+- Apps from 0.8.1 or earlier look in the source repository, which was
+  private when they shipped, so they never see an update. They need one
+  manual install of 0.8.2 or later.
 - **CI** (`.github/workflows/build.yml`) can do the same on a `v*` tag. It
   builds every OS and creates the draft in `git-octa-releases`, with the same
   title and notes as `/release`. If that release already exists, CI stops

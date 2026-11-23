@@ -48,6 +48,7 @@ more than our cost of physically performing the distribution. Write to
 | React, React DOM | 19.3.0 | MIT ([text](licenses/react-LICENSE.txt), [text](licenses/react-dom-LICENSE.txt)) |
 | scheduler | 0.28.0 | MIT ([text](licenses/scheduler-LICENSE.txt)) |
 | highlight.js | 11.11.1 | BSD-3-Clause ([text](licenses/highlight.js-LICENSE.txt)) |
+| [DOMPurify](https://github.com/cure53/DOMPurify) (Cure53) | 3.4.17 | MPL-2.0 OR Apache-2.0, used under Apache-2.0 ([text](licenses/dompurify-LICENSE.txt)) |
 | [Feather](https://github.com/feathericons/feather) icons (some icon paths in `src/icons.jsx` are adapted from them) | 4.29.2 | MIT ([text](licenses/feather-icons-LICENSE.txt)) |
 
 ## In-app updates

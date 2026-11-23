@@ -1,0 +1,18 @@
+# Secret-scan config for gitleaks (https://github.com/gitleaks/gitleaks).
+# Run `gitleaks detect --source . --log-opts="--all"` to scan the whole history.
+title = "Git Octa"
+
+[extend]
+useDefault = true
+
+# The Bitbucket OAuth client secret in electron/hosting/bitbucket.js is public
+# on purpose: an installed app can't keep a secret (RFC 8252 §8.5), so it only
+# identifies the app. Sign-in is protected by the client's single loopback
+# callback URL. Pinned to the file, not to the value, so a different secret
+# anywhere else still fails.
+[[allowlists]]
+description = "Bitbucket OAuth client secret, public by design"
+condition = "AND"
+paths = ['''^electron/hosting/bitbucket\.js$''']
+regexTarget = "line"
+regexes = ['''const CLIENT_SECRET = ''']
