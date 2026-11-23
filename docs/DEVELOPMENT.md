@@ -1,0 +1,92 @@
+# Development
+
+Everything for working on Git Octa itself: running it from source, how the code is laid out and how it is tested. To send a change, start with [CONTRIBUTING.md](../CONTRIBUTING.md).
+
+## Run from source
+
+```bash
+npm install
+npm start          # builds the UI and opens the app
+```
+
+If `npm install` skipped Electron's download step (the app fails with
+"Electron failed to install correctly"), fetch the binary once with:
+
+```bash
+node node_modules/electron/install.js
+```
+
+## Layout
+
+- `electron/main.js` – start-up: sets up git and the credential helper, registers the handlers, opens the window
+- `electron/window.js` – the window (crash and hang recovery, messages to the page); `electron/open-repos.js` – the
+  repositories open in tabs and the `.git` watcher
+- `electron/handlers/` – the page's IPC channels, one file per area (git, repositories, preferences, hosting, agents,
+  dashboard, AI, reports…); `channel.js` checks every sender and wraps results
+- `electron/external-tools.js` (terminals, editors), `electron/profiles.js`, `electron/ssh-keys.js`,
+  `electron/git-executable.js`, `electron/fonts.js` – what the Preferences pages run
+- `electron/ai.js` – AI providers and prompts; `electron/settings.js` – settings and encrypted API keys
+- `electron/git.js` – every git operation the UI can run (argument-validated, no shell), put together from
+  `electron/git/`: one module per domain (history, working copy, commits, branches, remotes, stash…), plus
+  `run.js` (spawning git, timeouts, cancel), `validate.js` (argument checks) and `ops.js`, the operations the
+  renderer can call
+- `electron/askpass-server.js`, `electron/askpass.js` – credential prompts
+- `electron/hosting.js` – pull requests and issues of the hosted remotes, from the providers in
+  `electron/hosting/`: `github.js` (github.com and Enterprise Server), `gitlab.js` (gitlab.com and Self-Managed), `bitbucket.js` (Cloud),
+  `bitbucket-dc.js` (Data Center) and `azure.js` (Azure DevOps), each with its API calls, sign-in and
+  HTTPS credentials; `shared.js` has what they share (the browser sign-in, remote URL parsing)
+- `src/` – React UI (`App.jsx` holds the shared state and wires the pieces below; `graph.js` lays out lanes)
+- `src/hooks/` – state with its effects, one area each: the interface's preferences (`usePreferences`), the selection and open diff (`useSelection`), the open repository's data, tabs, theme, toasts, hosting, auto-fetch, search, keyboard shortcuts
+- `src/storage.js` – the interface's preferences, saved in `settings.json` through the main process; `src/selection.js` – the graph's selection rules
+- `src/actions/` – git actions by domain, `src/menus/` – context menus, `src/commands.jsx` – the command palette and shortcut handlers; all built from a `ctx` that `App.jsx` passes on each render
+
+## Tests
+
+```bash
+npm test               # every suite
+npm run test:git       # git layer, graph layout and diff parsing (temp repos)
+npm run test:renderer  # the interface's pure helpers: graph layout, merge editor, diffs and more
+npm run test:ui        # builds, then runs the UI tests (Playwright, tests/e2e/)
+npm run test:coverage  # every suite, then what they ran of electron/ and src/
+```
+
+The UI tests' windows are invisible and never take the focus, so the computer stays usable while they run. `E2E_SHOW=1 npm run test:ui` shows them.
+
+`npm run test:coverage` counts the main process and the interface, whose bundle is built unminified with source maps for it. It prints the least covered files and writes `tests/.out/coverage/index.html` (line by line) and `uncovered-functions.json`. `node scripts/coverage.mjs` prints the last run's report again.
+
+The git suite uses `node:test`. Run one test by name; steps that build on each
+other are grouped in a chain, so name the chain to run them:
+
+```bash
+node --test --test-name-pattern="Auto-Focus" tests/git-ops.test.mjs
+```
+
+Before committing, lint, format and type-check the code (CI checks all three):
+
+```bash
+npm run lint       # ESLint, including the React hooks rules
+npm run format     # Prettier
+npm run typecheck  # the IPC contract
+```
+
+`electron/ipc.d.ts` lists every IPC channel and its arguments. `npm run
+typecheck` checks the handlers in `electron/handlers/`, the preload bridge and `src/api.js`
+against it, and the git suite checks that every channel has a handler and
+that every operation the renderer names exists.
+
+The UI tests are Playwright specs in `tests/e2e/`, one file per feature. Each
+file starts its own Git Octa on a fresh demo repository with a
+password-protected local git server, under `tests/.out/e2e/<file>/`, with its
+own data folder, global git config, GPG home and SSH key folder there, so your
+settings, keys and saved credentials are never touched. The tests in a file run
+in order and share that app; a failure stops only its own file. A file fails
+too when the page logged an error or warning.
+
+```bash
+npx playwright test tests/e2e/stash.spec.mjs     # one feature (after npm run build)
+npx playwright test -g "interactive rebase"      # tests by name
+```
+
+`tests/e2e/harness.mjs` holds the helpers the tests use (`run` and `waitFor`
+evaluate in the page, `mainEval` in the main process, which answers native
+dialogs). Screenshots and the app's log for each file are in its folder.
