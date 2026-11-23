@@ -3,3 +3,5 @@ dist/
 tests/.out/
 release/
 vendor/
+.env
+.env.*
