@@ -21,7 +21,7 @@ npm start          # builds the interface and opens the app
 ```
 
 If the app says "Electron failed to install correctly", run
-`node node_modules/electron/install.js` once. The [README](README.md) explains
+`node node_modules/electron/install.js` once. [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) explains
 the layout and every test suite.
 
 ## How a change lands
