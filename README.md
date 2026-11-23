@@ -133,9 +133,9 @@ has downloaded it, and the git on your PATH otherwise.
 
 ### Updates
 
-A packaged Git Octa looks for a new release in
+A packaged Git Octa looks for a new release in both
 [Drivakos/git-octa-releases](https://github.com/Drivakos/git-octa-releases)
-at launch and then every 4 hours (Preferences ▸ General ▸ Check for updates
+and this repository, and offers the higher version, at launch and then every 4 hours (Preferences ▸ General ▸ Check for updates
 automatically turns that off). The requests are anonymous and show in the
 Activity Log. When there is one, the status bar offers **Update**, which
 downloads it in the background, then **Restart to update**. Help ▸ Check for
@@ -150,6 +150,11 @@ checks again.
 | Linux AppImage | Yes, replaces the file |
 | Linux `.deb` or `.rpm` | Yes, asks for an administrator password |
 | Windows `.zip`, Linux `.tar.gz` | No, the status bar links to the release page |
+
+Only builds from the release that added the second repository look here:
+earlier ones read git-octa-releases alone, so keep publishing each release
+there until few installs are left on them. A repository that is private or
+has no release is skipped while the other answers.
 
 Versions up to 0.7.0 have no in-app updates, and versions up to 0.8.1 look
 for releases in the source repository instead of git-octa-releases. Moving

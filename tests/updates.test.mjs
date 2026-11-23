@@ -85,9 +85,85 @@ describe('checkForUpdates', () => {
     const { checkForUpdates } = require(APP + '/electron/updates.js');
     const first = await checkForUpdates('1.0.0');
     const second = await checkForUpdates('1.0.0');
-    assert.deepEqual(seen, [null, '"v1"']);
+    // One request per repository, each with its own ETag the second time.
+    assert.deepEqual(seen, [null, null, '"v1"', '"v1"']);
     assert.equal(first.latest, '9.0.0');
     assert.deepEqual(second, first);
+  });
+});
+
+describe('both release repositories', () => {
+  const SOURCE = '/repos/Drivakos/git-octa/releases/latest';
+  const RELEASES = '/repos/Drivakos/git-octa-releases/releases/latest';
+  // Serves { [path]: status | tag } and loads a fresh updates.js against it.
+  const serve = async (routes) => {
+    const seen = [];
+    const server = http.createServer((req, res) => {
+      seen.push({ url: req.url, auth: req.headers.authorization });
+      const r = routes[req.url];
+      if (typeof r === 'number') return res.writeHead(r, { 'Content-Type': 'application/json' }).end('{}');
+      if (!r) return res.writeHead(404, { 'Content-Type': 'application/json' }).end('{"message":"Not Found"}');
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(
+        JSON.stringify({
+          tag_name: r,
+          html_url: `https://github.com${req.url.replace('/repos', '').replace('/releases/latest', '')}/releases/tag/${r}`,
+        }),
+      );
+    });
+    await new Promise((r) => server.listen(0, '127.0.0.1', r));
+    after(() => server.close());
+    process.env.GITOCTA_GITHUB_API = `http://127.0.0.1:${server.address().port}`;
+    delete require.cache[require.resolve(APP + '/electron/updates.js')];
+    return { updates: require(APP + '/electron/updates.js'), seen };
+  };
+
+  test('asks both anonymously and offers the higher version, from whichever repository has it', async () => {
+    const { updates, seen } = await serve({ [SOURCE]: 'v0.13.0', [RELEASES]: 'v0.12.0' });
+    const r = await updates.checkForUpdates('0.11.0');
+    assert.deepEqual(r, {
+      current: '0.11.0',
+      latest: '0.13.0',
+      url: 'https://github.com/Drivakos/git-octa/releases/tag/v0.13.0',
+      available: true,
+    });
+    assert.deepEqual(seen.map((s) => s.url).sort(), [RELEASES, SOURCE].sort());
+    assert.ok(seen.every((s) => s.auth === undefined));
+    assert.equal((await updates.newestRelease()).repo, 'Drivakos/git-octa');
+  });
+
+  test('the releases-only repository wins when it is ahead', async () => {
+    const { updates } = await serve({ [SOURCE]: 'v0.12.0', [RELEASES]: 'v0.12.1' });
+    assert.equal((await updates.newestRelease()).repo, 'Drivakos/git-octa-releases');
+  });
+
+  test('the source repository wins a tie', async () => {
+    const { updates } = await serve({ [SOURCE]: 'v0.12.0', [RELEASES]: 'v0.12.0' });
+    assert.equal((await updates.newestRelease()).repo, 'Drivakos/git-octa');
+  });
+
+  test('a repository that is private or has no release is ignored while the other answers', async () => {
+    const { updates } = await serve({ [RELEASES]: 'v0.12.0' });
+    const r = await updates.checkForUpdates('0.11.0');
+    assert.equal(r.latest, '0.12.0');
+    assert.equal((await updates.newestRelease()).repo, 'Drivakos/git-octa-releases');
+    // The reverse: the releases-only repository is gone one day.
+    const only = await serve({ [SOURCE]: 'v0.12.0' });
+    assert.equal((await only.updates.newestRelease()).repo, 'Drivakos/git-octa');
+  });
+
+  test('a server error on one repository does not hide the other', async () => {
+    const { updates } = await serve({ [SOURCE]: 500, [RELEASES]: 'v0.12.0' });
+    assert.equal((await updates.checkForUpdates('0.11.0')).latest, '0.12.0');
+  });
+
+  test('it is an error only when neither repository answers', async () => {
+    const none = await serve({});
+    await assert.rejects(none.updates.checkForUpdates('0.11.0'), /No published release found at .*git-octa-releases/);
+    const broken = await serve({ [SOURCE]: 500, [RELEASES]: 502 });
+    await assert.rejects(broken.updates.checkForUpdates('0.11.0'), /GitHub answered 50[02]/);
+    const mixed = await serve({ [RELEASES]: 500 });
+    await assert.rejects(mixed.updates.checkForUpdates('0.11.0'), /GitHub answered 500/);
   });
 });
 

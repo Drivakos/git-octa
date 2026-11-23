@@ -1,9 +1,11 @@
-// Updates: asks GitHub for the latest release of Git Octa. Releases are
-// published to a public repository of their own (REPO), apart from the
-// source, so the anonymous requests can read them. Where the installed
-// format can replace itself (the macOS app, the Windows installer, the Linux
-// AppImage, deb and rpm), electron-updater downloads the release and installs
-// it on restart. The Windows zip, the Linux tar.gz and development builds only
+// Updates: asks GitHub for the latest release of Git Octa. It asks two
+// repositories (REPOS) and offers the higher version: the public repository
+// that holds only releases, which every build up to now reads and so must keep
+// getting them, and the source repository, once it is public and releases go
+// straight there. One that is private, empty or gone is skipped while the other
+// answers. Where the installed format can replace itself (the macOS app, the
+// Windows installer, the Linux AppImage, deb and rpm), electron-updater
+// downloads the release and installs it on restart. The Windows zip, the Linux tar.gz and development builds only
 // get a link to the release page. Every request is anonymous: no token.
 //
 // A packaged app checks shortly after launch and then every 4 hours (10
@@ -19,9 +21,12 @@ const { app } = require('electron');
 const activity = require('./activity');
 const settings = require('./settings');
 const API = (process.env.GITOCTA_GITHUB_API || 'https://api.github.com').replace(/\/$/, '');
-// Must match build.publish in package.json, which installers read.
-const REPO = 'Drivakos/git-octa-releases';
-const RELEASES = `https://github.com/${REPO}/releases`;
+// Where to look, the source repository first so it wins a tie. A build reads
+// the repository named by build.publish in package.json until its first check
+// picks one of these (see feedFor), and older builds read only that one, so the
+// releases-only repository must stay public while any of them is in use.
+const REPOS = ['Drivakos/git-octa', 'Drivakos/git-octa-releases'];
+const RELEASES = `https://github.com/${REPOS[1]}/releases`;
 // The website's changelog page gives every version an id of "v" + the
 // version (its src/app/changelog/page.tsx), so a release links straight to
 // its own entry.
@@ -69,38 +74,70 @@ function takeReleaseNote() {
   return releaseNote(last, current);
 }
 
-// The last answer and its ETag. Asking again with If-None-Match gets a 304
-// while nothing changed, which GitHub doesn't count against the 60 anonymous
-// requests an hour.
-let cached = null;
+// Each repository's last answer and its ETag. Asking again with If-None-Match
+// gets a 304 while nothing changed, which GitHub doesn't count against the 60
+// anonymous requests an hour.
+const cached = new Map();
 
-// Resolves { current, latest, url, available }. Drafts and pre-releases are
-// not "latest" on GitHub, so they're never offered. A 404 means the releases
-// repository is missing, private or empty, which is an error, not "up to date".
-async function checkForUpdates(current) {
+// One repository's latest release. Drafts and pre-releases are not "latest" on
+// GitHub, so they're never offered. A 404 means the repository is missing,
+// private or has no published release.
+async function latestOf(repo) {
+  const last = cached.get(repo);
   const res = await activity.request(
-    `${API}/repos/${REPO}/releases/latest`,
+    `${API}/repos/${repo}/releases/latest`,
     {
       headers: {
         Accept: 'application/vnd.github+json',
         'User-Agent': 'Git-Octa',
-        ...(cached ? { 'If-None-Match': cached.etag } : {}),
+        ...(last ? { 'If-None-Match': last.etag } : {}),
       },
       signal: AbortSignal.timeout(15000),
     },
     { read: true },
   );
-  let release;
-  if (res.status === 304 && cached) release = cached.release;
-  else {
-    if (res.status === 404) throw new Error(`No published release found at ${RELEASES}`);
-    if (!res.ok) throw new Error(`GitHub answered ${res.status} ${res.statusText}`);
-    release = await res.json();
-    const etag = res.headers.get('etag');
-    cached = etag ? { etag, release } : null;
+  if (res.status === 304 && last) return { repo, release: last.release };
+  if (res.status === 404) {
+    const e = new Error(`No published release found at https://github.com/${repo}/releases`);
+    e.notFound = true;
+    throw e;
   }
-  const latest = String(release.tag_name ?? '').replace(/^v/, '');
-  const url = /^https:\/\//.test(release.html_url) ? release.html_url : RELEASES;
+  if (!res.ok) throw new Error(`GitHub answered ${res.status} ${res.statusText}`);
+  const release = await res.json();
+  if (!release?.tag_name) {
+    const e = new Error(`No published release found at https://github.com/${repo}/releases`);
+    e.notFound = true;
+    throw e;
+  }
+  const etag = res.headers.get('etag');
+  if (etag) cached.set(repo, { etag, release });
+  else cached.delete(repo);
+  return { repo, release };
+}
+
+// The release to offer: the highest version of the repositories that answered,
+// the earlier one in REPOS on a tie. Fails only when none answered, with a
+// server error in preference to "not found" since that says more.
+// Resolves { repo, latest, url }.
+async function newestRelease() {
+  const answers = await Promise.allSettled(REPOS.map(latestOf));
+  const found = answers.flatMap((a) => (a.status === 'fulfilled' ? [a.value] : []));
+  if (!found.length) {
+    const errors = answers.map((a) => a.reason);
+    throw errors.find((e) => !e.notFound) ?? new Error(`No published release found at ${RELEASES}`);
+  }
+  let best = found[0];
+  for (const f of found.slice(1)) {
+    if (newer(String(f.release.tag_name), String(best.release.tag_name))) best = f;
+  }
+  const { repo, release } = best;
+  const url = /^https:\/\//.test(release.html_url) ? release.html_url : `https://github.com/${repo}/releases`;
+  return { repo, latest: String(release.tag_name).replace(/^v/, ''), url };
+}
+
+// Resolves { current, latest, url, available }.
+async function checkForUpdates(current) {
+  const { latest, url } = await newestRelease();
   return { current, latest, url, available: !!latest && newer(latest, current) };
 }
 
@@ -140,6 +177,9 @@ function setState(next) {
 }
 
 let updater = null;
+// The repository the updater's feed points at, so it is set again only when the
+// newest release moves from one repository to the other.
+let feed = null;
 // The download's Activity Log entry. On macOS downloadUpdate() resolves after
 // update-downloaded, so whichever comes first ends it.
 let downloadLog = null;
@@ -198,10 +238,20 @@ async function checkNow(current) {
   }
   const log = activity.add({ kind: 'request', text: `GET ${RELEASES} (update check)`, read: true });
   try {
-    const r = await getUpdater().checkForUpdates();
+    // The updater reads one repository's release files, so say which one has
+    // the newest. A feed set for tests (GITOCTA_UPDATE_FEED) stays as it is.
+    const where = process.env.GITOCTA_UPDATE_FEED ? null : await newestRelease();
+    const u = getUpdater();
+    if (where && where.repo !== feed) {
+      const [owner, repo] = where.repo.split('/');
+      u.setFeedURL({ provider: 'github', owner, repo });
+      feed = where.repo;
+    }
+    const r = await u.checkForUpdates();
     log.done();
     const latest = r?.updateInfo.version ?? null;
-    const url = latest ? `${RELEASES}/tag/v${latest}` : RELEASES;
+    const releases = `https://github.com/${where?.repo ?? REPOS[1]}/releases`;
+    const url = latest ? `${releases}/tag/v${latest}` : releases;
     const available = !!r?.isUpdateAvailable;
     setState(available ? { status: 'available', version: latest, installable: true, url } : { status: 'idle' });
     return { current, latest, url, available, installable: true };
@@ -256,6 +306,7 @@ function start({ onState: fn, enabled }) {
 
 module.exports = {
   checkForUpdates,
+  newestRelease,
   newer,
   installable,
   check,
