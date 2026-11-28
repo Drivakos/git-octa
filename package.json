@@ -102,7 +102,6 @@
       "TRADEMARKS.md",
       "licenses/**"
     ],
-    "afterExtract": "./scripts/electron-notices.mjs",
     "afterPack": "./scripts/electron-notices.mjs",
     "icon": "assets/icon.png",
     "protocols": [
