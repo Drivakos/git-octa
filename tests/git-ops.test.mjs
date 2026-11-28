@@ -2,10 +2,11 @@ import { createRequire } from 'node:module';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { pathToFileURL } from 'node:url';
 import assert from 'node:assert/strict';
 import { after, describe, test } from 'node:test';
 const require = createRequire(import.meta.url);
-const APP = process.argv[2] ?? path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
+const APP = process.argv[2] ?? path.resolve(import.meta.dirname, '..');
 const {
   ops,
   init,
@@ -32,12 +33,16 @@ const {
   setGlobalConfig,
   repoSummary,
 } = require(APP + '/electron/git.js');
-const { layoutGraph, withStashes, pinnedChain, refOwners, labelIds, ownedBy } = await import(APP + '/src/graph.js');
-const { parseDiff, hunkPatch, linesPatch, revertPatch } = await import(APP + '/src/diff.js');
-const { langFor, highlightLines, markHtml, highlightHunk, loadHighlighter } = await import(APP + '/src/highlight.js');
+const { layoutGraph, withStashes, pinnedChain, refOwners, labelIds, ownedBy } = await import(
+  pathToFileURL(APP + '/src/graph.js').href
+);
+const { parseDiff, hunkPatch, linesPatch, revertPatch } = await import(pathToFileURL(APP + '/src/diff.js').href);
+const { langFor, highlightLines, markHtml, highlightHunk, loadHighlighter } = await import(
+  pathToFileURL(APP + '/src/highlight.js').href
+);
 await loadHighlighter();
-const { parseDiff3, compose, conflictCount, emptyPicks } = await import(APP + '/src/merge.js');
-const { combinedRange, planRebase, planMove } = await import(APP + '/src/multi.js');
+const { parseDiff3, compose, conflictCount, emptyPicks } = await import(pathToFileURL(APP + '/src/merge.js').href);
+const { combinedRange, planRebase, planMove } = await import(pathToFileURL(APP + '/src/multi.js').href);
 
 process.env.GIT_AUTHOR_NAME = process.env.GIT_COMMITTER_NAME = 'Test User';
 process.env.GIT_AUTHOR_EMAIL = process.env.GIT_COMMITTER_EMAIL = 'test@example.com';
@@ -473,7 +478,7 @@ chain('pull, conflicts, rebase and history editing: two clones of one remote', (
         g(a, 'reset', '-q', '--hard');
       }
       {
-        const { setEol, withEol } = await import(APP + '/src/eol.js');
+        const { setEol, withEol } = await import(pathToFileURL(APP + '/src/eol.js').href);
         assert.equal(withEol('a\r\nb\n'), 'a\r\nb\n');
         setEol('lf');
         assert.equal(withEol('a\r\nb\n'), 'a\nb\n');
@@ -594,7 +599,7 @@ chain('pull, conflicts, rebase and history editing: two clones of one remote', (
     'ignore (escaped, deduplicated, stop tracking), restore file from commit, compare with working copy',
     async () => {
       // ignore, restore from commit, compare with working copy
-      const { ignorePattern, coauthors } = await import(APP + '/src/util.js');
+      const { ignorePattern, coauthors } = await import(pathToFileURL(APP + '/src/util.js').href);
       assert.deepEqual(
         coauthors(
           'fix it\n\nbody\n\nCo-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>\nco-authored-by:Ann Lee <ann@x.io>\nCo-authored-by: no email\nCo-Authored-By: Claude Opus 5.5 <NoReply@anthropic.com>',
@@ -1973,7 +1978,7 @@ test("github: pull requests and issues per repository, paging, errors per reposi
     // (one per repository), paging, a private repository's error, and
     // the default filters.
     const { defaultPullRequestFilters, defaultIssueFilters, matches, parseQuery, issueBranchName } = await import(
-      APP + '/src/hosting.js'
+      pathToFileURL(APP + '/src/hosting.js').href
     );
     const pr = (number, author, extra = {}) => ({
       number,

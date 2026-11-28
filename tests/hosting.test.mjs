@@ -5,10 +5,11 @@
 import { createRequire } from 'node:module';
 import http from 'node:http';
 import path from 'node:path';
+import { pathToFileURL } from 'node:url';
 import assert from 'node:assert/strict';
 import { after, before, describe, test } from 'node:test';
 
-const APP = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
+const APP = path.resolve(import.meta.dirname, '..');
 const PORT = 9481;
 const CALLBACK = 9482;
 Object.assign(process.env, {
@@ -36,7 +37,7 @@ const { gitlab, gitlabSelfManaged: glsm } = require(APP + '/electron/hosting/git
 const azure = require(APP + '/electron/hosting/azure.js');
 const hosting = require(APP + '/electron/hosting.js');
 const { serverUrl } = require(APP + '/electron/hosting/shared.js');
-const { defaultPullRequestFilters, hostLink, matches } = await import(APP + '/src/hosting.js');
+const { defaultPullRequestFilters, hostLink, matches } = await import(pathToFileURL(APP + '/src/hosting.js').href);
 
 // Credentials kept in memory instead of the app's secrets store.
 const memory = (value = '') => {

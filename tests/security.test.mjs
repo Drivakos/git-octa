@@ -9,7 +9,7 @@ import { pathToFileURL } from 'node:url';
 import assert from 'node:assert/strict';
 import { after, before, describe, test } from 'node:test';
 
-const APP = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
+const APP = path.resolve(import.meta.dirname, '..');
 const require = createRequire(import.meta.url);
 const { PAGE_URL, isAppPage, distFile, trustedSender, allowPermission } = require(APP + '/electron/security.js');
 
