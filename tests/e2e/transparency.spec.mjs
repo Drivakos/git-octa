@@ -29,6 +29,8 @@ test('Background transparency: see-through surfaces, amount applied live, relaun
     if (await run(`return !!document.querySelector('[data-test=transparency]')`))
       throw new Error('Background transparency shown on Windows');
     if ((await state()).on) throw new Error('window see-through on Windows');
+    if (await run(`return document.documentElement.classList.contains('traffic-lights')`))
+      throw new Error('title bar hidden on Windows');
     await run(`$click('.pref-exit')`);
     return;
   }
@@ -39,6 +41,38 @@ test('Background transparency: see-through surfaces, amount applied live, relaun
       throw new Error('see-through state ' + JSON.stringify(s));
     const resizable = await h.app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].isResizable());
     if (!resizable) throw new Error('a see-through window should still resize');
+  }
+  // macOS draws no title bar on a see-through window, so the window hides it:
+  // the close, minimize and full screen buttons sit in the tab bar, which makes
+  // room for them whatever the zoom and drags the window from its empty space.
+  {
+    const mac = process.platform === 'darwin';
+    const buttons = await h.app.evaluate(({ BrowserWindow }) =>
+      process.platform === 'darwin' ? BrowserWindow.getAllWindows()[0].getWindowButtonPosition() : null,
+    );
+    const bar = () =>
+      run(`const bar = document.querySelector('.tabbar'), css = (el) => getComputedStyle(el);
+        return {
+          on: document.documentElement.classList.contains('traffic-lights'),
+          drag: css(bar).webkitAppRegion,
+          grow: css(bar.querySelector('.grow')).webkitAppRegion,
+          tab: css(bar.querySelector('.tab')).webkitAppRegion,
+          open: css(bar.querySelector('[title="Open a repository"]')).webkitAppRegion,
+          inset: css(bar).paddingLeft,
+          zoom: document.documentElement.style.getPropertyValue('--zoom'),
+        }`);
+    const b = await bar();
+    const want = mac
+      ? { on: true, drag: 'drag', grow: 'drag', tab: 'no-drag', open: 'no-drag', inset: '76px', zoom: '1' }
+      : { on: false, drag: 'none', grow: 'none', tab: 'none', open: 'none', inset: '0px', zoom: '1' };
+    if (JSON.stringify(b) !== JSON.stringify(want) || (mac && (buttons?.x !== 12 || buttons?.y !== 10)))
+      throw new Error('title bar ' + JSON.stringify({ b, buttons }));
+    if (mac) {
+      await run(`document.documentElement.style.setProperty('--zoom', '2')`);
+      const zoomed = (await bar()).inset;
+      await run(`document.documentElement.style.setProperty('--zoom', '1')`);
+      if (zoomed !== '38px') throw new Error('inset at 200% zoom ' + zoomed);
+    }
   }
   await openPrefs('UI Customization');
   await waitFor(`document.querySelector('[data-test=transparency]')`, 'transparency slider');

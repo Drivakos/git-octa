@@ -37,6 +37,16 @@
   background: var(--bg-tab);
   border-bottom: 1px solid var(--border-soft);
 }
+/* No title bar (electron/window.js): the macOS window buttons sit at the
+   tab bar's start, which doesn't zoom with the page, and the bar's empty
+   space drags the window. */
+:root.traffic-lights .tabbar {
+  -webkit-app-region: drag;
+  padding-left: calc(76px / var(--zoom, 1));
+}
+:root.traffic-lights .tabbar > :not(.grow) {
+  -webkit-app-region: no-drag;
+}
 .tab-icon-btn {
   background: none;
   border: none;

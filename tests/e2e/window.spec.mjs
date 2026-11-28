@@ -23,6 +23,14 @@ test('web permissions: notifications granted; geolocation, camera and microphone
   }
 });
 
+test('an opaque window keeps the system title bar', async () => {
+  const hidden = await run(`return {
+    page: document.documentElement.classList.contains('traffic-lights'),
+    drag: getComputedStyle(document.querySelector('.tabbar')).webkitAppRegion,
+  }`);
+  if (hidden.page || hidden.drag !== 'none') throw new Error('title bar ' + JSON.stringify(hidden));
+});
+
 test('accessibility: list, tab and dialog roles with names, Tab kept in dialogs, keyboard context menus, Enter opens a file row', async () => {
   // Keyboard and screen readers: roles, names, a dialog keeps the focus,
   // menus and rows work from the keyboard.

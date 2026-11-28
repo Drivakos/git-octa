@@ -24,6 +24,14 @@ const background = !!process.env.GITOCTA_TEST_BACKGROUND;
 // argument (preload.js).
 const TRANSPARENT_ARG = '--octa-transparent';
 const seeThrough = () => process.platform !== 'win32' && Number(settings.get().ui.transparency) > 0;
+// A see-through window on macOS loses its title bar and its close, minimize
+// and full screen buttons, and the clear frame can't be dragged. So it hides
+// the title bar instead: macOS draws the buttons over the tab bar, which
+// makes room for them and becomes the place to drag the window from
+// (shell.css). The page learns this from its own argument.
+const TRAFFIC_LIGHTS_ARG = '--octa-traffic-lights';
+// Centred on the tab bar's 34px.
+const TRAFFIC_LIGHTS = { x: 12, y: 10 };
 
 const get = () => win;
 // The parent for a dialog. Electron's dialogs take a missing window too,
@@ -32,6 +40,11 @@ const dialogParent = () => /** @type {BrowserWindow} */ (win);
 
 function create() {
   const transparent = seeThrough();
+  const trafficLights = transparent && process.platform === 'darwin';
+  /** @type {string[]} */
+  const args = [];
+  if (transparent) args.push(TRANSPARENT_ARG);
+  if (trafficLights) args.push(TRAFFIC_LIGHTS_ARG);
   win = new BrowserWindow({
     width: 1440,
     height: 900,
@@ -42,9 +55,10 @@ function create() {
     icon: path.join(__dirname, '..', 'assets', 'icon.png'),
     backgroundColor: transparent ? '#00000000' : '#13181a',
     transparent,
+    ...(trafficLights && { titleBarStyle: 'hidden', trafficLightPosition: TRAFFIC_LIGHTS }),
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'),
-      additionalArguments: transparent ? [TRANSPARENT_ARG] : [],
+      additionalArguments: args,
       contextIsolation: true,
       nodeIntegration: false,
       sandbox: true,
