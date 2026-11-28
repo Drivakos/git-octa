@@ -22,7 +22,7 @@ Each version uses up to four headings: New, Improved, Fixed and Security.
 
 ### Fixed
 
-- On Windows, pull request templates are listed as `.github/pull_request_template.md`, as on GitHub, not with backslashes.
+- On Windows, pull request template names use forward slashes, as on GitHub, not backslashes.
 
 ## 0.11.0 - 2026-11-13
 
