@@ -1,0 +1,27 @@
+# yaml-language-server: $schema=https://coderabbit.ai/integrations/schema.v2.json
+reviews:
+  auto_review:
+    enabled: true
+    # Review stacked pull requests too, not only those into main.
+    base_branches:
+      - '.*'
+  # Approve once blocking findings are resolved and the pull request is low
+  # risk. An approval into main arms auto-merge (.github/workflows/auto-merge.yml).
+  auto_approvals:
+    enabled: true
+    max_merge_risk: low
+    max_security_risk: low
+    overrides:
+      # Changes to CI, release or this file always need a person.
+      - enabled: false
+        paths:
+          - '.github/**'
+          - '.coderabbit.yaml'
+          - 'scripts/**'
+  merge_risk_instructions: >-
+    Git Octa is an Electron Git client. Higher risk: the main process and
+    preload (electron/), IPC handlers, anything that runs git or writes to a
+    user's repository (it can lose work), the auto-updater, window and
+    permission handling, credentials and SSH keys, and the build or release
+    configuration. Lower risk: tests, docs, CHANGELOG.md and interface-only
+    changes in src/ that do not touch IPC.
