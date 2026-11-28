@@ -16,6 +16,8 @@ Each version uses up to four headings: New, Improved, Fixed and Security.
 
 ## Unreleased
 
+## 0.12.0 - 2026-11-28
+
 ### New
 
 - Preferences ▸ UI Customization ▸ Background transparency lets your desktop show through the window's background, like a terminal, while text, menus and dialogs stay solid. Turning it on or off takes a relaunch; changing the amount applies right away. It's available on macOS and Linux (where your desktop needs compositing). It isn't on Windows yet, because there a window can only be see-through without the standard Windows title bar, and we'd rather keep that title bar.
