@@ -49,6 +49,8 @@ process.env.GIT_AUTHOR_EMAIL = process.env.GIT_COMMITTER_EMAIL = 'test@example.c
 // No global config. Git for Windows opens '/dev/null' as NUL but not os.devNull (\\.\nul).
 const NO_CONFIG = '/dev/null';
 process.env.GIT_CONFIG_GLOBAL = NO_CONFIG;
+// Nor the system's: Git for Windows' turns on core.autocrlf, so files would come back with CRLF.
+process.env.GIT_CONFIG_NOSYSTEM = '1';
 // Windows has no Unix file modes: every file reads back as 0666.
 const posix = process.platform !== 'win32';
 
@@ -64,8 +66,9 @@ if (GIT_MODE === 'bundled') {
 setGitPath(GIT_MODE);
 console.log(`# git: ${GIT_MODE === 'bundled' ? `bundled ${await gitVersion(bundledGit().bin)}` : 'from PATH'}`);
 
-// realpath: macOS's /var -> /private/var symlink would otherwise differ from the paths git reports.
-const tmp = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'octa-test-')));
+// realpath: macOS's /var -> /private/var symlink and Windows' short names (RUNNER~1) would otherwise
+// differ from the paths git reports.
+const tmp = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'octa-test-')));
 const write = (r, f, c) => fs.writeFileSync(path.join(r, f), c);
 const commitAll = async (r, m) => {
   await ops.stageAll(r);
@@ -497,13 +500,14 @@ chain('pull, conflicts, rebase and history editing: two clones of one remote', (
     'SSH: with the local agent off, git connects with only the chosen private key (paths with spaces and quotes); with it on, ssh is left alone',
     async () => {
       // Preferences > SSH: with the agent off, ssh gets only the chosen key.
-      {
+      // The stand-in ssh is a shell script, which Windows won't run.
+      if (posix) {
         const bin = path.join(tmp, 'fake-ssh-bin');
         fs.mkdirSync(bin);
         const log = path.join(tmp, 'ssh-args');
         fs.writeFileSync(path.join(bin, 'ssh'), `#!/bin/sh\nprintf '%s\\n' "$@" > '${log}'\nexit 1\n`, { mode: 0o755 });
         const PATH = process.env.PATH;
-        process.env.PATH = `${bin}:${PATH}`;
+        process.env.PATH = `${bin}${path.delimiter}${PATH}`;
         await ops.addRemote(a, 'sshremote', 'ssh://git@example.invalid/x.git');
         const key = path.join(tmp, "my keys/it's_ed25519");
         setSsh({ useAgent: false, privateKey: key });
@@ -933,6 +937,7 @@ test('sparse checkout: blobless clone of chosen folders (root files always), cha
     fs
       .readdirSync(r, { recursive: true })
       .filter((f) => !f.startsWith('.git') && fs.statSync(path.join(r, f)).isFile())
+      .map((f) => f.split(path.sep).join('/'))
       .sort();
   const spd = path.join(tmp, 'sparse');
   await clone(`file://${sps}`, spd, { sparse: ['src/'], blobless: true });
@@ -1365,14 +1370,18 @@ test('commit signing: generate a GPG key (4096-bit, passphrase via stdin); SSH a
   await ops.setSigningConfig(sig, { signCommits: true, format: 'ssh' }, true);
   assert.match(read(tmp, 'gitconfig'), /gpgsign = true/);
   process.env.GIT_CONFIG_GLOBAL = NO_CONFIG;
-  const home = process.env.HOME;
-  process.env.HOME = tmp;
+  // os.homedir() reads USERPROFILE on Windows.
+  const home = { HOME: process.env.HOME, USERPROFILE: process.env.USERPROFILE };
+  process.env.HOME = process.env.USERPROFILE = tmp;
   fs.mkdirSync(path.join(tmp, '.ssh'));
   fs.copyFileSync(path.join(tmp, 'sshkey.pub'), path.join(tmp, '.ssh', 'id_test.pub'));
   assert.deepEqual(await ops.signingKeys(sig, 'ssh'), [
     { id: path.join(tmp, '.ssh', 'id_test.pub'), label: 'id_test.pub (test@example.com)' },
   ]);
-  process.env.HOME = home;
+  for (const [k, v] of Object.entries(home)) {
+    if (v === undefined) delete process.env[k];
+    else process.env[k] = v;
+  }
   // GPG, in a private GNUPGHOME
   const gnupg = path.join(tmp, 'gnupg');
   fs.mkdirSync(gnupg, { mode: 0o700 });
@@ -1774,25 +1783,28 @@ test('git executable: other installs are found with their versions, a chosen bin
   {
     const exe = path.join(tmp, 'git-exe');
     await init(exe);
-    // Preferences > Experimental > Git Executable: every command goes through the chosen binary
-    const bin = path.join(tmp, 'bin');
-    fs.mkdirSync(bin);
-    const log = path.join(tmp, 'git-calls.log');
-    const wrapper = path.join(bin, 'git');
-    const real = (await findGits())[0].path;
-    fs.writeFileSync(wrapper, `#!/bin/sh\n${SH_CMD}echo "$cmd" >> '${log}'\nexec '${real}' "$@"\n`, { mode: 0o755 });
-    assert.ok(
-      (await findGits(wrapper)).some((g) => g.path === wrapper && /^\d+\.\d+/.test(g.version)),
-      'custom git listed with its version',
-    );
-    assert.equal(await gitVersion(path.join(tmp, 'nope')), null);
-    setGitPath(wrapper);
-    await ops.status(exe);
-    setGitPath(GIT_MODE);
-    assert.match(fs.readFileSync(log, 'utf8'), /^status$/m);
-    const before = fs.readFileSync(log, 'utf8');
-    await ops.status(exe);
-    assert.equal(fs.readFileSync(log, 'utf8'), before, 'back on the git under test');
+    // Preferences > Experimental > Git Executable: every command goes through the chosen binary.
+    // The stand-in git is a shell script, which Windows won't run.
+    if (posix) {
+      const bin = path.join(tmp, 'bin');
+      fs.mkdirSync(bin);
+      const log = path.join(tmp, 'git-calls.log');
+      const wrapper = path.join(bin, 'git');
+      const real = (await findGits())[0].path;
+      fs.writeFileSync(wrapper, `#!/bin/sh\n${SH_CMD}echo "$cmd" >> '${log}'\nexec '${real}' "$@"\n`, { mode: 0o755 });
+      assert.ok(
+        (await findGits(wrapper)).some((g) => g.path === wrapper && /^\d+\.\d+/.test(g.version)),
+        'custom git listed with its version',
+      );
+      assert.equal(await gitVersion(path.join(tmp, 'nope')), null);
+      setGitPath(wrapper);
+      await ops.status(exe);
+      setGitPath(GIT_MODE);
+      assert.match(fs.readFileSync(log, 'utf8'), /^status$/m);
+      const before = fs.readFileSync(log, 'utf8');
+      await ops.status(exe);
+      assert.equal(fs.readFileSync(log, 'utf8'), before, 'back on the git under test');
+    }
     assert.ok(
       versionAtLeast('2.56.0', '2.38.0') &&
         versionAtLeast('2.38.0', '2.38.0') &&
@@ -3014,7 +3026,8 @@ test('removing a submodule never deletes outside .git/modules, whatever .gitmodu
   const gm = path.join(r, '.gitmodules');
   fs.writeFileSync(
     gm,
-    `[submodule "../../a/modules/x"]\n\tpath = good\n\turl = ${lib}\n${fs.readFileSync(gm, 'utf8')}`,
+    // Forward slashes: a backslash in a config value is an escape.
+    `[submodule "../../a/modules/x"]\n\tpath = good\n\turl = ${lib.replace(/\\/g, '/')}\n${fs.readFileSync(gm, 'utf8')}`,
   );
   g(r, 'add', '.gitmodules');
   assert.equal((await ops.submoduleInfo(r, 'good')).name, 'good', 'git ignores a name with ..');
@@ -3047,8 +3060,8 @@ test('a bare repository committed inside a working tree is never used, so its co
   await assert.rejects(toplevel(inner), /inside a bare repository, which Git Octa doesn't open/);
   await assert.rejects(ops.status(inner));
   assert.ok(!fs.existsSync(ran), 'Git Octa ran nothing');
-  // An ordinary repository and its linked worktrees still open.
-  assert.equal(await toplevel(r), r);
+  // An ordinary repository and its linked worktrees still open. (Git prints C:/... on Windows.)
+  assert.equal(path.resolve(await toplevel(r)), r);
 });
 
 test('worktrees: lock with a reason and unlock, prune missing ones, force-remove a locked one', async () => {
@@ -3063,11 +3076,13 @@ test('worktrees: lock with a reason and unlock, prune missing ones, force-remove
     write(r, 'a.txt', 'a\n');
     sh(r, 'add', '-A');
     sh(r, 'commit', '-qm', 'one');
-    const w1 = path.join(tmp, 'wt-one');
-    const w2 = path.join(tmp, 'wt-two');
-    sh(r, 'worktree', 'add', '-q', '-b', 'one', w1);
-    sh(r, 'worktree', 'add', '-q', '-b', 'two', w2);
+    sh(r, 'worktree', 'add', '-q', '-b', 'one', path.join(tmp, 'wt-one'));
+    sh(r, 'worktree', 'add', '-q', '-b', 'two', path.join(tmp, 'wt-two'));
     const find = async (p) => (await ops.worktrees(r)).find((w) => w.path === p);
+    // The paths as git lists them, which the app passes back (C:/... on Windows).
+    const listed = async (p) => (await ops.worktrees(r)).find((w) => path.resolve(w.path) === p).path;
+    const w1 = await listed(path.join(tmp, 'wt-one'));
+    const w2 = await listed(path.join(tmp, 'wt-two'));
     await ops.lockWorktree(r, w1, 'on a USB\ndrive');
     assert.deepEqual([(await find(w1)).locked, (await find(w1)).lockReason], [true, 'on a USB drive']);
     await ops.unlockWorktree(r, w1);
@@ -3085,6 +3100,7 @@ test('worktrees: lock with a reason and unlock, prune missing ones, force-remove
 });
 
 test('LFS commands: fetch, checkout, push --all to the default remote, prune', async (t) => {
+  if (!posix) return t.skip('shell stand-in for git');
   {
     // LFS commands, against a git whose `lfs` is a stand-in that records its
     // arguments. (Not a git-lfs on PATH: a git with its own git-lfs, like the
@@ -3668,12 +3684,14 @@ test('SHA-256 repositories: log, blame, external diff of the root commit, merge 
 
 test('paths are literal: [, *, ? in a file name never match other files (stage, discard, clean, stash, restore)', async () => {
   const repo = path.join(tmp, 'literal-paths');
+  // A file name that is also a pattern matching starX.txt. Windows file names can't hold * or ?.
+  const GLOB = posix ? 'star*.txt' : 'star[X].txt';
   await init(repo);
   fs.mkdirSync(path.join(repo, 'app', '[id]'), { recursive: true });
   fs.mkdirSync(path.join(repo, 'app', 'i'));
   write(repo, 'app/[id]/page.tsx', 'a\n');
   write(repo, 'app/i/page.tsx', 'b\n');
-  write(repo, 'star*.txt', 'c\n');
+  write(repo, GLOB, 'c\n');
   write(repo, 'starX.txt', 'd\n');
   await commitAll(repo, 'init');
   const changed = async () => (await ops.status(repo)).unstaged.map((f) => f.path).sort();
@@ -3695,14 +3713,14 @@ test('paths are literal: [, *, ? in a file name never match other files (stage, 
   assert.ok(fs.existsSync(path.join(repo, 'app/i/new.txt')), 'clean left the other untracked file');
   assert.ok(!fs.existsSync(path.join(repo, 'app/[id]/new.txt')));
 
-  write(repo, 'star*.txt', 'c2\n');
+  write(repo, GLOB, 'c2\n');
   write(repo, 'starX.txt', 'd2\n');
-  await ops.stashFiles(repo, ['star*.txt'], 'one file');
+  await ops.stashFiles(repo, [GLOB], 'one file');
   assert.deepEqual(await changed(), ['app/i/page.tsx', 'starX.txt']);
-  await ops.stashApplyFile(repo, 'stash@{0}', 'star*.txt');
-  assert.equal(read(repo, 'star*.txt'), 'c2\n');
+  await ops.stashApplyFile(repo, 'stash@{0}', GLOB);
+  assert.equal(read(repo, GLOB), 'c2\n');
   const head = (await ops.log(repo))[0].sha;
-  await ops.restoreFromCommit(repo, head, ['star*.txt']);
+  await ops.restoreFromCommit(repo, head, [GLOB]);
   assert.equal(read(repo, 'starX.txt'), 'd2\n');
   await assert.rejects(ops.restoreFromCommit(repo, head, ['nope[1].txt']), (e) => !/:\(literal\)/.test(e.message));
 });
@@ -4146,10 +4164,7 @@ describe('when things go wrong', () => {
       await assert.rejects(trustFolder(path.join(tmp, 'a\nb')), /Invalid folder/);
       await assert.rejects(trustFolder(config), /is not a folder/);
       await trustFolder(tmp);
-      assert.match(
-        fs.readFileSync(config, 'utf8'),
-        new RegExp(`directory = ${tmp.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`),
-      );
+      assert.ok((await g(tmp, 'config', '--global', '--get-all', 'safe.directory')).split('\n').includes(tmp));
       await setGlobalConfig('user.name', '');
       assert.doesNotMatch(fs.readFileSync(config, 'utf8'), /Someone/);
     } finally {

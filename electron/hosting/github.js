@@ -865,7 +865,9 @@ function templates(repo) {
   const out = [];
   const add = (file) => {
     try {
-      out.push({ name: path.relative(repo, file), body: fs.readFileSync(file, 'utf8') });
+      // A repository path, with / on Windows too.
+      const name = path.relative(repo, file).split(path.sep).join('/');
+      out.push({ name, body: fs.readFileSync(file, 'utf8') });
     } catch {
       /* not there */
     }

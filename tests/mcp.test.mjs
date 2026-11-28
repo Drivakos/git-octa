@@ -20,6 +20,8 @@ const env = {
   GIT_COMMITTER_EMAIL: 'test@example.com',
   // Git for Windows opens '/dev/null' as NUL but not os.devNull (\\.\nul).
   GIT_CONFIG_GLOBAL: '/dev/null',
+  // Nor the system's: Git for Windows' turns on core.autocrlf.
+  GIT_CONFIG_NOSYSTEM: '1',
 };
 // realpath: macOS's /var -> /private/var symlink would otherwise differ from the paths git reports.
 const tmp = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'octa-mcp-')));
