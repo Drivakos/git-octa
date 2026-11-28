@@ -8,7 +8,7 @@ import assert from 'node:assert/strict';
 import http from 'node:http';
 import { after, describe, test } from 'node:test';
 
-const APP = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
+const APP = path.resolve(import.meta.dirname, '..');
 const require = createRequire(import.meta.url);
 const { newer, installable, releaseNote } = require(APP + '/electron/updates.js');
 

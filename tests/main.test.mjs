@@ -9,7 +9,7 @@ import path from 'node:path';
 import assert from 'node:assert/strict';
 import { after, before, describe, test } from 'node:test';
 
-const APP = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
+const APP = path.resolve(import.meta.dirname, '..');
 const require = createRequire(import.meta.url);
 const tmp = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'git-octa-main-')));
 after(() => fs.rmSync(tmp, { recursive: true, force: true }));

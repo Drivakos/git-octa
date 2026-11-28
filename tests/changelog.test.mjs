@@ -67,6 +67,14 @@ test('release moves Unreleased under the version, once', () => {
   assert.throws(() => release(out, '1.2.0', '2026-02-05'), /Nothing under Unreleased/);
 });
 
+test('a CRLF changelog (a Windows checkout) reads the same, and its release keeps CRLF', () => {
+  const crlf = SAMPLE.replace(/\n/g, '\r\n');
+  assert.deepEqual(parse(crlf), parse(SAMPLE));
+  const out = release(crlf, '1.1.0', '2026-02-03');
+  assert.equal(out, release(SAMPLE, '1.1.0', '2026-02-03').replace(/\n/g, '\r\n'));
+  assert.deepEqual(parse(out)[0], { version: 'Unreleased', date: null, sections: [] });
+});
+
 test('notes and the website JSON leave Unreleased out', () => {
   const r = parse(SAMPLE);
   assert.equal(

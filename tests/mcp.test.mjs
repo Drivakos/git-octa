@@ -8,7 +8,7 @@ import path from 'node:path';
 import assert from 'node:assert/strict';
 import { after, before, describe, test } from 'node:test';
 
-const APP = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
+const APP = path.resolve(import.meta.dirname, '..');
 const require = createRequire(import.meta.url);
 const { userData, worktreeFolder } = require(APP + '/electron/mcp.js');
 
@@ -18,10 +18,14 @@ const env = {
   GIT_COMMITTER_NAME: 'Test User',
   GIT_AUTHOR_EMAIL: 'test@example.com',
   GIT_COMMITTER_EMAIL: 'test@example.com',
-  GIT_CONFIG_GLOBAL: os.devNull,
+  // Git for Windows opens '/dev/null' as NUL but not os.devNull (\\.\nul).
+  GIT_CONFIG_GLOBAL: '/dev/null',
+  // Nor the system's: Git for Windows' turns on core.autocrlf.
+  GIT_CONFIG_NOSYSTEM: '1',
 };
-// realpath: macOS's /var -> /private/var symlink would otherwise differ from the paths git reports.
-const tmp = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'octa-mcp-')));
+// realpath: macOS's /var -> /private/var symlink and Windows' short names (RUNNER~1) would otherwise
+// differ from the paths git reports.
+const tmp = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'octa-mcp-')));
 after(() => fs.rmSync(tmp, { recursive: true, force: true }));
 const sh = (cwd, ...args) => execFileSync('git', args, { cwd, env, encoding: 'utf8' }).trim();
 const write = (dir, file, text) => fs.writeFileSync(path.join(dir, file), text);
@@ -920,8 +924,8 @@ describe('asking the user first', () => {
 
   test('the socket is per profile, short enough on unix, a pipe on Windows', () => {
     assert.notEqual(approval.socketPath('/a'), approval.socketPath('/b'));
-    assert.equal(approval.socketPath('/data'), path.join('/data', 'agents.sock'));
-    assert.match(approval.socketPath('/x'.repeat(80)), /git-octa-agents-[0-9a-f]{16}\.sock$/);
+    assert.equal(approval.socketPath('/data', 'linux'), path.join('/data', 'agents.sock'));
+    assert.match(approval.socketPath('/x'.repeat(80), 'linux'), /git-octa-agents-[0-9a-f]{16}\.sock$/);
     assert.match(approval.socketPath('C:\\data', 'win32'), /^\\\\\.\\pipe\\git-octa-agents-[0-9a-f]{16}$/);
     assert.equal(approval.parse('{"agent":"a","repo":"/r"}'), null);
     assert.equal(approval.parse('not json'), null);
@@ -1061,7 +1065,8 @@ describe('Activity Log ▸ Agents', () => {
   test('a refused repository is logged at the folder asked for', async () => {
     const other = repo('agent-log-other');
     await assert.rejects(c.call('status', { repo: other }), /doesn't let coding agents read/);
-    assert.equal(mine().at(-1).repo, other);
+    // As the app resolves it: git printed C:/... on Windows.
+    assert.equal(mine().at(-1).repo, path.resolve(other));
   });
 
   test('past its size the log moves aside, and reading skips broken lines', () => {
@@ -1231,7 +1236,12 @@ describe('the server on paths agents rarely take', () => {
 
   test('a server that cannot start prints why and exits with 1', async () => {
     const child = spawn(process.execPath, [path.join(APP, 'electron', 'mcp.js'), '--', '--json', 'status'], {
-      env: { ...serverEnv, GITOCTA_USER_DATA: data, TMPDIR: path.join(tmp, 'no-such-tmp') },
+      // os.tmpdir() reads TEMP and TMP on Windows.
+      env: {
+        ...serverEnv,
+        GITOCTA_USER_DATA: data,
+        ...Object.fromEntries(['TMPDIR', 'TEMP', 'TMP'].map((k) => [k, path.join(tmp, 'no-such-tmp')])),
+      },
     });
     let err = '';
     child.stderr.on('data', (d) => (err += d));
