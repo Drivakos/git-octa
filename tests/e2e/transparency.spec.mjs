@@ -64,6 +64,30 @@ test('Background transparency: see-through surfaces, amount applied live, relaun
     `document.querySelector('[data-test=transparency-relaunch]') && document.documentElement.style.getPropertyValue('--surface-alpha') === '100%'`,
     'relaunch offered',
   );
+  // Relaunch saves the setting, then restarts the app. Recorded instead of
+  // done: a real relaunch would end the app under test.
+  await h.app.evaluate(({ app }) => {
+    const fs = process.getBuiltinModule('node:fs');
+    const path = process.getBuiltinModule('node:path');
+    const real = { relaunch: app.relaunch, exit: app.exit };
+    globalThis.relaunchSteps = [];
+    app.relaunch = () => {
+      const saved = JSON.parse(fs.readFileSync(path.join(app.getPath('userData'), 'settings.json'), 'utf8'));
+      globalThis.relaunchSteps.push(`relaunch, transparency saved as ${saved.ui.transparency}`);
+    };
+    app.exit = (code) => {
+      globalThis.relaunchSteps.push(`exit ${code}`);
+      Object.assign(app, real);
+    };
+  });
+  await run(`$click('[data-test=transparency-relaunch]')`);
+  const steps = () => h.app.evaluate(() => globalThis.relaunchSteps);
+  await h.until(async () => (await steps()).length === 2, 'relaunch and exit');
+  {
+    const s = await steps();
+    if (s[0] !== 'relaunch, transparency saved as 0' || s[1] !== 'exit 0')
+      throw new Error('relaunch ' + JSON.stringify(s));
+  }
   await slider.fill('30');
   await waitFor(`!document.querySelector('[data-test=transparency-relaunch]')`, 'relaunch no longer needed');
   await run(`$click('.pref-exit')`);
