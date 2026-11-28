@@ -101,11 +101,14 @@ export default function usePreferences() {
   }, [spellcheck]);
   useEffect(() => {
     window.octa.setZoom(zoom);
+    // What doesn't zoom with the page, like the macOS window buttons, divides by it.
+    document.documentElement.style.setProperty('--zoom', String(zoom));
   }, [zoom]);
   useEffect(() => {
     const root = document.documentElement;
     const on = !!window.octa.transparentWindow;
     root.classList.toggle('see-through', on);
+    root.classList.toggle('traffic-lights', !!window.octa.trafficLights);
     if (on) root.style.setProperty('--surface-alpha', `${100 - clampTransparency(transparency)}%`);
   }, [transparency]);
   const setZoom = (z) => setZoomState(Math.round(Math.min(2, Math.max(0.5, z)) * 10) / 10);

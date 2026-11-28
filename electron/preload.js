@@ -60,6 +60,8 @@ const octa = {
   // Background transparency: whether this window was created see-through,
   // and whether this OS can have it at all (window.js).
   transparentWindow: process.argv.includes('--octa-transparent'),
+  // The window has no title bar and macOS draws its buttons over the tab bar.
+  trafficLights: process.argv.includes('--octa-traffic-lights'),
   canBeTransparent: process.platform !== 'win32',
   relaunch: () => invoke('app:relaunch'),
   recentList: () => invoke('recent:list'),
