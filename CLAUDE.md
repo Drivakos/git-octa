@@ -21,6 +21,7 @@ GitHub Flow: every change reaches `main` through a squash-merged pull request ([
 
 - **Never commit to `main`**, releases included. Start each change on a branch from an up-to-date `main`, named `<type>/<short-slug>` (`feat`, `fix`, `refactor`, `test`, `docs`, `chore`, `ci`). One change per branch.
 - **Commit messages** follow `type(scope): summary`, then the why.
+- **After a merge:** once a pull request is merged (and, for a release, once the release is published), delete its branch locally and on `origin` if it's still there.
 - **Pushing and pull requests:** push a branch and open its pull request only when asked. The pull request title is the commit that lands on `main`, so write it in the same form.
 - **CI** ([.github/workflows/ci.yml](.github/workflows/ci.yml)) runs on every pull request and push to `main`; release tags run it again before building ([.github/workflows/build.yml](.github/workflows/build.yml)).
 
@@ -50,7 +51,7 @@ What happens at release time ([scripts/changelog.mjs](scripts/changelog.mjs)):
 - **Support email:** users write to `help@gitocta.com`.
   - Help ▸ Contact Support and Request a Feature open an email draft with the version and OS filled in ([electron/menu.js](electron/menu.js)).
   - The app's window may only open `https:` and `mailto:` links ([electron/window.js](electron/window.js)).
-- **No private repository links:** while the source repository is private, no link users see may point at it. Releases are public in `Drivakos/git-octa-releases`.
+- **Releases live in this repository** (`Drivakos/git-octa`), which is public. `Drivakos/git-octa-releases` held them up to 0.12.2: keep it public and publish nothing new there, since apps before 0.12.0 read only it and reach 0.12.2 from it.
 - **The user docs** are at `https://gitocta.com/docs` (`src/app/docs/page.tsx` in the website repository). When a change alters what users see (labels, menus, shortcuts, settings), update that page too.
 - **Re-capturing the screenshots:** run `npm run build` here, then `npm run screenshots` in the website repository (`scripts/screenshots/docs.mjs` and `capture.mjs`).
   - The scripts use a demo repository and must never show the data of whoever runs them.

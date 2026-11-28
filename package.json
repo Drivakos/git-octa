@@ -75,7 +75,7 @@
     "publish": {
       "provider": "github",
       "owner": "Drivakos",
-      "repo": "git-octa-releases"
+      "repo": "git-octa"
     },
     "files": [
       "electron/**",

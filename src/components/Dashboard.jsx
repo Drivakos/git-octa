@@ -622,7 +622,7 @@ export default function Dashboard({
             <a href="https://gitocta.com/docs" target="_blank" rel="noreferrer">
               <Icon name="book" size={13} /> Git Octa documentation
             </a>
-            <a href="https://github.com/Drivakos/git-octa-releases/releases" target="_blank" rel="noreferrer">
+            <a href="https://github.com/Drivakos/git-octa/releases" target="_blank" rel="noreferrer">
               <Icon name="book" size={13} /> Release notes
             </a>
             <a href="https://git-scm.com/doc" target="_blank" rel="noreferrer">

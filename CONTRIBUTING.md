@@ -30,7 +30,7 @@ Every change, the maintainer's included, goes through a pull request.
 `main` is always releasable.
 
 ```
-branch from main ─► pull request ─► CI passes ─► squash-merge ─► main
+branch from main ─► pull request ─► CI passes ─► squash-merge ─► main ─► delete the branch
 ```
 
 1. **Branch from an up-to-date `main`**, named `<type>/<short-slug>`, with
@@ -41,6 +41,9 @@ branch from main ─► pull request ─► CI passes ─► squash-merge ─►
    `fix(remotes): deleting a remote branch already gone succeeds`. Pull
    requests are squash-merged, so the title becomes the one commit on `main`.
 3. **CI must pass.** It runs the same checks as below on every pull request.
+4. **Delete the branch once it's merged**, locally and on GitHub if it's
+   still there. A release's `release/vX.Y.Z` branch goes once the release is
+   published.
 
 ## Before you open a pull request
 

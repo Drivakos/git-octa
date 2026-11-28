@@ -1,9 +1,8 @@
 // Updates: asks GitHub for the latest release of Git Octa. It asks two
-// repositories (REPOS) and offers the higher version: the public repository
-// that holds only releases, which every build up to now reads and so must keep
-// getting them, and the source repository, once it is public and releases go
-// straight there. One that is private, empty or gone is skipped while the other
-// answers. Where the installed format can replace itself (the macOS app, the
+// repositories (REPOS) and offers the higher version: the source repository,
+// where releases are published, and the repository that held only releases up
+// to 0.12.2, which builds before 0.12.0 read alone. One that is private, empty
+// or gone is skipped while the other answers. Where the installed format can replace itself (the macOS app, the
 // Windows installer, the Linux AppImage, deb and rpm), electron-updater
 // downloads the release and installs it on restart. The Windows zip, the Linux tar.gz and development builds only
 // get a link to the release page. Every request is anonymous: no token.
@@ -23,10 +22,10 @@ const settings = require('./settings');
 const API = (process.env.GITOCTA_GITHUB_API || 'https://api.github.com').replace(/\/$/, '');
 // Where to look, the source repository first so it wins a tie. A build reads
 // the repository named by build.publish in package.json until its first check
-// picks one of these (see feedFor), and older builds read only that one, so the
-// releases-only repository must stay public while any of them is in use.
+// picks one of these (see checkNow). Builds before 0.12.0 read only the
+// releases-only repository, so it must stay public while any of them is in use.
 const REPOS = ['Drivakos/git-octa', 'Drivakos/git-octa-releases'];
-const RELEASES = `https://github.com/${REPOS[1]}/releases`;
+const RELEASES = `https://github.com/${REPOS[0]}/releases`;
 // The website's changelog page gives every version an id of "v" + the
 // version (its src/app/changelog/page.tsx), so a release links straight to
 // its own entry.
@@ -250,7 +249,7 @@ async function checkNow(current) {
     const r = await u.checkForUpdates();
     log.done();
     const latest = r?.updateInfo.version ?? null;
-    const releases = `https://github.com/${where?.repo ?? REPOS[1]}/releases`;
+    const releases = `https://github.com/${where?.repo ?? REPOS[0]}/releases`;
     const url = latest ? `${releases}/tag/v${latest}` : releases;
     const available = !!r?.isUpdateAvailable;
     setState(available ? { status: 'available', version: latest, installable: true, url } : { status: 'idle' });

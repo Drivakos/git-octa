@@ -159,7 +159,7 @@ test('side cards open their Preferences pages; the resource links open in the br
     const opened = await h.opened();
     return [
       'https://gitocta.com/docs',
-      'https://github.com/Drivakos/git-octa-releases/releases',
+      'https://github.com/Drivakos/git-octa/releases',
       'https://git-scm.com/doc',
       'mailto:help@gitocta.com',
     ].every((u) => opened.includes(u));

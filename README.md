@@ -13,13 +13,13 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/Drivakos/git-octa-releases/releases/latest"><img src="https://img.shields.io/github/v/release/Drivakos/git-octa-releases?label=release&color=7c5cff" alt="Latest release" /></a>
+  <a href="https://github.com/Drivakos/git-octa/releases/latest"><img src="https://img.shields.io/github/v/release/Drivakos/git-octa?label=release&color=7c5cff" alt="Latest release" /></a>
   <img src="https://img.shields.io/badge/platforms-macOS%20%7C%20Windows%20%7C%20Linux-555" alt="macOS, Windows and Linux" />
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-2ea44f" alt="MIT license" /></a>
 </p>
 
 <p align="center">
-  <a href="https://github.com/Drivakos/git-octa-releases/releases/latest"><b>Download</b></a> ·
+  <a href="https://github.com/Drivakos/git-octa/releases/latest"><b>Download</b></a> ·
   <a href="https://gitocta.com/docs">User guide</a> ·
   <a href="CHANGELOG.md">Changelog</a> ·
   <a href="CONTRIBUTING.md">Contributing</a>
@@ -47,7 +47,7 @@
 
 ## Download
 
-Get the latest version from the [releases page](https://github.com/Drivakos/git-octa-releases/releases/latest). Every installer includes its own git, so you don't need to install git separately.
+Get the latest version from the [releases page](https://github.com/Drivakos/git-octa/releases/latest). Every installer includes its own git, so you don't need to install git separately.
 
 | OS | Installers | Updates in the app |
 |---|---|---|
