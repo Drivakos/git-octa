@@ -871,7 +871,9 @@ chain('pull, conflicts, rebase and history editing: two clones of one remote', (
       const wtNew = path.join(tmp, 'a-new');
       await ops.addWorktree(a, wtNew, 'wt-new', true, ib);
       let wts = await ops.worktrees(a);
-      assert.deepEqual(wts[0], { ...wts[0], main: true, branch: main, path: a });
+      // Git lists C:/... on Windows; the app passes those paths back.
+      const listed = (dir) => wts.find((w) => path.resolve(w.path) === dir).path;
+      assert.deepEqual(wts[0], { ...wts[0], main: true, branch: main, path: listed(a) });
       assert.deepEqual(
         wts
           .slice(1)
@@ -881,10 +883,10 @@ chain('pull, conflicts, rebase and history editing: two clones of one remote', (
       );
       await assert.rejects(ops.checkout(a, 'side'), /already (checked out|used by worktree) at/);
       write(wtNew, 'dirty.txt', 'x\n');
-      await assert.rejects(ops.removeWorktree(a, wtNew, false), /untracked|modified/);
-      await ops.removeWorktree(a, wtNew, true);
-      await ops.removeWorktree(a, wtDir, false);
-      await assert.rejects(ops.removeWorktree(a, a, true), /Not a linked worktree/);
+      await assert.rejects(ops.removeWorktree(a, listed(wtNew), false), /untracked|modified/);
+      await ops.removeWorktree(a, listed(wtNew), true);
+      await ops.removeWorktree(a, listed(wtDir), false);
+      await assert.rejects(ops.removeWorktree(a, listed(a), true), /Not a linked worktree/);
       wts = await ops.worktrees(a);
       assert.equal(wts.length, 1);
     },
@@ -1382,7 +1384,9 @@ test('commit signing: generate a GPG key (4096-bit, passphrase via stdin); SSH a
     if (v === undefined) delete process.env[k];
     else process.env[k] = v;
   }
-  // GPG, in a private GNUPGHOME
+  // GPG, in a private GNUPGHOME. Git for Windows' gpg is an MSYS program that reads a
+  // Windows path there as a relative one, so this part runs on macOS and Linux.
+  if (!posix) return;
   const gnupg = path.join(tmp, 'gnupg');
   fs.mkdirSync(gnupg, { mode: 0o700 });
   process.env.GNUPGHOME = gnupg;
