@@ -39,7 +39,8 @@ export function parse(text) {
   const releases = [];
   let release = null;
   let section = null;
-  text.split('\n').forEach((line, i) => {
+  // CRLF too: a Windows checkout with core.autocrlf has it, and `.` stops at \r.
+  text.split(/\r?\n/).forEach((line, i) => {
     const at = `CHANGELOG.md:${i + 1}`;
     let m;
     if ((m = line.match(/^## (.+?)\s*$/))) {
@@ -95,7 +96,8 @@ export function release(text, version, date) {
   if (!unreleased) throw new Error('CHANGELOG.md has no "## Unreleased" section');
   if (!unreleased.sections.some((s) => s.items.length))
     throw new Error(`Nothing under Unreleased in CHANGELOG.md. Describe what's new in ${version} for users first.`);
-  return text.replace(/^## Unreleased[ \t]*$/m, `## Unreleased\n\n## ${version} - ${date}`);
+  const eol = text.includes('\r\n') ? '\r\n' : '\n';
+  return text.replace(/^## Unreleased[ \t]*(?=\r?$)/m, `## Unreleased${eol}${eol}## ${version} - ${date}`);
 }
 
 /** One release's notes as Markdown. */
