@@ -68,10 +68,17 @@ test('Background transparency: see-through surfaces, amount applied live, relaun
     if (JSON.stringify(b) !== JSON.stringify(want) || (mac && (buttons?.x !== 12 || buttons?.y !== 10)))
       throw new Error('title bar ' + JSON.stringify({ b, buttons }));
     if (mac) {
-      await run(`document.documentElement.style.setProperty('--zoom', '2')`);
-      const zoomed = (await bar()).inset;
-      await run(`document.documentElement.style.setProperty('--zoom', '1')`);
-      if (zoomed !== '38px') throw new Error('inset at 200% zoom ' + zoomed);
+      // The buttons don't zoom: at 200% the bar keeps their width in fewer
+      // CSS pixels, and at 50% it keeps their height too, clear of the toolbar.
+      const at = async (zoom) => {
+        await run(`document.documentElement.style.setProperty('--zoom', '${zoom}')`);
+        return run(`const bar = document.querySelector('.tabbar');
+          return { inset: getComputedStyle(bar).paddingLeft, height: bar.getBoundingClientRect().height }`);
+      };
+      const [normal, large, small] = [await at(1), await at(2), await at(0.5)];
+      await at(1);
+      if (large.inset !== '38px' || large.height !== normal.height || small.inset !== '152px' || small.height !== 68)
+        throw new Error('room for the buttons when zoomed ' + JSON.stringify({ normal, large, small }));
     }
   }
   await openPrefs('UI Customization');
