@@ -70,6 +70,8 @@ jobs:
         run: npm run test:launch
       - name: Test the git-octa terminal command
         run: npm run test:cli
+      - name: Test the main process and the page's bridge
+        run: npm run test:main
       - name: Test IPC senders and web permissions
         run: npm run test:security
       - name: Test the MCP server for coding agents
