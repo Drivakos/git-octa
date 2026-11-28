@@ -1,2 +1,6 @@
-# Every pull request asks the maintainer for a review.
-* @Drivakos
+# These paths need the maintainer's approval: CI, release scripts and the
+# review config. GitHub reads this file from the base branch, so a pull
+# request cannot remove itself from it. CodeRabbit may approve everything else.
+/.github/ @Drivakos
+/scripts/ @Drivakos
+/.coderabbit.yaml @Drivakos
