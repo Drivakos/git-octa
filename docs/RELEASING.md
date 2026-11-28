@@ -18,27 +18,34 @@ Windows (or Wine), and `.deb` / `.rpm` need `rpmbuild` and the `libcrypt.so.1`
 that electron-builder's bundled `fpm` links against (Arch: `libxcrypt-compat`).
 `npx electron-builder --linux AppImage` skips those.
 
-[`.github/workflows/build.yml`](../.github/workflows/build.yml) tests and builds
-all three on GitHub Actions for release tags only, so pushes to branches and
-pull requests use no Actions minutes. To build without releasing, start it
-from Actions ▸ Build ▸ Run workflow; the files are on the run's page under
-Artifacts. Push a tag to publish them in a draft release:
+Releases are built on GitHub Actions by
+[`.github/workflows/build.yml`](../.github/workflows/build.yml). Pushing a
+`v*` tag releases:
 
 ```bash
-git tag v0.1.0 && git push origin v0.1.0
+git tag v0.12.0 && git push origin v0.12.0
 ```
+
+1. The tag must be on `main`, match the version in `package.json` and have
+   a section in `CHANGELOG.md`, or the run stops before building.
+2. The pull request checks run, then Linux, Windows and macOS build their
+   installers. macOS signs and notarizes them.
+3. Only when all three builds succeed does the release job create a draft
+   release with all of their files. If any of them fails, there is no draft.
+4. Installed apps see the release once someone publishes the draft.
+
+To build without releasing, start it from Actions ▸ Build ▸ Run workflow;
+the unsigned installers are on the run's page under Artifacts.
 
 Releases are published to
 [Drivakos/git-octa-releases](https://github.com/Drivakos/git-octa-releases),
 a repository that holds only the installers, which installed apps read
-anonymously for updates. The
-workflow's release job needs a `RELEASES_TOKEN` secret in the `production`
-environment: a fine-grained token
-with Contents: write on that repository only. To build and upload by hand
-instead, run `/release` in Claude Code on each OS
-([.claude/commands/release.md](../.claude/commands/release.md)): it builds that
-OS's installers and adds them to the draft release without replacing files
-already there.
+anonymously for updates. The workflow's release job needs a `RELEASES_TOKEN`
+secret in the `production` environment, which only `v*` tags may use: a
+fine-grained token with Contents: write on that repository only.
+`/release` in Claude Code ([.claude/commands/release.md](../.claude/commands/release.md))
+walks through the whole release, and has a fallback that builds on each OS's
+own machine when CI can't.
 
 Release notes come from [CHANGELOG.md](../CHANGELOG.md), written for users: add
 an entry under **Unreleased** with each user-visible change. `npm version`
