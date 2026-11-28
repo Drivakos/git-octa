@@ -1579,6 +1579,8 @@ describe('when a host refuses', () => {
     });
     await refuses(() => github.addSshKey({ key: 'ssh-ed25519 AAAA x', title: 't' }), 500, { message: 'boom' }, /boom/);
     // No saved token and none in the environment: the GitHub CLI's (a stand-in first on PATH).
+    // The stand-in is a shell script, which Windows won't run in place of gh.exe.
+    if (process.platform === 'win32') return;
     const saved = { GITHUB_TOKEN: process.env.GITHUB_TOKEN, GH_TOKEN: process.env.GH_TOKEN, PATH: process.env.PATH };
     const fs = await import('node:fs');
     const os = await import('node:os');
