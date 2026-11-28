@@ -16,7 +16,7 @@ Each version uses up to four headings: New, Improved, Fixed and Security.
 
 ## Unreleased
 
-## 0.12.0 - 2026-11-28
+## 0.12.1 - 2026-11-28
 
 ### New
 
