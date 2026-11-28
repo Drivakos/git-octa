@@ -176,7 +176,9 @@ Find the tag's run:
 - **Failed:** report the failed job and step with its error
   (`gh run view <id> --log-failed`). No release was created. The fix goes
   through a pull request; then release a new version (a tag isn't moved).
-  If CI itself can't build (an outage, the Mac runner or notarization
+  If the only failure is the release job's "`$TAG` already exists" (the job
+  ran again after creating the draft), go on to step 4, which checks that
+  draft. If CI itself can't build (an outage, the Mac runner or notarization
   down), the manual fallback at the end of this file builds the same
   release from the machines.
 - **Succeeded:** go on.
@@ -189,8 +191,9 @@ Find the tag's run:
    gh api repos/Drivakos/git-octa-releases/releases --jq ".[] | select(.tag_name==\"$TAG\") | {id, draft, assets: [.assets[].name]}"
    ```
 
-   There is exactly one, a draft, with the 21 files listed above. Anything
-   else: stop and report.
+   There is exactly one, a draft, with the 21 files listed above. If it is
+   already published with those 21 files, an earlier run published it: skip
+   to step 5. Anything else: stop and report.
 2. List the assets and ask the user whether to publish. Only on a yes:
    `gh release edit $TAG -R Drivakos/git-octa-releases --draft=false --latest`.
    Installed apps see it from then on.
@@ -250,7 +253,12 @@ Delete the old build output first so no earlier version gets uploaded:
   ```
 
   Then for `release/mac-arm64/Git Octa.app` and `release/mac/Git Octa.app`:
-  `spctl -a -vv "<app>"` says `accepted` and `source=Notarized Developer ID`.
+  `spctl -a -vv "<app>"` says `accepted` and `source=Notarized Developer ID`,
+  and `codesign -dv --verbose=4 "<app>" 2>&1 | grep '^TeamIdentifier='`
+  prints the same team as a released app (e.g. the installed
+  `/Applications/Git Octa.app`). The build signs with whichever Developer ID
+  the keychain offers, and another team's app can't update existing
+  installs: if the teams differ, stop.
 - **Windows:** `npm run dist:win`.
 - **Linux:** `npm run dist:linux`.
 
@@ -272,14 +280,19 @@ source tar.
      stop and ask:
 
      ```bash
-     node scripts/changelog.mjs notes $V > "$TMPDIR/notes.md"
-     gh release create $TAG -R Drivakos/git-octa-releases --draft --title "Git Octa $V" --notes-file "$TMPDIR/notes.md"
+     NOTES=$(mktemp)
+     node scripts/changelog.mjs notes $V > "$NOTES"
+     gh release create $TAG -R Drivakos/git-octa-releases --draft --title "Git Octa $V" --notes-file "$NOTES"
+     rm -f "$NOTES"
      ```
 
 2. **Append, never replace.** If none of this OS's files are on the release,
    upload them all in one `gh release upload $TAG <files…> -R Drivakos/git-octa-releases`
-   (no `--clobber`). If some already are, upload nothing for this OS and say
-   which exist. Upload `git-source-*.tar` on its own only when the release
+   (no `--clobber`). If some already are and this machine's upload stopped
+   partway (each one's `digest` equals the file in `release/`, checked as in
+   item 3), upload only the missing ones from that same `release/`, without
+   rebuilding. Otherwise upload nothing for this OS and say which exist.
+   Upload `git-source-*.tar` on its own only when the release
    doesn't have it. Never touch other OSes' files.
 3. **Verify the upload.** Each asset's `digest` (`gh release view … --json assets`)
    equals `sha256:` plus the local `shasum -a 256` (`sha256sum` on Windows
