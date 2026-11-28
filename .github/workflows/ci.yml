@@ -30,11 +30,19 @@ jobs:
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # The changed-lines coverage check diffs against the base branch.
+          fetch-depth: 0
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 24
           cache: npm
       - run: npm ci
+      # Pull requests on Linux record what the tests run, for the
+      # changed-lines check at the end.
+      - name: Record coverage
+        if: runner.os == 'Linux' && github.event_name == 'pull_request'
+        run: echo "NODE_V8_COVERAGE=$GITHUB_WORKSPACE/tests/.out/coverage/raw" >> "$GITHUB_ENV"
       - name: Lint
         if: runner.os == 'Linux'
         run: npm run lint
@@ -70,6 +78,8 @@ jobs:
         run: npm run test:reporting
       - name: Test the changelog rules
         run: npm run test:changelog
+      - name: Test the changed-lines coverage check
+        run: npm run test:changed-coverage
       - name: Install a virtual display and Electron's libraries
         if: runner.os == 'Linux'
         run: sudo apt-get update && sudo apt-get install -y xvfb libnss3 libgtk-3-0t64 libasound2t64 libgbm1 libxss1 libxtst6 libnotify4 libsecret-1-0
@@ -81,6 +91,12 @@ jobs:
       - name: Test the UI
         if: runner.os == 'Linux'
         run: xvfb-run -a npm run test:ui
+      # Every line the pull request adds to electron/ or src/ must run in a test.
+      - name: Check every added line is tested
+        if: runner.os == 'Linux' && github.event_name == 'pull_request'
+        env:
+          BASE: origin/${{ github.base_ref }}
+        run: npx c8 report && node scripts/changed-coverage.mjs "$BASE"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: failure() && runner.os == 'Linux'
         with:
