@@ -133,7 +133,7 @@ A complete release has these 21 files:
 
 ## 2. Tag the release
 
-1. `git pull --ff-only`.
+1. `git pull --ff-only`, then note the commit: `TESTED=$(git rev-parse HEAD)`.
 2. **Coverage since the last release:** every line added to `electron/` or
    `src/` since the previous tag must run in a test, the same rule CI applies
    to each pull request. Run `npm run test:coverage` (every suite, the UI
@@ -158,7 +158,11 @@ A complete release has these 21 files:
    and stop: ask the user to squash-merge it once CI passes. Then
    `git switch main && git pull --ff-only` and check `package.json` is
    at `$V`.
-4. Ask the user before tagging: pushing the tag starts the release.
+4. The tag must go on a commit the coverage check ran on. If
+   `git log --oneline $TESTED..HEAD` shows anything besides
+   `chore(release): $V`, something else merged while step 3 waited: run
+   step 2 again on this commit, and stop if it fails.
+   Then ask the user before tagging: pushing the tag starts the release.
    On a yes, `git tag $TAG` on that merged commit and `git push origin $TAG`.
 
 ## 3. Check the Build run
