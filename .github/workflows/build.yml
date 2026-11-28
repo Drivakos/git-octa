@@ -3,7 +3,7 @@
 #
 # - Pushing a v* tag (e.g. v0.12.0) releases: the tag must be on main and
 #   match package.json, and only when all three builds succeed does it create
-#   a draft release in the public Drivakos/git-octa-releases. If any build
+#   a draft release in this repository, Drivakos/git-octa. If any build
 #   fails, nothing is created. Publishing the draft stays a person's call
 #   (/release, .claude/commands/release.md).
 # - Actions > Build > Run workflow builds unsigned installers to try out,
@@ -77,14 +77,14 @@ jobs:
       - run: npm ci
       - run: npm run dist:${{ matrix.platform }}
       # Installed apps look for updates where app-update.yml points.
-      - name: Check the apps read updates from git-octa-releases
+      - name: Check the apps read updates from git-octa
         shell: bash
         run: |
           shopt -s nullglob
           files=(release/*-unpacked/resources/app-update.yml release/mac*/*.app/Contents/Resources/app-update.yml)
           [ ${#files[@]} -gt 0 ] || { echo "::error::The build wrote no app-update.yml"; exit 1; }
           for f in "${files[@]}"; do
-            grep -qx 'repo: git-octa-releases' "$f" || { echo "::error::$f doesn't point at git-octa-releases"; exit 1; }
+            grep -qx 'repo: git-octa' "$f" || { echo "::error::$f doesn't point at git-octa"; exit 1; }
           done
       # latest*.yml and the blockmaps are what in-app updates read.
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -134,15 +134,15 @@ jobs:
           npm pkg delete build.mac.identity
           npm pkg set build.mac.hardenedRuntime=true build.forceCodeSigning=true --json
           npm run dist:mac
-      - name: Check both apps are notarized and read updates from git-octa-releases
+      - name: Check both apps are notarized and read updates from git-octa
         run: |
           for app in "release/mac-arm64/Git Octa.app" "release/mac/Git Octa.app"; do
             out="$(spctl -a -vv "$app" 2>&1)"
             echo "$out"
             grep -q 'source=Notarized Developer ID' <<<"$out" ||
               { echo "::error::$app isn't notarized with the Developer ID"; exit 1; }
-            grep -qx 'repo: git-octa-releases' "$app/Contents/Resources/app-update.yml" ||
-              { echo "::error::$app doesn't read updates from git-octa-releases"; exit 1; }
+            grep -qx 'repo: git-octa' "$app/Contents/Resources/app-update.yml" ||
+              { echo "::error::$app doesn't read updates from git-octa"; exit 1; }
           done
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -160,8 +160,10 @@ jobs:
     if: startsWith(github.ref, 'refs/tags/v')
     needs: [check-tag, build, mac-release]
     runs-on: ubuntu-24.04
-    # RELEASES_TOKEN lives in the production environment, which only v* tags may use.
+    # Only v* tags may use the production environment.
     environment: production
+    permissions:
+      contents: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
@@ -171,20 +173,19 @@ jobs:
         with:
           path: artifacts
           merge-multiple: true
-      # Releases go to the public Drivakos/git-octa-releases (build.publish in
-      # package.json), which every installed version reads. RELEASES_TOKEN (a
-      # production environment secret): a fine-grained token with Contents:
-      # write on that repository only. The notes are the version's section of
+      # Releases go to this repository (build.publish in package.json). Apps
+      # from 0.12.0 read it next to Drivakos/git-octa-releases, which stays
+      # public with 0.12.2, the last release there, so apps 0.8.2 to 0.11.x
+      # reach a build that reads both. The notes are the version's section of
       # CHANGELOG.md. A release that already exists is left alone, so files of
       # different builds never mix (each latest*.yml holds its installers'
       # SHA-512).
       - name: Create the draft release
         env:
-          GH_TOKEN: ${{ secrets.RELEASES_TOKEN }}
+          GH_TOKEN: ${{ github.token }}
         run: |
-          [ -n "$GH_TOKEN" ] || { echo "::error::The RELEASES_TOKEN secret is not set"; exit 1; }
-          if gh release view "$GITHUB_REF_NAME" --repo Drivakos/git-octa-releases >/dev/null 2>&1; then
-            echo "::error::$GITHUB_REF_NAME already exists on Drivakos/git-octa-releases. Delete that release and re-run this job, or release a new version."
+          if gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "::error::$GITHUB_REF_NAME already exists on $GITHUB_REPOSITORY. Delete that release and re-run this job, or release a new version."
             exit 1
           fi
           V="${GITHUB_REF_NAME#v}"
@@ -213,4 +214,4 @@ jobs:
           source=(artifacts/git-source-*.tar)
           [ ${#source[@]} -eq 1 ] && [ -f "${source[0]}" ] || { echo "::error::Expected one git-source tar, found: ${source[*]}"; exit 1; }
           gh release create "$GITHUB_REF_NAME" "${files[@]/#/artifacts/}" "${source[0]}" \
-            --repo Drivakos/git-octa-releases --draft --title "Git Octa $V" --notes-file notes.md
+            --repo "$GITHUB_REPOSITORY" --draft --title "Git Octa $V" --notes-file notes.md

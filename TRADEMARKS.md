@@ -9,7 +9,8 @@ which are trademarks of Drivakos.
 - Use the name to refer to Git Octa: in articles, reviews, tutorials,
   comparisons, talks and links.
 - Share unmodified official builds from
-  <https://github.com/Drivakos/git-octa-releases> under the Git Octa name.
+  <https://github.com/Drivakos/git-octa/releases> (or, up to 0.12.2,
+  <https://github.com/Drivakos/git-octa-releases>) under the Git Octa name.
 - Say a fork is "based on Git Octa" or "a fork of Git Octa".
 
 ## What needs permission

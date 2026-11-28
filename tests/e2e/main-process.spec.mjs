@@ -328,10 +328,10 @@ test('the updater of a packaged build reads the feed of whichever repository has
     };
     try {
       let updates = fresh();
-      // Only the releases-only repository has one: today's situation.
+      // Only the releases-only repository has one, as before 0.12.2.
       tags = { 'Drivakos/git-octa-releases': 'v99.0.0' };
       const first = await updates.check();
-      // Releases then move to the source repository.
+      // Releases then go to the source repository, as from 0.12.2.
       tags = { 'Drivakos/git-octa': 'v99.1.0', 'Drivakos/git-octa-releases': 'v99.0.0' };
       const second = await updates.check();
       const third = await updates.check();

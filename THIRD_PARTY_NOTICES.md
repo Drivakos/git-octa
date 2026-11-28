@@ -27,8 +27,9 @@ and `git/usr/share/licenses/`). Source:
 
 ### Source code
 
-Every Git Octa release at
-<https://github.com/Drivakos/git-octa-releases/releases> has the source of
+Every Git Octa release at <https://github.com/Drivakos/git-octa/releases>
+(and, up to 0.12.2, <https://github.com/Drivakos/git-octa-releases/releases>)
+has the source of
 this git attached next to the installers, as `git-source-v2.53.0-4.tar`. It
 holds git 2.53.0 (built unpatched for macOS and Linux), Git for Windows
 2.53.0.windows.4 (the MinGit in the Windows builds) and the dugite-native

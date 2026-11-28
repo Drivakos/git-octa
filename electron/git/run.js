@@ -311,6 +311,16 @@ function run(cmd, cwd, args, { input, okCodes = [0], env, raw, decode, timeout, 
       done(e);
       reject(e);
     });
+    // git can start a child (ssh, a hook) just as the stop signal reaches its
+    // group, and that child misses it: once git is gone, stop the rest.
+    child.on('exit', () => {
+      if (!entry.error || !entry.group) return;
+      try {
+        process.kill(-child.pid, 'SIGKILL');
+      } catch {
+        // ESRCH: nothing was left in the group.
+      }
+    });
     child.on('close', (code) => {
       if (entry.error) {
         done(entry.error);

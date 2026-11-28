@@ -37,12 +37,11 @@ git tag v0.12.0 && git push origin v0.12.0
 To build without releasing, start it from Actions ▸ Build ▸ Run workflow;
 the unsigned installers are on the run's page under Artifacts.
 
-Releases are published to
-[Drivakos/git-octa-releases](https://github.com/Drivakos/git-octa-releases),
-a repository that holds only the installers, which installed apps read
-anonymously for updates. The workflow's release job needs a `RELEASES_TOKEN`
-secret in the `production` environment, which only `v*` tags may use: a
-fine-grained token with Contents: write on that repository only.
+Releases are published to this repository's
+[releases](https://github.com/Drivakos/git-octa/releases), which installed
+apps read anonymously for updates. The workflow's release job uses its own
+token with Contents: write, in the `production` environment, which only `v*`
+tags may use.
 `/release` in Claude Code ([.claude/commands/release.md](../.claude/commands/release.md))
 walks through the whole release, and has a fallback that builds on each OS's
 own machine when CI can't.
@@ -65,9 +64,9 @@ has downloaded it, and the git on your PATH otherwise.
 
 ### Updates
 
-A packaged Git Octa looks for a new release in both
-[Drivakos/git-octa-releases](https://github.com/Drivakos/git-octa-releases)
-and this repository, and offers the higher version, at launch and then every 4 hours (Preferences ▸ General ▸ Check for updates
+A packaged Git Octa looks for a new release in both this repository and
+[Drivakos/git-octa-releases](https://github.com/Drivakos/git-octa-releases),
+and offers the higher version, at launch and then every 4 hours (Preferences ▸ General ▸ Check for updates
 automatically turns that off). The requests are anonymous and show in the
 Activity Log. When there is one, the status bar offers **Update**, which
 downloads it in the background, then **Restart to update**. Help ▸ Check for
@@ -83,15 +82,16 @@ checks again.
 | Linux `.deb` or `.rpm` | Yes, asks for an administrator password |
 | Windows `.zip`, Linux `.tar.gz` | No, the status bar links to the release page |
 
-Only builds from the release that added the second repository look here:
-earlier ones read git-octa-releases alone, so keep publishing each release
-there until few installs are left on them. A repository that is private or
-has no release is skipped while the other answers.
+Releases up to 0.12.2 were published to git-octa-releases, and from 0.12.2
+on to this repository. Builds from 0.12.0 read both; 0.8.2 to 0.11.x read
+git-octa-releases alone, update from there to 0.12.2 and then read both, so
+keep git-octa-releases public with 0.12.2 as its latest release and publish
+nothing new there. A repository that is private or has no release is skipped
+while the other answers.
 
-Versions up to 0.7.0 have no in-app updates, and versions up to 0.8.1 look
-for releases in the source repository instead of git-octa-releases. Moving
-from them to the first release published to git-octa-releases is a manual
-download.
+Versions up to 0.7.0 have no in-app updates, and versions up to 0.8.1 read
+only this repository, which holds 0.12.1 and 0.12.2 for them. Their macOS
+builds were ad-hoc signed, so on macOS they may still need a manual download.
 
 ### Signing releases
 

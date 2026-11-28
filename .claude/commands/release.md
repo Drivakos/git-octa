@@ -1,12 +1,12 @@
 ---
-description: Release Git Octa — tag the version, let GitHub Actions build every OS into a draft in Drivakos/git-octa-releases, then publish it and update the website
+description: Release Git Octa — tag the version, let GitHub Actions build every OS into a draft in Drivakos/git-octa, then publish it and update the website
 argument-hint: '[version, e.g. 0.12.0; defaults to package.json]'
 ---
 
 Release Git Octa. GitHub Actions builds the installers
 (`.github/workflows/build.yml`): pushing the tag `vX.Y.Z` tests and builds
 Linux, Windows and macOS (signed and notarized), and only when all three
-succeed creates a draft release in the public `Drivakos/git-octa-releases`
+succeed creates a draft release in this public repository, `Drivakos/git-octa`
 (`build.publish` in `package.json`). This command prepares and pushes the
 tag, checks the run and the draft, publishes on the user's yes and updates
 the website. It runs on any OS.
@@ -20,18 +20,18 @@ yourself.
 
 ## How releases and updates work
 
-Installed apps ask GitHub anonymously for the newest release of both the
-public `Drivakos/git-octa-releases` and the source repository
-`Drivakos/git-octa`, and offer the higher version (the source repository wins
-a tie). A repository that is private, empty or gone is skipped while the
-other answers. Releases are published to `git-octa-releases`, which holds
-only releases: no source code. Builds before 0.12.0 read `git-octa-releases`
-alone, so never delete it or make it private while those are in use.
+Installed apps ask GitHub anonymously for the newest release of both this
+repository, `Drivakos/git-octa`, and `Drivakos/git-octa-releases`, and offer
+the higher version (this repository wins a tie). A repository that is
+private, empty or gone is skipped while the other answers. Releases are
+published here. `git-octa-releases` held them up to 0.12.2 and gets nothing
+new: builds 0.8.2 to 0.11.x read it alone and update from it to 0.12.2, which
+reads both (0.8.1 and earlier read only this repository), so never delete it, make it private or publish to it.
 
 ```
 tag vX.Y.Z on main ─▶ Build workflow: check tag ─▶ tests ─▶ Linux ─┐
                                                           Windows ─┼─▶ draft vX.Y.Z ── publish ──▶ "latest" release
-                                                          macOS ───┘   in git-octa-releases                │
+                                                          macOS ───┘   in git-octa                       │
                                         (any build fails: no draft at all)                                  ▼
                                                installed apps: check at launch + every minute, download on click
 ```
@@ -52,10 +52,10 @@ tag vX.Y.Z on main ─▶ Build workflow: check tag ─▶ tests ─▶ Linux �
 
 `build.publish` in `package.json` decides where an installed app looks.
 electron-builder writes it into the app as `Resources/app-update.yml`
-(`repo: git-octa-releases`). It writes this only for formats that can update
+(`repo: git-octa`). It writes this only for formats that can update
 themselves (dmg/zip, NSIS, AppImage, deb, rpm), never for `--dir` builds.
 `REPOS` in `electron/updates.js` lists where the app looks, and
-`git-octa-releases` there must match it.
+`git-octa` there must match it.
 
 | OS      | Feed file          | Installed by the updater      | Link to the release page only |
 | ------- | ------------------ | ----------------------------- | ----------------------------- |
@@ -112,12 +112,11 @@ A complete release has these 21 files:
   fails with a 404.
 - **Versions only go up.** An app offers a release only when its version is
   higher than the app's own.
-- Apps from 0.8.1 or earlier look in the source repository, which was
-  private when they shipped, so they never see an update. They need one
-  manual install of 0.8.2 or later.
+- Apps from 0.8.1 or earlier read only this repository. Their macOS builds
+  were ad-hoc signed, so on macOS they may still need a manual install.
 - **Secrets:** the `production` environment, which only `v*` tags may use,
-  holds the Mac signing and notarization secrets and `RELEASES_TOKEN`, a
-  fine-grained token with Contents: write on `git-octa-releases` only.
+  holds the Mac signing and notarization secrets. The release job creates
+  the draft with the workflow's own token (Contents: write).
 
 ## 1. Check the machine
 
@@ -126,8 +125,9 @@ A complete release has these 21 files:
 - GitHub account: on macOS run `zsh -ic 'gprofile list'` and switch with
   `zsh -ic 'gprofile me'` if it isn't active. Elsewhere, `gh auth status`
   must show the Drivakos account.
-- `gh repo view Drivakos/git-octa-releases --json visibility` answers
-  `PUBLIC`. Installed apps can't read a private one.
+- `gh repo view Drivakos/git-octa --json visibility` and the same for
+  `Drivakos/git-octa-releases` both answer `PUBLIC`. Installed apps can't
+  read a private one.
 - If `$TAG` already exists (`git rev-parse -q --verify "refs/tags/$TAG"`),
   skip to step 3.
 
@@ -188,14 +188,14 @@ Find the tag's run:
 1. List the releases for the tag, drafts included:
 
    ```bash
-   gh api repos/Drivakos/git-octa-releases/releases --jq ".[] | select(.tag_name==\"$TAG\") | {id, draft, assets: [.assets[].name]}"
+   gh api repos/Drivakos/git-octa/releases --jq ".[] | select(.tag_name==\"$TAG\") | {id, draft, assets: [.assets[].name]}"
    ```
 
    There is exactly one, a draft, with the 21 files listed above. If it is
    already published with those 21 files, an earlier run published it: skip
    to step 5. Anything else: stop and report.
 2. List the assets and ask the user whether to publish. Only on a yes:
-   `gh release edit $TAG -R Drivakos/git-octa-releases --draft=false --latest`.
+   `gh release edit $TAG -R Drivakos/git-octa --draft=false --latest`.
    Installed apps see it from then on.
 
 ## 5. Update the website
@@ -225,6 +225,11 @@ go in with the features they describe, not here.
 ## 6. Clean up and report
 
 - `git status` is clean and the branch is `main`.
+- Delete the release's bump branch, `release/$TAG`, now that its pull request
+  is merged: check `gh pr view release/$TAG --json state` says `MERGED` and
+  the local tip equals its `headRefOid`, then `git branch -D release/$TAG`
+  and, if `git ls-remote --heads origin release/$TAG` still lists it,
+  `git push origin --delete release/$TAG`.
 - Report: the version, the Build run's URL, whether the release is published
   or still a draft, and the website commit that was pushed (or why the
   website wasn't updated).
@@ -262,7 +267,7 @@ Delete the old build output first so no earlier version gets uploaded:
 - **Windows:** `npm run dist:win`.
 - **Linux:** `npm run dist:linux`.
 
-Every built app's `app-update.yml` has `repo: git-octa-releases`
+Every built app's `app-update.yml` has `repo: git-octa`
 (`release/*-unpacked/resources/` or `<app>/Contents/Resources/`), and every
 file of this OS in the list above exists in `release/`. If one is missing,
 stop. Then `node scripts/fetch-git.mjs --source release` writes the git
@@ -282,12 +287,12 @@ source tar.
      ```bash
      NOTES=$(mktemp)
      node scripts/changelog.mjs notes $V > "$NOTES"
-     gh release create $TAG -R Drivakos/git-octa-releases --draft --title "Git Octa $V" --notes-file "$NOTES"
+     gh release create $TAG -R Drivakos/git-octa --draft --title "Git Octa $V" --notes-file "$NOTES"
      rm -f "$NOTES"
      ```
 
 2. **Append, never replace.** If none of this OS's files are on the release,
-   upload them all in one `gh release upload $TAG <files…> -R Drivakos/git-octa-releases`
+   upload them all in one `gh release upload $TAG <files…> -R Drivakos/git-octa`
    (no `--clobber`). If some already are and this machine's upload stopped
    partway (each one's `digest` equals the file in `release/`, checked as in
    item 3), upload only the missing ones from that same `release/`, without

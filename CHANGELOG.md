@@ -16,6 +16,14 @@ Each version uses up to four headings: New, Improved, Fixed and Security.
 
 ## Unreleased
 
+### Improved
+
+- Git Octa is now released from its main GitHub repository. Help ▸ View Release Notes and the Release notes link under Resources open the releases there, and updates keep coming in the app as before.
+
+### Fixed
+
+- Cancelling a fetch, pull or push, or a commit stuck in a hook, no longer sometimes leaves its SSH connection or hook running in the background.
+
 ## 0.12.2 - 2026-11-28
 
 ### Fixed

@@ -96,7 +96,7 @@ test('Help menu: Contact Support and Request a Feature draft an email with the v
   for (const m of mails)
     if (!new URL(m).searchParams.get('body').includes(`Git Octa ${version} (${process.arch}), ${process.platform}`))
       throw new Error('email body ' + m);
-  for (const url of ['https://github.com/Drivakos/git-octa-releases/releases', 'https://gitocta.com/docs'])
+  for (const url of ['https://github.com/Drivakos/git-octa/releases', 'https://gitocta.com/docs'])
     if (!links.includes(url)) throw new Error('not opened: ' + url);
   const name = await h.app.evaluate(({ app }) => app.name);
   await menuClickAnywhere(`About ${name}`);

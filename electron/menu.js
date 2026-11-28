@@ -10,7 +10,7 @@ const cli = require('./cli');
 // keep their own undo; the rest are real menu accelerators.
 
 const SITE = 'https://gitocta.com';
-const RELEASES = 'https://github.com/Drivakos/git-octa-releases/releases';
+const RELEASES = 'https://github.com/Drivakos/git-octa/releases';
 const HELP = 'help@gitocta.com';
 
 // An email to HELP in the user's mail app, with the version and OS filled in

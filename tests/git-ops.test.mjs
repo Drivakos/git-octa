@@ -3367,7 +3367,7 @@ test('Check for Updates: compares versions with the latest GitHub release, anony
     assert.equal((await checkForUpdates('0.5.0')).url, 'https://github.com/Drivakos/git-octa/releases');
     // Missing, private or empty repositories are an error, not "up to date".
     reply = { status: 404, body: { message: 'Not Found' } };
-    await assert.rejects(checkForUpdates('0.5.0'), /No published release found at .*git-octa-releases/);
+    await assert.rejects(checkForUpdates('0.5.0'), /No published release found at .*git-octa\/releases$/);
     reply = { status: 500, body: {} };
     await assert.rejects(checkForUpdates('0.5.0'), /GitHub answered 500/);
   } finally {

@@ -308,7 +308,7 @@ test('Pull Requests and GitHub Issues: default filters with counts; pull request
     await palette('check for updates');
     await waitFor(`$t('.toast', "Couldn't check for updates: No published release found")`, 'check error toast');
     await waitFor(
-      `$t('[data-test=update]', "Couldn't check for updates") && document.querySelector('[data-test=update]').title.includes('git-octa-releases')`,
+      `$t('[data-test=update]', "Couldn't check for updates") && document.querySelector('[data-test=update]').title.includes('Drivakos/git-octa/releases')`,
       'check error in the status bar',
     );
     await shot('39b-update-check-failed');
