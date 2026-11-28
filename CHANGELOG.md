@@ -16,6 +16,8 @@ Each version uses up to four headings: New, Improved, Fixed and Security.
 
 ## Unreleased
 
+## 0.12.2 - 2026-11-28
+
 ### Fixed
 
 - On macOS, with Background transparency on, the window again has its close, minimize and full screen buttons, at the start of the tab bar, and you can move it by dragging the tab bar's empty space and resize it from its edges.
