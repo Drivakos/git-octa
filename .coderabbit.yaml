@@ -10,14 +10,19 @@ reviews:
   auto_approvals:
     enabled: true
     max_merge_risk: low
-    max_security_risk: low
     overrides:
-      # Changes to CI, release or this file always need a person.
+      # Changes to CI, release or this file always need a person. The binding
+      # gate is .github/CODEOWNERS; this only stops CodeRabbit approving them.
       - enabled: false
         paths:
           - '.github/**'
           - '.coderabbit.yaml'
           - 'scripts/**'
+      # The main process also needs a low security rating. Without one (no
+      # security review ran), approval is withheld and a person merges.
+      - paths:
+          - 'electron/**'
+        max_security_risk: low
   merge_risk_instructions: >-
     Git Octa is an Electron Git client. Higher risk: the main process and
     preload (electron/), IPC handlers, anything that runs git or writes to a
