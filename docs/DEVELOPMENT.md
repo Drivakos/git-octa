@@ -48,11 +48,14 @@ npm run test:git       # git layer, graph layout and diff parsing (temp repos)
 npm run test:renderer  # the interface's pure helpers: graph layout, merge editor, diffs and more
 npm run test:ui        # builds, then runs the UI tests (Playwright, tests/e2e/)
 npm run test:coverage  # every suite, then what they ran of electron/ and src/
+npm run coverage:changed  # after test:coverage: lines added since origin/main that no test runs
 ```
 
 The UI tests' windows are invisible and never take the focus, so the computer stays usable while they run. `E2E_SHOW=1 npm run test:ui` shows them.
 
 `npm run test:coverage` counts the main process and the interface, whose bundle is built unminified with source maps for it. It prints the least covered files and writes `tests/.out/coverage/index.html` (line by line) and `uncovered-functions.json`. `node scripts/coverage.mjs` prints the last run's report again.
+
+CI requires every line a pull request adds to `electron/` or `src/` to run in a test. On Linux it records coverage while the suites run, then `scripts/changed-coverage.mjs` checks the pull request's added lines against it. Lines that aren't code (comments, blank lines, a lone brace) don't count, and a changed file that no test loads fails as a whole.
 
 The git suite uses `node:test`. Run one test by name; steps that build on each
 other are grouped in a chain, so name the chain to run them:

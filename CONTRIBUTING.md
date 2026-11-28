@@ -52,6 +52,10 @@ npm test           # every suite, including the UI end-to-end tests
 ```
 
 - **One change per pull request**, with tests for what it fixes or adds.
+- **Every added line is tested.** CI fails a pull request when a line it adds
+  to `electron/` or `src/` never runs in a test (comments and blank lines
+  don't count). To check locally: `npm run test:coverage`, then
+  `npm run coverage:changed`.
 - **Changelog:** a change users can see adds an entry under `## Unreleased` in
   [CHANGELOG.md](CHANGELOG.md), in plain words about what they see. No file
   or function names. `npm test` checks the format.
