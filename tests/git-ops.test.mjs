@@ -46,7 +46,11 @@ const { combinedRange, planRebase, planMove } = await import(pathToFileURL(APP +
 
 process.env.GIT_AUTHOR_NAME = process.env.GIT_COMMITTER_NAME = 'Test User';
 process.env.GIT_AUTHOR_EMAIL = process.env.GIT_COMMITTER_EMAIL = 'test@example.com';
-process.env.GIT_CONFIG_GLOBAL = os.devNull;
+// No global config. Git for Windows opens '/dev/null' as NUL but not os.devNull (\\.\nul).
+const NO_CONFIG = '/dev/null';
+process.env.GIT_CONFIG_GLOBAL = NO_CONFIG;
+// Windows has no Unix file modes: every file reads back as 0666.
+const posix = process.platform !== 'win32';
 
 // GITOCTA_TEST_GIT=bundled (git-ops.bundled.test.mjs) runs every check, setup included, on the git
 // bundled with Git Octa (fetch it first with `npm run fetch-git`).
@@ -1360,7 +1364,7 @@ test('commit signing: generate a GPG key (4096-bit, passphrase via stdin); SSH a
   process.env.GIT_CONFIG_GLOBAL = globalCfg;
   await ops.setSigningConfig(sig, { signCommits: true, format: 'ssh' }, true);
   assert.match(read(tmp, 'gitconfig'), /gpgsign = true/);
-  process.env.GIT_CONFIG_GLOBAL = os.devNull;
+  process.env.GIT_CONFIG_GLOBAL = NO_CONFIG;
   const home = process.env.HOME;
   process.env.HOME = tmp;
   fs.mkdirSync(path.join(tmp, '.ssh'));
@@ -3442,7 +3446,7 @@ test('settings files: written whole through a rename (0600, no temporary file le
   store.writeJson(f, { profiles: ['me'] });
   store.writeJson(f, { profiles: ['me', 'work'] });
   assert.deepEqual(store.readJson(f, {}), { profiles: ['me', 'work'] });
-  assert.equal(fs.statSync(f).mode & 0o777, 0o600);
+  if (posix) assert.equal(fs.statSync(f).mode & 0o777, 0o600);
   assert.deepEqual(fs.readdirSync(dir), ['settings.json']);
 
   fs.writeFileSync(f, '{"profiles": ["me", "wo');
@@ -3460,7 +3464,7 @@ test('settings files written off the main thread: queued writes land in call ord
   const writes = Array.from({ length: 20 }, (_, i) => store.writeJsonAsync(f, [`/repo/${i}`]));
   await Promise.all(writes);
   assert.deepEqual(store.readJson(f, []), ['/repo/19']);
-  assert.equal(fs.statSync(f).mode & 0o777, 0o600);
+  if (posix) assert.equal(fs.statSync(f).mode & 0o777, 0o600);
   assert.deepEqual(fs.readdirSync(path.dirname(f)), ['recent.json']);
 
   // A failed write rejects its caller only; the next one still lands.
@@ -3498,7 +3502,7 @@ test('discard keeps what it throws away for Undo: modified (CRLF bytes, executab
   await ops.restoreDiscarded(repo, [...kept, ...keptNew]);
   assert.equal(read(repo, 'crlf.txt'), 'one\r\nCHANGED\r\n');
   assert.equal(read(repo, 'run.sh'), '#!/bin/sh\necho changed\n');
-  assert.equal(fs.statSync(path.join(repo, 'run.sh')).mode & 0o777, 0o755);
+  if (posix) assert.equal(fs.statSync(path.join(repo, 'run.sh')).mode & 0o777, 0o755);
   assert.ok(!fs.existsSync(path.join(repo, 'gone.txt')));
   assert.equal(fs.readlinkSync(path.join(repo, 'link')), 'run.sh');
   assert.equal(read(repo, 'new/untracked.txt'), 'new\n');
@@ -3901,7 +3905,6 @@ describe('when things go wrong', () => {
       setGitPath(GIT_MODE);
     }
   };
-  const posix = process.platform !== 'win32';
 
   test('merge into another branch that cannot be checked out puts the local changes back', async () => {
     const r = await repo();
