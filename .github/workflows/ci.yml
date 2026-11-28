@@ -1,6 +1,7 @@
 # Checks every pull request and every push to main: lint, format check,
 # typecheck, every suite and the UI suite. The UI suite runs on Linux under a
-# virtual display; macOS runs the git suite against its own git. Release tags
+# virtual display; macOS and Windows run the git suite against their own git
+# and every other suite but the UI's. Release tags
 # run the same checks before building (build.yml calls this workflow).
 # Ubuntu is pinned: the apt names and the AppArmor step below are 24.04's.
 name: CI
@@ -24,9 +25,10 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # While the repository is private, macOS minutes count ten times, so
-        # pull requests and main run on Linux only; release tags run both.
-        os: ${{ fromJSON(github.event.repository.private && !startsWith(github.ref, 'refs/tags/v') && '["ubuntu-24.04"]' || '["ubuntu-24.04", "macos-latest"]') }}
+        # A public repository's minutes are free. If it is ever private again,
+        # macOS and Windows minutes count ten and two times, so pull requests
+        # and main run on Linux only; release tags run all three.
+        os: ${{ fromJSON(github.event.repository.private && !startsWith(github.ref, 'refs/tags/v') && '["ubuntu-24.04"]' || '["ubuntu-24.04", "macos-latest", "windows-latest"]') }}
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
