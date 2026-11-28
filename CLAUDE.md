@@ -26,7 +26,7 @@ GitHub Flow: every change reaches `main` through a squash-merged pull request ([
 
 ## Before committing
 
-- Run the UI end-to-end tests before each commit. Before a release, also run both git suites.
+- Run the UI end-to-end tests before each commit. Before a release, also run both git suites and check that every line added since the last tag runs in a test (`/release` step 2).
 - Treat this repository as public, so commit no secrets, tokens or personal data, and don't name other Git clients.
 - Never hard-wrap commit message bodies: one line per paragraph.
 

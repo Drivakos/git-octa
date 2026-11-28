@@ -124,9 +124,17 @@ why an OS's files are uploaded together or not at all.
 - **`$TAG` doesn't exist yet** (this is the first machine):
   1. `git pull --ff-only`.
   2. Run the release tests: `npm run test:git`, `npm run test:git:bundled`
-     and `npm run test:ui`. On macOS, run the git suites with
-     `TMPDIR=$(cd "$TMPDIR" && pwd -P)`.
-  3. If `package.json` isn't at `$V` yet, the bump goes through a pull
+     and `npm run test:coverage` (every suite, the UI included, recording
+     coverage). On macOS, run the git suites with
+     `TMPDIR=$(cd "$TMPDIR" && pwd -P)`. A UI test that only times out
+     under coverage passes on a second `npm run test:coverage`.
+  3. **Coverage since the last release:** every line added to `electron/`
+     or `src/` since the previous tag must run in a test, the same rule CI
+     applies to each pull request:
+     `node scripts/changed-coverage.mjs $(git describe --tags --abbrev=0)`.
+     If it lists lines, stop and report them: they get tests in a pull
+     request before the release.
+  4. If `package.json` isn't at `$V` yet, the bump goes through a pull
      request like any change (never a commit on `main`):
      `git switch -c release/$TAG`, then
      `npm version $V --no-git-tag-version`, then commit `package.json`,
@@ -141,7 +149,7 @@ why an OS's files are uploaded together or not at all.
      and stop: ask the user to squash-merge it once CI passes. Then
      `git switch main && git pull --ff-only` and check `package.json` is
      at `$V`.
-  4. `git tag $TAG` on that merged commit and `git push origin $TAG`.
+  5. `git tag $TAG` on that merged commit and `git push origin $TAG`.
 - **`$TAG` exists** (another machine made it): `git checkout $TAG`. Build
   from the tag, never from a later commit.
 
