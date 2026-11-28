@@ -157,6 +157,22 @@ describe('both release repositories', () => {
     assert.equal((await updates.checkForUpdates('0.11.0')).latest, '0.12.0');
   });
 
+  test('an answer without a release tag counts as no release', async () => {
+    // 200 with `{}`: GitHub answered, but there is no release in it.
+    const { updates } = await serve({ [SOURCE]: 200, [RELEASES]: 'v0.12.0' });
+    assert.equal((await updates.checkForUpdates('0.11.0')).latest, '0.12.0');
+    assert.equal((await updates.newestRelease()).repo, 'Drivakos/git-octa-releases');
+    const both = await serve({ [SOURCE]: 200, [RELEASES]: 200 });
+    // Neither has a release: the same "not found" as two 404s, not a server error.
+    await assert.rejects(
+      both.updates.checkForUpdates('0.11.0'),
+      /^Error: No published release found at https:\/\/github\.com\/Drivakos\/git-octa-releases\/releases$/,
+    );
+    // A server error says more than "no release", so it is the one reported.
+    const mixed = await serve({ [SOURCE]: 200, [RELEASES]: 500 });
+    await assert.rejects(mixed.updates.checkForUpdates('0.11.0'), /GitHub answered 500/);
+  });
+
   test('it is an error only when neither repository answers', async () => {
     const none = await serve({});
     await assert.rejects(none.updates.checkForUpdates('0.11.0'), /No published release found at .*git-octa-releases/);
