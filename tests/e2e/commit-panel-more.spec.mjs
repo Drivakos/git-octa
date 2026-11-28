@@ -96,7 +96,16 @@ test('parent links, sorting by name, restoring picked files and clearing the pic
   await run(`$all('button').find((b) => b.textContent.trim().startsWith('Restore')).click()`);
   await waitFor(`document.querySelector('.modal') || ${JSON.stringify(true)}`, 'restore asked or done');
   await run(`$all('.modal button').find((b) => /Restore/.test(b.textContent))?.click()`);
-  await h.until(() => fs.readFileSync(path.join(demo, 'README.md'), 'utf8') === '# Demo 3\n', 'README.md restored');
+  // git deletes a file before it writes it back, so it can be missing for a moment.
+  const readme = () => {
+    try {
+      return fs.readFileSync(path.join(demo, 'README.md'), 'utf8');
+    } catch (e) {
+      if (e.code === 'ENOENT') return null;
+      throw e;
+    }
+  };
+  await h.until(() => readme() === '# Demo 3\n', 'README.md restored');
   await run(`document.querySelector('button[title="Clear selection"]')?.click()`);
 });
 
