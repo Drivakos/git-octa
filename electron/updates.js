@@ -1,9 +1,9 @@
 // Updates: asks GitHub for the latest release of Git Octa. It asks two
 // repositories (REPOS) and offers the higher version: the source repository,
 // where releases are published, and the repository that held only releases up
-// to 0.12.2, which builds before 0.12.0 read alone. One that is private, empty
-// or gone is skipped while the other answers. Where the installed format can replace itself (the macOS app, the
-// Windows installer, the Linux AppImage, deb and rpm), electron-updater
+// to 0.12.2, which builds 0.8.2 to 0.11.x read alone. One that is private,
+// empty or gone is skipped while the other answers. Where the installed format
+// can replace itself (the macOS app, the Windows installer, the Linux AppImage, deb and rpm), electron-updater
 // downloads the release and installs it on restart. The Windows zip, the Linux tar.gz and development builds only
 // get a link to the release page. Every request is anonymous: no token.
 //
@@ -22,7 +22,7 @@ const settings = require('./settings');
 const API = (process.env.GITOCTA_GITHUB_API || 'https://api.github.com').replace(/\/$/, '');
 // Where to look, the source repository first so it wins a tie. A build reads
 // the repository named by build.publish in package.json until its first check
-// picks one of these (see checkNow). Builds before 0.12.0 read only the
+// picks one of these (see checkNow). Builds 0.8.2 to 0.11.x read only the
 // releases-only repository, so it must stay public while any of them is in use.
 const REPOS = ['Drivakos/git-octa', 'Drivakos/git-octa-releases'];
 const RELEASES = `https://github.com/${REPOS[0]}/releases`;

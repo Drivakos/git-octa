@@ -83,7 +83,7 @@ checks again.
 | Windows `.zip`, Linux `.tar.gz` | No, the status bar links to the release page |
 
 Releases up to 0.12.2 were published to git-octa-releases, and from 0.12.2
-on to this repository. Builds from 0.12.0 read both; earlier ones read
+on to this repository. Builds from 0.12.0 read both; 0.8.2 to 0.11.x read
 git-octa-releases alone, update from there to 0.12.2 and then read both, so
 keep git-octa-releases public with 0.12.2 as its latest release and publish
 nothing new there. A repository that is private or has no release is skipped

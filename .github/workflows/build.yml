@@ -175,8 +175,8 @@ jobs:
           merge-multiple: true
       # Releases go to this repository (build.publish in package.json). Apps
       # from 0.12.0 read it next to Drivakos/git-octa-releases, which stays
-      # public with 0.12.2, the last release there, so older apps reach a build
-      # that reads both. The notes are the version's section of
+      # public with 0.12.2, the last release there, so apps 0.8.2 to 0.11.x
+      # reach a build that reads both. The notes are the version's section of
       # CHANGELOG.md. A release that already exists is left alone, so files of
       # different builds never mix (each latest*.yml holds its installers'
       # SHA-512).

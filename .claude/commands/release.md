@@ -25,8 +25,8 @@ repository, `Drivakos/git-octa`, and `Drivakos/git-octa-releases`, and offer
 the higher version (this repository wins a tie). A repository that is
 private, empty or gone is skipped while the other answers. Releases are
 published here. `git-octa-releases` held them up to 0.12.2 and gets nothing
-new: builds before 0.12.0 read it alone and update from it to 0.12.2, which
-reads both, so never delete it, make it private or publish to it.
+new: builds 0.8.2 to 0.11.x read it alone and update from it to 0.12.2, which
+reads both (0.8.1 and earlier read only this repository), so never delete it, make it private or publish to it.
 
 ```
 tag vX.Y.Z on main ─▶ Build workflow: check tag ─▶ tests ─▶ Linux ─┐

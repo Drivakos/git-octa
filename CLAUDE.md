@@ -51,7 +51,7 @@ What happens at release time ([scripts/changelog.mjs](scripts/changelog.mjs)):
 - **Support email:** users write to `help@gitocta.com`.
   - Help ▸ Contact Support and Request a Feature open an email draft with the version and OS filled in ([electron/menu.js](electron/menu.js)).
   - The app's window may only open `https:` and `mailto:` links ([electron/window.js](electron/window.js)).
-- **Releases live in this repository** (`Drivakos/git-octa`), which is public. `Drivakos/git-octa-releases` held them up to 0.12.2: keep it public and publish nothing new there, since apps before 0.12.0 read only it and reach 0.12.2 from it.
+- **Releases live in this repository** (`Drivakos/git-octa`), which is public. `Drivakos/git-octa-releases` held them up to 0.12.2: keep it public and publish nothing new there, since apps from 0.8.2 to 0.11.x read only it and reach 0.12.2 from it (0.8.1 and earlier read only this repository).
 - **The user docs** are at `https://gitocta.com/docs` (`src/app/docs/page.tsx` in the website repository). When a change alters what users see (labels, menus, shortcuts, settings), update that page too.
 - **Re-capturing the screenshots:** run `npm run build` here, then `npm run screenshots` in the website repository (`scripts/screenshots/docs.mjs` and `capture.mjs`).
   - The scripts use a demo repository and must never show the data of whoever runs them.
