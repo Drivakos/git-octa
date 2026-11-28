@@ -142,7 +142,7 @@ A complete release has these 21 files:
    A UI test that only times out under coverage passes on a second
    `npm run test:coverage`. If the check lists lines, stop and report them:
    they get tests in a pull request before the release. The tag's workflow
-   runs every other suite on Linux and macOS, both gits included.
+   runs every other suite on Linux, macOS and Windows, both gits included.
 3. If `package.json` isn't at `$V` yet, the bump goes through a pull
    request like any change (never a commit on `main`):
    `git switch -c release/$TAG`, then

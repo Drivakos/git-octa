@@ -48,7 +48,7 @@ jobs:
           node scripts/changelog.mjs notes "$V" > /dev/null ||
             { echo "::error::CHANGELOG.md has no section for $V."; exit 1; }
 
-  # The same checks as every pull request (ci.yml), on Linux and macOS.
+  # The same checks as every pull request (ci.yml), on Linux, macOS and Windows.
   # Manual runs skip check-tag; a failed check-tag stops everything here.
   test:
     needs: check-tag
