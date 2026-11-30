@@ -355,7 +355,8 @@ export default function CommitPanel({
             title="Let AI regroup this commit's changes into a clean series of commits"
             onClick={onRegroup}
           >
-            <Icon name="sparkles" size={14} /> Regroup commit with AI
+            <Icon name="sparkles" size={14} />
+            <span className="regroup-label">Regroup commit with AI</span>
           </button>
         )}
       </div>
