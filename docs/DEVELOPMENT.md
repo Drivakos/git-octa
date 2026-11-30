@@ -82,6 +82,8 @@ The UI tests' windows are invisible and never take the focus, so the computer st
 
 CI requires every line a pull request adds to `electron/` or `src/` to run in a test. On Linux it records coverage while the suites run, then `scripts/changed-coverage.mjs` checks the pull request's added lines against it. Lines that aren't code (comments, blank lines, a lone brace) don't count, and a changed file that no test loads fails as a whole.
 
+CI also posts the result as one comment on the pull request, updated on each run: the share of added lines that run in a test (it must be 100%), the lines that don't, and the whole app's line coverage. Pull requests from forks get no comment, since their token can't write; the check still runs.
+
 The git suite uses `node:test`. Run one test by name; steps that build on each
 other are grouped in a chain, so name the chain to run them:
 

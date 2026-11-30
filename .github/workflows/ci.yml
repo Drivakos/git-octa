@@ -82,11 +82,19 @@ jobs:
         if: runner.os == 'Linux'
         run: xvfb-run -a npm run test:e2e
       # Every line the pull request adds to electron/ or src/ must run in a test.
+      # The comment it writes is posted by the coverage-comment job, pass or fail.
       - name: Check every added line is tested
         if: runner.os == 'Linux' && github.event_name == 'pull_request'
         env:
           BASE: origin/${{ github.base_ref }}
-        run: npx c8 report && node scripts/changed-coverage.mjs "$BASE"
+        run: npx c8 report && node scripts/changed-coverage.mjs "$BASE" --comment tests/.out/coverage/comment.md
+      - name: Keep the coverage comment
+        if: ${{ !cancelled() && hashFiles('tests/.out/coverage/comment.md') != '' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: coverage-comment
+          retention-days: 7
+          path: tests/.out/coverage/comment.md
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: failure() && runner.os == 'Linux'
         with:
@@ -96,3 +104,34 @@ jobs:
             tests/.out/report/
             tests/.out/e2e/*/shots/
             tests/.out/e2e/*/electron.log
+
+  # Posts the coverage on the pull request as one comment, updated on each run.
+  # Its own job, so only it can write to the pull request: the test job runs the
+  # pull request's code. Pull requests from forks get a read-only token, so no
+  # comment; the check above still fails them.
+  coverage-comment:
+    needs: test
+    if: ${{ !cancelled() && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository }}
+    runs-on: ubuntu-24.04
+    permissions:
+      actions: read
+      pull-requests: write
+    steps:
+      - name: Comment the coverage on the pull request
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number }}
+          RUN: ${{ github.run_id }}
+        run: |
+          if ! gh run download "$RUN" -n coverage-comment -D coverage; then
+            echo "No coverage in this run: a step before the check failed."
+            exit 0
+          fi
+          id=$(gh api "repos/$GH_REPO/issues/$PR/comments" --paginate \
+            --jq '.[] | select(.user.login == "github-actions[bot]" and (.body | startswith("<!-- coverage -->"))) | .id' | head -n 1)
+          if [ -n "$id" ]; then
+            gh api -X PATCH "repos/$GH_REPO/issues/comments/$id" -F body=@coverage/comment.md > /dev/null
+          else
+            gh api "repos/$GH_REPO/issues/$PR/comments" -F body=@coverage/comment.md > /dev/null
+          fi

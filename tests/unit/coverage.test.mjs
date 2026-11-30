@@ -1,8 +1,8 @@
-// scripts/changed-coverage.mjs: which lines a change adds, and which of them
-// no test runs.
+// scripts/changed-coverage.mjs: which lines a change adds, which of them no
+// test runs, and the pull request comment that reports it.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { addedLines, uncoveredLines } from '../../scripts/changed-coverage.mjs';
+import { addedCoverage, addedLines, commentBody, percent, uncoveredLines } from '../../scripts/changed-coverage.mjs';
 
 const DIFF = `diff --git a/electron/a.js b/electron/a.js
 index 1111111..2222222 100644
@@ -69,4 +69,49 @@ test('uncoveredLines: everything covered is an empty result', () => {
     uncoveredLines({ 'src/a.js': [1] }, () => ({ 1: 1 })),
     {},
   );
+});
+
+test('addedCoverage: counts executable added lines; a file no test loads counts every added line as missed', () => {
+  const hits = { 'electron/a.js': { 4: 3, 5: 0, 7: 0 } };
+  const out = addedCoverage({ 'electron/a.js': [4, 5, 6], 'src/new.jsx': [1, 2] }, (f) => hits[f] ?? null);
+  assert.deepEqual(out, {
+    covered: 1,
+    total: 4,
+    missed: { 'electron/a.js': [5], 'src/new.jsx': 'not loaded' },
+  });
+  assert.deepEqual(
+    addedCoverage({}, () => null),
+    { covered: 0, total: 0, missed: {} },
+  );
+});
+
+test('percent: rounds down, so a single missed line never shows as 100%', () => {
+  assert.equal(percent(1999, 2000), '99.95%');
+  assert.equal(percent(99999, 100000), '99.99%');
+  assert.equal(percent(3, 3), '100%');
+  assert.equal(percent(0, 0), '100%');
+  assert.equal(percent(9829, 10000, 1), '98.2%');
+});
+
+test('commentBody: every added line tested', () => {
+  const body = commentBody({ covered: 42, total: 42, missed: {} }, { covered: 982, total: 1000, files: 120 });
+  assert.ok(body.startsWith('<!-- coverage -->\n'), 'the marker CI finds the comment by');
+  assert.match(body, /\| Added lines that run in a test \| ✅ \*\*100%\*\* \(42 of 42\) \|/);
+  assert.match(body, /\| Whole app \(the 120 files the tests load\) \| 98\.2% of lines \|/);
+  assert.doesNotMatch(body, /Lines no test runs/);
+});
+
+test('commentBody: missed lines are listed per file, and the check fails', () => {
+  const body = commentBody(
+    { covered: 40, total: 43, missed: { 'electron/a.js': [5, 9], 'src/new.jsx': 'not loaded' } },
+    { covered: 1, total: 3, files: 2 },
+  );
+  assert.match(body, /\| ❌ \*\*93\.02%\*\* \(40 of 43\) \|/);
+  assert.match(body, /must be 100%/);
+  assert.match(body, /- `electron\/a\.js`: lines 5, 9\n- `src\/new\.jsx`: no test loads this file/);
+});
+
+test('commentBody: a change that adds no code to electron/ or src/', () => {
+  const body = commentBody({ covered: 0, total: 0, missed: {} }, { covered: 5, total: 10, files: 1 });
+  assert.match(body, /\| ✅ No added code in `electron\/` or `src\/` \|/);
 });
