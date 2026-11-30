@@ -22,6 +22,7 @@ Each version uses up to four headings: New, Improved, Fixed and Security.
 
 ### Fixed
 
+- In a narrow commit panel, the Regroup commit with AI button now shortens its label instead of running past the edge.
 - Cancelling a fetch, pull or push, or a commit stuck in a hook, no longer sometimes leaves its SSH connection or hook running in the background.
 
 ## 0.12.2 - 2026-11-28

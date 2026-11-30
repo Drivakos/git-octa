@@ -151,6 +151,19 @@ test('AI commit messages with your own key: custom OpenAI-compatible URL and Ant
     await run(`$click('.graph-scroll .graph-row', 'Two things at once')`);
     await waitFor(`$t('.commit-head .regroup-btn', 'Regroup commit with AI')`, 'regroup button');
     await shot('21b-regroup-button');
+    // In a narrow panel the label ends in an ellipsis instead of running past the edge
+    await run(`document.querySelector('.commit-head').style.width = '300px'`);
+    await waitFor(
+      `(() => {
+        const head = document.querySelector('.commit-head').getBoundingClientRect();
+        const btn = document.querySelector('.commit-head .regroup-btn').getBoundingClientRect();
+        const label = document.querySelector('.commit-head .regroup-label');
+        return btn.right <= head.right && label.scrollWidth > label.clientWidth;
+      })()`,
+      'regroup label truncated in a narrow panel',
+    );
+    await shot('21c-regroup-button-narrow');
+    await run(`document.querySelector('.commit-head').style.width = ''`);
     await run(`$click('.commit-head .regroup-btn')`);
     await waitFor(
       `$t('.modal h3', 'Regroup commit with AI') && $all('.regroup-row').length === 2`,
