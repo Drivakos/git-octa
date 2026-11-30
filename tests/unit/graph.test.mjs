@@ -12,7 +12,7 @@ import {
   pinnedChain,
   refOwners,
   withStashes,
-} from '../src/graph.js';
+} from '../../src/graph.js';
 
 // Commits newest first, as `git log` gives them: c('b', 'a') is b with parent a.
 let clock = 1000;

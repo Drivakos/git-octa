@@ -1,12 +1,14 @@
 # Git Octa
 
-An Electron + React Git client. The main process is in `electron/`, the interface in `src/` (built with Vite into `dist/`), tests in `tests/`. The website (downloads, `/docs`, `/changelog`) is a separate repository, `git-octa-website`, expected next to this one.
+An Electron + React Git client. The main process is in `electron/`, the interface in `src/` (built with Vite into `dist/`), tests in `tests/` (`unit/`, `integration/`, `e2e/`). The website (downloads, `/docs`, `/changelog`) is a separate repository, `git-octa-website`, expected next to this one.
 
 ## Commands
 
 - `npm start`: build the interface and open the app
-- `npm test`: every suite, including the UI end-to-end tests
-- `npm run test:ui`: the UI end-to-end tests only
+- `npm test`: unit, then integration, then end-to-end tests; stops at the first tier that fails
+- `npm run test:unit`: pure logic, in about a second
+- `npm run test:integration`: real git, child processes and local mock servers
+- `npm run test:e2e`: builds, then runs the UI end-to-end tests (Playwright)
 - `npm run test:git` / `npm run test:git:bundled`: the git layer against the system git / the bundled git
 - `npm run lint`, `npm run typecheck`, `npm run format:check`
 
@@ -14,6 +16,19 @@ An Electron + React Git client. The main process is in `electron/`, the interfac
 
 - **Every loading state gets its own skeleton.** Any section or component that waits for data shows a skeleton of itself, never a bare spinner or "Loading…". Build it from the component's own classes, with `Bar` placeholders where the content goes and real text for fixed labels, wrapped in `Shape` ([src/components/Loading.jsx](src/components/Loading.jsx)). Keep it next to its component. If the component is lazy-loaded, put the skeleton in a file the app already loads (e.g. [src/components/PanelSkeletons.jsx](src/components/PanelSkeletons.jsx)). `Dots` marks background work in the status bar, the one place with no edge to run a bar along; `BusyBar` marks it everywhere else, along the edge of whatever is loading or inline where there is only room for a short strip; `Spinner` marks the button you just pressed; and `Loader` is a line of text with a `BusyBar` under it. Work that reports a percentage uses `ProgressRing` ([src/components/Motion.jsx](src/components/Motion.jsx)) instead of any of them.
 - **Reuse icons.** Use an existing icon from [src/icons.jsx](src/icons.jsx) wherever one fits, and the same icon for the same meaning everywhere (e.g. `chevron` for anything that folds). Add a new path only when nothing there fits.
+
+## Test tiers
+
+Put each test in the cheapest tier that can prove it ([docs/DEVELOPMENT.md](docs/DEVELOPMENT.md#tests)). CI and `npm test` run the tiers cheapest first, so the end-to-end tests start only once the others pass.
+
+- **Unit** (`tests/unit/`): pure logic. Temp files are fine; git, other processes and sockets are not, and [tests/unit/isolation.mjs](tests/unit/isolation.mjs) fails the file if a test tries.
+- **Integration** (`tests/integration/`): real git repositories, child processes, local mock servers and sockets.
+- **End-to-end** (`tests/e2e/`): what only the running app shows.
+- A module tested in two tiers keeps the same file name in each (`unit/hosting.test.mjs`, `integration/hosting.test.mjs`).
+
+**Every fix ships a test that fails without it.** Write the test first, in the cheapest tier that reproduces the bug, and check it fails before fixing the code. Name it after the behaviour, not the bug. Build scripts count too.
+
+**Visual and layout bugs:** assert the geometry in an end-to-end test (bounding boxes that must not overlap, a gap above 0, text not clipped, an element inside its container), not a pixel snapshot, which changes with the OS, fonts and GPU.
 
 ## Git workflow
 
@@ -27,7 +42,7 @@ GitHub Flow: every change reaches `main` through a squash-merged pull request ([
 
 ## Before committing
 
-- Run the UI end-to-end tests before each commit. Before a release, check that every line added since the last tag runs in a test (`/release` step 2); the tag's workflow runs both git suites.
+- Run `npm test` before each commit (unit, integration, then end-to-end). Before a release, check that every line added since the last tag runs in a test (`/release` step 2); the tag's workflow runs both git suites.
 - Treat this repository as public, so commit no secrets, tokens or personal data, and don't name other Git clients.
 - Never hard-wrap commit message bodies: one line per paragraph.
 

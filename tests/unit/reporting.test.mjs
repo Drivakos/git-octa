@@ -7,7 +7,7 @@ import path from 'node:path';
 import assert from 'node:assert/strict';
 import { beforeEach, describe, test } from 'node:test';
 
-const APP = path.resolve(import.meta.dirname, '..');
+const APP = path.resolve(import.meta.dirname, '..', '..');
 const require = createRequire(import.meta.url);
 const reporting = require(APP + '/electron/reporting.js');
 

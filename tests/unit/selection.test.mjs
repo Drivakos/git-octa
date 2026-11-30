@@ -2,7 +2,7 @@
 // details panel's arrow keys are on.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { graphSelection, panelFile } from '../src/selection.js';
+import { graphSelection, panelFile } from '../../src/selection.js';
 
 const log = ['e', 'd', 'c', 'b', 'a'].map((sha) => ({ sha }));
 const commit = (sha) => ({ type: 'commit', sha });

@@ -1,7 +1,7 @@
 // How Git Octa handles a commit with many files: opening the repository,
 // Stage All, committing and selecting the commit, plus the git command alone
 // for comparison. Run: npm run perf:commit (PERF_N=20000 for more files),
-// which starts the app through tests/run-perf.mjs.
+// which starts the app through tests/perf/run.mjs.
 import fs from 'node:fs';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';

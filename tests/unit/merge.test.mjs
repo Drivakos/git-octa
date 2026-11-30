@@ -2,7 +2,7 @@
 // output into segments and writing the merged file from the lines picked.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { compose, conflictCount, emptyPicks, parseDiff3 } from '../src/merge.js';
+import { compose, conflictCount, emptyPicks, parseDiff3 } from '../../src/merge.js';
 
 const DIFF3 = [
   'top\n',

@@ -54,6 +54,12 @@ jobs:
     needs: check-tag
     if: ${{ !failure() && !cancelled() }}
     uses: ./.github/workflows/ci.yml
+    # ci.yml's coverage-comment job asks for these, and a called workflow gets
+    # no more than its caller allows. It runs only on pull requests, never here.
+    permissions:
+      contents: read
+      actions: read
+      pull-requests: write
 
   build:
     needs: test

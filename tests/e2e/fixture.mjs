@@ -6,7 +6,6 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { execFileSync, spawn } from 'node:child_process';
 
-const TESTS = path.dirname(import.meta.dirname);
 const win = process.platform === 'win32';
 
 // The ports the tests' servers listen on: the git server on 9471, mock
@@ -177,7 +176,7 @@ export function createFixture(root) {
   const server = spawn(
     process.execPath,
     [
-      path.join(TESTS, 'auth-git-server.mjs'),
+      path.join(import.meta.dirname, 'auth-git-server.mjs'),
       fixture,
       String(port(9471)),
       'x-access-token:gho_octatest,x-bitbucket-api-token-auth:bb-test-token',

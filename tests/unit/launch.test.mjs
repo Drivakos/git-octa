@@ -6,7 +6,7 @@ import path from 'node:path';
 import assert from 'node:assert/strict';
 import { after, describe, test } from 'node:test';
 
-const APP = path.resolve(import.meta.dirname, '..');
+const APP = path.resolve(import.meta.dirname, '..', '..');
 const require = createRequire(import.meta.url);
 const { fromArgv, fromUrl, outdatedLauncher } = require(APP + '/electron/launch.js');
 

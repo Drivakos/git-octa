@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { parse, lint, release, notes, forWebsite } from '../scripts/changelog.mjs';
+import { parse, lint, release, notes, forWebsite } from '../../scripts/changelog.mjs';
 
 const SAMPLE = `# Changelog
 
@@ -88,6 +88,6 @@ test('notes and the website JSON leave Unreleased out', () => {
 });
 
 test("the repository's CHANGELOG.md passes", () => {
-  const file = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'CHANGELOG.md');
+  const file = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '..', 'CHANGELOG.md');
   assert.deepEqual(lint(parse(fs.readFileSync(file, 'utf8'))), []);
 });

@@ -51,13 +51,14 @@ branch from main ─► pull request ─► CI passes ─► squash-merge ─►
 npm run lint
 npm run format:check
 npm run typecheck
-npm test           # every suite, including the UI end-to-end tests
+npm test           # unit, integration, then end-to-end tests; stops at the first that fails
 ```
 
 - **One change per pull request**, with tests for what it fixes or adds.
 - **Every added line is tested.** CI fails a pull request when a line it adds
   to `electron/` or `src/` never runs in a test (comments and blank lines
-  don't count). To check locally: `npm run test:coverage`, then
+  don't count), and comments the percentage and any missed lines on the pull
+  request. To check locally: `npm run test:coverage`, then
   `npm run coverage:changed`.
 - **Changelog:** a change users can see adds an entry under `## Unreleased` in
   [CHANGELOG.md](CHANGELOG.md), in plain words about what they see. No file
