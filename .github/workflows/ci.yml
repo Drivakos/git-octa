@@ -41,6 +41,11 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci
+      # Electron has no install script: the first require('electron') downloads
+      # its binary. Download it once here, before the tests, which would
+      # otherwise each start the download while running in parallel.
+      - name: Download Electron
+        run: node node_modules/electron/install.js
       # Pull requests on Linux record what the tests run, for the
       # changed-lines check at the end.
       - name: Record coverage
