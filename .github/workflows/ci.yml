@@ -123,15 +123,21 @@ jobs:
           GH_REPO: ${{ github.repository }}
           PR: ${{ github.event.pull_request.number }}
           RUN: ${{ github.run_id }}
+          SHA: ${{ github.event.pull_request.head.sha }}
         run: |
-          if ! gh run download "$RUN" -n coverage-comment -D coverage; then
-            echo "No coverage in this run: a step before the check failed."
-            exit 0
-          fi
           id=$(gh api "repos/$GH_REPO/issues/$PR/comments" --paginate \
             --jq '.[] | select(.user.login == "github-actions[bot]" and (.body | startswith("<!-- coverage -->"))) | .id' | head -n 1)
-          if [ -n "$id" ]; then
-            gh api -X PATCH "repos/$GH_REPO/issues/comments/$id" -F body=@coverage/comment.md > /dev/null
+          ran="for ${SHA:0:7} ([run]($GITHUB_SERVER_URL/$GH_REPO/actions/runs/$RUN))"
+          if gh run download "$RUN" -n coverage-comment -D coverage; then
+            { cat coverage/comment.md; printf '\n<sub>Coverage %s</sub>\n' "$ran"; } > body.md
+          elif [ -n "$id" ]; then
+            # Don't leave an earlier run's numbers looking current.
+            printf '<!-- coverage -->\n### Test coverage\n\nNo coverage %s: it failed before the coverage check.\n' "$ran" > body.md
           else
-            gh api "repos/$GH_REPO/issues/$PR/comments" -F body=@coverage/comment.md > /dev/null
+            exit 0
+          fi
+          if [ -n "$id" ]; then
+            gh api -X PATCH "repos/$GH_REPO/issues/comments/$id" -F body=@body.md > /dev/null
+          else
+            gh api "repos/$GH_REPO/issues/$PR/comments" -F body=@body.md > /dev/null
           fi
