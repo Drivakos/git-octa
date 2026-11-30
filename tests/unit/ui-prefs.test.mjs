@@ -12,7 +12,7 @@ const require = createRequire(import.meta.url);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 test('settings.setUi replaces each key whole, removes null keys and leaves other settings alone', () => {
-  const settings = require('../electron/settings.js');
+  const settings = require('../../electron/settings.js');
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'octa-ui-'));
   try {
     settings.useDir(dir);
@@ -71,7 +71,7 @@ test('storage.js: carries localStorage over once, keeps settings.json first, the
   });
   page.store.set('octa.broken', '{not json');
   page.store.set('other.key', '"kept"');
-  const storage = await import('../src/storage.js');
+  const storage = await import('../../src/storage.js');
   try {
     await storage.init();
     // settings.json wins over the old copy; the old names become today's.

@@ -2,7 +2,7 @@
 // no test runs.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { addedLines, uncoveredLines } from '../scripts/changed-coverage.mjs';
+import { addedLines, uncoveredLines } from '../../scripts/changed-coverage.mjs';
 
 const DIFF = `diff --git a/electron/a.js b/electron/a.js
 index 1111111..2222222 100644

@@ -1,4 +1,4 @@
-// Usage: node tests/run-perf.mjs [script.mjs] (default perf-commit.mjs). Builds
+// Usage: node tests/perf/run.mjs [script.mjs] (default commit.mjs). Builds
 // the UI tests' fixture (e2e/fixture.mjs), runs the app on it with DevTools
 // on port 9339, then runs the script, which drives the app and prints timings.
 // GITOCTA_APP_BIN runs a packaged build instead (e.g. release/linux-unpacked/git-octa).
@@ -6,11 +6,11 @@ import path from 'node:path';
 import { spawn, spawnSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import fs from 'node:fs';
-import { createFixture } from './e2e/fixture.mjs';
+import { createFixture } from '../e2e/fixture.mjs';
 
-const T = import.meta.dirname;
+const T = path.dirname(import.meta.dirname);
 const APP = path.dirname(T);
-const script = process.argv[2] ?? 'perf-commit.mjs';
+const script = process.argv[2] ?? 'commit.mjs';
 const fx = createFixture(path.join(T, '.out', 'perf'));
 
 const electron = createRequire(path.join(APP, 'package.json'))('electron');
@@ -29,10 +29,14 @@ const app = spawn(
   { env: fx.env, cwd: fx.fixture, stdio: ['ignore', out, out] },
 );
 
-const r = spawnSync(process.execPath, ['--no-warnings', path.resolve(T, script), '9339', fx.fixture], {
-  env: fx.env,
-  stdio: 'inherit',
-});
+const r = spawnSync(
+  process.execPath,
+  ['--no-warnings', path.resolve(import.meta.dirname, script), '9339', fx.fixture],
+  {
+    env: fx.env,
+    stdio: 'inherit',
+  },
+);
 app.kill();
 await fx.stop();
 process.exit(r.status ?? 1);

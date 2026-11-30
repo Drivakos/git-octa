@@ -51,7 +51,7 @@ branch from main ─► pull request ─► CI passes ─► squash-merge ─►
 npm run lint
 npm run format:check
 npm run typecheck
-npm test           # every suite, including the UI end-to-end tests
+npm test           # unit, integration, then end-to-end tests; stops at the first that fails
 ```
 
 - **One change per pull request**, with tests for what it fixes or adds.

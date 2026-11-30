@@ -43,15 +43,40 @@ node node_modules/electron/install.js
 ## Tests
 
 ```bash
-npm test               # every suite
-npm run test:git       # git layer, graph layout and diff parsing (temp repos)
-npm run test:renderer  # the interface's pure helpers: graph layout, merge editor, diffs and more
-npm run test:ui        # builds, then runs the UI tests (Playwright, tests/e2e/)
-npm run test:coverage  # every suite, then what they ran of electron/ and src/
+npm test                  # unit, integration, then end-to-end; stops at the first tier that fails
+npm run test:unit         # tests/unit/: pure logic, about a second
+npm run test:integration  # tests/integration/: real git, child processes, local mock servers
+npm run test:e2e          # builds, then runs the UI tests (Playwright, tests/e2e/)
+npm run test:git          # only the git layer (tests/integration/git-ops.test.mjs)
+npm run test:coverage     # every tier, then what they ran of electron/ and src/
 npm run coverage:changed  # after test:coverage: lines added since origin/main that no test runs
 ```
 
-The UI tests' windows are invisible and never take the focus, so the computer stays usable while they run. `E2E_SHOW=1 npm run test:ui` shows them.
+The tiers go from cheap to expensive, and each test belongs in the cheapest one that can prove it:
+
+| Tier        | Runs                           | Time    | Put a test here when                                              |
+| ----------- | ------------------------------ | ------- | ----------------------------------------------------------------- |
+| Unit        | `node:test`, files in parallel | ~1 s    | it checks logic that needs no git, no other process and no socket |
+| Integration | `node:test`, files in parallel | ~45 s   | it needs a real repository, a child process or a local server     |
+| End-to-end  | Playwright, the built app      | minutes | only the running interface or main process can show it            |
+
+Unit tests run with `tests/unit/isolation.mjs` loaded first. It makes starting a process, opening a server or connecting a socket throw, and fails the file on exit even when the code under test caught the error. If it fails a test, the test is an integration test. A module tested in both tiers keeps the same file name in each.
+
+Every fix ships a test that fails without it: write it first, in the cheapest tier that reproduces the bug, and check it fails before fixing the code. That test is the bug's regression test, so there is no separate regression suite.
+
+For a visual or layout bug (CSS, a glyph, spacing), assert the geometry in an end-to-end test rather than comparing screenshots, which differ by OS, fonts and GPU. For example:
+
+```js
+// Two branch pills on consecutive lines of a conflict warning keep a gap.
+await h.waitFor(
+  `(([a, b]) => a.bottom < b.top)($all('.cd-explain .branch-pill').map((p) => p.getBoundingClientRect()))`,
+  'a gap between the branch pills',
+);
+```
+
+Run one file with `node --test <file>`; for a unit file, add `--import ./tests/unit/isolation.mjs` first.
+
+The UI tests' windows are invisible and never take the focus, so the computer stays usable while they run. `E2E_SHOW=1 npm run test:e2e` shows them.
 
 `npm run test:coverage` counts the main process and the interface, whose bundle is built unminified with source maps for it. It prints the least covered files and writes `tests/.out/coverage/index.html` (line by line) and `uncovered-functions.json`. `node scripts/coverage.mjs` prints the last run's report again.
 
@@ -61,7 +86,7 @@ The git suite uses `node:test`. Run one test by name; steps that build on each
 other are grouped in a chain, so name the chain to run them:
 
 ```bash
-node --test --test-name-pattern="Auto-Focus" tests/git-ops.test.mjs
+node --test --test-name-pattern="Auto-Focus" tests/integration/git-ops.test.mjs
 ```
 
 Before committing, lint, format and type-check the code (CI checks all three):

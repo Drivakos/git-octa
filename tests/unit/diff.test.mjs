@@ -3,7 +3,7 @@
 // git-ops.test.mjs checks that git applies these patches.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { hunkPatch, linesPatch, parseDiff, revertPatch } from '../src/diff.js';
+import { hunkPatch, linesPatch, parseDiff, revertPatch } from '../../src/diff.js';
 
 const DIFF = [
   'diff --git a/a.txt b/a.txt',

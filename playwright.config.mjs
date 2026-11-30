@@ -1,4 +1,4 @@
-// The UI end-to-end tests (tests/e2e/*.spec.mjs): `npm run test:ui` builds
+// The UI end-to-end tests (tests/e2e/*.spec.mjs): `npm run test:e2e` builds
 // the interface first. Each spec file starts its own Git Octa with its own
 // repositories (tests/e2e/harness.mjs). Files run in parallel, each worker on
 // ports of its own (tests/e2e/fixture.mjs); the tests in a file run in order.

@@ -2,7 +2,7 @@
 // form, on plain tab state (no app).
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import * as G from '../src/tabgroups.js';
+import * as G from '../../src/tabgroups.js';
 
 let seq = 0;
 const makeTab = (path = null) => ({ id: `t${++seq}`, path, name: path?.split('/').pop() ?? null, group: null });

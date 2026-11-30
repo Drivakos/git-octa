@@ -130,11 +130,11 @@ and the GitLab application ID (see [GitLab](INTEGRATIONS.md#gitlab)) in `electro
 before building, because an installed app doesn't see `GITOCTA_GITHUB_CLIENT_ID`,
 `GITOCTA_BITBUCKET_CLIENT_ID` or `GITOCTA_GITLAB_CLIENT_ID`.
 
-To run the UI suite against a packaged build instead of the dev Electron, build
+To run the end-to-end suite against a packaged build instead of the dev Electron, build
 one that accepts `--inspect`, which Playwright needs (release builds turn it off):
 
 ```bash
 npx electron-builder --linux dir -c.electronFuses.enableNodeCliInspectArguments=true
-GITOCTA_APP_BIN=release/linux-unpacked/git-octa npm run test:ui
+GITOCTA_APP_BIN=release/linux-unpacked/git-octa npm run test:e2e
 ```
 

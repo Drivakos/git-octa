@@ -2,13 +2,13 @@
 // and what a refresh keeps of the repository's previous data.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { keyLabel } from '../src/keys.js';
-import { explainGitError } from '../src/git-errors.js';
-import { RAIL, fitPanels } from '../src/layout.js';
-import { pathCrumbs, reflogAction } from '../src/util.js';
-import { patchSummary } from '../src/diff.js';
-import { keepUnchanged, loadRepoData, sameCommits } from '../src/repo-data.js';
-import { AGENT_LEVELS } from '../src/agent-levels.js';
+import { keyLabel } from '../../src/keys.js';
+import { explainGitError } from '../../src/git-errors.js';
+import { RAIL, fitPanels } from '../../src/layout.js';
+import { pathCrumbs, reflogAction } from '../../src/util.js';
+import { patchSummary } from '../../src/diff.js';
+import { keepUnchanged, loadRepoData, sameCommits } from '../../src/repo-data.js';
+import { AGENT_LEVELS } from '../../src/agent-levels.js';
 import { createRequire } from 'node:module';
 
 const require = createRequire(import.meta.url);
@@ -121,7 +121,7 @@ test('a refresh keeps the objects of whatever did not change', () => {
 });
 
 test('a refresh reads only its own repository, even when the tab changes halfway', async () => {
-  const { setRepo } = await import('../src/api.js');
+  const { setRepo } = await import('../../src/api.js');
   const asked = [];
   globalThis.window = {
     octa: {
@@ -169,7 +169,7 @@ test('reflog entries in plain words; anything unknown as git wrote it', () => {
 });
 
 test('coding agents: Preferences shows the levels the MCP server enforces', () => {
-  const { LEVELS, agentAccess } = require('../electron/agent-access.js');
+  const { LEVELS, agentAccess } = require('../../electron/agent-access.js');
   const byKey = Object.fromEntries(Object.values(LEVELS).map((l) => [l.key, l]));
   for (const level of AGENT_LEVELS.slice(1)) {
     assert.equal(byKey[level.key]?.label, level.label, level.key);
@@ -183,7 +183,7 @@ test('coding agents: Preferences shows the levels the MCP server enforces', () =
 });
 
 test('date formats: every token, and a locale the system lacks falls back to its own style', async () => {
-  const { formatPattern, formatDate, setDateConfig, localeName } = await import('../src/datefmt.js');
+  const { formatPattern, formatDate, setDateConfig, localeName } = await import('../../src/datefmt.js');
   setDateConfig({ locale: 'en-US' });
   // 2026-03-05 07:09:04 local time.
   const sec = new Date(2026, 2, 5, 7, 9, 4).getTime() / 1000;
@@ -201,9 +201,9 @@ test('date formats: every token, and a locale the system lacks falls back to its
 });
 
 test('file sizes in megabytes; merges in the way of a squash or a move', async () => {
-  const { fileSize } = await import('../src/util.js');
+  const { fileSize } = await import('../../src/util.js');
   assert.equal(fileSize(5 * 1024 ** 2), '5.0 MB');
-  const { planRebase, planMove } = await import('../src/multi.js');
+  const { planRebase, planMove } = await import('../../src/multi.js');
   const branch = [
     { sha: 'c', merge: false },
     { sha: 'm', merge: true },
@@ -217,13 +217,13 @@ test('file sizes in megabytes; merges in the way of a squash or a move', async (
 });
 
 test('highlighting: a language the highlighter lacks leaves the lines plain', async () => {
-  const { loadHighlighter, highlightLines } = await import('../src/highlight.js');
+  const { loadHighlighter, highlightLines } = await import('../../src/highlight.js');
   await loadHighlighter();
   assert.equal(highlightLines(['let a = 1;'], 'no-such-language'), null);
 });
 
 test('filters: every property of pull requests and issues, and no:', async () => {
-  const { matches } = await import('../src/hosting.js');
+  const { matches } = await import('../../src/hosting.js');
   const pr = {
     number: 4,
     title: 'Login',

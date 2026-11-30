@@ -6,7 +6,7 @@ import { pathToFileURL } from 'node:url';
 import assert from 'node:assert/strict';
 import { after, describe, test } from 'node:test';
 const require = createRequire(import.meta.url);
-const APP = process.argv[2] ?? path.resolve(import.meta.dirname, '..');
+const APP = process.argv[2] ?? path.resolve(import.meta.dirname, '..', '..');
 const {
   ops,
   init,

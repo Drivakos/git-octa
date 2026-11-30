@@ -1,8 +1,9 @@
 # Checks every pull request and every push to main: lint, format check,
-# typecheck, every suite and the UI suite. The UI suite runs on Linux under a
-# virtual display; macOS and Windows run the git suite against their own git
-# and every other suite but the UI's. Release tags
-# run the same checks before building (build.yml calls this workflow).
+# typecheck, then the tests from cheapest to most expensive (unit, integration,
+# end-to-end), so a run stops at the first tier that fails. The end-to-end
+# suite runs on Linux under a virtual display; macOS and Windows run the unit
+# and integration tiers against their own git. Release tags run the same
+# checks before building (build.yml calls this workflow).
 # Ubuntu is pinned: the apt names and the AppArmor step below are 24.04's.
 name: CI
 
@@ -54,36 +55,16 @@ jobs:
       - name: Check the IPC contract
         if: runner.os == 'Linux'
         run: npm run typecheck
-      # Both gits users can pick: the one on PATH and the one bundled with Git Octa.
-      - name: Test the git layer (system git)
-        run: npm run test:git
-      - name: Test the git layer (bundled git)
+      # Pure logic: no git, no other process, no socket (tests/unit/isolation.mjs).
+      - name: Unit tests
+        run: npm run test:unit
+      # Real git, child processes and local mock servers.
+      - name: Integration tests
+        run: npm run test:integration
+      # The git layer again on the git bundled with Git Octa, the other one users can pick.
+      - name: Integration tests (bundled git)
         if: runner.os == 'Linux'
         run: npm run test:git:bundled
-      - name: Test the hosting providers
-        run: npm run test:hosting
-      - name: Test tab groups
-        run: npm run test:tabs
-      - name: Test the update check
-        run: npm run test:updates
-      - name: Test opening from the command line and links
-        run: npm run test:launch
-      - name: Test the git-octa terminal command
-        run: npm run test:cli
-      - name: Test the main process and the page's bridge
-        run: npm run test:main
-      - name: Test IPC senders and web permissions
-        run: npm run test:security
-      - name: Test the MCP server for coding agents
-        run: npm run test:mcp
-      - name: Test the renderer helpers
-        run: npm run test:renderer
-      - name: Test error reports
-        run: npm run test:reporting
-      - name: Test the changelog rules
-        run: npm run test:changelog
-      - name: Test the changed-lines coverage check
-        run: npm run test:changed-coverage
       - name: Install a virtual display and Electron's libraries
         if: runner.os == 'Linux'
         run: sudo apt-get update && sudo apt-get install -y xvfb libnss3 libgtk-3-0t64 libasound2t64 libgbm1 libxss1 libxtst6 libnotify4 libsecret-1-0
@@ -92,9 +73,9 @@ jobs:
       - name: Allow Electron's sandbox
         if: runner.os == 'Linux'
         run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
-      - name: Test the UI
+      - name: End-to-end tests
         if: runner.os == 'Linux'
-        run: xvfb-run -a npm run test:ui
+        run: xvfb-run -a npm run test:e2e
       # Every line the pull request adds to electron/ or src/ must run in a test.
       - name: Check every added line is tested
         if: runner.os == 'Linux' && github.event_name == 'pull_request'
@@ -104,7 +85,7 @@ jobs:
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: failure() && runner.os == 'Linux'
         with:
-          name: ui-test-output
+          name: e2e-test-output
           retention-days: 7
           path: |
             tests/.out/report/
