@@ -1,7 +1,6 @@
 // Who the credential prompt server (electron/askpass-server.js) answers.
 import { createRequire } from 'node:module';
 import { execFile } from 'node:child_process';
-import fs from 'node:fs';
 import net from 'node:net';
 import path from 'node:path';
 import assert from 'node:assert/strict';
@@ -134,28 +133,5 @@ describe('askpass', () => {
     assert.equal(askpass.requestOf('null'), null);
     pass.revoke();
     assert.equal(askpass.requestOf(JSON.stringify({ key })), null);
-  });
-
-  // The OS empties its temp folder while the app runs (macOS deletes files
-  // older than 3 days), which takes the script and the socket with it.
-  test('the next command puts back a helper the OS deleted', async () => {
-    fs.rmSync(path.dirname(server.env.GIT_ASKPASS), { recursive: true, force: true });
-    const pass = server.grant({ auto: true, command: 'fetch' });
-    try {
-      assert.ok(fs.existsSync(server.env.GIT_ASKPASS));
-      if (process.platform === 'win32') return;
-      // As git runs it: the script, which reaches the server's socket.
-      const value = await new Promise((resolve) =>
-        execFile(
-          server.env.GIT_ASKPASS,
-          [github],
-          { env: { ...process.env, ...server.env, ...pass.env } },
-          (err, out) => resolve(err ? `exit ${err.code}` : out.trim()),
-        ),
-      );
-      assert.equal(value, 'connected-token');
-    } finally {
-      pass.revoke();
-    }
   });
 });

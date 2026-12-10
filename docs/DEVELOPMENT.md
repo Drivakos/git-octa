@@ -43,9 +43,10 @@ node node_modules/electron/install.js
 ## Tests
 
 ```bash
-npm test                  # unit, integration, then end-to-end; stops at the first tier that fails
+npm test                  # unit, integration, regression, then end-to-end; stops at the first tier that fails
 npm run test:unit         # tests/unit/: pure logic, about a second
 npm run test:integration  # tests/integration/: real git, child processes, local mock servers
+npm run test:regression   # tests/regression/: one test per fixed bug, including the ones that drive the app
 npm run test:e2e          # builds, then runs the UI tests (Playwright, tests/e2e/)
 npm run test:git          # only the git layer (tests/integration/git-ops.test.mjs)
 npm run test:coverage     # every tier, then what they ran of electron/ and src/
@@ -58,13 +59,21 @@ The tiers go from cheap to expensive, and each test belongs in the cheapest one 
 | ----------- | ------------------------------ | ------- | ----------------------------------------------------------------- |
 | Unit        | `node:test`, files in parallel | ~1 s    | it checks logic that needs no git, no other process and no socket |
 | Integration | `node:test`, files in parallel | ~45 s   | it needs a real repository, a child process or a local server     |
+| Regression  | `node:test`, then Playwright   | ~10 s   | it pins a bug that was fixed (see below)                          |
 | End-to-end  | Playwright, the built app      | minutes | only the running interface or main process can show it            |
 
 Unit tests run with `tests/unit/isolation.mjs` loaded first. It makes starting a process, opening a server or connecting a socket throw, and fails the file on exit even when the code under test caught the error. If it fails a test, the test is an integration test. A module tested in both tiers keeps the same file name in each.
 
-Every fix ships a test that fails without it: write it first, in the cheapest tier that reproduces the bug, and check it fails before fixing the code. That test is the bug's regression test, so there is no separate regression suite.
+### Regression tests
 
-For a visual or layout bug (CSS, a glyph, spacing), assert the geometry in an end-to-end test rather than comparing screenshots, which differ by OS, fonts and GPU. For example:
+A regression test pins one bug that was found and fixed, so it can't come back unnoticed. Every fix ships one, in `tests/regression/`:
+
+- Write it first, from the bug as reported (the same steps or data), and check it fails before fixing the code.
+- One file per bug, named after what broke (`remote-branch-already-deleted.test.mjs`), starting with a comment that says what the user saw and the version that fixed it.
+- Use the level the bug needs: a Node test (`*.test.mjs`, run by `npm run test:regression:node`) when a module shows it, a Playwright spec in `tests/regression/ui/` (`npm run test:regression:ui`, the `regression` project) when only the running app does. `tests/regression/scratch.mjs` makes throwaway repositories; the specs use `tests/e2e/harness.mjs`.
+- Never loosen or remove one when the feature around it changes. A feature test may change what it checks; a regression test may not.
+
+For a visual or layout bug (CSS, a glyph, spacing), assert the geometry in a Playwright spec (in `tests/regression/ui/` for a fix) rather than comparing screenshots, which differ by OS, fonts and GPU. For example:
 
 ```js
 // Two branch pills on consecutive lines of a conflict warning keep a gap.
@@ -115,6 +124,7 @@ too when the page logged an error or warning.
 ```bash
 npx playwright test tests/e2e/stash.spec.mjs     # one feature (after npm run build)
 npx playwright test -g "interactive rebase"      # tests by name
+npx playwright test --project regression         # the UI regression specs
 ```
 
 `tests/e2e/harness.mjs` holds the helpers the tests use (`run` and `waitFor`

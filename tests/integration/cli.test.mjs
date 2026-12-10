@@ -168,8 +168,6 @@ describe('agent tasks', () => {
         // Run the script the terminal would, with no terminal attached.
         execFileSync('sh', [ran.at(-1)], { stdio: ['ignore', 'ignore', 'inherit'] });
         assert.equal(fs.readFileSync(out, 'utf8'), `${dir}\n${task}`);
-        // The script took its folder with it.
-        assert.equal(fs.existsSync(path.dirname(ran.at(-1))), false);
         assert.equal(t.name, 'Claude Code');
         assert.equal(tasks.list()[dir].branch, 'agent/fix');
         tasks.forget(dir);
@@ -182,22 +180,6 @@ describe('agent tasks', () => {
           tasks.start({ dir, agent: 'nope', task: 'x', which: async () => null, spawnDetached: () => {} }),
           /Unknown agent/,
         );
-        // When the terminal can't start, the script's folder goes too.
-        const folders = () => fs.readdirSync(os.tmpdir()).filter((f) => f.startsWith('git-octa-task-')).length;
-        const before = folders();
-        await assert.rejects(
-          tasks.start({
-            dir,
-            agent: 'claude',
-            task: 'x',
-            which: async (b) => (b === 'xterm' ? '/usr/bin/xterm' : null),
-            spawnDetached: () => {
-              throw new Error('spawn failed');
-            },
-          }),
-          /spawn failed/,
-        );
-        assert.equal(folders(), before);
       } finally {
         if (saved === undefined) delete process.env.GITOCTA_CLAUDE_BIN;
         else process.env.GITOCTA_CLAUDE_BIN = saved;
