@@ -58,6 +58,8 @@ function loopbackSignIn({ port, service, uri, exchange }) {
   });
   result.catch(() => {});
   const server = http.createServer((req, res) => {
+    // A one-off server: a socket kept alive past it would be reset when the next sign-in reuses the port.
+    res.setHeader('Connection', 'close');
     const url = new URL(req.url, 'http://127.0.0.1');
     if (url.pathname !== '/callback') {
       res.writeHead(404);
