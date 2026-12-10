@@ -1752,6 +1752,8 @@ test('the bundled git is found in vendor/git once fetched', (t) => {
 });
 
 test("the bundled git also reads the system config of the terminal's git (a credential helper there keeps working), its includes once", async (t) => {
+  // Git Octa links the terminal git's system config only on macOS and Linux, and the stand-in git is a shell script.
+  if (!posix) return t.skip('macOS and Linux only');
   const b = bundledGit();
   if (!b) return t.skip('no vendor/git for this platform (npm run fetch-git)');
   const dir = fs.mkdtempSync(path.join(tmp, 'syscfg-'));
