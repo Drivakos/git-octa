@@ -1,13 +1,14 @@
 # Git Octa
 
-An Electron + React Git client. The main process is in `electron/`, the interface in `src/` (built with Vite into `dist/`), tests in `tests/` (`unit/`, `integration/`, `e2e/`). The website (downloads, `/docs`, `/changelog`) is a separate repository, `git-octa-website`, expected next to this one.
+An Electron + React Git client. The main process is in `electron/`, the interface in `src/` (built with Vite into `dist/`), tests in `tests/` (`unit/`, `integration/`, `regression/`, `e2e/`). The website (downloads, `/docs`, `/changelog`) is a separate repository, `git-octa-website`, expected next to this one.
 
 ## Commands
 
 - `npm start`: build the interface and open the app
-- `npm test`: unit, then integration, then end-to-end tests; stops at the first tier that fails
+- `npm test`: unit, then integration, regression and end-to-end tests; stops at the first tier that fails
 - `npm run test:unit`: pure logic, in about a second
 - `npm run test:integration`: real git, child processes and local mock servers
+- `npm run test:regression`: one test per fixed bug (`test:regression:node`, then `test:regression:ui`, which builds and drives the app)
 - `npm run test:e2e`: builds, then runs the UI end-to-end tests (Playwright)
 - `npm run test:git` / `npm run test:git:bundled`: the git layer against the system git / the bundled git
 - `npm run lint`, `npm run typecheck`, `npm run format:check`
@@ -23,12 +24,13 @@ Put each test in the cheapest tier that can prove it ([docs/DEVELOPMENT.md](docs
 
 - **Unit** (`tests/unit/`): pure logic. Temp files are fine; git, other processes and sockets are not, and [tests/unit/isolation.mjs](tests/unit/isolation.mjs) fails the file if a test tries.
 - **Integration** (`tests/integration/`): real git repositories, child processes, local mock servers and sockets.
+- **Regression** (`tests/regression/`): one file per fixed bug, `tests/regression/ui/` for a bug only the running app shows.
 - **End-to-end** (`tests/e2e/`): what only the running app shows.
 - A module tested in two tiers keeps the same file name in each (`unit/hosting.test.mjs`, `integration/hosting.test.mjs`).
 
-**Every fix ships a test that fails without it.** Write the test first, in the cheapest tier that reproduces the bug, and check it fails before fixing the code. Name it after the behaviour, not the bug. Build scripts count too.
+**Every fix ships a regression test that fails without it**, in `tests/regression/`, in the same commit. Write it first and check it fails before fixing the code. Name the file after what broke and start it with a comment saying what the user saw and the version that fixes it. Use the level the bug needs: a Node test (`*.test.mjs`) when a module shows it, a spec in `tests/regression/ui/` when only the app does. Never loosen or remove a regression test when the feature around it changes. Build scripts count too.
 
-**Visual and layout bugs:** assert the geometry in an end-to-end test (bounding boxes that must not overlap, a gap above 0, text not clipped, an element inside its container), not a pixel snapshot, which changes with the OS, fonts and GPU.
+**Visual and layout bugs:** assert the geometry in a Playwright spec, in `tests/regression/ui/` for a fix (bounding boxes that must not overlap, a gap above 0, text not clipped, an element inside its container), not a pixel snapshot, which changes with the OS, fonts and GPU.
 
 ## Git workflow
 

@@ -70,6 +70,9 @@ jobs:
       - name: Integration tests (bundled git)
         if: runner.os == 'Linux'
         run: npm run test:git:bundled
+      # tests/regression: one test per fixed bug. The ones that drive the app run below.
+      - name: Regression tests
+        run: npm run test:regression:node
       - name: Install a virtual display and Electron's libraries
         if: runner.os == 'Linux'
         run: sudo apt-get update && sudo apt-get install -y xvfb libnss3 libgtk-3-0t64 libasound2t64 libgbm1 libxss1 libxtst6 libnotify4 libsecret-1-0
@@ -78,6 +81,9 @@ jobs:
       - name: Allow Electron's sandbox
         if: runner.os == 'Linux'
         run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+      - name: Regression tests (UI)
+        if: runner.os == 'Linux'
+        run: xvfb-run -a npm run test:regression:ui
       - name: End-to-end tests
         if: runner.os == 'Linux'
         run: xvfb-run -a npm run test:e2e

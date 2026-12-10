@@ -51,10 +51,12 @@ branch from main ─► pull request ─► CI passes ─► squash-merge ─►
 npm run lint
 npm run format:check
 npm run typecheck
-npm test           # unit, integration, then end-to-end tests; stops at the first that fails
+npm test           # unit, integration, regression, then end-to-end tests; stops at the first that fails
 ```
 
-- **One change per pull request**, with tests for what it fixes or adds.
+- **One change per pull request**, with tests for what it adds. A fix adds a
+  regression test in `tests/regression/` that fails without it
+  ([docs/DEVELOPMENT.md](docs/DEVELOPMENT.md#regression-tests)).
 - **Every added line is tested.** CI fails a pull request when a line it adds
   to `electron/` or `src/` never runs in a test (comments and blank lines
   don't count), and comments the percentage and any missed lines on the pull

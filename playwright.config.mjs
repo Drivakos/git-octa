@@ -1,7 +1,9 @@
-// The UI end-to-end tests (tests/e2e/*.spec.mjs): `npm run test:e2e` builds
-// the interface first. Each spec file starts its own Git Octa with its own
-// repositories (tests/e2e/harness.mjs). Files run in parallel, each worker on
-// ports of its own (tests/e2e/fixture.mjs); the tests in a file run in order.
+// The tests that drive the app, in two projects: `e2e` (tests/e2e/*.spec.mjs,
+// `npm run test:e2e`) and `regression` (tests/regression/ui/*.spec.mjs,
+// `npm run test:regression:ui`); both scripts build the interface first. Each
+// spec file starts its own Git Octa with its own repositories
+// (tests/e2e/harness.mjs). Files run in parallel, each worker on ports of its
+// own (tests/e2e/fixture.mjs); the tests in a file run in order.
 import v8 from 'node:v8';
 import { defineConfig } from '@playwright/test';
 
@@ -17,8 +19,11 @@ if (process.env.NODE_V8_COVERAGE) {
 }
 
 export default defineConfig({
-  testDir: 'tests/e2e',
   testMatch: '*.spec.mjs',
+  projects: [
+    { name: 'e2e', testDir: 'tests/e2e' },
+    { name: 'regression', testDir: 'tests/regression/ui' },
+  ],
   outputDir: 'tests/.out/playwright',
   workers: process.env.CI ? 2 : '50%',
   fullyParallel: false,
