@@ -1545,6 +1545,31 @@ describe('when a host refuses', () => {
     assert.throws(() => gitlab.setToken({ token: '  ' }), /Paste a GitLab personal access token/);
   });
 
+  test('sign-in callbacks close every connection they answer', async () => {
+    // The callback server is a one-off on a fixed port: a kept-alive socket to it outlives it, and the next
+    // sign-in's request on that socket is reset (on Windows, every other time).
+    reset();
+    const start = await gitlab.connectStart();
+    const state = new URL(start.uri).searchParams.get('state');
+    const refused = assert.rejects(gitlab.connectWait(), /GitLab access was denied\./);
+    const other = await fetch(`http://127.0.0.1:${CALLBACK}/favicon.ico`);
+    assert.equal(other.headers.get('connection'), 'close');
+    const callback = await fetch(`http://127.0.0.1:${CALLBACK}/callback?state=${state}&error=access_denied`);
+    assert.equal(callback.headers.get('connection'), 'close');
+    await refused;
+    process.env.GITOCTA_GITHUB_CLIENT_SECRET = 'gh-secret';
+    try {
+      github.useStore(memory().store);
+      const redirect = new URL(new URL((await github.connectStart()).uri).searchParams.get('redirect_uri'));
+      const cancelled = github.connectWait();
+      assert.equal((await fetch(`${redirect.origin}/favicon.ico`)).headers.get('connection'), 'close');
+      github.connectCancel();
+      assert.equal(await cancelled, null);
+    } finally {
+      delete process.env.GITOCTA_GITHUB_CLIENT_SECRET;
+    }
+  });
+
   test('sign-in callbacks: other paths are not found, and a refused or failed sign-in says why', async () => {
     reset();
     for (const [query, pattern] of [

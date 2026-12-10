@@ -654,6 +654,8 @@ function make({ id, label, enterprise }) {
     });
     result.catch(() => {});
     const server = http.createServer((req, res) => {
+      // A one-off server, like loopbackSignIn's: keep no socket alive past it.
+      res.setHeader('Connection', 'close');
       const url = new URL(req.url, 'http://127.0.0.1');
       if (url.pathname !== '/callback') {
         res.writeHead(404);
